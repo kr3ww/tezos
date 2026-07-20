@@ -2166,19 +2166,20 @@ let test_rollup_consumes_dal_page protocol =
      to step 13 / amplification and is out of scope here. The layer-(b) cell RPC has
      no such limit — it serves any confirmed slot the node tracked from L1.
 
-   - {b Attested and unattested covered; inbox-level sweep and starting-player
-     priority still deferred.} The KZG anchor sweeps inbox_level around
-     publish/attest/TTL boundaries × attested/unattested × starting player. We cover
-     the [attestation_status] dimension — [`Attested] (honest imports the real page,
-     Page_confirmed proof) and [`Unattested] (honest imports nothing, {e
-     non-confirmation} proof over the layer-(b) skip-list walk). The inbox-level
-     sweep is deferred because ZODA attests at a {e dynamic} lag < max, making the
+   - {b Attested/unattested × priority covered; inbox-level sweep still deferred.}
+     The KZG anchor sweeps inbox_level around publish/attest/TTL boundaries ×
+     attested/unattested × starting player. We cover the [attestation_status]
+     dimension — [`Attested] (honest imports the real page, Page_confirmed proof)
+     and [`Unattested] (honest imports nothing, {e non-confirmation} proof over the
+     layer-(b) skip-list walk) — and the [priority] dimension, which player's
+     refutation moves are fee-prioritized ([`Priority_honest] / [`Priority_loser],
+     via {!Sc_rollup_helpers.prioritize_refute_operations}). The inbox-level sweep
+     is deferred because ZODA attests at a {e dynamic} lag < max, making the
      publish/attest boundary cases non-deterministic in which proof branch they hit
-     (needs precise lag control + the TTL param); starting-player priority is
-     deferred (a [prioritize_refute_operations] follow-up). In both covered cases
-     the loser flips, so the two always diverge and the honest always wins — the
-     assertions are uniform. *)
-let test_refutation_dal_page ~attestation_status protocol =
+     (needs precise lag control + the TTL param). In every covered case the loser
+     flips, so the two always diverge and the honest always wins — the assertions
+     are uniform. *)
+let test_refutation_dal_page ~attestation_status ~priority protocol =
   let open Lwt.Syntax in
   (* The tiny [echo_dal_reveal_pages] kernel (the KZG anchor's kernel; its DAL
      reveal is crypto-agnostic) reveals a single hardcoded page — [page_index 2] of
@@ -2425,6 +2426,17 @@ let test_refutation_dal_page ~attestation_status protocol =
       ~loser_mode
       ()
   in
+  (* Fee-prioritize one player's refutation operations (mirrors the KZG engine:
+     [config_init] then [prioritize_refute_operations] then [run]). This stresses
+     the honest node's proof machinery whether it moves first ([`Priority_honest])
+     or must defend against an aggressive loser ([`Priority_loser]); the honest
+     wins either way. *)
+  let* _ = Sc_rollup_node.config_init honest_node sc_rollup_address in
+  let* _ = Sc_rollup_node.config_init loser_node sc_rollup_address in
+  (match priority with
+  | `Priority_honest ->
+      Sc_rollup_helpers.prioritize_refute_operations honest_node
+  | `Priority_loser -> Sc_rollup_helpers.prioritize_refute_operations loser_node) ;
   let* () =
     Sc_rollup_node.run ~event_level:`Debug honest_node sc_rollup_address []
   in
@@ -2688,24 +2700,41 @@ let register ~protocols =
     test_rollup_consumes_dal_page
     protocols ;
   List.iter
-    (fun (label, attestation_status) ->
-      Protocol.register_test
-        ~__FILE__
-        ~title:
-          (Format.sprintf
-             "Testing ZODA DAL-page refutation game, %s slot (honest wins, \
-              loser slashed)"
-             label)
-        ~tags:["zodal"; "dal"; "rollup"; "refutation"; "page"; "e2e"; label]
-        ~supports:(Protocol.From_protocol 026)
-        ~uses:(fun _protocol ->
-          [
-            Constant.octez_zodal_node;
-            Constant.octez_smart_rollup_node;
-            Constant.WASM.echo_dal_reveal_pages;
-          ])
-        (test_refutation_dal_page ~attestation_status)
-        protocols)
+    (fun (att_label, attestation_status) ->
+      List.iter
+        (fun (prio_label, priority) ->
+          Protocol.register_test
+            ~__FILE__
+            ~title:
+              (Format.sprintf
+                 "Testing ZODA DAL-page refutation game, %s slot, %s (honest \
+                  wins, loser slashed)"
+                 att_label
+                 prio_label)
+            ~tags:
+              [
+                "zodal";
+                "dal";
+                "rollup";
+                "refutation";
+                "page";
+                "e2e";
+                att_label;
+                prio_label;
+              ]
+            ~supports:(Protocol.From_protocol 026)
+            ~uses:(fun _protocol ->
+              [
+                Constant.octez_zodal_node;
+                Constant.octez_smart_rollup_node;
+                Constant.WASM.echo_dal_reveal_pages;
+              ])
+            (test_refutation_dal_page ~attestation_status ~priority)
+            protocols)
+        [
+          ("honest_priority", `Priority_honest);
+          ("loser_priority", `Priority_loser);
+        ])
     [("attested", `Attested); ("unattested", `Unattested)] ;
   Protocol.register_test
     ~__FILE__
