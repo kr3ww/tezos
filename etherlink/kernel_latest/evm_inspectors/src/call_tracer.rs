@@ -16,12 +16,13 @@ use revm::{
     interpreter::{
         gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
         CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
-        InstructionResult, InterpreterTypes,
+        InstructionResult, Interpreter, InterpreterTypes,
     },
     primitives::{hardfork::SpecId, Address, Bytes, Log, B256, U256},
     Inspector,
 };
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
+use std::collections::BTreeSet;
 use tezos_ethereum::{
     rlp_helpers::{check_list, decode_field, decode_option, next},
     Log as RlpLog,
@@ -85,6 +86,14 @@ pub struct CallTrace {
     /// tracer-global value would be overwritten mid-crossing). Added to
     /// `gas_used` at close; not part of the encoded trace.
     initial_gas: u64,
+    /// Journal log count when the frame opened; not part of the encoded
+    /// trace. Together with [`Self::diff_logs_delivered`] it recovers the
+    /// journal index of each log revm forwards when a precompile frame
+    /// closes (the forwarded diff spans `[logs_snapshot..]`).
+    logs_snapshot: usize,
+    /// Number of diff logs already forwarded for this frame; not part of
+    /// the encoded trace.
+    diff_logs_delivered: usize,
 }
 
 impl Encodable for CallTrace {
@@ -141,7 +150,13 @@ impl CallTrace {
             logs: None,
             depth,
             initial_gas: 0,
+            logs_snapshot: 0,
+            diff_logs_delivered: 0,
         }
+    }
+
+    fn add_log(&mut self, log: Log) {
+        self.logs.get_or_insert_with(Vec::new).push(log);
     }
 
     pub fn add_to(&mut self, to: Option<Address>) {
@@ -208,6 +223,14 @@ pub struct CallTracer {
     /// closes (open-frame stack empty). RLP encoding is deferred to flush
     /// time so the buffer remains readable.
     pending_traces: Vec<CallTrace>,
+    /// Journal indices of logs already attached to a frame. Logs reach the
+    /// tracer more than once: an interpreter LOG arrives via `log_full` at
+    /// emission, and every enclosing precompile frame's closing diff replays
+    /// it via `log`; a journal log pushed directly by a precompile (gateway
+    /// sentinels) arrives in its own frame's diff and again in every
+    /// ancestor precompile frame's diff. Each index is attached exactly once,
+    /// to the innermost frame that observes it first.
+    attributed_logs: BTreeSet<usize>,
     pub(crate) transaction_hash: Option<B256>,
     spec_id: SpecId,
 }
@@ -223,9 +246,21 @@ impl CallTracer {
             open_frames: Vec::new(),
             skipped_frames: 0,
             pending_traces: Vec::new(),
+            attributed_logs: BTreeSet::new(),
             transaction_hash,
             spec_id,
         }
+    }
+
+    #[inline]
+    fn flush(&mut self, host: &mut impl StorageV1, trace_hash: &Option<B256>) {
+        self.attributed_logs.clear();
+        let traces = std::mem::take(&mut self.pending_traces);
+        flush_call_traces(host, &traces, trace_hash)
+            .inspect_err(|err| {
+                log!(Debug, "Flushing call traces failed with: {err:?}");
+            })
+            .ok();
     }
 
     #[inline]
@@ -245,8 +280,10 @@ impl CallTracer {
         CTX: ContextTr<Db: HasHost<H: StorageV1>>,
     {
         if let Some(mut call_trace) = self.open_frames.pop() {
-            if self.config.with_logs {
-                call_trace.add_logs(Some(context.journal_mut().take_logs()));
+            if self.config.with_logs && call_trace.logs.is_none() {
+                // Frames always carry a log list under `withLog`, even when
+                // empty, so the node-visible output shape is stable.
+                call_trace.add_logs(Some(Vec::new()));
             }
             let initial_gas = call_trace.initial_gas;
             call_trace.add_gas_used(gas_spent + initial_gas);
@@ -256,19 +293,10 @@ impl CallTracer {
             self.pending_traces.push(call_trace);
         }
 
-        // Once the top-level frame closes (stack empty), flush all buffered
-        // traces to storage in a single batch operation.
+        // Top-level frame closed: flush the whole buffer.
         if self.open_frames.is_empty() && !self.pending_traces.is_empty() {
-            let traces = std::mem::take(&mut self.pending_traces);
-            flush_call_traces(
-                context.db_mut().as_host_mut(),
-                &traces,
-                &self.transaction_hash,
-            )
-            .inspect_err(|err| {
-                log!(Debug, "Flushing call traces failed with: {err:?}");
-            })
-            .ok();
+            let transaction_hash = self.transaction_hash;
+            self.flush(context.db_mut().as_host_mut(), &transaction_hash);
         }
     }
 }
@@ -311,6 +339,10 @@ where
         call_trace.add_to(Some(inputs.bytecode_address));
         call_trace.add_gas(Some(inputs.gas_limit + initial_gas));
         call_trace.initial_gas = initial_gas;
+        call_trace.logs_snapshot = context.journal().logs().len();
+        // Indices at or beyond the snapshot are stale leftovers from a
+        // truncating revert; the slots will be reused by new logs.
+        let _stale = self.attributed_logs.split_off(&call_trace.logs_snapshot);
 
         self.open_frames.push(call_trace);
 
@@ -365,6 +397,10 @@ where
 
         call_trace.add_gas(Some(inputs.gas_limit() + initial_gas));
         call_trace.initial_gas = initial_gas;
+        call_trace.logs_snapshot = context.journal().logs().len();
+        // Indices at or beyond the snapshot are stale leftovers from a
+        // truncating revert; the slots will be reused by new logs.
+        let _stale = self.attributed_logs.split_off(&call_trace.logs_snapshot);
 
         self.open_frames.push(call_trace);
 
@@ -391,5 +427,57 @@ where
             outcome.output(),
             outcome.instruction_result(),
         );
+    }
+
+    /// Interpreter LOG opcodes. The log is already in the journal, at the
+    /// last index; attach it to the deepest open frame.
+    fn log_full(
+        &mut self,
+        _interpreter: &mut Interpreter<INTR>,
+        context: &mut CTX,
+        log: Log,
+    ) {
+        if !self.config.with_logs || self.skipped_frames > 0 {
+            return;
+        }
+        let Some(index) = context.journal().logs().len().checked_sub(1) else {
+            return;
+        };
+        // A fresh emission is authoritative: any recorded index at or beyond
+        // it is a stale leftover from a truncating revert.
+        let _stale = self.attributed_logs.split_off(&index);
+        if let Some(frame) = self.open_frames.last_mut() {
+            self.attributed_logs.insert(index);
+            frame.add_log(log);
+        }
+    }
+
+    /// Diff logs revm forwards when a precompile frame closes: the journal
+    /// slice `[frame.logs_snapshot..]` (which replays logs already attached
+    /// deeper in the tree), chained with the error-path
+    /// `precompile_call_logs` (logs reverted out of the journal). Attach each
+    /// journal index once, to the innermost frame observing it; for reverted
+    /// logs, keep only the precompile's own (interpreter logs of inner legs
+    /// were already attached at emission).
+    fn log(&mut self, context: &mut CTX, log: Log) {
+        if !self.config.with_logs || self.skipped_frames > 0 {
+            return;
+        }
+        let journal_len = context.journal().logs().len();
+        let Some(frame) = self.open_frames.last_mut() else {
+            return;
+        };
+        let index = frame.logs_snapshot + frame.diff_logs_delivered;
+        frame.diff_logs_delivered += 1;
+        if index >= journal_len {
+            // Beyond the journal: an error-path `precompile_call_logs` entry.
+            if frame.to == Some(log.address) {
+                frame.add_log(log);
+            }
+            return;
+        }
+        if self.attributed_logs.insert(index) {
+            frame.add_log(log);
+        }
     }
 }
