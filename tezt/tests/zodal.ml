@@ -521,12 +521,18 @@ let test_prune_old_lines protocol =
    [Attestable_slot {row = true; col = true}] for that slot — the node can vouch
    for both ZODA dimensions.
 
-   Presence-based: holding a dimension's full set of lines stands in for the
-   step-8 proximity test. Producer A is an [observer] of slot 0 (holds and
-   disseminates the whole square); B is an [attester] for [bootstrap1], so its
-   verdict is the per-pkh one streamed to that delegate. At the default committee
-   (k = 8, each delegate assigned all 64 topics) B's assignment is the full slot,
-   so it still stores all 128 lines and vouches for both dimensions. The node
+   Presence-based: a delegate vouches a dimension iff the node holds every line
+   that delegate is {e accountable} for on it ({!Attestable.dimension_vouched}).
+   Producer A is an [observer] of slot 0 (holds and disseminates the whole square);
+   B is an [attester] for {e all five} bootstrap delegates, so it subscribes to the
+   union of their assignments — which at any [dal_topic_coverage] covers the full
+   slot (every topic index is held by some delegate), so B stores all 128 lines.
+   The verdict streamed for [bootstrap1] is then {row = true; col = true}: B holds
+   [bootstrap1]'s assignment (a subset of that union) in full. B must attest for all
+   the delegates rather than [bootstrap1] alone because at the default
+   [dal_topic_coverage = 4] a single delegate is assigned only a strict subset of
+   the topics (~52 of 64), so a lone-delegate node would never receive all 128
+   lines (the [wait_for_stored_lines ~count:128] below would hang). The node
    re-evaluates recently published slots on each head, so the positive vouch
    arrives a few levels after the publication finalizes, once B has its lines. *)
 let test_monitor_attestable_slots protocol =
@@ -538,11 +544,22 @@ let test_monitor_attestable_slots protocol =
   let* publication_commitment =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
+  let bootstrap_pkhs =
+    List.map
+      (fun (a : Account.key) -> a.public_key_hash)
+      [
+        Constant.bootstrap1;
+        Constant.bootstrap2;
+        Constant.bootstrap3;
+        Constant.bootstrap4;
+        Constant.bootstrap5;
+      ]
+  in
   let dal_b =
     Zodal_node.create_from_l1_node
       node
       ~peers:[Zodal_node.point dal_a]
-      ~attesters:[Constant.bootstrap1.public_key_hash]
+      ~attesters:bootstrap_pkhs
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the storage waiter before B starts so no event is missed. *)
