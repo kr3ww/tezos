@@ -1492,16 +1492,24 @@ module History = struct
              [attestation_threshold_percent = None]; a [Some] denotes an ADAL
              proof, which is unsupported.
 
-             Step 15 decision (dal-pq-notes/step-15-refutation-game.md, Gap 3):
-             this [assert false] is deliberately LEFT AS-IS for the PoC, and the
-             guarantee that no [Request_adal_page] carrying a [Some] threshold can
-             reach this cell on the ZODA path is deliberately NOT audited. A
-             [Sc_rollup.Proof.valid] still has a live [Request_adal_page] branch
-             ([sc_rollup_proof_repr.ml]) that plumbs [Some threshold] through, so a
-             crafted proof could in principle trip this. That is accepted for now:
-             if it ever fires, that is OK at the PoC stage. Harden it into a clean
-             proof-rejection error before any non-PoC use. *)
-          assert false
+             ADAL is in fact unimplemented protocol-wide, not just under ZODA:
+             the WASM PVM exposes no host function that emits a [Request_adal_page]
+             (so no real kernel can request one), and [is_reveal_enabled_predicate]
+             ([sc_rollup_PVM_sig.ml]) itself has an [assert false] on that reveal.
+             A [Some] threshold reaching this cell is therefore unreachable on any
+             production path.
+
+             We nonetheless fail SAFE rather than [assert false]: [None] means
+             "commitment not attested", so an ADAL request is treated as an
+             unconfirmed slot. A confirmation proof built against it is then
+             cleanly rejected by [verify_proof_repr] ([dal_proof_error]) instead of
+             raising an exception. This matters because [Sc_rollup.Proof.valid]
+             runs at refutation {e apply} time: a live [Request_adal_page] branch
+             still plumbs [Some threshold] through ([sc_rollup_proof_repr.ml]), and
+             an apply-time exception on a crafted proof would be a liveness hazard.
+             The result is deterministic (both players compute it identically), so
+             the conservative [None] grants no dishonest advantage. *)
+          None
 
     (** The [produce_proof_repr] function assumes that some invariants hold, such as:
         - The DAL has been activated,

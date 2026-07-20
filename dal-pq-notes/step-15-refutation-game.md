@@ -285,9 +285,15 @@ DAL-page refutation game test`.
 
 1. **Gap 1 → strategy 1a** (store skip-list cells in the ZODA node), not 1b.
 2. **Gap 2 → producer = honest**, the producer-only serving limit booked (below).
-3. **Gap 3 → leave the ADAL `assert false` as-is and do *not* audit** it; a forged
-   `Request_adal_page` tripping it is accepted for the PoC. Documented in
-   `zodal_slot_repr.ml`.
+3. **Gap 3 → resolved (fail-safe + unreachability confirmed).** The ADAL branch
+   of `is_commitment_attested` no longer `assert false`s: it returns `None`
+   ("commitment not attested"), so a forged ADAL request yields a clean
+   `dal_proof_error` rejection in `verify_proof_repr` rather than an apply-time
+   exception (a liveness hazard, since `valid` runs at refutation apply). The
+   audit also settled: ADAL is unimplemented protocol-wide — no WASM host function
+   emits `Request_adal_page`, and `is_reveal_enabled_predicate`
+   (`sc_rollup_PVM_sig.ml`) itself `assert false`s on it — so a `Some` threshold is
+   unreachable on any production path. Documented in `zodal_slot_repr.ml`.
 
 ### What was built (per gap)
 
@@ -302,7 +308,7 @@ DAL-page refutation game test`.
   natively with **no rollup-node change** (the KZG `Dal_proto_client`/`get_cell_
   from_hash` path is untouched — a divergence from the doc's expectation that the
   rollup would change, but simpler and booked here).
-- **Gap 3 — booked in code**, no audit (see decision 3).
+- **Gap 3 — resolved: fail-safe `None` + audited unreachable** (see decision 3).
 - **Gap 4 — the test.** `test_refutation_dal_page`. Not driven through
   `Sc_rollup_helpers.test_refutation_scenario_aux` (that engine wires a KZG
   `Dal_node.t` and builds its L1 via the KZG `setup_l1`; ZODA needs a `Zodal_node`
