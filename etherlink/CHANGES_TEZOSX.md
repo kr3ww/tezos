@@ -4,6 +4,20 @@
 
 ### EVM Runtime
 
+- `debug_traceTransaction` / `debug_traceBlockByNumber` with `callTracer`
+  now represent cross-runtime (NAC) activity. The call tracer is owned by
+  the journal and follows it across runtime crossings, so re-entrant EVM
+  calls served from the Michelson side appear as ordinary frames nested
+  under the Gateway precompile frame, and a Michelson-origin operation's
+  fake EVM transaction exposes its EVM legs as children of the synthetic
+  root (first log: the NAC-ID event, under `withLog`). Frame depth is now
+  tracked by the tracer itself (contiguous by construction), per-frame log
+  attribution happens through the inspector log hooks — Gateway sentinel
+  events attach to their Gateway frame, and receipt logs pushed outside any
+  frame attach to the synthetic root, so trace logs match the receipt —
+  and builtin-precompile frames report their real outcome instead of a
+  pre-simulated one. Logs carry no `position` field and reverted frames
+  keep their logs; both are deferred to node-side post-processing.
 - Sequencer key changes via the `change_sequencer_key` precompile are now
   replay-protected: the signature covers the new key bound to the chain id and a
   monotonic change counter, so captured calldata is single-use and cannot be
