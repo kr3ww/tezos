@@ -18,7 +18,7 @@ use revm::{
         CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
         InstructionResult, InterpreterTypes,
     },
-    primitives::{hardfork::SpecId, hash_map::HashMap, Address, Bytes, Log, B256, U256},
+    primitives::{hardfork::SpecId, Address, Bytes, Log, B256, U256},
     Inspector,
 };
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
@@ -154,7 +154,7 @@ impl CallTrace {
         self.output = output;
     }
 
-    pub fn add_error(&mut self, error: Option<Vec<u8>>) {
+    fn add_error(&mut self, error: Option<Vec<u8>>) {
         self.error = error;
     }
 
@@ -188,9 +188,18 @@ impl CallTrace {
 #[derive(Debug)]
 pub struct CallTracer {
     config: CallTracerConfig,
-    call_trace: HashMap<u16, CallTrace>,
-    /// Traces buffered in memory, flushed to storage once at the end of
-    /// each transaction (depth == 0).  RLP encoding is deferred to flush
+    /// Stack of currently-open call frames. A frame's depth is its index in
+    /// this stack at open time: the inspector hooks open and close frames in
+    /// strict LIFO order, so depths are contiguous by construction —
+    /// independently of the journal's checkpoint depth, which is offset by
+    /// cross-runtime credit checkpoints and would leave gaps the node-side
+    /// tree reconstruction rejects.
+    open_frames: Vec<CallTrace>,
+    /// Number of frames not opened because of `only_top_call`, whose `*_end`
+    /// hooks still fire and must be matched to keep the stack balanced.
+    skipped_frames: u32,
+    /// Traces buffered in memory, flushed to storage once the top-level frame
+    /// closes (open-frame stack empty). RLP encoding is deferred to flush
     /// time so the buffer remains readable.
     pending_traces: Vec<CallTrace>,
     pub(crate) transaction_hash: Option<B256>,
@@ -206,17 +215,13 @@ impl CallTracer {
     ) -> Self {
         Self {
             config,
-            call_trace: HashMap::with_capacity(1),
+            open_frames: Vec::new(),
+            skipped_frames: 0,
             pending_traces: Vec::new(),
             transaction_hash,
             initial_gas: 0,
             spec_id,
         }
-    }
-
-    #[inline]
-    fn set_call_trace(&mut self, depth: u16, call_trace: CallTrace) {
-        self.call_trace.insert(depth, call_trace);
     }
 
     #[inline]
@@ -235,13 +240,7 @@ impl CallTracer {
     ) where
         CTX: ContextTr<Db: HasHost<H: StorageV1>>,
     {
-        let depth = context.journal().depth() as u16;
-
-        if self.config.only_top_call && depth > 0 {
-            return;
-        }
-
-        if let Some(mut call_trace) = self.call_trace.remove(&depth) {
+        if let Some(mut call_trace) = self.open_frames.pop() {
             if self.config.with_logs {
                 call_trace.add_logs(Some(context.journal_mut().take_logs()));
             }
@@ -252,9 +251,9 @@ impl CallTracer {
             self.pending_traces.push(call_trace);
         }
 
-        // At depth 0 (end of top-level transaction), flush all buffered
+        // Once the top-level frame closes (stack empty), flush all buffered
         // traces to storage in a single batch operation.
-        if depth == 0 && !self.pending_traces.is_empty() {
+        if self.open_frames.is_empty() && !self.pending_traces.is_empty() {
             let traces = std::mem::take(&mut self.pending_traces);
             flush_call_traces(
                 context.db_mut().as_host_mut(),
@@ -279,12 +278,12 @@ where
         context: &mut CTX,
         inputs: &mut CallInputs,
     ) -> Option<CallOutcome> {
-        let depth = context.journal().depth() as u16;
-
-        if self.config.only_top_call && depth > 0 {
+        if self.config.only_top_call && !self.open_frames.is_empty() {
+            self.skipped_frames += 1;
             return None;
         }
 
+        let depth = self.open_frames.len() as u16;
         self.set_initial_gas(context.tx());
 
         let (type_, from) = match inputs.scheme {
@@ -307,7 +306,7 @@ where
         call_trace.add_to(Some(inputs.bytecode_address));
         call_trace.add_gas(Some(inputs.gas_limit + self.initial_gas));
 
-        self.set_call_trace(depth, call_trace);
+        self.open_frames.push(call_trace);
 
         // NB: Precompile frames (builtin and custom) do not need special
         // handling: revm's `inspect_frame_init` invokes `call_end` with the
@@ -318,6 +317,10 @@ where
     }
 
     fn call_end(&mut self, context: &mut CTX, _: &CallInputs, outcome: &mut CallOutcome) {
+        if self.skipped_frames > 0 {
+            self.skipped_frames -= 1;
+            return;
+        }
         self.end_transaction_layer(
             context,
             outcome.gas().spent(),
@@ -331,12 +334,12 @@ where
         context: &mut CTX,
         inputs: &mut CreateInputs,
     ) -> Option<CreateOutcome> {
-        let depth = context.journal().depth() as u16;
-
-        if self.config.only_top_call && depth > 0 {
+        if self.config.only_top_call && !self.open_frames.is_empty() {
+            self.skipped_frames += 1;
             return None;
         }
 
+        let depth = self.open_frames.len() as u16;
         self.set_initial_gas(context.tx());
 
         let (type_, from) = match inputs.scheme() {
@@ -356,9 +359,9 @@ where
 
         call_trace.add_gas(Some(inputs.gas_limit() + self.initial_gas));
 
-        self.set_call_trace(depth, call_trace);
+        self.open_frames.push(call_trace);
 
-        // NB: Always return [None] or else the result of the create will be overriden.
+        // NB: Always return [None] or else the result of the create will be overridden.
         None
     }
 
@@ -368,8 +371,11 @@ where
         _: &CreateInputs,
         outcome: &mut CreateOutcome,
     ) {
-        let depth = context.journal().depth() as u16;
-        if let Some(call_trace) = self.call_trace.get_mut(&depth) {
+        if self.skipped_frames > 0 {
+            self.skipped_frames -= 1;
+            return;
+        }
+        if let Some(call_trace) = self.open_frames.last_mut() {
             call_trace.add_to(outcome.address);
         }
         self.end_transaction_layer(
