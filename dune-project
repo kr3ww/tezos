@@ -16,6 +16,7 @@
 (package (name floodgate))
 (package (name gitlab_ci))
 (package (name internal-devtools))
+(package (name internal-devtools_orphan-context-reader))
 (package (name internal-devtools_proto-context-du))
 (package (name octez-accuser))
 (package (name octez-accuser-PsUshuai))

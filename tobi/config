@@ -51,6 +51,7 @@ fa-bridge-watchtower: etherlink/fa-bridge-watchtower
 floodgate: etherlink/bin_floodgate, etherlink/bin_floodgate/lib_floodgate
 gitlab_ci: ci/lib_gitlab_ci
 internal-devtools: devtools/tztop, src/lib_sqlite/gen_migrations
+internal-devtools_orphan-context-reader: devtools/orphan_context_reader
 internal-devtools_proto-context-du: devtools/proto_context_du
 octez-accuser: src/bin_agnostic_accuser
 octez-accuser-PsUshuai: src/proto_025_PsUshuai/bin_accuser

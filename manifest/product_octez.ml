@@ -8984,6 +8984,29 @@ let _proto_context_du =
       ]
     ~bisect_ppx:No
 
+let _orphan_context_reader =
+  public_exe
+    "orphan_context_reader"
+    ~internal_name:"main"
+    ~path:("devtools" // "orphan_context_reader")
+    ~with_macos_security_framework:true
+    ~release_status:Unreleased
+    ~synopsis:
+      "A read-only tool to find orphan context commits and read a storage value"
+    ~opam:"internal-devtools_orphan-context-reader"
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        hex;
+        brassaia;
+        brassaia_pack;
+        brassaia_pack_unix;
+        octez_context_brassaia_encoding;
+      ]
+    ~bisect_ppx:No
+
 let yes_wallet_lib =
   let get_delegates_module proto =
     "devtools" // "yes_wallet"
