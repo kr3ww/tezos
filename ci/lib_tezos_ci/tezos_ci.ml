@@ -1432,7 +1432,13 @@ module Base_images = struct
 
   (* Version tag shared by all base images below (built together by the
      [base_images.daily] pipeline). Current version created by
-     https://gitlab.com/tezos/tezos/-/pipelines/2690710152 (commit 73a6a3d6). *)
+     https://gitlab.com/tezos/tezos/-/pipelines/2690710152 (commit 73a6a3d6).
+
+     Warning: the exact form ["master-<short-sha>"] is parsed by
+     [scripts/ci/detect_base_images_drift.sh], which checks that the
+     [master-ci-images] branch points at [<short-sha>]. Keep the literal shape
+     and the [let base_images_tag = "..."] spelling in sync with that script's
+     [sed] expression. *)
   let base_images_tag = "master-73a6a3d6"
 
   let make_img distro =
