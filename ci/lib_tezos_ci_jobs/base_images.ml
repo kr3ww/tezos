@@ -20,9 +20,6 @@ type compilation =
   | Amd64_only (* Built on amd64 runner *)
   | Arm64_only
     (* Built on arm64 runner. The image will be suffixed with -arm64 *)
-  | Emulated
-    (* Built on amd64 runners. Arm64 image is built using qumu.
-       Use 1 runner / 1 job to create one multi-arch image *)
   | Native
 (* Both amd64 and arm64 images are built on their respective native architectures
    Use 3 runners. 2 jobs for building the images, one job for merging the manifest
@@ -215,7 +212,6 @@ let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
     match compilation with
     | Amd64_only -> ("linux/amd64", [])
     | Arm64_only -> ("", [("TAGS", [Runner.Tag.show Gcp_arm64])])
-    | Emulated -> ("linux/amd64,linux/arm64", [])
     | Native ->
         ( "",
           [
@@ -223,7 +219,9 @@ let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
               [Runner.Tag.show Gcp_very_high_cpu; Runner.Tag.show Gcp_arm64] );
           ] )
   in
-  let emulated = extra_tags = [] in
+  (* [extra_tags] is empty only for [Amd64_only]: a single job on a fixed
+     runner. Otherwise the runner is picked per matrix cell from [TAGS]. *)
+  let single_runner = extra_tags = [] in
   docker_job
     ?image
     ~pre_script
@@ -240,7 +238,7 @@ let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
       @ extra_variables)
     ~script:[Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
     ~retry:Tezos_ci.dind_retry
-    ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
+    ~tag:(if single_runner then Gcp_very_high_cpu else Dynamic)
     ~parallel:(Matrix [matrix @ extra_tags])
 
 (* ── Base distribution jobs ─────────────────────────────────────────────── *)
@@ -322,8 +320,9 @@ let job_ci_release_based_images =
 (* This job is special: it bootstraps from the upstream docker:<version> image
    (not alpine-docker-ci itself) via [~image], installs gcloud on that image via
    [~pre_script], and builds no [FROM] base from this pipeline ([No_base], empty
-   IMAGE_PATH). Otherwise it is a standard [Emulated] multi-arch base-image job:
-   [~compilation:Emulated] produces the same PLATFORM/runner as it used before. *)
+   IMAGE_PATH). Otherwise it is a standard [Native] multi-arch base-image job:
+   each architecture is built on its own runner and the per-arch images are
+   merged by [job_docker_ci_based_images_merge]. *)
 let job_docker_ci_based_images =
   let docker_version = Images.Base_images.docker_version in
   base_image_job
@@ -336,7 +335,7 @@ let job_docker_ci_based_images =
         "export PATH=$PATH:/google-cloud-sdk/bin";
       ]
     ~matrix:[("RELEASE", [docker_version])]
-    ~compilation:Emulated
+    ~compilation:Native
     ~extra_variables:
       [
         ("GCLOUD_VERSION", "543.0.0");
@@ -351,6 +350,24 @@ let job_docker_ci_based_images =
       "Build alpine-docker-ci base images (bootstrapped from upstream docker)"
     ~only_if_changed:Files.alpine_docker_ci
     "images.alpine-docker-ci"
+
+(* Merge job for the natively-built alpine-docker-ci images. Runs on the
+   previously-published alpine-docker-ci image (which has gcloud), so it does not
+   need the upstream-docker bootstrap. A single [RELEASE] value is set as a plain
+   variable rather than a 1-cell matrix (cf. [job_rust_based_images_merge]). *)
+let job_docker_ci_based_images_merge =
+  docker_job
+    ~extra_variables:
+      [
+        ("RELEASE", Images.Base_images.docker_version);
+        ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/alpine-docker-ci");
+      ]
+    ~script:["scripts/ci/docker-merge-base-images.sh"]
+    ~__POS__
+    ~description:"Merge alpine-docker-ci base image manifests"
+    ~only_if_changed:Files.(merge_script @ alpine_docker_ci)
+    ~needs:[(Cacio.Job, job_docker_ci_based_images)]
+    "images.alpine-docker-ci.merge"
 
 (* ── Rust family ────────────────────────────────────────────────────────── *)
 
@@ -630,6 +647,7 @@ let () =
     [
       (Cacio.Auto, job_ci_release_based_images);
       (Cacio.Auto, job_docker_ci_based_images);
+      (Cacio.Auto, job_docker_ci_based_images_merge);
       (Cacio.Auto, job_debian_homebrew_based_images);
       (Cacio.Auto, job_jsonnet_based_images);
       (Cacio.Auto, job_rust_sdk_bindings_based_images);

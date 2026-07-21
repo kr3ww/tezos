@@ -3,10 +3,6 @@ set -eu
 
 DOCKERFILE=${1:?"Dockerfile missing"}
 
-# Must be >= qemu-v10.1.3: fixes openat2()-based tar extraction on emulated
-# aarch64 (tonistiigi/binfmt#285), which breaks with Ubuntu 26.04's newer tar.
-BINFMT_VERSION=10.2.3-68
-
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
 
@@ -15,24 +11,17 @@ gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:${RELEASE}-${LATE
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:${RELEASE}-${LATEST_TAG_GENERIC}"
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:${RELEASE}"
 
-# Native vs emulated build.
-# if we set the platform to only one architecture, we
-# add an additional information to the image label.
-# if we specify a platform for both, we install qemu
-# If we specify a $PLATFORM on the wrong host arch, we'll get an error
+# Native build only. All images are built on a runner of the matching
+# architecture; multi-arch images are assembled from per-arch builds by
+# docker-merge-base-images.sh.
+# If we set the platform to only one architecture, we add an additional
+# information to the image label.
+# If we specify a $PLATFORM on the wrong host arch, we'll get an error.
 case "${PLATFORM:-}" in
 "linux/amd64")
   # In case we only want to compile for one architecture.
   # This is a native compilation as the default runner is amd64
   : nop
-  ;;
-"linux/amd64,linux/arm64")
-  # Cross-platform emulator collection
-  # We cannot make this installation permanent inside the GitLab
-  # executor GCP image yet
-  # https://github.com/tonistiigi/binfmt/issues/75
-  # we assume we always compile using amd64 host and emulate arm64
-  docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
   ;;
 *)
   # Determine platform based on runner's tags
