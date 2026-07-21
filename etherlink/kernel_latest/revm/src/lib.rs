@@ -33,7 +33,7 @@ use tezos_evm_logging::{
 };
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_evm_inspectors::struct_logger::StructLogger;
-use tezosx_evm_inspectors::SharedTracer;
+use tezosx_evm_inspectors::TracerInspector;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
 
@@ -356,11 +356,10 @@ fn build_evm_inspector_context<'a, Host, R>(
     precompiles: EtherlinkPrecompiles,
     chain_id: u64,
     spec_id: SpecId,
-    inspector: SharedTracer,
     is_simulation: bool,
     is_cross_runtime: bool,
     alias_delegation: Option<Address>,
-) -> Result<EvmInspection<'a, Host, SharedTracer, R>, EvmRunError>
+) -> Result<EvmInspection<'a, Host, TracerInspector, R>, EvmRunError>
 where
     Host: StorageV1,
     R: Registry,
@@ -397,7 +396,7 @@ where
         error: Ok(()),
     };
     let mut evm = ctx
-        .build_mainnet_with_inspector(inspector)
+        .build_mainnet_with_inspector(TracerInspector)
         .with_precompiles(precompiles);
     install_etherlink_origin(&mut evm);
     if is_cross_runtime {
@@ -576,7 +575,14 @@ where
     let classify_native = (!is_cross_runtime).then_some(caller);
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
-    if let Some(tracer) = journal.evm.tracer() {
+    if journal.evm.has_tracer() {
+        // Capture the struct logger's identity up front: the `Evm` context
+        // borrows the journal (which owns the tracer) for the whole run.
+        let struct_logger_tx_hash = journal
+            .evm
+            .tracer()
+            .filter(|tracer| tracer.is_struct_logger())
+            .map(|tracer| tracer.transaction_hash());
         let precompiles =
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
         let mut evm_context = build_evm_inspector_context(
@@ -588,7 +594,6 @@ where
             precompiles,
             block_constants.chain_id.as_u64(),
             spec_id,
-            tracer,
             is_simulation,
             is_cross_runtime,
             alias_delegation,
@@ -634,13 +639,13 @@ where
             }
         }
 
-        if evm_context.inspector.is_struct_logger() {
+        if let Some(transaction_hash) = struct_logger_tx_hash {
             StructLogger::store_outcome(
                 evm_context.ctx.db_mut().host,
                 result.is_success(),
                 result.output(),
                 result.gas_used(),
-                evm_context.inspector.transaction_hash(),
+                transaction_hash,
             )?
         }
 
