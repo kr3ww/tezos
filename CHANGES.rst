@@ -104,6 +104,13 @@ Data Availability Layer (DAL)
 DAL node
 ~~~~~~~~
 
+- Fixed a crash of the DAL node's daemon after a restart when a slot published
+  shortly before the restart was attested at a shorter lag than the maximum
+  one: the cleanup of unattested slots mistook the slot's stale
+  ``waiting_attestation`` status, seeded at startup, for a broken invariant.
+  The cleanup now reconciles such statuses with the skip-list store before
+  failing.
+
 - Decoupled the storage lifetimes of slot payloads and shards. Shards are now
   always retained for a single, profile-independent period (about 150 levels);
   slot payloads of slot indices in the node's operator profile are retained

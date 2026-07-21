@@ -219,25 +219,63 @@ let remove_unattested_slots_and_shards ~prev_prev_proto_parameters
           let slot_id : Types.slot_id =
             {slot_level = published_level; slot_index}
           in
+          (* Slot exists but not attested. Drop shards immediately. Keep the
+             slot for operator slot indices, so the operator can still inspect
+             it; unattested slots at other slot indices are dropped with their
+             shards. *)
+          let drop_unattested_data () =
+            let* () = remove_shards store slot_id in
+            if Profile_manager.is_operator_slot profile_ctxt ~slot_index then
+              return_unit
+            else remove_slot store slot_id
+          in
           let*! status_result = Slot_manager.get_slot_status ~slot_id ctxt in
           match status_result with
           | Ok (`Attested _) -> return_unit
-          | Ok `Unattested ->
-              (* Slot exists but not attested. Drop shards immediately. Keep
-                 the slot for operator slot indices, so the operator can
-                 still inspect it; unattested slots at other slot indices
-                 are dropped with their shards. *)
-              let* () = remove_shards store slot_id in
-              if Profile_manager.is_operator_slot profile_ctxt ~slot_index then
-                return_unit
-              else remove_slot store slot_id
+          | Ok `Unattested -> drop_unattested_data ()
           | Ok `Unpublished | Error `Not_found ->
               (* Slot was never published/stored, nothing to clean up *)
               return_unit
-          | Ok `Waiting_attestation ->
-              tzfail
-                (Errors.Unexpected_slot_status
-                   {published_level; slot_id; status = `Waiting_attestation})
+          | Ok `Waiting_attestation -> (
+              (* The statuses cache may hold a stale [Waiting_attestation] for
+                 a slot whose attestation was in fact already decided. In
+                 particular, at startup, [Daemon.backfill_slot_statuses] seeds
+                 this status for every slot published less than
+                 [attestation_lag] levels before the head, including slots
+                 already attested at a shorter lag, whose decision level the
+                 crawler does not (re-)process after a restart. The skip-list
+                 store is authoritative, so consult it before concluding that
+                 the invariant is broken; [get_slot_status] cannot be used for
+                 that as it gives precedence to the cache. *)
+              let* skip_list_status =
+                Slot_manager.get_slot_status_from_skip_list ~slot_id ctxt
+              in
+              let repair_status status =
+                let*? () =
+                  Slot_manager.update_slot_header_status store slot_id status
+                in
+                let*! () =
+                  Event.emit_reconciled_slot_status_from_skip_list
+                    ~published_level
+                    ~slot_index
+                    ~status
+                in
+                return_unit
+              in
+              match skip_list_status with
+              | Some (`Attested _ as status) -> repair_status status
+              | Some (`Unattested as status) ->
+                  let* () = repair_status status in
+                  drop_unattested_data ()
+              | Some (`Unpublished | `Waiting_attestation) | None ->
+                  (* The skip list records no decision for this slot: the
+                     status cannot legitimately still be
+                     [Waiting_attestation] at [published_level + lag], so an
+                     invariant is genuinely broken. *)
+                  tzfail
+                    (Errors.Unexpected_slot_status
+                       {published_level; slot_id; status = `Waiting_attestation})
+              )
           | Error (`Other error) ->
               let*! () =
                 Event.emit_slot_header_status_storage_error

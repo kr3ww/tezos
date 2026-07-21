@@ -2234,6 +2234,162 @@ let test_attestations_encode_decode_multiple_lags ~__FILE__ =
   Log.info "Multi-lag encode/decode succeeded" ;
   unit
 
+(* Regression test for a fatal DAL-node crash on a stale
+   [Waiting_attestation] status; the scenario is adapted from the test of
+   tezos/tezos!22469, which fixes the same crash at its source (the startup
+   backfill).
+
+   At startup, [Daemon.backfill_slot_statuses] seeds status
+   [Waiting_attestation] for every slot published in the last
+   [attestation_lag] (the *maximum* lag) levels. With dynamic/multi-lag
+   attestations, a slot in that window may already have been attested at a
+   *shorter* lag: its skip-list cell was recorded at [pub + short_lag], a
+   level the crawler does not re-process after the restart, so the seeded
+   status is never updated. When the crawler reaches the max-lag deadline at
+   [pub + max_lag], [Block_handler.remove_unattested_slots_and_shards] finds
+   the stale [Waiting_attestation] and used to treat it as a fatal
+   [Unexpected_slot_status], tearing down the whole daemon (gossipsub + p2p +
+   RPC) while the metrics server keeps the process alive.
+
+   On a fresh node the [published_level >= first_seen_level] guard hides the
+   problem; it surfaces after a *restart* with a persisted store, where
+   [first_seen_level] is an old, low level.
+
+   The cleanup now reconciles such statuses with the skip-list store instead
+   of failing. The test checks that, after the restart, the node passes the
+   max-lag deadline emitting the [reconciled_slot_status_from_skip_list]
+   warning for the slot, reports the slot as attested at the short lag, and
+   keeps processing blocks. It fails while the bug is present. *)
+let test_cleanup_reconciles_stale_waiting_status (protocol : Protocol.t)
+    (dal_parameters : Dal_common.Parameters.t) (_cryptobox : Cryptobox.t)
+    (node : Node.t) (client : Client.t) (_bootstrap_key : string) : unit Lwt.t =
+  let {log_step} = init_logger () in
+  let short_lag, max_lag =
+    match dal_parameters.attestation_lags with
+    | [a; b] -> (a, b)
+    | _ ->
+        Test.fail
+          "This test requires attestation_lags = [short; max], got [%s]"
+          (dal_parameters.attestation_lags |> List.map string_of_int
+         |> String.concat "; ")
+  in
+  Check.((dal_parameters.attestation_lag = max_lag) int)
+    ~error_msg:"Expected attestation_lag (%L) = max lag (%R)" ;
+  (* We need the gap between the two lags to be large enough that the short-lag
+     cell ends up strictly below the crawler's restart point (head - 3), so it
+     is never re-processed after restart. *)
+  Check.((max_lag - short_lag >= 3) int)
+    ~error_msg:"Expected max_lag - short_lag (%L) >= %R" ;
+  let slot_size = dal_parameters.cryptobox.slot_size in
+  let index = 0 in
+
+  log_step "Bake one block, then start the producer DAL node early" ;
+  (* Starting the producer now keeps its [first_seen_level] small, so that
+     after the restart the [published_level >= first_seen_level] guard in
+     [remove_unattested_slots_and_shards] does not hide the bug. *)
+  let* () = bake_for client in
+  let producer = Dal_node.create ~name:"producer" ~node () in
+  let* () = Dal_node.init_config ~operator_profiles:[index] producer in
+  let* () = Dal_node.run ~wait_ready:true producer in
+
+  (* On U (025), [Apply.record_dal_content] discards the DAL content of any
+     attestation for a level within [attestation_lag] of protocol activation
+     (issue 8065), so publish only after baking past that window, otherwise
+     the short-lag attestation below is silently dropped. *)
+  let* () = bake_for ~count:max_lag client in
+
+  log_step "Publish a slot" ;
+  let* () = bake_for ~count:2 client in
+  let message = Helpers.make_slot ~slot_size "cleanup-stale-waiting" in
+  let* _ =
+    Helpers.publish_and_store_slot
+      client
+      producer
+      Constant.bootstrap1
+      ~index
+      message
+  in
+  let* lvl_publish = Client.level client in
+  (* The publication is included in the first block baked after injection. *)
+  let published_level = lvl_publish + 1 in
+
+  log_step "Attest the slot at the SHORT lag only" ;
+  (* The slot's only skip-list cell is therefore recorded at [published_level
+     + short_lag] and *not* at [published_level + max_lag]. *)
+  let* () = bake_for ~count:short_lag client in
+  let* () =
+    inject_dal_attestations_and_bake
+      ~protocol
+      ~lag_index:0
+      node
+      client
+      (Slots [index])
+      dal_parameters
+  in
+  (* Let the producer process the finalized block containing the attestation:
+     this stores the slot's skip-list cell. *)
+  let* () =
+    bake_until_processed ~level:(published_level + short_lag) client [producer]
+  in
+  let* () =
+    check_slot_status
+      ~__LOC__
+      producer
+      ~expected_status:(Dal_RPC.Attested short_lag)
+      ~check_attested_lag:`At_most
+      ~slot_level:published_level
+      ~slot_index:index
+  in
+
+  log_step "Advance the chain so that head = published_level + max_lag" ;
+  let head_restart = published_level + max_lag in
+  let* current_level = Client.level client in
+  Check.((current_level <= head_restart) int)
+    ~error_msg:"Expected head at most %R before advancing, got %L" ;
+  let* () = bake_for ~count:(head_restart - current_level) client in
+
+  log_step "Restart the producer DAL node (reusing its persisted store)" ;
+  (* The startup backfill re-marks the slot [Waiting_attestation] in the
+     in-memory statuses cache; the crawler resumes above [published_level +
+     short_lag], so only the cleanup at the max-lag deadline can fix it. *)
+  let* () = Dal_node.terminate producer in
+  let* () = Dal_node.run ~wait_ready:true producer in
+
+  log_step
+    "Bake until the cleanup at level %d reconciles the slot status with the \
+     skip list"
+  @@ (published_level + max_lag) ;
+  let crash_promise =
+    let* error = Dal_node.wait_for producer "dal_daemon_error.v0" Option.some in
+    Test.fail
+      "The DAL node's daemon crashed after restart (regression of the stale \
+       Waiting_attestation crash): %s"
+      (JSON.encode error)
+  in
+  let reconciled_promise =
+    Dal_node.wait_for
+      producer
+      "dal_reconciled_slot_status_from_skip_list.v0"
+      (fun e ->
+        if
+          JSON.(e |-> "published_level" |> as_int) = published_level
+          && JSON.(e |-> "slot_index" |> as_int) = index
+        then Some ()
+        else None)
+  in
+  (* head is at [published_level + max_lag]; finalized is [head - 2]. Baking
+     two more blocks makes the crawler process the finalized block at
+     [published_level + max_lag], where the cleanup checks the slot. *)
+  let* () = bake_for ~count:2 client in
+  let* () = Lwt.pick [crash_promise; reconciled_promise] in
+  check_slot_status
+    ~__LOC__
+    producer
+    ~expected_status:(Dal_RPC.Attested short_lag)
+    ~check_attested_lag:`At_most
+    ~slot_level:published_level
+    ~slot_index:index
+
 let register ~__FILE__ ~protocols =
   scenario_with_layer1_node
     ~__FILE__
@@ -2313,4 +2469,25 @@ let register ~__FILE__ ~protocols =
     use_mockup_node_for_getting_attestable_slots
     protocols ;
   test_attestations_encode_decode_single_lag ~__FILE__ protocols ;
-  test_attestations_encode_decode_multiple_lags ~__FILE__ protocols
+  test_attestations_encode_decode_multiple_lags ~__FILE__ protocols ;
+  test
+    ~__FILE__
+    ~uses:(fun _protocol -> [Constant.octez_dal_node])
+      (* Needs dynamic/multi-lag attestations, available from U (025). *)
+    ~supports:(Protocol.From_protocol 025)
+    ~tags:["attestation"; "cleanup"; "restart"; "crash"]
+    "DAL node: cleanup reconciles a stale waiting status from the skip list"
+    (fun protocol ->
+      with_layer1
+        ~attestation_threshold:1
+        ~prover:true
+        ~l1_history_mode:Default_with_refutation
+        ~parameters:
+          [
+            (["dal_parametric"; "attestation_lag"], `Float 6.);
+            (["dal_parametric"; "attestation_lags"], `A [`Float 2.; `Float 6.]);
+          ]
+        ~protocol
+        ~dal_enable:true
+        (test_cleanup_reconciles_stale_waiting_status protocol))
+    protocols

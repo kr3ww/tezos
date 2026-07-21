@@ -222,6 +222,17 @@ val get_slot_status :
   Node_context.t ->
   (Types.header_status, [Errors.other | Errors.not_found]) result Lwt.t
 
+(** [get_slot_status_from_skip_list ~slot_id ctxt] returns the attestation
+    status of [slot_id] as recorded in the skip-list cells store. It returns
+    [None] when the store has no cell for that slot (its attestation has not
+    been observed yet), or when the cell belongs to a protocol that does not
+    expose the status. Unlike {!get_slot_status}, it does not consult the
+    in-memory statuses cache, so it is not affected by stale cache entries. *)
+val get_slot_status_from_skip_list :
+  slot_id:Types.slot_id ->
+  Node_context.t ->
+  Types.header_status option tzresult Lwt.t
+
 (** [get_slot_shard store slot_id shard_index] returns the shard at
     index [shard_index] of the slot given by [slot_id].
 *)
