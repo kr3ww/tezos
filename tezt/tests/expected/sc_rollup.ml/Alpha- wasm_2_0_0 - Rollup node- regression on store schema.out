@@ -50,13 +50,6 @@ CREATE TABLE protocols (
 );
 CREATE INDEX idx_protocols_first_level
 ON protocols(first_level);
-CREATE TABLE dal_slots_headers (
-  block_hash VARCHAR(51) NOT NULL,
-  slot_index INTEGER NOT NULL,
-  published_level INTEGER NOT NULL,
-  slot_commitment VARCHAR NOT NULL,
-  PRIMARY KEY(block_hash, slot_index)
-);
 CREATE TABLE dal_slots_statuses (
   block_hash VARCHAR(51) NOT NULL,
   slot_index INTEGER NOT NULL,
@@ -79,4 +72,11 @@ ON l2_blocks(level);
 CREATE TABLE l2_levels (
   level INTEGER PRIMARY KEY,
   block_hash VARCHAR(51) NOT NULL
+);
+CREATE TABLE dal_slots_headers (
+  block_hash VARCHAR(51) NOT NULL,
+  slot_index INTEGER NOT NULL,
+  published_level INTEGER NOT NULL,
+  slot_commitment BLOB NOT NULL,
+  PRIMARY KEY(block_hash, slot_index)
 );
