@@ -203,6 +203,14 @@ let wait_for_lines_pruned node =
   wait_for node "zodal_lines_pruned.v0" (fun json ->
       Some JSON.(json |-> "count" |> as_int, json |-> "level" |> as_int))
 
+(** [wait_for_slot_cache_gc node] resolves once the node evicts at least one
+    slot's prover handle from its in-memory slot cache, returning the
+    [(count, level)] of that sweep: how many entries were evicted and the
+    retention floor they fell below (Gap 4). *)
+let wait_for_slot_cache_gc node =
+  wait_for node "zodal_slot_cache_gc.v0" (fun json ->
+      Some JSON.(json |-> "count" |> as_int, json |-> "level" |> as_int))
+
 (** [data_dir node] is the directory backing [node]; the line store lives under
     [data_dir/lines]. *)
 let data_dir node = node.persistent_state.data_dir

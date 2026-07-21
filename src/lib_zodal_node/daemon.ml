@@ -752,12 +752,19 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     in
     List.iter
       (fun (slot_index, pc) ->
-        if is_registered pc then
+        if is_registered pc then (
           Published_commitments.add
             published
             ~level:finalized_level
             ~slot_index
-            pc)
+            pc ;
+          (* Stamp a produced slot's cached prover handle with the level it is now
+             seen published at, so {!Slot_cache.gc} can age it out (Gap 4). A no-op
+             for a slot this node did not produce (not in the cache). *)
+          Slot_cache.set_published_level
+            cache
+            pc.Cryptobox.commitment
+            finalized_level))
       bundles ;
     (* Publish the finalized level as the single source of truth read by the
        gossip validation hook ([Message_validation.validate] derives its own
@@ -770,15 +777,30 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
       Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
     in
     (* Keep a bundle for a slot this node {e produced} (its commitment is still in
-       the {!Slot_cache}, which is never GC'd) past the short gossip floor, so the
-       producer can still resolve [(level, index) -> commitment] and serve the
-       slot's page proof when a DAL-page refutation game reaches back for it (step
-       15). See {!Published_commitments.gc} / {!Window.skip_list_cell_retention}. *)
+       the {!Slot_cache}) past the short gossip floor, so the producer can still
+       resolve [(level, index) -> commitment] and serve the slot's page proof when
+       a DAL-page refutation game reaches back for it (step 15). The cache is now
+       bounded ([Slot_cache.gc] below), so the retained bundles are bounded with it
+       — this [~keep] no longer pins them for the node's whole lifetime (Gap 4). *)
     Published_commitments.gc
       published
       ~below_level:bundle_floor
       ~keep:(fun (bundle : Cryptobox.publication_commitment) ->
         Option.is_some (Slot_cache.find cache bundle.Cryptobox.commitment)) ;
+    (* Evict produced/reconstructed prover handles past the refutation-window floor
+       (Gap 4): the {!Slot_cache} previously grew one square per produced slot for
+       the node's lifetime. Sized like [line_retention], so a handle is dropped
+       exactly when the lines that could reconstruct it are also pruned — past this
+       floor the slot is out of the serving window. Logged at Notice (memory held). *)
+    let slot_cache_floor =
+      Int32.sub finalized_level (Window.slot_cache_retention ~attestation_lag)
+    in
+    let evicted = Slot_cache.gc cache ~below_level:slot_cache_floor in
+    let* () =
+      if evicted > 0 then
+        Event.emit Event.slot_cache_gc (evicted, slot_cache_floor)
+      else return_unit
+    in
     Published_proof_vectors.gc proof_vecs ~below_level:bundle_floor ;
     (* On-disk GC of the line store: prune below the {e line-retention} floor,
        deliberately far older than [bundle_floor] (see {!Window.line_retention}).

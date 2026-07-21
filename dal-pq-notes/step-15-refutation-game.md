@@ -364,15 +364,18 @@ DAL-page refutation game test`.
 
 ### Remaining debt (booked, out of step-15 scope)
 
-- **Unbounded producer retention.** `Slot_cache` was already never GC'd
-  (pre-existing), and the `~keep` retention above now keeps the matching bundles
-  "forever" too. Disk is unaffected (both are in-memory); memory grows ~one square
-  encoding per produced slot over the node's lifetime. Should be **bounded to the
-  refutation window** (profile-dependent), the exact counterpart of KZG's
-  `operator_slot_storage_period` — see the retention TODO in
-  `src/lib_zodal_node/window.ml`. The new `Skip_list_cell_store` is already bounded
-  (GC on `Window.skip_list_cell_retention`, ≈150 levels; ~1–7 MB depending on
-  `number_of_slots`).
+- **Unbounded producer retention → RESOLVED (Gap 4).** `Slot_cache` is now GC'd:
+  each entry is stamped with its slot's published level (by the daemon when it
+  first sees the slot on L1, or at add time for a reconstructed entry) and evicted
+  once that level falls below the `Window.slot_cache_retention` floor (sized like
+  `line_retention`/`skip_list_cell_retention`, ≈150 levels — the refutation
+  window), the counterpart of KZG's `operator_slot_storage_period`. The `~keep`'d
+  bundles follow the (now bounded) cache, so they are bounded too. Memory is thus
+  capped at ~one refutation-window of produced squares instead of growing for the
+  node's lifetime. Test: `test_prune_old_slot_cache` (a produced slot's handle is
+  evicted past the floor, event `slot_cache_gc`). A tighter bound (small hot cache
+  + reconstruct older slots from the on-disk line store, now that Gap 2 is wired)
+  remains a possible follow-up.
 - **Gap 2 — producer-only serving → RESOLVED.** Page content/proof (layer a) is
   now served by any node that holds enough of the slot's lines, not just the
   producer: on a `Slot_cache` miss the serving path reconstructs the prover handle

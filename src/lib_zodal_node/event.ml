@@ -317,6 +317,21 @@ let lines_pruned_failed =
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
+(* In-memory retention of the produced/reconstructed slot cache, logged at Notice
+   alongside {!lines_pruned}: it is network-visible operational state (how much
+   memory the node holds in prover handles), evicted on each finalized head at the
+   [Window.slot_cache_retention] floor (steps 14-15, Gap 4). *)
+let slot_cache_gc =
+  declare_2
+    ~section
+    ~name:"zodal_slot_cache_gc"
+    ~msg:
+      "evicted {count} slot(s) with published level below {level} from the \
+       in-memory slot cache"
+    ~level:Notice
+    ("count", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
 let proof_vecs_stored =
   declare_2
     ~section

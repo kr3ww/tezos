@@ -28,9 +28,14 @@ type t
 
 val create : unit -> t
 
-(** [add cache entry] caches [entry] under its commitment
-    ([entry.publication_commitment.commitment]). *)
-val add : t -> entry -> unit
+(** [add ?published_level cache entry] caches [entry] under its commitment
+    ([entry.publication_commitment.commitment]). [published_level] is the L1 level
+    the slot was published at, used by {!gc} to age the entry out; omit it when the
+    level is not yet known (a producer caches the slot before its
+    [Publish_commitment] lands — the level is then stamped by
+    {!set_published_level}), pass it when it is (a reconstructed entry, see
+    {!Rpc_server}). *)
+val add : ?published_level:int32 -> t -> entry -> unit
 
 (** [find cache commitment] is the cached entry whose row-root is [commitment],
     if any. The page-serving RPC ({!Rpc_server.get_slot_pages_handler}), which is
@@ -40,3 +45,20 @@ val add : t -> entry -> unit
     level is honoured and the serve is unambiguous even when the producer holds
     several slots at the same index across the attestation window. *)
 val find : t -> Cryptobox.commitment -> entry option
+
+(** [set_published_level cache commitment level] stamps the entry cached under
+    [commitment] with the L1 [level] its slot was published at, so {!gc} can age it
+    out. A no-op if no entry is cached under [commitment] or one is already
+    stamped: an entry is published at exactly one level, and the daemon calls this
+    once, when it first observes the slot on L1. *)
+val set_published_level : t -> Cryptobox.commitment -> int32 -> unit
+
+(** [gc cache ~below_level] drops every cached entry whose slot was published at a
+    level strictly below [below_level], returning how many were dropped. Entries
+    not yet stamped with a published level ({!set_published_level}) are kept — a
+    just-encoded, not-yet-published slot must not be evicted before it is even
+    disseminated. Called each finalized head at the refutation-window floor
+    ({!Window.slot_cache_retention}): past it, the producer no longer holds the
+    prover handle in memory and serves (if at all) by reconstructing from the line
+    store, which is retained for the same window. *)
+val gc : t -> below_level:int32 -> int

@@ -91,7 +91,9 @@ let resolve_entry cryptobox store cache (pc : Cryptobox.publication_commitment)
       in
       match reconstruction with
       | Amplificator.Reconstructed entry ->
-          Slot_cache.add cache entry ;
+          (* Cache with the level known, so it ages out with the producer's
+             handles (Gap 4) rather than lingering as an un-stamped entry. *)
+          Slot_cache.add ~published_level:slot_level cache entry ;
           return entry
       | Amplificator.Reconstruction_failed msg ->
           failwith

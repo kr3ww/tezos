@@ -54,3 +54,13 @@ val line_retention : attestation_lag:int -> int32
     rollup [challenge_window] longer than this ages out cells the walk still
     needs. *)
 val skip_list_cell_retention : attestation_lag:int -> int32
+
+(** [slot_cache_retention ~attestation_lag] is how many finalized levels a
+    produced (or reconstructed) slot's prover handle is kept in the in-memory
+    {!Slot_cache} before {!Slot_cache.gc} evicts it (steps 14-15, Gap 4). Sized
+    like {!skip_list_cell_retention} / {!line_retention} (≈ 150 levels), so the
+    handle outlives attestation and is available for the same window as the lines
+    that could otherwise reconstruct it; past this floor both are gone and the
+    slot is out of the serving window. Bounds the cache, which previously grew one
+    square per produced slot for the node's whole lifetime. *)
+val slot_cache_retention : attestation_lag:int -> int32

@@ -90,3 +90,21 @@ let line_retention ~attestation_lag =
    size. *)
 let skip_list_cell_retention ~attestation_lag =
   Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
+
+(* How many finalized levels a produced (or reconstructed) slot's prover handle is
+   kept in the in-memory {!Slot_cache} (steps 14-15, Gap 4 — see
+   [dal-pq-notes/step-15-refutation-game.md]). The handle serves the slot's pages
+   and page proofs; a refutation game reaches back across the confirmed history, so
+   like [skip_list_cell_retention] it must outlive attestation. Sized the same
+   ([line_retention] magnitude, ~150), so the handle is available for exactly as
+   long as the lines that could otherwise reconstruct it (step 13 / Gap 2) — past
+   this floor both are gone and the slot is out of the serving window.
+
+   Without this the cache grew one square per produced slot for the node's whole
+   lifetime (the Gap-4 leak). PoC limit (booked, zoda-agents §2): a rollup
+   [challenge_window] longer than this would age out a handle the honest operator
+   still needs to defend a page; a tighter bound (small hot cache + reconstruct
+   older slots from the on-disk line store, now that Gap 2 is wired) is a possible
+   follow-up. *)
+let slot_cache_retention ~attestation_lag =
+  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)

@@ -530,6 +530,81 @@ let test_prune_old_lines protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* Steps 14-15, Gap 4 — the in-memory {!Slot_cache} of produced slots is bounded.
+   A producer's prover handle for a slot is kept only for a retention window
+   ([Window.slot_cache_retention]) and evicted afterwards, rather than growing one
+   square per produced slot for the node's whole lifetime.
+
+   Producer A encodes and publishes a slot; A observes it on L1 (which stamps the
+   cached handle with its published level) and can serve its pages while the handle
+   is cached. We then bake past the retention floor and assert A emits a
+   [slot_cache_gc] eviction for that slot — the handle is dropped, so memory is
+   bounded. (Past this floor the slot's lines are pruned too, so the slot is simply
+   out of the serving window — the same window the layer-(b) cells use.) Modelled
+   on {!test_prune_old_lines}, which does the same for the on-disk line store. *)
+let test_prune_old_slot_cache protocol =
+  let open Lwt.Syntax in
+  let slot_size = 3840 in
+  let page_size = 15 in
+  let* node, client = init_layer1_with_dal ~slot_size protocol in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let attestation_lag =
+    JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+  in
+  (* Mirror of {!Window.slot_cache_retention} (a tezt cannot read the node's
+     constants): [max (attestation_lag + validation_slack) shard_retention_period]. *)
+  let slot_cache_retention = max (attestation_lag + 4) 150 in
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 slot_content
+  in
+  (* A broadcasts the lines right after it processes the finalized publish block —
+     the same point at which it stamps the cached handle with the published level,
+     so once [broadcast] resolves the handle is both cached and stampable/evictable. *)
+  let broadcast = Zodal_node.wait_for_broadcast_lines dal_a in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* _nb_lines = broadcast in
+  (* While the handle is cached (well within the retention window), A serves the
+     slot's pages from it — so there is a real handle to evict below. *)
+  let* pages =
+    Zodal_node.get_slot_pages
+      dal_a
+      ~published_level:(Int32.of_int published_level)
+      ~slot_index:0
+  in
+  Check.(
+    (List.length pages = slot_size / page_size)
+      int
+      ~error_msg:"expected A to serve %R pages from the cached handle, got %L") ;
+  (* Register the eviction waiter before baking past the retention floor. *)
+  let evicted = Zodal_node.wait_for_slot_cache_gc dal_a in
+  let* () =
+    Client.bake_until_level
+      ~target_level:(published_level + slot_cache_retention + 6)
+      client
+  in
+  let* count, _floor = evicted in
+  Log.info "producer A evicted %d cached slot handle(s) from memory" count ;
+  Check.((count >= 1) int)
+    ~error_msg:"expected A to evict at least %R cached slot handle, got %L" ;
+  Zodal_node.terminate dal_a
+
 (* End-to-end Seam 1 (dal-pq-notes/attestation-interface.md): subscriber B
    receives all 128 lines of a published slot over gossip, and its streaming
    [GET /profiles/<pkh>/monitor/attestable_slots] RPC then reports an
@@ -3043,6 +3118,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_prune_old_lines
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node bounds its in-memory slot cache"
+    ~tags:["zodal"; "dal"; "cache"; "prune"; "gc"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_prune_old_slot_cache
     protocols ;
   Protocol.register_test
     ~__FILE__
