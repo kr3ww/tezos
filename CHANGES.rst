@@ -98,6 +98,21 @@ Data Availability Layer (DAL)
 DAL node
 ~~~~~~~~
 
+- Fixed a watcher lifecycle ordering bug in the
+  ``GET /profiles/<pkh>/monitor/attestable_slots`` RPC: the per-PKH
+  watcher entry was acquired before the backfill payload was computed,
+  so a client disconnect during backfill computation left the watcher
+  permanently owned. The ``may_notify_*`` callbacks then continued
+  doing committee and shard work for that delegate on every relevant
+  event, for the lifetime of the node. The fix computes the backfill
+  first and acquires the watcher only afterwards, so no async
+  operations remain between acquisition and Resto's stream
+  registration. As a side-effect, live events that arrive during
+  backfill computation (typically a few milliseconds) for levels above
+  the backfill ceiling are not delivered to the newly created stream;
+  this is the same kind of narrow race that the existing L+1 backfill
+  extension already accounts for.
+
 - Decoupled the storage lifetimes of slot payloads and shards. Shards are now
   always retained for a single, profile-independent period (about 150 levels);
   slot payloads of slot indices in the node's operator profile are retained
