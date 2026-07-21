@@ -4833,32 +4833,34 @@ let test_valid_dispute_dissection =
      ended. *)
   cement [c31; c32] ~fail:"Attempted to cement a disputed commitment"
 
-(** End-to-end reproduction of the block validation plugin mitigation,
-    mirroring the protocol-unit test
-    [test_multitick_proof_forces_indefensible_final_move] in
-    [src/proto_alpha/lib_protocol/test/unit/test_sc_rollup_game.ml].
+(** A refutation [Proof] move is only legal on a single-tick section of the
+    dissection. Playing it on a multi-tick section must never advance the game —
+    otherwise the game collapses into an indefensible [Final_move] that times
+    out to [Draw], slashing the honest defender.
 
-    A [Proof] move submitted while the game is still [Dissecting] over a
-    section whose tick distance is greater than one must be rejected. The
-    (unfixed) protocol instead collapses that error to [false] and stores a
-    [Final_move], which is indefensible for the honest opponent: a [Final_move]
-    timeout resolves to [Draw], and [Draw] removes BOTH stakes — slashing the
-    honest defender.
+    The move passes mempool validation on every protocol ([validate_operation]
+    does not run the game logic), so it is injected. We then apply it with
+    [preapply/operations] — the protocol apply path, WITHOUT the block-validation
+    plugin — to expose the protocol's own verdict on the same multi-tick move
+    (here [choice = 0], the wide first section of the initial dissection):
 
-    The mitigation lives in the block validation plugin
-    ([src/proto_alpha/lib_plugin/block_validation.ml],
-    [Sc_rollup_proof_on_multi_tick_section_during_dissecting]). The plugin runs
-    at block construction/validation, NOT in the mempool, so the offending
-    operation is still accepted by [validate_operation] (that acceptance is the
-    bug). This test therefore checks the realistic baker behaviour: the
-    operation is injected successfully (it passes mempool validation), but the
-    plugin refuses it at block construction, so it never makes it into a block
-    and the game stays [Dissecting]. *)
-let test_multitick_proof_rejected_by_plugin =
-  test_forking_scenario ~variant:"multi-tick proof rejected by plugin"
+    - on alpha the protocol REFUSES it up front, on the section's tick distance:
+      apply fails with [Proof_unexpected_section_size] (registered id
+      [Dissection_unexpected_section_size]), before the proof is even examined —
+      so the throwaway proof used here never matters;
+    - on the frozen protocols (024, 025) the protocol does NOT reject it on the
+      distance: it silently proceeds to evaluate the proof (which fails here on
+      the throwaway proof). The distance violation is ignored at the protocol
+      level — the bug the frozen protocols carry — and only the block-validation
+      plugin keeps the move out of blocks.
+
+    On every protocol an honest baker therefore never bakes the operation and
+    the game stays [Dissecting]. *)
+let test_multitick_proof_rejected =
+  test_forking_scenario ~variant:"multi-tick proof rejected"
   @@
   fun client
-      _node
+      node
       protocol
       ~sc_rollup
       ~operator1
@@ -4882,8 +4884,8 @@ let test_multitick_proof_rejected_by_plugin =
   let source = operator2 in
   let opponent = operator1.public_key_hash in
   (* Open the game between the conflicting commitments c32 (player) and c31
-     (opponent). It is now in the [Dissecting] phase over the initial wide
-     section [0; number_of_ticks], so choice=0 selects a multi-tick section. *)
+     (opponent). It enters the [Dissecting] phase over a wide initial section,
+     so [choice = 0] targets a multi-tick section. *)
   let* () =
     start_refute
       client
@@ -4893,62 +4895,88 @@ let test_multitick_proof_rejected_by_plugin =
       ~player_commitment_hash:c32
       ~opponent_commitment_hash:c31
   in
-  (* Build the offending operation: a [Proof] move on choice 0. The proof is
-     structurally well-formed (so it parses and is accepted by the mempool)
-     but its contents are irrelevant — the plugin's distance guard
-     short-circuits before the proof is ever examined. A minimal valid proof
-     is just a (hex) [pvm_step] with the optional [input_proof] omitted. *)
+  (* Build the multi-tick [Proof] move on choice 0. The proof is a throwaway
+     (a hex [pvm_step] with no [input_proof]): on alpha the move is refused on
+     the section's tick distance before the proof is ever inspected, so its
+     content is irrelevant. *)
   let proof = `O [("pvm_step", `String "00")] in
   let refutation = M.Move {choice_tick = 0; refutation_step = Proof proof} in
-  let op =
+  let manager_op =
     M.make ~source @@ M.sc_rollup_refute ~sc_rollup ~opponent ~refutation ()
   in
-  (* The operation passes mempool validation (this acceptance is precisely the
-     bug the plugin mitigates), so injection succeeds. *)
-  let* (`OpHash oph) = M.inject [op] client in
+  let* op = M.operation [manager_op] client in
+  (* The operation passes mempool validation on every protocol, so injection
+     succeeds. *)
+  let* (`OpHash oph) = Operation.inject op client in
   Log.info "injected refutation %s" oph ;
-  (* Sanity: the operation is a *validated* mempool candidate. This proves the
-     mempool accepts it (it cannot run the game-state check — no context), so
-     if it does not end up in the block, that is an active decision of the
-     baker's block-validation filter, not because the op was lost or refused
-     upstream. *)
-  let* pending =
-    Client.RPC.call client
-    @@ RPC.get_chain_mempool_pending_operations ~validated:true ()
+  (* Apply on top of the head with [preapply/operations]: it runs the protocol
+     apply path but NOT the block-validation plugin, exposing the protocol's own
+     verdict on the move. *)
+  let* signature = Operation.sign ~protocol op client in
+  let preapply_input =
+    Operation.make_preapply_operation_input ~protocol ~signature op
   in
-  let validated_hashes =
-    List.map
-      (fun op -> JSON.(op |-> "hash" |> as_string))
-      JSON.(pending |-> "validated" |> as_list)
+  let* response =
+    Node.RPC.(
+      call_json
+        node
+        (post_chain_block_helpers_preapply_operations
+           ~data:(Data (`A [preapply_input]))
+           ()))
   in
   Check.(
-    (List.mem oph validated_hashes = true)
-      bool
-      ~error_msg:
-        "the operation is not a validated mempool candidate; the test cannot \
-         conclude the baker actively filtered it.") ;
-  let* () = Client.bake_for_and_wait client in
-  (* The block validation plugin must refuse the operation: it must NOT
-     be included in the baked block. *)
-  let* head = Client.RPC.call client @@ RPC.get_chain_block () in
-  let manager_ops = JSON.(head |-> "operations" |=> 3 |> as_list) in
-  let included =
-    List.exists
-      (fun op -> String.equal oph JSON.(op |-> "hash" |> as_string))
-      manager_ops
+    (response.code = 200)
+      int
+      ~error_msg:"preapply returned HTTP %L, expected %R.") ;
+  let op_result =
+    JSON.(
+      response.body |=> 0 |-> "contents" |=> 0 |-> "metadata"
+      |-> "operation_result")
+  in
+  let status = JSON.(op_result |-> "status" |> as_string) in
+  let error_ids =
+    List.map
+      (fun e -> JSON.(e |-> "id" |> as_string))
+      JSON.(op_result |-> "errors" |> as_list)
   in
   Log.info
-    "validated mempool candidate=%b, included in block=%b"
-    (List.mem oph validated_hashes)
-    included ;
+    "preapply status=%s errors=[%s]"
+    status
+    (String.concat "; " error_ids) ;
+  let refused_on_distance =
+    List.exists
+      (fun id -> id =~ rex "Dissection_unexpected_section_size")
+      error_ids
+  in
+  (* The multi-tick move fails to apply on every protocol (so it never advances
+     the game), but the REASON is exactly what the fix changes. *)
   Check.(
-    (included = false)
-      bool
-      ~error_msg:
-        "the multi-tick Proof operation should have been refused by the block \
-         validation plugin, but it was included in the block.") ;
-  (* And the game must still be [Dissecting] — the move did not collapse it
-     into an indefensible [Final_move]. *)
+    (status = "failed")
+      string
+      ~error_msg:"preapply: expected the move to fail (status %R), got %L.") ;
+  (if Protocol.number protocol >= 026 then
+     (* alpha: refused up front on the section's tick distance. *)
+     Check.(
+       (refused_on_distance = true)
+         bool
+         ~error_msg:
+           "alpha: the multi-tick Proof move must be refused by the protocol \
+            with Dissection_unexpected_section_size; see the logged errors.")
+   else
+     (* frozen (024, 025): the protocol ignores the distance violation and
+        proceeds to the proof, so the distance error must not appear. *)
+     Check.(
+       (refused_on_distance = false)
+         bool
+         ~error_msg:
+           "frozen protocol: the multi-tick move must not be rejected by the \
+            protocol on the distance check; see the logged errors.")) ;
+  (* Bake: whatever each protocol does with the move (on alpha the failed
+     operation is baked but backtracked; on the frozen protocols it never lands
+     in a block), an honest baker must leave the game untouched. *)
+  let* () = Client.bake_for_and_wait client in
+  (* The game is untouched — still [Dissecting], not collapsed into a
+     [Final_move]. *)
   let* games =
     Client.RPC.call client
     @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_staker_games
@@ -4962,8 +4990,6 @@ let test_multitick_proof_rejected_by_plugin =
       (JSON.as_list games)
   in
   Log.info "ongoing games for player = [%s]" (String.concat "; " kinds) ;
-  (* The game must still exist (otherwise the [Dissecting] check below would be
-     vacuously true). *)
   Check.(
     (List.length kinds = 1)
       int
@@ -9570,12 +9596,19 @@ let register ~protocols =
   test_rollup_list protocols ~kind:"wasm_2_0_0" ;
   test_dal_commitment_with_pre_genesis_attested_levels protocols ;
   test_valid_dispute_dissection ~kind:"arith" protocols ;
-  test_multitick_proof_rejected_by_plugin
+  (* The multi-tick Proof move is rejected on every protocol from 024 on, but
+     by a different mechanism (protocol on alpha, plugin on the frozen 024/025);
+     the test asserts the mechanism-specific observable per protocol. *)
+  test_multitick_proof_rejected
     ~kind:"arith"
     (List.filter (fun p -> Protocol.number p >= 024) protocols) ;
+  (* The one-operation-per-game rule only exists in the block-validation plugin
+     of the frozen protocols (024, 025); on alpha it no longer applies. *)
   test_one_refutation_operation_per_game_per_block
     ~kind:"arith"
-    (List.filter (fun p -> Protocol.number p >= 024) protocols) ;
+    (List.filter
+       (fun p -> Protocol.number p >= 024 && Protocol.number p <= 025)
+       protocols) ;
   test_refutation_reward_and_punishment protocols ~kind:"arith" ;
   test_timeout ~kind:"arith" protocols ;
   test_no_cementation_if_parent_not_lcc_or_if_disputed_commit
