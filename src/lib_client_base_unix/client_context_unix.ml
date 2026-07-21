@@ -48,6 +48,27 @@ class unix_wallet ~base_dir ~password_filename : Client_context.wallet =
         base_dir
         (String.map (function ' ' -> '_' | c -> c) alias_name ^ "s")
 
+    (* Legacy on-disk filenames for aliases that have been renamed. Reads fall
+       back to the old file when the current one is absent; writes always target
+       the current name, so a wallet is migrated to the new name on first write.
+       The "implicit account repr" alias was formerly named "public key hash",
+       whose file was [public_key_hashs]. *)
+    method private legacy_filename alias_name =
+      match alias_name with
+      | "implicit account repr" ->
+          Some (Filename.concat base_dir "public_key_hashs")
+      | _ -> None
+
+    (* Path to read [alias_name] from: the current file if it exists, otherwise
+       a legacy file if one exists, otherwise the (absent) current file. *)
+    method private read_filename alias_name =
+      let filename = self#filename alias_name in
+      if Sys.file_exists filename then filename
+      else
+        match self#legacy_filename alias_name with
+        | Some legacy when Sys.file_exists legacy -> legacy
+        | _ -> filename
+
     method get_base_dir = base_dir
 
     method with_lock : type a. (unit -> a Lwt.t) -> a Lwt.t =
@@ -86,7 +107,7 @@ class unix_wallet ~base_dir ~password_filename : Client_context.wallet =
         string -> default:a -> a Data_encoding.encoding -> a tzresult Lwt.t =
       fun alias_name ~default encoding ->
         let open Lwt_result_syntax in
-        let filename = self#filename alias_name in
+        let filename = self#read_filename alias_name in
         if not (Sys.file_exists filename) then return default
         else
           let* json =
@@ -127,7 +148,7 @@ class unix_wallet ~base_dir ~password_filename : Client_context.wallet =
     method last_modification_time : string -> float option tzresult Lwt.t =
       let open Lwt_result_syntax in
       fun alias_name ->
-        let filename = self#filename alias_name in
+        let filename = self#read_filename alias_name in
         let*! exists = Lwt_unix.file_exists filename in
         if exists then
           let* stat = Error_monad.catch_s (fun () -> Lwt_unix.stat filename) in

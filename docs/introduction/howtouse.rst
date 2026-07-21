@@ -304,7 +304,7 @@ To check the account (also called a contract) for Alice has been created::
       $ octez-client list known contracts
 
 You will notice that the client data directory (by default, ``~/.tezos-client``) has been populated with
-3 files ``public_key_hashs``, ``public_keys`` and ``secret_keys``.
+3 files ``implicit_account_reprs``, ``public_keys`` and ``secret_keys``.
 The content of each file is in JSON and keeps the mapping between
 aliases (e.g., ``alice``) and the kind of keys indicated by the name
 of each file.

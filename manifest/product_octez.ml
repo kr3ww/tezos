@@ -5359,7 +5359,7 @@ let octez_client_base_unix =
 
 let _octez_client_base_unix_tests =
   tezt
-    ["test_mockup_wallet"]
+    ["test_mockup_wallet"; "test_wallet_legacy_filename"]
     ~path:"src/lib_client_base_unix/test"
     ~opam:"octez-shell-libs"
     ~with_macos_security_framework:true

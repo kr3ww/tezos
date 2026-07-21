@@ -113,7 +113,7 @@ let load_consensus_key_mapping t ~client =
   List.map
     (fun e ->
       let name = JSON.(e |-> "name" |> as_string) in
-      let public_key_hash = JSON.(e |-> "public_key_hash" |> as_string) in
+      let public_key_hash = JSON.(e |-> "implicit_account_repr" |> as_string) in
       let consensus_public_key_hash =
         JSON.(e |-> "consensus_public_key_hash" |> as_string)
       in

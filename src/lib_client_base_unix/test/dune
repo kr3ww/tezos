@@ -20,7 +20,7 @@
   -open Tezos_base.TzPervasives
   -open Tezos_base_test_helpers
   -open Octez_alcotezt)
- (modules test_mockup_wallet))
+ (modules test_mockup_wallet test_wallet_legacy_filename))
 
 (executable
  (name main)
