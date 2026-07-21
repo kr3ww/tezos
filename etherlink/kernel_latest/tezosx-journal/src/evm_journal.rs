@@ -145,6 +145,12 @@ impl EvmJournal {
         // backtracked Michelson operation to drop accumulated EVM state,
         // but a later CRAC in the same operation must still observe the
         // same block — wiping it here would re-zero those observables.
+        //
+        // `tracer` is likewise NOT reset: tracing targets the whole
+        // operation's fake transaction, so a later CRAC in the same
+        // operation must keep recording, and frames recorded before the
+        // backtrack stay in the trace (reverted frames are kept, as in
+        // geth's callTracer).
     }
 
     pub fn enable_debug_precompiles(&mut self) {

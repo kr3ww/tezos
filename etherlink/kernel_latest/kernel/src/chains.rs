@@ -795,6 +795,12 @@ impl TezosXChainConfig {
             block_constants.evm_runtime_block_constants.clone(),
         );
         journal.set_http_trace_enabled(http_trace_enabled);
+        crate::apply::route_crac_tracer_to_journal(
+            &mut journal,
+            tracer_input,
+            block_in_progress.number,
+            &self.spec_id,
+        );
         let result = apply_tezos_operation(
             &self.michelson_chain_id,
             block_in_progress,

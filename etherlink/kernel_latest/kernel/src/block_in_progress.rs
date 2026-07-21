@@ -685,7 +685,7 @@ impl BlockInProgress {
     fn register_crac_evm_transaction<Host>(
         &mut self,
         host: &mut Host,
-        effect: EvmCracEffect,
+        mut effect: EvmCracEffect,
         tracer_input: Option<TracerInput>,
     ) -> Result<(), anyhow::Error>
     where
@@ -766,12 +766,28 @@ impl BlockInProgress {
                     if input.config.with_logs {
                         trace.add_logs(Some(effect.logs.clone()));
                     }
-                    if let Err(e) = flush_call_traces(host, &[trace], &trace_hash) {
-                        log!(
-                            Debug,
-                            "Failed to flush call traces for cross-runtime call tx: {:?}",
-                            e
-                        );
+                    match &mut effect.tracer {
+                        Some(tracer) => {
+                            // The journal's tracer recorded the operation's
+                            // EVM legs under the pre-opened synthetic root;
+                            // swap the placeholder for the envelope and
+                            // flush the whole trace in one batch (exactly
+                            // one depth-0 entry, as the node-side block zip
+                            // requires).
+                            tracer.finish_incoming_nac_root(host, trace, &trace_hash);
+                        }
+                        None => {
+                            // No shared tracer was installed (onlyTopCall):
+                            // the childless envelope is the whole trace.
+                            if let Err(e) = flush_call_traces(host, &[trace], &trace_hash)
+                            {
+                                log!(
+                                    Debug,
+                                    "Failed to flush call traces for cross-runtime call tx: {:?}",
+                                    e
+                                );
+                            }
+                        }
                     }
                 }
                 Some(TracerInput::StructLogger(_)) => {
@@ -1042,6 +1058,7 @@ mod tests {
             logs: Vec::new(),
             source: H160::zero(),
             gas_used: U256::from(gas_used),
+            tracer: None,
         }
     }
 
