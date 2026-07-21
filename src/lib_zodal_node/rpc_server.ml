@@ -61,6 +61,52 @@ let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
   let shutdown () = Lwt_watcher.shutdown stopper in
   Tezos_rpc.Answer.return_stream {next; shutdown}
 
+(* Resolve the prover handle ({!Slot_cache.entry}) for the slot published at
+   [(slot_level, slot_index)] with on-chain publication bundle [pc], for the
+   page-serving RPCs below.
+
+   - If this node {e produced} the slot, its handle is already in the
+     {!Slot_cache} (keyed by the durable commitment [pc.commitment]).
+   - Otherwise (Gap 2) the node reconstructs it from the lines it {e received} on
+     gossip and persisted in [store] ({!Amplificator.reconstruct_entry}), and
+     caches the result so the many page/proof fetches a rollup makes for one slot
+     reconstruct it only once (the reconstruct is an O(square) FFI decode+encode).
+
+   Fails if the node holds neither the prover handle nor enough lines to
+   reconstruct a dimension — the honest rollup operator must therefore hold (or
+   have amplified, step 13) the slot's lines before it can defend a page. *)
+let resolve_entry cryptobox store cache (pc : Cryptobox.publication_commitment)
+    ~slot_level ~slot_index =
+  let open Lwt_result_syntax in
+  match Slot_cache.find cache pc.Cryptobox.commitment with
+  | Some entry -> return entry
+  | None -> (
+      let* reconstruction =
+        Amplificator.reconstruct_entry
+          ~cryptobox
+          ~store
+          ~on_chain_commitment:pc.Cryptobox.commitment
+          ~level:slot_level
+          ~slot_index
+      in
+      match reconstruction with
+      | Amplificator.Reconstructed entry ->
+          Slot_cache.add cache entry ;
+          return entry
+      | Amplificator.Reconstruction_failed msg ->
+          failwith
+            "ZODA DAL node holds neither the prover handle nor enough lines to \
+             serve the slot published at level %ld, index %d (%s)"
+            slot_level
+            slot_index
+            msg
+      | Amplificator.Commitment_mismatch ->
+          failwith
+            "ZODA DAL node reconstructed the slot published at level %ld, \
+             index %d, but it re-encoded to a different commitment"
+            slot_level
+            slot_index)
+
 (* [GET /levels/<level>/slots/<index>/pages] — serve a produced slot as its
    ordered list of raw [page_size]-byte pages, so a rollup can consume its data
    (ZODA step 14). Each page is opened from the cached prover [encoding] via
@@ -76,15 +122,13 @@ let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
    producer holding several slots at the same index across the attestation
    window; the KZG node's [get_slot_pages] is keyed the same way.
 
-   {b Divergence from the KZG node} (zoda-agents §1): the KZG node reconstructs
-   the slot from stored shards via [get_slot_content ~reconstruct_if_missing];
-   here we serve directly from the producer's in-memory {!Slot_cache} handle
-   (design/implementation-plan Phase 7 "page serving uses [open_page]"). So only
-   the node that {e produced} the slot serves its pages — sufficient for a rollup
-   consuming a locally-produced slot; reconstruct-from-lines serving (for a node
-   that only received lines) is left to the amplification/repair work. *)
-let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
-    =
+   The prover handle is resolved through {!resolve_entry}: served from the
+   producer's in-memory {!Slot_cache} if this node encoded the slot, otherwise
+   reconstructed from the lines it received on gossip and stored (Gap 2). This
+   mirrors the KZG node's [get_slot_content ~reconstruct_if_missing] (which
+   reconstructs from stored shards). *)
+let get_slot_pages_handler cryptobox store published cache slot_level slot_index
+    () () =
   let open Lwt_result_syntax in
   match Published_commitments.find published ~level:slot_level ~slot_index with
   | None ->
@@ -92,27 +136,20 @@ let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
         "ZODA DAL node has seen no slot published at level %ld, index %d"
         slot_level
         slot_index
-  | Some pc -> (
-      match Slot_cache.find cache pc.Cryptobox.commitment with
-      | None ->
-          (* Published on L1 but not in the producer cache: this node did not
-             produce the slot, so it holds no prover handle to open its pages. *)
-          failwith
-            "ZODA DAL node did not produce the slot published at level %ld, \
-             index %d, so it cannot serve its pages"
-            slot_level
-            slot_index
-      | Some (entry : Slot_cache.entry) ->
-          let pages_per_slot = Cryptobox.pages_per_slot cryptobox in
-          let rec loop i acc =
-            if i < 0 then return acc
-            else
-              match Cryptobox.open_page entry.encoding ~page_index:i with
-              | Ok (page, _proof) -> loop (i - 1) (page :: acc)
-              | Error `Page_index_out_of_range ->
-                  failwith "open_page: index %d out of range" i
-          in
-          loop (pages_per_slot - 1) [])
+  | Some pc ->
+      let* (entry : Slot_cache.entry) =
+        resolve_entry cryptobox store cache pc ~slot_level ~slot_index
+      in
+      let pages_per_slot = Cryptobox.pages_per_slot cryptobox in
+      let rec loop i acc =
+        if i < 0 then return acc
+        else
+          match Cryptobox.open_page entry.encoding ~page_index:i with
+          | Ok (page, _proof) -> loop (i - 1) (page :: acc)
+          | Error `Page_index_out_of_range ->
+              failwith "open_page: index %d out of range" i
+      in
+      loop (pages_per_slot - 1) []
 
 (* [GET /levels/<level>/slots/<index>/pages/<page_index>/proof] — compute the
    ZODA proof that page [page_index] belongs to the slot published at
@@ -124,15 +161,13 @@ let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
    ([src/lib_dal_node/RPC_server.ml]); mirrors {!get_slot_pages_handler}'s
    [Published_commitments.find] + [Slot_cache.find] resolution exactly.
 
-   {b Divergence to book} (zoda-agents §2, permissive-scope limit): like
-   {!get_slot_pages_handler}, this serves only from the {e producer}'s in-memory
-   {!Slot_cache} handle — a node that merely received the slot's lines holds no
-   prover handle and cannot open its page proofs until reconstruct-from-lines
-   serving (step 13 / amplification) is wired. Sufficient for the
-   producer-node/rollup case exercised by [test_rollup_consumes_dal_page]; must
-   be revisited for a plain rollup operator's DAL node. *)
-let get_slot_page_proof_handler published cache slot_level slot_index page_index
-    () () =
+   Like {!get_slot_pages_handler}, the prover handle is resolved through
+   {!resolve_entry}: the producer serves from its {!Slot_cache}, and a node that
+   only {e received} the slot's lines reconstructs the handle from them (Gap 2), so
+   an honest rollup operator that is not the slot producer can still produce the
+   layer-(a) page proof it needs to defend a refutation. *)
+let get_slot_page_proof_handler cryptobox store published cache slot_level
+    slot_index page_index () () =
   let open Lwt_result_syntax in
   match Published_commitments.find published ~level:slot_level ~slot_index with
   | None ->
@@ -141,21 +176,13 @@ let get_slot_page_proof_handler published cache slot_level slot_index page_index
         slot_level
         slot_index
   | Some pc -> (
-      match Slot_cache.find cache pc.Cryptobox.commitment with
-      | None ->
-          (* Published on L1 but not in the producer cache: this node did not
-             produce the slot, so it holds no prover handle to open its page
-             proofs. *)
-          failwith
-            "ZODA DAL node did not produce the slot published at level %ld, \
-             index %d, so it cannot serve its page proofs"
-            slot_level
-            slot_index
-      | Some (entry : Slot_cache.entry) -> (
-          match Cryptobox.open_page entry.encoding ~page_index with
-          | Ok (_page, proof) -> return proof
-          | Error `Page_index_out_of_range ->
-              failwith "open_page: index %d out of range" page_index))
+      let* (entry : Slot_cache.entry) =
+        resolve_entry cryptobox store cache pc ~slot_level ~slot_index
+      in
+      match Cryptobox.open_page entry.encoding ~page_index with
+      | Ok (_page, proof) -> return proof
+      | Error `Page_index_out_of_range ->
+          failwith "open_page: index %d out of range" page_index)
 
 (* [GET /plugin/<proto_hash>/commitments_history/hash/<cell_hash>] — serve a DAL
    confirmed-slots skip-list cell by its [Pointer_hash], so a smart-rollup node
@@ -192,7 +219,7 @@ let commitments_history_hash_content =
       open_root / "plugin" /: Tezos_rpc.Arg.string / "commitments_history"
       / "hash" /: Tezos_rpc.Arg.string)
 
-let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
+let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
     ~attestable_input ~attestable_state ~cell_store cache =
   let dir =
     Tezos_rpc.Directory.register0
@@ -254,13 +281,13 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
     Tezos_rpc.Directory.register2
       dir
       Services.get_slot_pages
-      (get_slot_pages_handler cryptobox published cache)
+      (get_slot_pages_handler cryptobox store published cache)
   in
   let dir =
     Tezos_rpc.Directory.register3
       dir
       Services.get_slot_page_proof
-      (get_slot_page_proof_handler published cache)
+      (get_slot_page_proof_handler cryptobox store published cache)
   in
   (* [GET /plugin/<proto>/commitments_history/hash/<hash>] — the refutation
      skip-list cell walk (step 15, Gap 1a). [opt_register2]: an unknown/aged-out
@@ -303,7 +330,7 @@ let parse_addr addr =
       | None -> invalid ())
   | None -> invalid ()
 
-let start (config : Configuration.t) ~parameters ~cryptobox ~published
+let start (config : Configuration.t) ~parameters ~cryptobox ~published ~store
     ~transport_layer ~attestable_input ~attestable_state ~cell_store cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
@@ -313,6 +340,7 @@ let start (config : Configuration.t) ~parameters ~cryptobox ~published
       ~parameters
       ~cryptobox
       ~published
+      ~store
       ~transport_layer
       ~attestable_input
       ~attestable_state

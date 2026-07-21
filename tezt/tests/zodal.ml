@@ -1872,6 +1872,119 @@ let test_node_serves_slot_pages protocol =
          page↔cell mapping): expected %R, got %L") ;
   Zodal_node.terminate dal_a
 
+(* Step 15, Gap 2 — a {e non-producer} node serves page content and page proofs.
+   Producer A encodes and publishes the slot; subscriber B only {e receives} its
+   lines over gossip (it never [post_slot]s it, so it holds no prover handle in its
+   {!Slot_cache}). We then query B's [get_slot_pages] / [get_slot_page_proof]: B
+   must reconstruct the square from the lines it stored ({!Amplificator.reconstruct_
+   entry}, wired into the serving path) and serve pages/proofs identical to the
+   producer's. This is what lets an honest rollup operator that did not produce a
+   slot still defend a DAL-page import in a refutation game.
+
+   B is an [observer] of slot 0, so at any [dal_topic_coverage] it subscribes to
+   the whole square and stores all 128 lines — more than the ≥ n (half a dimension)
+   needed to reconstruct; a node holding only a reconstructible subset would serve
+   the same way. *)
+let test_non_producer_serves_slot_pages protocol =
+  let open Lwt.Syntax in
+  let slot_size = 3840 in
+  let page_size = 15 in
+  let* node, client = init_layer1_with_dal ~slot_size protocol in
+  (* Producer A: encodes and holds the slot. *)
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 slot_content
+  in
+  (* Subscriber B: peers A and observes slot 0, but never posts it — so it only
+     receives the lines and holds no prover handle of its own. *)
+  let dal_b =
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~observers:[0]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Let the mesh graft on every line topic before A's single-shot broadcast. *)
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  (* Two more blocks so the publish block is finalized (head-2); A then observes
+     it, populates its published-bundle map and broadcasts the lines, and B (which
+     also observes the block) populates its own map and stores the lines. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* (_ : int) = all_stored in
+  (* B receives the lines over gossip (resolving [all_stored]) independently of B's
+     own L1 processing, which is what fills B's published-bundle map (the serving
+     RPC resolves [(level, index) -> commitment] through it). Bake two more heads
+     and pause so B's L1 tracker has surely processed the publish block before we
+     query — otherwise the query could race ahead and see "no slot published". *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Lwt_unix.sleep 1. in
+  let published_level = Int32.of_int published_level in
+  (* B reconstructs from the stored lines and serves the pages. *)
+  let* pages_b =
+    Zodal_node.get_slot_pages dal_b ~published_level ~slot_index:0
+  in
+  Check.(
+    (List.length pages_b = slot_size / page_size)
+      int
+      ~error_msg:"expected B to serve %R reconstructed pages, got %L") ;
+  let expected = match Hex.of_string slot_content with `Hex s -> s in
+  Check.(
+    (String.concat "" pages_b = expected)
+      string
+      ~error_msg:
+        "the non-producer's reconstructed pages must concatenate to the exact \
+         slot content: expected %R, got %L") ;
+  (* The producer serves the same pages — a cross-check that B's reconstruction is
+     the very square A encoded, not merely self-consistent. *)
+  let* pages_a =
+    Zodal_node.get_slot_pages dal_a ~published_level ~slot_index:0
+  in
+  Check.(
+    (pages_b = pages_a)
+      (list string)
+      ~error_msg:"non-producer pages must equal the producer's") ;
+  (* And B serves a page {e proof} (the layer-(a) object a rollup reveals in a
+     refutation), identical to the producer's proof for the same page. *)
+  let page_index = 2 in
+  let* proof_b =
+    Zodal_node.get_slot_page_proof
+      dal_b
+      ~published_level
+      ~slot_index:0
+      ~page_index
+  in
+  let* proof_a =
+    Zodal_node.get_slot_page_proof
+      dal_a
+      ~published_level
+      ~slot_index:0
+      ~page_index
+  in
+  Check.(
+    (JSON.encode proof_b = JSON.encode proof_a)
+      string
+      ~error_msg:"non-producer page proof must equal the producer's") ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 (* End-to-end (ZODA step 14): a smart rollup consumes DAL data. A producer DAL
    node [dal_a] ZODA-encodes and holds a slot; the slot is published and
    DAL-attested (step 10, 2-bit); the [dal_echo_kernel] rollup — pointed at
@@ -2731,6 +2844,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_node_serves_slot_pages
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL non-producer node serves pages via reconstruction"
+    ~tags:["zodal"; "dal"; "node"; "rollup"; "page"; "serve"; "reconstruct"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_non_producer_serves_slot_pages
     protocols ;
   Protocol.register_test
     ~__FILE__

@@ -22,6 +22,35 @@
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
+(** Outcome of {!reconstruct_entry}. *)
+type reconstruction =
+  | Reconstructed of Slot_cache.entry
+  | Reconstruction_failed of string
+      (** Not enough lines held to decode a dimension, or the re-encode failed. *)
+  | Commitment_mismatch
+      (** Reconstructed, but the re-encoded row-root differs from the on-chain
+          commitment — a bug, since every stored line Merkle-verified against the
+          on-chain roots (step 8). *)
+
+(** [reconstruct_entry ~cryptobox ~store ~on_chain_commitment ~level ~slot_index]
+    rebuilds the full prover [encoding] of the slot published at
+    ([level], [slot_index]) from the lines held for it in [store]
+    ({!Cryptobox.reconstruct_from_lines}, which decodes from any [n] rows {b or}
+    [n'] columns), re-encodes it into a {!Slot_cache.entry}, and checks the
+    re-encoded row-root against [on_chain_commitment].
+
+    Runs the (in-process) FFI decode + encode. Used both by the amplifier
+    ({!reconstruct_and_broadcast}, below) and by the page/page-proof serving path
+    ({!Rpc_server.get_slot_pages_handler}) so a node that only {e received} a
+    slot's lines — never produced it — can still serve them (step 15, Gap 2). *)
+val reconstruct_entry :
+  cryptobox:Cryptobox.t ->
+  store:Store.t ->
+  on_chain_commitment:Cryptobox.commitment ->
+  level:int32 ->
+  slot_index:int ->
+  reconstruction tzresult Lwt.t
+
 (** The amplifier state: the set of slots whose amplification is currently in
     flight (the per-slot dedup lock). *)
 type t

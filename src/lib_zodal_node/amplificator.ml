@@ -19,15 +19,26 @@ let held_lines store slot_id ~kind ~bound =
     (fun index -> Store.find store slot_id ~kind ~index)
     (Stdlib.List.init bound Fun.id)
 
-(* Reconstruct the square from the held lines and rebroadcast every line. Assumes
-   the eligibility checks already passed; runs the (in-process) FFI decode. *)
-let reconstruct_and_broadcast ~cryptobox ~store ~on_chain_commitment ~level
-    ~slot_index ~dimension ~broadcast =
+(* Outcome of {!reconstruct_entry}: the reconstructed prover handle, or a reason
+   it could not be produced (kept event-free so both the amplifier and the RPC
+   serving path — see [Rpc_server] — can report it in their own vocabulary). *)
+type reconstruction =
+  | Reconstructed of Slot_cache.entry
+  | Reconstruction_failed of string
+      (** Not enough lines held to decode a dimension, or the re-encode failed. *)
+  | Commitment_mismatch
+      (** Reconstructed, but the re-encoded row-root differs from the on-chain
+          commitment. Since every stored line Merkle-verified against the on-chain
+          roots (step 8), this is a bug, not adversarial input. *)
+
+(* Rebuild the slot's full prover [encoding] from the lines held in [store] for
+   [(level, slot_index)] and re-encode it into a {!Slot_cache.entry}. Reads every
+   held line of both dimensions; [reconstruct_from_lines] dispatches on whichever
+   reaches its threshold. Runs the (in-process) FFI decode + encode. *)
+let reconstruct_entry ~cryptobox ~store ~on_chain_commitment ~level ~slot_index
+    =
   let open Lwt_result_syntax in
   let slot_id = Store.{published_level = level; slot_index} in
-  let*! () =
-    Event.(emit amplification_started) (slot_index, level, dimension)
-  in
   let* rows =
     held_lines
       store
@@ -42,45 +53,56 @@ let reconstruct_and_broadcast ~cryptobox ~store ~on_chain_commitment ~level
       ~kind:Cryptobox.Col
       ~bound:(Cryptobox.number_of_columns cryptobox)
   in
-  (* [reconstruct_from_lines] dispatches on whichever dimension reaches its
-     threshold, so it is fine to hand it every held line of both dimensions. *)
   match Cryptobox.reconstruct_from_lines cryptobox (rows @ cols) with
   | Error (`Not_enough_lines msg | `Fail msg) ->
-      let*! () = Event.(emit amplification_failed) (slot_index, level, msg) in
-      return_unit
+      return (Reconstruction_failed msg)
   | Ok slot -> (
       match Cryptobox.encode cryptobox slot with
       | Error (`Slot_wrong_size msg | `Fail msg) ->
-          let*! () =
-            Event.(emit amplification_failed) (slot_index, level, msg)
-          in
-          return_unit
+          return (Reconstruction_failed msg)
       | Ok (encoding, publication_commitment, proof_vectors) ->
-          (* The held lines all Merkle-verified against the on-chain roots
-             (step 8), so a faithful reconstruction re-encodes to the same
-             commitment; a mismatch means a bug, not adversarial input — abort
-             rather than reseed the network with a divergent square. *)
           if
             not
               (Cryptobox.Commitment.equal
                  publication_commitment.Cryptobox.commitment
                  on_chain_commitment)
-          then
-            let*! () =
-              Event.(emit amplification_commitment_mismatch) (slot_index, level)
-            in
-            return_unit
+          then return Commitment_mismatch
           else
-            let entry =
-              Slot_cache.
-                {publication_commitment; proof_vectors; encoding; slot_index}
-            in
-            let () = broadcast entry ~level in
-            let lines = 2 * Cryptobox.number_of_rows cryptobox in
-            let*! () =
-              Event.(emit amplification_done) (slot_index, level, lines)
-            in
-            return_unit)
+            return
+              (Reconstructed
+                 Slot_cache.
+                   {publication_commitment; proof_vectors; encoding; slot_index})
+      )
+
+(* Reconstruct the square from the held lines and rebroadcast every line. Assumes
+   the eligibility checks already passed. *)
+let reconstruct_and_broadcast ~cryptobox ~store ~on_chain_commitment ~level
+    ~slot_index ~dimension ~broadcast =
+  let open Lwt_result_syntax in
+  let*! () =
+    Event.(emit amplification_started) (slot_index, level, dimension)
+  in
+  let* reconstruction =
+    reconstruct_entry ~cryptobox ~store ~on_chain_commitment ~level ~slot_index
+  in
+  match reconstruction with
+  | Reconstruction_failed msg ->
+      let*! () = Event.(emit amplification_failed) (slot_index, level, msg) in
+      return_unit
+  | Commitment_mismatch ->
+      (* The held lines all Merkle-verified against the on-chain roots (step 8),
+         so a faithful reconstruction re-encodes to the same commitment; a
+         mismatch means a bug, not adversarial input — abort rather than reseed
+         the network with a divergent square. *)
+      let*! () =
+        Event.(emit amplification_commitment_mismatch) (slot_index, level)
+      in
+      return_unit
+  | Reconstructed entry ->
+      let () = broadcast entry ~level in
+      let lines = 2 * Cryptobox.number_of_rows cryptobox in
+      let*! () = Event.(emit amplification_done) (slot_index, level, lines) in
+      return_unit
 
 let try_amplification t ~cryptobox ~store ~on_chain_commitment ~level
     ~slot_index ~delay_range ~broadcast () =

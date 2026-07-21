@@ -373,11 +373,17 @@ DAL-page refutation game test`.
   `src/lib_zodal_node/window.ml`. The new `Skip_list_cell_store` is already bounded
   (GC on `Window.skip_list_cell_retention`, ≈150 levels; ~1–7 MB depending on
   `number_of_slots`).
-- **Gap 2 — producer-only serving.** Page content/proof (layer a) is served only
-  by the slot *producer* (its in-memory `Slot_cache`); a non-producer operator's
-  node must reconstruct-from-lines first (step 13 / amplification). The test
-  sidesteps this (honest = producer). The layer-(b) cell RPC has **no** such limit
-  — it serves any confirmed slot the node tracked from L1.
+- **Gap 2 — producer-only serving → RESOLVED.** Page content/proof (layer a) is
+  now served by any node that holds enough of the slot's lines, not just the
+  producer: on a `Slot_cache` miss the serving path reconstructs the prover handle
+  from the stored lines (`Amplificator.reconstruct_entry`, shared with the
+  amplifier) and caches it, mirroring the KZG node's `get_slot_content
+  ~reconstruct_if_missing`. Covered by `test_non_producer_serves_slot_pages` (a
+  subscriber that only *received* the lines serves pages + a page proof identical
+  to the producer's). A node holding neither the handle nor enough lines still
+  fails cleanly (it must have amplified first, step 13). The step-15 refutation
+  test still uses honest = producer (sufficient), but the independent-operator case
+  is now supported and tested at the node level.
 - **Gap 5 — ADAL not supported in `Dal_pages_request`** (page-content path);
   consistent with Gap 3, a scope note, not a blocker for plain DAL.
 
