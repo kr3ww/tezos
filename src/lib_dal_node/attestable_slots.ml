@@ -359,10 +359,12 @@ let subscribe ctxt ~pkh =
   let attestable_slots_watcher_table =
     get_attestable_slots_watcher_table ctxt
   in
+  (* Backfill is computed before acquiring the watcher so that a client
+     disconnect during backfill cannot leave the watcher permanently owned. *)
+  let* backfill_payload_opt = get_backfill_payload ctxt ~pkh in
   let watcher = T.get_or_init attestable_slots_watcher_table pkh proto_params in
   let stream, stopper = Lwt_watcher.create_stream (T.get_stream watcher) in
   let* backfill_stream =
-    let* backfill_payload_opt = get_backfill_payload ctxt ~pkh in
     create_new_stream_with_backfill stream backfill_payload_opt
   in
   let next () = Lwt_stream.get backfill_stream in
