@@ -208,20 +208,21 @@ let docker_job ?(extra_variables = []) ?(retry = Tezos_ci.dind_retry)
    (tag and matrix). All other arguments are left for the caller. *)
 let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
     ~compilation ?image ?(pre_script = []) ?(extra_variables = []) dockerfile =
-  let platform, extra_tags =
+  (* [Amd64_only] is a single job on a fixed runner; the others select their
+     runner per matrix cell from [TAGS] (hence [Dynamic]). *)
+  let platform, extra_tags, tag =
     match compilation with
-    | Amd64_only -> ("linux/amd64", [])
-    | Arm64_only -> ("", [("TAGS", [Runner.Tag.show Gcp_arm64])])
+    | Amd64_only -> ("linux/amd64", [], Runner.Tag.Gcp_very_high_cpu)
+    | Arm64_only ->
+        ("", [("TAGS", [Runner.Tag.show Gcp_arm64])], Runner.Tag.Dynamic)
     | Native ->
         ( "",
           [
             ( "TAGS",
               [Runner.Tag.show Gcp_very_high_cpu; Runner.Tag.show Gcp_arm64] );
-          ] )
+          ],
+          Runner.Tag.Dynamic )
   in
-  (* [extra_tags] is empty only for [Amd64_only]: a single job on a fixed
-     runner. Otherwise the runner is picked per matrix cell from [TAGS]. *)
-  let single_runner = extra_tags = [] in
   docker_job
     ?image
     ~pre_script
@@ -238,8 +239,33 @@ let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
       @ extra_variables)
     ~script:[Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
     ~retry:Tezos_ci.dind_retry
-    ~tag:(if single_runner then Gcp_very_high_cpu else Dynamic)
+    ~tag
     ~parallel:(Matrix [matrix @ extra_tags])
+
+(* Manifest-merge companion of a [Native] [base_image_job]: it assembles the
+   per-arch images pushed by [needs] into the un-suffixed multi-arch tag that
+   derived images consume. [releases] mirrors the build job's release
+   dimension: [`Matrix] for multi-release images, [`Single] for a fixed
+   RELEASE (set as a plain variable rather than a 1-cell matrix). Like
+   [base_image_job], the [~__POS__] and job name are left to the caller. *)
+let merge_job ~image_name ~releases ~only_if_changed ~needs =
+  let release_vars, parallel =
+    match releases with
+    | `Matrix matrix -> ([], Some (Matrix [matrix]))
+    | `Single release -> ([("RELEASE", release)], None)
+  in
+  docker_job
+    ~extra_variables:
+      (release_vars
+      @ [
+          ( "IMAGE_NAME",
+            Format.sprintf "${GCP_REGISTRY}/tezos/tezos/%s" image_name );
+        ])
+    ~script:Files.merge_script
+    ?parallel
+    ~description:(Format.sprintf "Merge %s base image manifests" image_name)
+    ~only_if_changed
+    ~needs
 
 (* ── Base distribution jobs ─────────────────────────────────────────────── *)
 
@@ -258,19 +284,13 @@ let job_debian_based_images =
     ~only_if_changed:Files.debian_base
     "images.debian"
 
-(* Merge the per-arch debian images (built natively) into a multi-arch manifest.
-   Required because [debian] now uses [Native] compilation: the un-suffixed,
-   multi-arch tag consumed by derived images is produced here, not by the build
-   job. *)
 let job_debian_based_images_merge =
-  docker_job
-    ~extra_variables:[("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge debian base image manifests"
-    ~parallel:(Matrix [Distribution.(release_matrix Debian)])
+  merge_job
+    ~image_name:"debian"
+    ~releases:(`Matrix Distribution.(release_matrix Debian))
     ~only_if_changed:Files.(merge_script @ debian_base)
     ~needs:[(Cacio.Job, job_debian_based_images)]
+    ~__POS__
     "images.debian.merge"
 
 (* ── Cacio: ubuntu ───────────────────────────────────────────────────────── *)
@@ -286,16 +306,13 @@ let job_ubuntu_based_images =
     ~only_if_changed:Files.debian_base
     "images.ubuntu"
 
-(* Merge job for the natively-built ubuntu images (see [job_debian_based_images_merge]). *)
 let job_ubuntu_based_images_merge =
-  docker_job
-    ~extra_variables:[("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge ubuntu base image manifests"
-    ~parallel:(Matrix [Distribution.(release_matrix Ubuntu)])
+  merge_job
+    ~image_name:"ubuntu"
+    ~releases:(`Matrix Distribution.(release_matrix Ubuntu))
     ~only_if_changed:Files.(merge_script @ debian_base)
     ~needs:[(Cacio.Job, job_ubuntu_based_images)]
+    ~__POS__
     "images.ubuntu.merge"
 
 (* ── Standalone jobs (no job dependencies within this file) ─────────────── *)
@@ -353,20 +370,14 @@ let job_docker_ci_based_images =
 
 (* Merge job for the natively-built alpine-docker-ci images. Runs on the
    previously-published alpine-docker-ci image (which has gcloud), so it does not
-   need the upstream-docker bootstrap. A single [RELEASE] value is set as a plain
-   variable rather than a 1-cell matrix (cf. [job_rust_based_images_merge]). *)
+   need the upstream-docker bootstrap. *)
 let job_docker_ci_based_images_merge =
-  docker_job
-    ~extra_variables:
-      [
-        ("RELEASE", Images.Base_images.docker_version);
-        ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/alpine-docker-ci");
-      ]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge alpine-docker-ci base image manifests"
+  merge_job
+    ~image_name:"alpine-docker-ci"
+    ~releases:(`Single Images.Base_images.docker_version)
     ~only_if_changed:Files.(merge_script @ alpine_docker_ci)
     ~needs:[(Cacio.Job, job_docker_ci_based_images)]
+    ~__POS__
     "images.alpine-docker-ci.merge"
 
 (* ── Rust family ────────────────────────────────────────────────────────── *)
@@ -388,21 +399,13 @@ let job_rust_based_images =
 
 (* ── Cacio: debian-rust.merge ────────────────────────────────────────────── *)
 
-(* Note: dedicated merge job exist because QEMU compilation takes too much time.
-   Without them the build job reaches a timeout. *)
-
 let job_rust_based_images_merge =
-  docker_job
-    ~extra_variables:
-      [
-        ("RELEASE", "trixie");
-        ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
-      ]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge debian-rust base image manifests"
+  merge_job
+    ~image_name:"debian-rust"
+    ~releases:(`Single "trixie")
     ~only_if_changed:Files.(merge_script @ debian_rust_build @ debian_base)
     ~needs:[(Cacio.Job, job_rust_based_images)]
+    ~__POS__
     "images.debian-rust.merge"
 
 (* ── debian-homebrew ────────────────────────────────────────────────────── *)
@@ -445,15 +448,12 @@ let job_debian_build_based_images =
 (* ── Cacio: debian-build.merge ───────────────────────────────────────────── *)
 
 let job_debian_build_based_images_merge =
-  docker_job
-    ~extra_variables:
-      [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-build")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge debian-build base image manifests"
-    ~parallel:(Matrix [Distribution.(release_matrix Debian)])
+  merge_job
+    ~image_name:"debian-build"
+    ~releases:(`Matrix Distribution.(release_matrix Debian))
     ~only_if_changed:Files.(merge_script @ debian_build @ debian_base)
     ~needs:[(Cacio.Job, job_debian_build_based_images)]
+    ~__POS__
     "images.debian-build.merge"
 
 (* ── Cacio: ubuntu-build ─────────────────────────────────────────────────── *)
@@ -474,15 +474,12 @@ let job_ubuntu_build_based_images =
 (* ── Cacio: ubuntu-build.merge ───────────────────────────────────────────── *)
 
 let job_ubuntu_build_based_images_merge =
-  docker_job
-    ~extra_variables:
-      [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu-build")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
-    ~__POS__
-    ~description:"Merge ubuntu-build base image manifests"
-    ~parallel:(Matrix [Distribution.(release_matrix Ubuntu)])
+  merge_job
+    ~image_name:"ubuntu-build"
+    ~releases:(`Matrix Distribution.(release_matrix Ubuntu))
     ~only_if_changed:Files.(merge_script @ debian_build @ debian_base)
     ~needs:[(Cacio.Job, job_ubuntu_build_based_images)]
+    ~__POS__
     "images.ubuntu-build.merge"
 
 (* ── Systemd images ──────────────────────────────────────────────────────── *)
