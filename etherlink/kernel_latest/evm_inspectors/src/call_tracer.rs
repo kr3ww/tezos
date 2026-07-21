@@ -263,6 +263,65 @@ impl CallTracer {
         self.open_frames.truncate(count);
     }
 
+    /// Open a synthetic depth-0 placeholder frame for an incoming
+    /// cross-runtime operation, so re-entrant EVM legs recorded by this
+    /// shared tracer nest under it (depth >= 1) and never trigger the
+    /// stack-empty flush. The kernel swaps the placeholder for the real
+    /// envelope via [`Self::finish_incoming_nac_root`] once the operation
+    /// registers its fake EVM transaction; the envelope fields are only
+    /// known then.
+    pub fn open_incoming_nac_root(&mut self) {
+        let root = CallTrace::new_minimal_trace(
+            b"CALL".to_vec(),
+            Address::ZERO,
+            U256::ZERO,
+            Vec::new(),
+            0,
+        );
+        self.open_frames.push(root);
+    }
+
+    /// Swap the placeholder incoming-NAC root frame for the `root` envelope
+    /// the kernel built when the operation's fake EVM transaction registered
+    /// in the block, and flush the recorded trace in one batch under
+    /// `trace_hash` (`None` targets the block-level base path). The root may
+    /// have zero children: a leg failing pre-frame validation, caught on the
+    /// Michelson side, still registers a fake transaction.
+    ///
+    /// `root.logs`, when present, holds the fake transaction's receipt
+    /// logs: the synthetic NAC-ID event followed by the operation's journal
+    /// logs in emission order. The root keeps the NAC-ID event and every
+    /// journal log no frame claimed through the inspector hooks — logs
+    /// pushed outside any EVM frame, such as the top-level
+    /// `CrossRuntimeCallReceived` events — so the flat union of trace logs
+    /// matches the receipt.
+    pub fn finish_incoming_nac_root(
+        &mut self,
+        host: &mut impl StorageV1,
+        mut root: CallTrace,
+        trace_hash: &Option<B256>,
+    ) {
+        let Some(placeholder) = self.open_frames.pop() else {
+            return;
+        };
+        if let Some(receipt_logs) = root.logs.take() {
+            let mut logs: Vec<Log> = receipt_logs
+                .into_iter()
+                .enumerate()
+                .filter(|(receipt_index, _)| match receipt_index.checked_sub(1) {
+                    // Receipt index 0 is the synthetic NAC-ID event.
+                    None => true,
+                    Some(journal_index) => !self.attributed_logs.contains(&journal_index),
+                })
+                .map(|(_, log)| log)
+                .collect();
+            logs.extend(placeholder.logs.unwrap_or_default());
+            root.logs = Some(logs);
+        }
+        self.pending_traces.push(root);
+        self.flush(host, trace_hash);
+    }
+
     fn flush(&mut self, host: &mut impl StorageV1, trace_hash: &Option<B256>) {
         self.attributed_logs.clear();
         let traces = std::mem::take(&mut self.pending_traces);

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use call_tracer::{CallTracer, CallTracerInput};
+use call_tracer::{CallTrace, CallTracer, CallTracerInput};
 use revm::{
     context::ContextTr,
     interpreter::{
@@ -97,6 +97,27 @@ impl Tracer {
     pub fn truncate_open_frames(&mut self, count: usize) {
         if let Tracer::CallTracer(t) = self {
             t.truncate_open_frames(count)
+        }
+    }
+
+    /// See [`CallTracer::open_incoming_nac_root`]. No-op for the struct
+    /// logger.
+    pub fn open_incoming_nac_root(&mut self) {
+        if let Tracer::CallTracer(t) = self {
+            t.open_incoming_nac_root()
+        }
+    }
+
+    /// See [`CallTracer::finish_incoming_nac_root`]. No-op for the struct
+    /// logger.
+    pub fn finish_incoming_nac_root(
+        &mut self,
+        host: &mut impl StorageV1,
+        root: CallTrace,
+        trace_hash: &Option<B256>,
+    ) {
+        if let Tracer::CallTracer(t) = self {
+            t.finish_incoming_nac_root(host, root, trace_hash)
         }
     }
 }
