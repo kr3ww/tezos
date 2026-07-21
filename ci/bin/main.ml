@@ -380,7 +380,10 @@ let () =
     "base_images.daily"
     base_images_daily
     ~jobs:
-      (Cacio.get_jobs Base_images_daily |> List.map (with_interruptible false))
+      ((* Branch-gated to [master-ci-images]; see its definition. *)
+       Tezos_ci_jobs.Base_images.job_check_master_ci_images_sync
+       :: Cacio.get_jobs Base_images_daily
+      |> List.map (with_interruptible false))
     ~description:
       "Daily pipeline containing all Base Images jobs (build and merge)." ;
 

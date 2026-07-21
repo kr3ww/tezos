@@ -587,6 +587,25 @@ let job_alpine_ci_merge =
       ]
     "images.alpine-ci-all.merge"
 
+(* Fail the [base_images.daily] pipeline when [master-ci-images] has drifted
+   from the pinned [base_images_tag] (rationale in
+   [scripts/ci/detect_base_images_drift.sh] and issue #8367). Gated by a
+   per-job rule to [master-ci-images] -- the same pipeline also runs on
+   [master], where the check would be spurious -- via a legacy [Tezos_ci.job],
+   since Cacio jobs cannot carry [~rules]. Added to the pipeline in
+   [ci/bin/main.ml]. *)
+let job_check_master_ci_images_sync =
+  Tezos_ci.job
+    ~__POS__
+    ~stage:Stages.test
+    ~image:Images.CI.build_master
+    ~description:
+      "Fail if master-ci-images has drifted from the pinned base_images_tag."
+    ~rules:
+      [Gitlab_ci.Util.job_rule ~if_:Rules.(on_branch "master-ci-images") ()]
+    ~name:"images.check-master-ci-images-sync"
+    ["./scripts/ci/detect_base_images_drift.sh"]
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
