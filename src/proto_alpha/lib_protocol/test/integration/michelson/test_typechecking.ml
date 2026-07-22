@@ -1143,6 +1143,113 @@ let test_pairing_check_position_independent () =
          rejected when quantum resistance is enabled"
   | Error _ -> return_unit
 
+(* BLS12-381 arithmetic instructions and types. *)
+let bls_g1_param_code =
+  {tz|
+    { parameter bls12_381_g1 ;
+      storage unit ;
+      code { DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+
+let bls_add_code =
+  {tz|
+    { parameter (pair bls12_381_g1 bls12_381_g1) ;
+      storage bls12_381_g1 ;
+      code { CAR ; UNPAIR ; ADD ; NIL operation ; PAIR } }
+  |tz}
+
+let bls_g1_storage_code =
+  {tz|
+    { parameter unit ;
+      storage bls12_381_g1 ;
+      code { CDR ; NIL operation ; PAIR } }
+  |tz}
+
+let numeric_add_code =
+  {tz|
+    { parameter (pair nat nat) ;
+      storage nat ;
+      code { CAR ; UNPAIR ; ADD ; NIL operation ; PAIR } }
+  |tz}
+
+let test_bls_type_in_new_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      bls_g1_param_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "bls12_381_g1 type should be rejected in new code when quantum \
+           resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "bls12_381_g1 type should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* An existing contract performing BLS arithmetic is rejected even under
+   legacy typechecking, so it becomes uncallable once the flag is enabled. *)
+let test_bls_add_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      bls_add_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "BLS12-381 ADD must be rejected under legacy typechecking when quantum \
+         resistance is enabled (existing contracts become uncallable)"
+  | Error _ -> return_unit
+
+(* An existing contract that only holds a bls12_381 type (no BLS instruction)
+   must still load under legacy typechecking. *)
+let test_bls_type_only_contract_still_loads () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      bls_g1_storage_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "A contract holding bls12_381_g1 (no BLS instruction) must still load \
+         under legacy typechecking: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
+(* The BLS guard must not over-match the numeric forms of ADD. *)
+let test_numeric_add_unaffected ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      numeric_add_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "numeric ADD must always typecheck (quantum_resistance_enable = %b): %a"
+        quantum_resistance_enable
+        Environment.Error_monad.pp_trace
+        trace
+
 let tests =
   [
     Tztest.tztest "unparse view" `Quick test_unparse_view;
@@ -1244,6 +1351,30 @@ let tests =
       "PAIRING_CHECK rejected regardless of position (nested lambda)"
       `Quick
       test_pairing_check_position_independent;
+    Tztest.tztest
+      "bls12_381 type rejected in new code when quantum resistance enabled"
+      `Quick
+      (test_bls_type_in_new_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "bls12_381 type allowed when quantum resistance disabled"
+      `Quick
+      (test_bls_type_in_new_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "BLS12-381 arithmetic rejected in legacy code (existing uncallable)"
+      `Quick
+      test_bls_add_rejected_in_legacy_code;
+    Tztest.tztest
+      "bls12_381 type-only contract still loads (legacy)"
+      `Quick
+      test_bls_type_only_contract_still_loads;
+    Tztest.tztest
+      "numeric ADD unaffected when quantum resistance enabled"
+      `Quick
+      (test_numeric_add_unaffected ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "numeric ADD unaffected when quantum resistance disabled"
+      `Quick
+      (test_numeric_add_unaffected ~quantum_resistance_enable:false);
   ]
 
 let () =

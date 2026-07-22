@@ -655,13 +655,26 @@ let rec parse_ty : type ret name.
       | Prim (loc, T_never, [], annot) ->
           let+ () = check_type_annot loc annot in
           return ctxt never_t
+      (* BLS12-381 types belong to non-quantum-resistant pairing crypto.
+         Forbid them in new code (non-legacy) when the quantum-resistance
+         feature flag is enabled; still accept them when loading existing
+         contracts (legacy) so type-only contracts remain callable. *)
       | Prim (loc, T_bls12_381_g1, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_g1
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_g1_t
       | Prim (loc, T_bls12_381_g2, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_g2
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_g2_t
       | Prim (loc, T_bls12_381_fr, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_fr
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_fr_t
       | Prim (loc, T_contract, [utl], annot) ->
@@ -4546,6 +4559,19 @@ and parse_instr : type a s.
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> ISha3 (loc, k))} in
       typed ctxt loc instr stack
+  (* BLS12-381 group and field arithmetic is not quantum resistant: reject
+     these instructions when the quantum-resistance feature flag is enabled.
+     Matched on the BLS operand stack shapes so that the numeric forms of
+     ADD/MUL/NEG/INT are unaffected. When the flag is off this arm is skipped
+     and the regular BLS arms below apply. *)
+  | ( Prim (_, ((I_ADD | I_MUL | I_NEG | I_INT) as prim), [], _),
+      ( Item_t (Bls12_381_g1_t, _)
+      | Item_t (Bls12_381_g2_t, _)
+      | Item_t (Bls12_381_fr_t, _)
+      | Item_t (Nat_t, Item_t (Bls12_381_fr_t, _))
+      | Item_t (Int_t, Item_t (Bls12_381_fr_t, _)) ) )
+    when Constants.quantum_resistance_enable ctxt ->
+      tzfail (Deprecated_instruction prim)
   | ( Prim (loc, I_ADD, [], annot),
       Item_t (Bls12_381_g1_t, (Item_t (Bls12_381_g1_t, _) as stack)) ) ->
       let*? () = check_var_annot loc annot in
