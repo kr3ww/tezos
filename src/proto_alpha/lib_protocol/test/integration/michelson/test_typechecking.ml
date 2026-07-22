@@ -1047,6 +1047,102 @@ let test_contract_failure path =
         path)
     ~ko:(fun _ -> return_unit)
 
+(* BLS12-381 pairings are not quantum resistant: [PAIRING_CHECK] must be
+   rejected when the [quantum_resistance_enable] feature flag is on, and
+   accepted (as today) when it is off. *)
+let pairing_check_code =
+  {tz|
+    { parameter (list (pair bls12_381_g1 bls12_381_g2)) ;
+      storage bool ;
+      code { CAR ; PAIRING_CHECK ; NIL operation ; PAIR } }
+  |tz}
+
+(* Same instruction nested in a lambda that is never executed, to check that
+   rejection is decided over the whole code, not the executed path. *)
+let pairing_check_in_lambda_code =
+  {tz|
+    { parameter unit ;
+      storage bool ;
+      code { DROP ;
+             LAMBDA (list (pair bls12_381_g1 bls12_381_g2)) bool { PAIRING_CHECK } ;
+             DROP ;
+             PUSH bool False ;
+             NIL operation ;
+             PAIR } }
+  |tz}
+
+let typecheck_with_quantum_resistance ~quantum_resistance_enable ~legacy script
+    =
+  let open Lwt_result_syntax in
+  let* block, _contract = Context.init1 ~quantum_resistance_enable () in
+  let* incr = Incremental.begin_construction block in
+  let ctxt = Incremental.alpha_ctxt incr in
+  let contract_expr = Expr.from_string script in
+  let*! result =
+    Script_ir_translator.typecheck_code
+      ~legacy
+      ~show_types:false
+      ctxt
+      contract_expr
+  in
+  return result
+
+let test_pairing_check_in_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      pairing_check_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "PAIRING_CHECK should be rejected when quantum resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "PAIRING_CHECK should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* An already-originated contract is re-typechecked with [legacy:true] when
+   loaded for execution; PAIRING_CHECK must be rejected there too, so such a
+   contract becomes uncallable once the flag is enabled. *)
+let test_pairing_check_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      pairing_check_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "PAIRING_CHECK must be rejected under legacy typechecking when quantum \
+         resistance is enabled (existing contracts must become uncallable)"
+  | Error _ -> return_unit
+
+let test_pairing_check_position_independent () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:false
+      pairing_check_in_lambda_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "PAIRING_CHECK nested in a never-executed lambda must still be \
+         rejected when quantum resistance is enabled"
+  | Error _ -> return_unit
+
 let tests =
   [
     Tztest.tztest "unparse view" `Quick test_unparse_view;
@@ -1132,6 +1228,22 @@ let tests =
       "tz5 in contract parameter (tz5_account_enable: false)"
       `Quick
       (test_tz5_in_contract_parameter ~tz5_account_enable:false);
+    Tztest.tztest
+      "PAIRING_CHECK rejected when quantum resistance is enabled"
+      `Quick
+      (test_pairing_check_in_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "PAIRING_CHECK allowed when quantum resistance is disabled"
+      `Quick
+      (test_pairing_check_in_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "PAIRING_CHECK rejected in legacy code (existing contract uncallable)"
+      `Quick
+      test_pairing_check_rejected_in_legacy_code;
+    Tztest.tztest
+      "PAIRING_CHECK rejected regardless of position (nested lambda)"
+      `Quick
+      test_pairing_check_position_independent;
   ]
 
 let () =
