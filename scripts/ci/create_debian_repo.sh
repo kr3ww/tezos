@@ -115,32 +115,76 @@ if [ "$GPG_DUAL_SIGNING" = "true" ]; then
   gpg_preset_passphrase "$GPG_KEY_ID_BIS" "$GPG_PASSPHRASE_BIS"
 fi
 
-# Signs a release directory's Release file with GPG clearsign and detached
-# signature. When GPG_DUAL_SIGNING is true, both InRelease and Release.gpg
-# carry signatures from both keys.
+# Signs a release directory's Release file with GPG clearsign (InRelease) and
+# detached signature (Release.gpg). When GPG_DUAL_SIGNING is true, both files
+# carry one signature per configured key.
 # Usage: gpg_sign_release <release_dir>
 gpg_sign_release() {
   release_dir="$1"
+  rel="${release_dir}/Release"
 
-  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
-    sign_flags="-u $GPG_KEY_ID -u $GPG_KEY_ID_BIS"
-    echo "Dual-signing with keys: $GPG_KEY_ID, $GPG_KEY_ID_BIS"
-  else
-    sign_flags="-u $GPG_KEY_ID"
+  # Single-signing: straightforward clearsign + detached signature.
+  if [ "$GPG_DUAL_SIGNING" != "true" ]; then
     echo "Signing with key: $GPG_KEY_ID"
+    gpg --batch -u "$GPG_KEY_ID" --clearsign -o "${release_dir}/InRelease" "$rel"
+    gpg --batch -u "$GPG_KEY_ID" --detach-sign -o "${release_dir}/Release.gpg" "$rel"
+    return
   fi
 
-  # InRelease: clearsigned
-  # shellcheck disable=SC2086
-  gpg --batch $sign_flags --clearsign \
-    -o "${release_dir}/InRelease" \
-    "${release_dir}/Release"
+  # Dual-signing.
+  #
+  # A single "gpg -u A -u B" invocation deduplicates its signer set on the
+  # secret *primary* key. When A and B are two signing subkeys of the SAME
+  # primary key (our key-rotation topology), gpg reports "secret key already
+  # present" and emits a single signature packet instead of two. To obtain one
+  # packet per subkey we sign once per key in separate invocations and merge the
+  # resulting packets.
+  #
+  # The trailing "!" on each key ID forces gpg to sign with that exact subkey.
+  # Without it, every invocation would resolve to the primary's default signing
+  # subkey and produce two packets from the *same* subkey.
+  #
+  # Dual-signing is required during key rotation: a client whose keyring still
+  # predates the new subkey (primary + old subkey only) rejects a Release signed
+  # solely with the new subkey. Carrying both subkeys' signatures lets such
+  # clients verify via the old packet while up-to-date clients verify via either.
+  echo "Dual-signing with keys: $GPG_KEY_ID, $GPG_KEY_ID_BIS"
 
-  # Release.gpg: detached signature
-  # shellcheck disable=SC2086
-  gpg --batch $sign_flags --detach-sign \
-    -o "${release_dir}/Release.gpg" \
-    "${release_dir}/Release"
+  # Release.gpg: a detached-signature file may hold several signature packets;
+  # gpg/gpgv/sqv verify each independently. Concatenate the per-key binary
+  # detached signatures.
+  : > "${release_dir}/Release.gpg"
+  for _key in "$GPG_KEY_ID" "$GPG_KEY_ID_BIS"; do
+    gpg --batch -u "${_key}!" --detach-sign -o - "$rel" >> "${release_dir}/Release.gpg"
+  done
+
+  # InRelease: a clearsigned document cannot be produced by concatenating two
+  # clearsigned files (that yields two independent documents). Instead we
+  # clearsign once per key, reuse the message part of the first (identical
+  # across keys), and combine every signature packet into a single PGP SIGNATURE
+  # armor block. Signature packets are taken from gpg's own clearsign output, so
+  # the signed digest is exactly what clearsign computed. "--digest-algo SHA512"
+  # pins an identical "Hash:" header across the per-key clearsigns, keeping the
+  # shared message part valid for every signature.
+  _sigs="${release_dir}/.InRelease.sigs"
+  _msg=""
+  : > "$_sigs"
+  for _key in "$GPG_KEY_ID" "$GPG_KEY_ID_BIS"; do
+    _cs="${release_dir}/.InRelease.${_key}"
+    gpg --batch -u "${_key}!" --digest-algo SHA512 --clearsign -o "$_cs" "$rel"
+    [ -z "$_msg" ] && _msg="$_cs"
+    awk '/-----BEGIN PGP SIGNATURE-----/{f=1} f; /-----END PGP SIGNATURE-----/{f=0}' "$_cs" |
+      gpg --dearmor >> "$_sigs"
+  done
+  # Message part = everything up to (excluding) the signature block.
+  sed '/-----BEGIN PGP SIGNATURE-----/,$d' "$_msg" > "${release_dir}/InRelease"
+  # Re-armor the combined packets as one PGP SIGNATURE block and append it.
+  gpg --enarmor < "$_sigs" |
+    grep -v '^Comment:' |
+    sed -e 's/-----BEGIN PGP ARMORED FILE-----/-----BEGIN PGP SIGNATURE-----/' \
+      -e 's/-----END PGP ARMORED FILE-----/-----END PGP SIGNATURE-----/' \
+      >> "${release_dir}/InRelease"
+  rm -f "$_sigs" "${release_dir}"/.InRelease.*
 }
 
 mkdir -p "$TARGETDIR/dists"
