@@ -610,6 +610,13 @@ where
 
         let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
             evm_context.commit_inner();
+
+            if !evm_context.db_mut().commit_status() {
+                // No need to revert the possible database changes because
+                // we are in a safe storage.
+                return Err(EvmDbError::CommitMismatch.into());
+            }
+
             evm_context.db_mut().take_withdrawals()
         } else {
             Vec::new()
