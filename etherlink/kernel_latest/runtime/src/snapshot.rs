@@ -2,13 +2,31 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Storage-backed, revertible transaction over a single keyspace `root`.
+//! Storage-backed, revertible transaction over a *set* of keyspace `roots`.
 //!
-//! The caller loads the live `root` once and threads it by borrow; the loader
-//! only creates the backup and marker keyspaces. `start`/`savepoint` back up
-//! the live `root` before mutating it; `commit`/`release` discard the backup,
-//! `revert`/`rollback` restore it. The backup and marker live in storage, so a
-//! reboot mid-block is recovered by `resume`.
+//! This is the keyspace replacement for the `SafeStorage` block transaction.
+//! The caller loads each live `root` once and threads it by borrow; the loader
+//! only creates the backup keyspaces and the single shared marker. `start`
+//! backs up every live `root` before block code mutates it in place;
+//! `savepoint` does the same at a deeper frame; `commit`/`release` discard the
+//! backups, `revert`/`rollback` restore them.
+//!
+//! # Multi-root atomicity (one shared marker)
+//!
+//! Unlike a per-root marker, a single `/__snapshot/meta` marker gates the whole
+//! set of roots: `start` sets it once, `commit`/`revert` clear it once. This
+//! keeps the block transaction all-roots-atomic (matching the single
+//! `SafeStorage::promote`) and makes `resume` re-attach every root together.
+//!
+//! # Crash safety
+//!
+//! The backup keyspaces and the marker live in durable storage, so a reboot
+//! mid-block is recovered by `resume`. `commit` clears the marker *first* (the
+//! decision point) then discards backups; a crash in between leaves stale
+//! backups that the next `start` overwrites. `revert` restores every live root
+//! from its block backup *first* (with a non-destructive `copy_from`, so a
+//! replay after a mid-revert crash is idempotent), then clears the marker, then
+//! discards the backups.
 
 use tezos_smart_rollup_keyspace::{
     Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name, NameError,
@@ -18,7 +36,7 @@ use tezos_smart_rollup_keyspace::{
 pub enum SnapshotError {
     /// Underlying loader failure.
     Loader(KeySpaceLoaderError),
-    /// `resume` found no in-progress marker for this `root`.
+    /// `resume` found no in-progress marker.
     NothingToResume,
     /// A derived backup or meta keyspace name was not a valid `Name` (e.g.
     /// savepoints nested deep enough to exceed the name length limit).
@@ -49,13 +67,13 @@ pub fn backup_name_fits(root: &str, max_depth: usize) -> bool {
         .is_ok()
 }
 
-const META_PREFIX: &str = "/__snapshot/meta";
+/// Single shared keyspace holding the in-progress marker for the whole root
+/// set. One marker (rather than one per root) keeps the transaction
+/// all-roots-atomic.
+const META_NAME: &str = "/__snapshot/meta";
 
-/// Per-root keyspace holding this root's in-progress marker.
-fn meta_name(root: &Name) -> Result<Name, SnapshotError> {
-    format!("{META_PREFIX}{root}")
-        .parse()
-        .map_err(SnapshotError::InvalidName)
+fn meta_name() -> Result<Name, SnapshotError> {
+    META_NAME.parse().map_err(SnapshotError::InvalidName)
 }
 
 const IN_PROGRESS_KEY: &Key = &Key::from_static(b"/in_progress");
@@ -74,107 +92,153 @@ fn snapshot_root<L: KeySpaceLoader>(
     Ok(backup)
 }
 
-/// An open transaction on a single `root`.
-pub struct Snapshot<KS: KeySpace> {
-    /// Backup stack: `frames[0]` is the block, `frames[1..]` are savepoints.
+/// The backup stack for one root: `frames[0]` is the block backup,
+/// `frames[1..]` are savepoints.
+struct RootBackup<KS: KeySpace> {
+    name: Name,
     frames: Vec<KS>,
-    /// Keyspace holding the in-progress marker.
+}
+
+/// An open transaction over a set of `roots`.
+pub struct Snapshot<KS: KeySpace> {
+    /// Per-root backup stacks. The order matches the `lives` slice passed to
+    /// `start`/`resume`; lives handed to `revert`/`rollback` are matched back
+    /// to their root by name, so callers need not preserve ordering there.
+    roots: Vec<RootBackup<KS>>,
+    /// Single shared keyspace holding the in-progress marker.
     meta: KS,
 }
 
 impl<KS: KeySpace> Snapshot<KS> {
-    /// Begin a transaction: back up the live `root` at depth 0 and set the
-    /// in-progress marker.
-    pub fn start(
-        loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        live: &KS,
-    ) -> Result<Self, SnapshotError> {
-        let root = live.name();
-        let backup = snapshot_root(loader, live, frame_name(root, 0)?)?;
-        let mut meta = loader.load_or_create(meta_name(root)?)?;
-        meta.set(IN_PROGRESS_KEY, IN_PROGRESS_MARKER)
-            .expect("the in-progress marker is a tiny value");
-        Ok(Self {
-            frames: vec![backup],
-            meta,
-        })
+    /// Index of the root managed under `name`, if any.
+    fn position_of(&self, name: &Name) -> Option<usize> {
+        self.roots
+            .iter()
+            .position(|r| r.name.as_ref() == name.as_ref())
     }
 
-    /// Re-attach to a transaction interrupted by a reboot: the depth-0 backup
-    /// still holds the pre-block state and the live `root` keeps its partial
-    /// work. Fails `NothingToResume` if `root` has no in-progress marker.
+    /// Begin a transaction: back up every live `root` at depth 0 and set the
+    /// single shared in-progress marker.
+    pub fn start(
+        loader: &mut impl KeySpaceLoader<KeySpace = KS>,
+        lives: &[&KS],
+    ) -> Result<Self, SnapshotError> {
+        let mut roots = Vec::with_capacity(lives.len());
+        for live in lives {
+            let name = live.name().clone();
+            let backup = snapshot_root(loader, live, frame_name(&name, 0)?)?;
+            roots.push(RootBackup {
+                name,
+                frames: vec![backup],
+            });
+        }
+        let mut meta = loader.load_or_create(meta_name()?)?;
+        meta.set(IN_PROGRESS_KEY, IN_PROGRESS_MARKER)
+            .expect("the in-progress marker is a tiny value");
+        Ok(Self { roots, meta })
+    }
+
+    /// Re-attach to a transaction interrupted by a reboot: the depth-0 backups
+    /// still hold the pre-block state and the live `roots` keep their partial
+    /// work. Fails `NothingToResume` if there is no in-progress marker.
     pub fn resume(
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        root: &Name,
+        roots: &[&Name],
     ) -> Result<Self, SnapshotError> {
-        let meta = loader.load_or_create(meta_name(root)?)?;
+        let meta = loader.load_or_create(meta_name()?)?;
         if !meta.contains(IN_PROGRESS_KEY) {
             return Err(SnapshotError::NothingToResume);
         }
-        let backup = loader.load_or_create(frame_name(root, 0)?)?;
+        let mut root_backups = Vec::with_capacity(roots.len());
+        for name in roots {
+            let backup = loader.load_or_create(frame_name(name, 0)?)?;
+            root_backups.push(RootBackup {
+                name: (*name).clone(),
+                frames: vec![backup],
+            });
+        }
         Ok(Self {
-            frames: vec![backup],
+            roots: root_backups,
             meta,
         })
     }
 
-    /// Open a nested sub-transaction: back up the current live `root` at the
-    /// next frame depth.
+    /// Open a nested sub-transaction: back up each live `root` at its next
+    /// frame depth. `lives` may be a subset of the managed roots (a root not
+    /// managed by this snapshot is ignored).
     pub fn savepoint(
         &mut self,
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        live: &KS,
+        lives: &[&KS],
     ) -> Result<(), SnapshotError> {
-        let depth = self.frames.len();
-        let backup = snapshot_root(loader, live, frame_name(live.name(), depth)?)?;
-        self.frames.push(backup);
+        for live in lives {
+            if let Some(idx) = self.position_of(live.name()) {
+                let name = self.roots[idx].name.clone();
+                let depth = self.roots[idx].frames.len();
+                let backup = snapshot_root(loader, live, frame_name(&name, depth)?)?;
+                self.roots[idx].frames.push(backup);
+            }
+        }
         Ok(())
     }
 
-    /// Pop the top savepoint backup, or `None` if only the block frame remains
-    /// (the block frame is never popped).
-    fn pop_savepoint(&mut self) -> Option<KS> {
-        if self.frames.len() > 1 {
-            self.frames.pop()
-        } else {
-            None
-        }
-    }
-
-    /// Accept the top savepoint: discard its backup, keeping the live writes.
-    /// No-op with no open savepoint.
+    /// Accept the top savepoint of every root: discard its backup, keeping the
+    /// live writes. Roots with only the block frame open are left untouched.
     pub fn release(&mut self) {
-        if let Some(mut backup) = self.pop_savepoint() {
-            backup.clear();
+        for root in &mut self.roots {
+            if root.frames.len() > 1 {
+                let mut backup = root.frames.pop().expect("len > 1");
+                backup.clear();
+            }
         }
     }
 
-    /// Undo the top savepoint: restore the live `root` from its backup. No-op
-    /// with no open savepoint.
-    pub fn rollback(&mut self, live: &mut KS) {
-        if let Some(mut backup) = self.pop_savepoint() {
-            live.move_from(&mut backup);
+    /// Undo the top savepoint of every root: restore the live `root` from its
+    /// backup. Roots with only the block frame open are left untouched.
+    pub fn rollback(&mut self, lives: &mut [&mut KS]) {
+        for root in &mut self.roots {
+            if root.frames.len() > 1 {
+                let mut backup = root.frames.pop().expect("len > 1");
+                let live = lives
+                    .iter_mut()
+                    .find(|l| l.name().as_ref() == root.name.as_ref())
+                    .expect("rollback: missing live handle for a snapshotted root");
+                live.move_from(&mut backup);
+            }
         }
     }
 
-    /// Accept the whole transaction: discard all backups and clear the marker.
-    /// The live `root` keeps every write.
+    /// Accept the whole transaction: clear the shared marker (the decision
+    /// point), then discard all backups. Every live `root` keeps its writes.
     pub fn commit(mut self) {
-        for backup in &mut self.frames {
-            backup.clear();
-        }
         self.meta.clear();
+        for root in &mut self.roots {
+            for backup in &mut root.frames {
+                backup.clear();
+            }
+        }
     }
 
-    /// Undo the whole transaction: discard savepoint backups, restore the live
-    /// `root` from the depth-0 block backup, and clear the marker. The live
-    /// `root` keeps every write.
-    pub fn revert(mut self, live: &mut KS) {
-        for backup in self.frames.iter_mut().skip(1) {
-            backup.clear();
+    /// Undo the whole transaction: restore every live `root` from its depth-0
+    /// block backup, clear the shared marker, then discard all backups.
+    ///
+    /// Restore uses `copy_from` (not `move_from`) so the backups survive until
+    /// the marker is cleared: a crash mid-restore leaves the marker set and the
+    /// backups intact, so a subsequent `resume` + `revert` replays idempotently.
+    pub fn revert(mut self, lives: &mut [&mut KS]) {
+        for root in &self.roots {
+            let live = lives
+                .iter_mut()
+                .find(|l| l.name().as_ref() == root.name.as_ref())
+                .expect("revert: missing live handle for a snapshotted root");
+            live.copy_from(&root.frames[0]);
         }
-        live.move_from(&mut self.frames[0]);
         self.meta.clear();
+        for root in &mut self.roots {
+            for backup in &mut root.frames {
+                backup.clear();
+            }
+        }
     }
 }
 
@@ -183,7 +247,7 @@ mod tests {
     use super::*;
     use crate::runtime::MockKernelHost;
 
-    /// A safe root, addressed by keyspace name.
+    /// Safe roots, addressed by keyspace name.
     const ROOT_A: &str = "/evm/world_state";
     const ROOT_B: &str = "/tez/tez_accounts";
 
@@ -207,8 +271,9 @@ mod tests {
         ks.get(&key(k))
     }
 
-    /// The block frame (depth 0) backup of ROOT_A.
+    /// The block frame (depth 0) backup of ROOT_A / ROOT_B.
     const BLOCK_A: &str = "/__snapshot/frame/0/evm/world_state";
+    const BLOCK_B: &str = "/__snapshot/frame/0/tez/tez_accounts";
 
     // ----- Frame naming / budget -----
 
@@ -227,6 +292,11 @@ mod tests {
     }
 
     #[test]
+    fn meta_name_is_shared() {
+        assert_eq!(meta_name().unwrap().as_ref(), "/__snapshot/meta");
+    }
+
+    #[test]
     fn backup_name_fits_for_representative_roots() {
         // The budget guard the consumer drives with its authoritative root set
         // (see the kernel-side test next to the safe-root `RefPath`s). Far beyond
@@ -238,7 +308,7 @@ mod tests {
         }
     }
 
-    // ----- Block level -----
+    // ----- Block level (single root) -----
 
     #[test]
     fn commit_keeps_live_writes() {
@@ -246,7 +316,7 @@ mod tests {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
         // Mutate the live root directly, as block execution would.
         live.set(&key(b"/balance"), b"updated").unwrap();
@@ -266,13 +336,13 @@ mod tests {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
         // Mutate the live root.
         live.set(&key(b"/balance"), b"updated").unwrap();
         live.set(&key(b"/new"), b"value").unwrap();
 
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
 
         // Everything restored to the pre-block snapshot.
         assert_eq!(live.get(&key(b"/balance")), Some(b"initial".to_vec()));
@@ -284,11 +354,11 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_a()).unwrap();
         // ROOT_A starts empty (no writes before the snapshot).
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
         live.set(&key(b"/created"), b"during-block").unwrap();
 
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
 
         // A root that did not exist before the block must be empty again.
         assert_eq!(live.get(&key(b"/created")), None);
@@ -303,7 +373,7 @@ mod tests {
         // First reboot: take a snapshot and accumulate partial work, then
         // drop the snapshot without committing (simulating a reboot).
         {
-            let snapshot = Snapshot::start(&mut host, &live).unwrap();
+            let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
             live.set(&key(b"/balance"), b"partial").unwrap();
             drop(snapshot);
         }
@@ -316,9 +386,9 @@ mod tests {
 
         // Second reboot: resume (no fresh snapshot), do more work, then fail.
         {
-            let snapshot = Snapshot::resume(&mut host, &root_a()).unwrap();
+            let snapshot = Snapshot::resume(&mut host, &[&root_a()]).unwrap();
             live.set(&key(b"/balance"), b"more-partial").unwrap();
-            snapshot.revert(&mut live);
+            snapshot.revert(&mut [&mut live]);
         }
 
         // Revert must restore the original pre-block state, not the partial
@@ -333,12 +403,12 @@ mod tests {
         live.set(&key(b"/balance"), b"initial").unwrap();
 
         {
-            let snapshot = Snapshot::start(&mut host, &live).unwrap();
+            let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
             live.set(&key(b"/balance"), b"reboot1").unwrap();
             drop(snapshot);
         }
         {
-            let snapshot = Snapshot::resume(&mut host, &root_a()).unwrap();
+            let snapshot = Snapshot::resume(&mut host, &[&root_a()]).unwrap();
             live.set(&key(b"/balance"), b"reboot2").unwrap();
             snapshot.commit();
         }
@@ -361,10 +431,10 @@ mod tests {
 
         // `start` must *replace* the stale backup with a clean copy of the live
         // root, not merge into it.
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
         live.set(&key(b"/balance"), b"updated").unwrap();
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
 
         // Revert restores the live root from the backup. If `start` had merged
         // (kept `/stale`) instead of overwriting, the stale key would leak into
@@ -383,7 +453,7 @@ mod tests {
 
         // No prior `start`, so no in-progress marker: resume must refuse rather
         // than re-attach to absent backups.
-        let err = Snapshot::resume(&mut host, &root_a());
+        let err = Snapshot::resume(&mut host, &[&root_a()]);
         assert!(matches!(err, Err(SnapshotError::NothingToResume)));
 
         // The live root must be untouched (no accidental wipe).
@@ -396,13 +466,13 @@ mod tests {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"committed").unwrap();
         snapshot.commit();
 
         // After commit the backups are discarded; a stale resume (e.g. a BIP
         // left behind) must refuse rather than restore from the empty backups.
-        let err = Snapshot::resume(&mut host, &root_a());
+        let err = Snapshot::resume(&mut host, &[&root_a()]);
         assert!(matches!(err, Err(SnapshotError::NothingToResume)));
 
         // Committed state is intact.
@@ -415,38 +485,80 @@ mod tests {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"aborted").unwrap();
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
 
-        let err = Snapshot::resume(&mut host, &root_a());
+        let err = Snapshot::resume(&mut host, &[&root_a()]);
         assert!(matches!(err, Err(SnapshotError::NothingToResume)));
     }
 
+    // ----- Multi-root (Strategy A: one shared marker gates every root) -----
+
     #[test]
-    fn resume_is_independent_per_root() {
+    fn commit_keeps_writes_across_all_roots() {
         let mut host = MockKernelHost::default();
         let mut live_a = host.load_or_create(root_a()).unwrap();
-        live_a.set(&key(b"/balance"), b"initial").unwrap();
+        let mut live_b = host.load_or_create(root_b()).unwrap();
+        live_a.set(&key(b"/x"), b"a0").unwrap();
+        live_b.set(&key(b"/y"), b"b0").unwrap();
 
-        // Start over ROOT_A only, accumulate partial work, then drop (reboot).
+        let snapshot = Snapshot::start(&mut host, &[&live_a, &live_b]).unwrap();
+        live_a.set(&key(b"/x"), b"a1").unwrap();
+        live_b.set(&key(b"/y"), b"b1").unwrap();
+        snapshot.commit();
+
+        assert_eq!(live_a.get(&key(b"/x")), Some(b"a1".to_vec()));
+        assert_eq!(live_b.get(&key(b"/y")), Some(b"b1".to_vec()));
+        assert_eq!(read_backup(&mut host, BLOCK_A, b"/x"), None);
+        assert_eq!(read_backup(&mut host, BLOCK_B, b"/y"), None);
+    }
+
+    #[test]
+    fn revert_restores_every_root() {
+        let mut host = MockKernelHost::default();
+        let mut live_a = host.load_or_create(root_a()).unwrap();
+        let mut live_b = host.load_or_create(root_b()).unwrap();
+        live_a.set(&key(b"/x"), b"a0").unwrap();
+        live_b.set(&key(b"/y"), b"b0").unwrap();
+
+        let snapshot = Snapshot::start(&mut host, &[&live_a, &live_b]).unwrap();
+        live_a.set(&key(b"/x"), b"a1").unwrap();
+        live_a.set(&key(b"/extra"), b"junk").unwrap();
+        live_b.set(&key(b"/y"), b"b1").unwrap();
+
+        // Lives handed to revert in the *opposite* order to `start`: they must
+        // be matched back to their root by name.
+        snapshot.revert(&mut [&mut live_b, &mut live_a]);
+
+        assert_eq!(live_a.get(&key(b"/x")), Some(b"a0".to_vec()));
+        assert_eq!(live_a.get(&key(b"/extra")), None);
+        assert_eq!(live_b.get(&key(b"/y")), Some(b"b0".to_vec()));
+    }
+
+    #[test]
+    fn resume_reattaches_all_roots_via_shared_marker() {
+        let mut host = MockKernelHost::default();
+        let mut live_a = host.load_or_create(root_a()).unwrap();
+        let mut live_b = host.load_or_create(root_b()).unwrap();
+        live_a.set(&key(b"/x"), b"a0").unwrap();
+        live_b.set(&key(b"/y"), b"b0").unwrap();
+
+        // First reboot: start over both roots, do partial work, drop (reboot).
         {
-            let snapshot = Snapshot::start(&mut host, &live_a).unwrap();
-            live_a.set(&key(b"/balance"), b"partial").unwrap();
+            let snapshot = Snapshot::start(&mut host, &[&live_a, &live_b]).unwrap();
+            live_a.set(&key(b"/x"), b"a-partial").unwrap();
+            live_b.set(&key(b"/y"), b"b-partial").unwrap();
             drop(snapshot);
         }
 
-        // ROOT_B was never started: its marker is absent, so a resume over it
-        // refuses rather than attaching to a non-existent backup.
-        assert!(matches!(
-            Snapshot::resume(&mut host, &root_b()),
-            Err(SnapshotError::NothingToResume)
-        ));
+        // Second reboot: resume both roots together and revert.
+        let snapshot = Snapshot::resume(&mut host, &[&root_a(), &root_b()]).unwrap();
+        snapshot.revert(&mut [&mut live_a, &mut live_b]);
 
-        // ROOT_A resumes and reverts on its own.
-        let snapshot = Snapshot::resume(&mut host, &root_a()).unwrap();
-        snapshot.revert(&mut live_a);
-        assert_eq!(live_a.get(&key(b"/balance")), Some(b"initial".to_vec()));
+        // Both roots restored to their pre-block state.
+        assert_eq!(live_a.get(&key(b"/x")), Some(b"a0".to_vec()));
+        assert_eq!(live_b.get(&key(b"/y")), Some(b"b0".to_vec()));
     }
 
     // ----- Savepoints (nested per-operation transactions) -----
@@ -460,8 +572,8 @@ mod tests {
         let mut live = host.load_or_create(root_b()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
-        snapshot.savepoint(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"updated").unwrap();
         snapshot.release();
 
@@ -477,11 +589,11 @@ mod tests {
         let mut live = host.load_or_create(root_b()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
-        snapshot.savepoint(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"updated").unwrap();
         live.set(&key(b"/new"), b"value").unwrap();
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
 
         assert_eq!(live.get(&key(b"/balance")), Some(b"initial".to_vec()));
         assert_eq!(live.get(&key(b"/new")), None);
@@ -494,10 +606,10 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_b()).unwrap();
         // ROOT_B is empty when the savepoint is taken.
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
-        snapshot.savepoint(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/created"), b"during-op").unwrap();
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
 
         assert_eq!(live.get(&key(b"/created")), None);
         snapshot.commit();
@@ -512,18 +624,18 @@ mod tests {
         let mut live = host.load_or_create(root_b()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
         // Phase 1: validation succeeds and is released (kept).
-        snapshot.savepoint(&mut host, &live).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"fee-debited").unwrap();
         snapshot.release();
 
         // Phase 2: application fails and is rolled back.
-        snapshot.savepoint(&mut host, &live).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/balance"), b"applied").unwrap();
         live.set(&key(b"/storage"), b"junk").unwrap();
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
 
         // The fee debit from validation survives; the application is gone.
         assert_eq!(live.get(&key(b"/balance")), Some(b"fee-debited".to_vec()));
@@ -537,20 +649,20 @@ mod tests {
         let mut live = host.load_or_create(root_b()).unwrap();
         live.set(&key(b"/v"), b"0").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
 
-        snapshot.savepoint(&mut host, &live).unwrap(); // depth 1
+        snapshot.savepoint(&mut host, &[&live]).unwrap(); // depth 1
         live.set(&key(b"/v"), b"1").unwrap();
 
-        snapshot.savepoint(&mut host, &live).unwrap(); // depth 2
+        snapshot.savepoint(&mut host, &[&live]).unwrap(); // depth 2
         live.set(&key(b"/v"), b"2").unwrap();
 
         // Roll back the inner savepoint: back to "1".
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
         assert_eq!(live.get(&key(b"/v")), Some(b"1".to_vec()));
 
         // Roll back the outer savepoint: back to "0".
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
         assert_eq!(live.get(&key(b"/v")), Some(b"0".to_vec()));
 
         snapshot.commit();
@@ -564,18 +676,39 @@ mod tests {
         let mut live = host.load_or_create(root_b()).unwrap();
         live.set(&key(b"/account"), b"pre-block").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
         live.set(&key(b"/account"), b"mid-block").unwrap();
 
         // Nested savepoint + rollback: restores mid-block, not pre-block.
-        snapshot.savepoint(&mut host, &live).unwrap();
+        snapshot.savepoint(&mut host, &[&live]).unwrap();
         live.set(&key(b"/account"), b"in-op").unwrap();
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
         assert_eq!(live.get(&key(b"/account")), Some(b"mid-block".to_vec()));
 
         // The block backup is still intact: a block revert restores pre-block.
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
         assert_eq!(live.get(&key(b"/account")), Some(b"pre-block".to_vec()));
+    }
+
+    #[test]
+    fn savepoint_rolls_back_per_root() {
+        // A multi-root savepoint: rolling back restores each root to its
+        // pre-savepoint state independently.
+        let mut host = MockKernelHost::default();
+        let mut live_a = host.load_or_create(root_a()).unwrap();
+        let mut live_b = host.load_or_create(root_b()).unwrap();
+        live_a.set(&key(b"/x"), b"a-mid").unwrap();
+        live_b.set(&key(b"/y"), b"b-mid").unwrap();
+
+        let mut snapshot = Snapshot::start(&mut host, &[&live_a, &live_b]).unwrap();
+        snapshot.savepoint(&mut host, &[&live_a, &live_b]).unwrap();
+        live_a.set(&key(b"/x"), b"a-op").unwrap();
+        live_b.set(&key(b"/y"), b"b-op").unwrap();
+        snapshot.rollback(&mut [&mut live_a, &mut live_b]);
+
+        assert_eq!(live_a.get(&key(b"/x")), Some(b"a-mid".to_vec()));
+        assert_eq!(live_b.get(&key(b"/y")), Some(b"b-mid".to_vec()));
+        snapshot.commit();
     }
 
     #[test]
@@ -585,13 +718,13 @@ mod tests {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        let mut snapshot = Snapshot::start(&mut host, &live).unwrap();
+        let mut snapshot = Snapshot::start(&mut host, &[&live]).unwrap();
         snapshot.release();
-        snapshot.rollback(&mut live);
+        snapshot.rollback(&mut [&mut live]);
 
         // The block frame is intact: a revert still restores pre-block state.
         live.set(&key(b"/balance"), b"updated").unwrap();
-        snapshot.revert(&mut live);
+        snapshot.revert(&mut [&mut live]);
         assert_eq!(live.get(&key(b"/balance")), Some(b"initial".to_vec()));
     }
 }

@@ -322,7 +322,7 @@ where
     // Performing health check to recover from a potentially corrupted durable storage. We do it
     // before the stage one because stage one reboots and would clear the flag.
     if !host.is_evm_node() {
-        health_check::<Host>(host, &mut configuration)?;
+        health_check::<Host>(host, &chain_configuration, &mut configuration)?;
     }
 
     // Initialize custom precompile

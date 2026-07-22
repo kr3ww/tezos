@@ -36,14 +36,15 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::safe_storage::{HTTP_TRACE_PATH, TRACE_PATH};
+use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -104,6 +105,49 @@ pub fn can_fit_in_reboot(
     let max_gas_per_reboot = U256::from(max_gas_per_reboot(limits));
     let capped_gas_limit = u64::min(tx_gas_limit, limits.maximum_gas_limit);
     used_gas_in_run + U256::from(capped_gas_limit) <= max_gas_per_reboot
+}
+
+/// Convert a storage-root path into its keyspace [Name].
+fn root_name(path: &impl Path) -> anyhow::Result<Name> {
+    core::str::from_utf8(path.as_bytes())
+        .map_err(|_| anyhow::anyhow!("storage root path is not valid UTF-8"))?
+        .parse()
+        .map_err(|e| anyhow::anyhow!("invalid keyspace root name: {e:?}"))
+}
+
+/// The keyspace [Name] of every block-transaction root, in the order
+/// [TezosXChainConfig::storage_root_paths] returns them. These are the roots
+/// the block-production [Snapshot] backs up and restores (the keyspace
+/// replacement for the `SafeStorage` `/tmp` shadow).
+pub(crate) fn block_root_names(
+    chain_config: &TezosXChainConfig,
+    block_number: U256,
+) -> anyhow::Result<Vec<Name>> {
+    chain_config
+        .storage_root_paths(block_number)
+        .iter()
+        .map(root_name)
+        .collect()
+}
+
+/// Load the live keyspace handle for each block-transaction root. The handles
+/// alias the same durable storage the computation mutates in place
+/// (mutate-live); they exist only so [Snapshot::start]/[Snapshot::revert] can
+/// back up and restore each root, and are dropped as soon as that is done.
+pub(crate) fn load_block_roots<Host>(
+    host: &mut Host,
+    names: &[Name],
+) -> anyhow::Result<Vec<Host::KeySpace>>
+where
+    Host: KeySpaceLoader,
+{
+    names
+        .iter()
+        .map(|name| {
+            host.load_or_create(name.clone())
+                .map_err(|e| anyhow::anyhow!("failed to load block root keyspace: {e:?}"))
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -386,7 +430,9 @@ where
 }
 
 fn revert_block<Host>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    host: &mut Host,
+    snapshot: Snapshot<Host::KeySpace>,
+    lives: &mut [&mut Host::KeySpace],
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
@@ -408,13 +454,22 @@ where
         number,
         error
     );
-    safe_host.revert()?;
-    drop_blueprint(safe_host.host, number)?;
+    // Undo every root's in-place writes back to the pre-block backup and clear
+    // the in-progress marker (formerly `SafeStorage::revert`, which wiped the
+    // whole `/tmp` shadow).
+    snapshot.revert(lives);
+    // The failed block's partial trace output — written live now that there is
+    // no `/tmp` shadow to discard — is dropped along with it. No-op outside
+    // tracing mode.
+    allow_path_not_found(host.store_delete(&TRACE_PATH))?;
+    allow_path_not_found(host.store_delete(&HTTP_TRACE_PATH))?;
+    drop_blueprint(host, number)?;
     Ok(())
 }
 
 pub fn health_check<Host>(
     host: &mut Host,
+    chain_config: &TezosXChainConfig,
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
@@ -427,11 +482,37 @@ where
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
-            allow_path_not_found(host.store_delete(&TMP_PATH))?;
-            allow_path_not_found(host.store_delete(&EVM_BLOCK_IN_PROGRESS))?;
-
             let (number, previous_timestamp, ref previous_chain_header) =
                 get_next_bip_info::<Host>(host);
+
+            // A stage-two abort may have left a block half-applied in the live
+            // world state (mutate-live) with the shared in-progress marker still
+            // set. If so, restore every root from the block snapshot — this also
+            // removes the in-progress BIP that lives inside a snapshotted root —
+            // so the block can be cleanly re-produced.
+            let root_names = block_root_names(chain_config, number)?;
+            let name_refs: Vec<&Name> = root_names.iter().collect();
+            match Snapshot::resume(host, &name_refs) {
+                Ok(snapshot) => {
+                    let mut roots = load_block_roots(host, &root_names)?;
+                    let mut lives: Vec<&mut Host::KeySpace> = roots.iter_mut().collect();
+                    snapshot.revert(&mut lives);
+                }
+                // No marker: nothing was in progress (or it already committed),
+                // so there is nothing to revert.
+                Err(SnapshotError::NothingToResume) => {}
+                Err(e) => {
+                    return Err(anyhow::anyhow!(
+                        "health check failed to resume block snapshot: {e:?}"
+                    ))
+                }
+            }
+
+            // Discard any partial trace output written live by the aborted
+            // block, and defensively drop any BIP left at the durable path.
+            allow_path_not_found(host.store_delete(&TRACE_PATH))?;
+            allow_path_not_found(host.store_delete(&HTTP_TRACE_PATH))?;
+            allow_path_not_found(host.store_delete(&EVM_BLOCK_IN_PROGRESS))?;
 
             match read_blueprint(
                 host,
@@ -498,7 +579,8 @@ where
 }
 
 pub fn promote_block<Host>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    host: &mut Host,
+    snapshot: Snapshot<Host::KeySpace>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -509,25 +591,30 @@ where
     Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(safe_host)?;
+        storage::delete_block_in_progress(host)?;
     }
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    safe_host.promote_http_trace()?;
-    drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
-    store_current_block_header(safe_host.host, &block_header)?;
+    // Commit the block transaction: clear the shared in-progress marker (the
+    // atomic decision point, formerly `SafeStorage::promote`) and discard the
+    // per-root backups. Every root's writes are already live (mutate-live), so
+    // there is no `/tmp` shadow to move over — and traces, written live for the
+    // same reason, need no `promote_trace`/`promote_http_trace`. The ordering
+    // (commit before the block-header store below) matches the previous
+    // `promote`-then-`store_current_block_header` ordering.
+    snapshot.commit();
+    drop_blueprint(host, block_header.blueprint_header.number)?;
+    store_current_block_header(host, &block_header)?;
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(safe_host.host)?;
+    event.store(host)?;
 
-    let written = outbox_queue.flush_queue(safe_host.host);
+    let written = outbox_queue.flush_queue(host);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(host, delayed_inbox, delayed_txs)?;
     }
 
     Ok(())
@@ -562,34 +649,47 @@ where
 
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(host);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: chain_config
-            .storage_root_paths(next_bip_number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
+    // The block-transaction roots — the keyspace replacement for the
+    // `SafeStorage` `/tmp` shadow. Block code mutates these roots' live storage
+    // in place (mutate-live); the [Snapshot] holds a per-root backup plus a
+    // single shared in-progress marker so a failed block can be reverted and an
+    // interrupted one resumed.
+    let root_names = block_root_names(chain_config, next_bip_number)?;
+
     // Check if there's a BIP in storage to resume its execution
-    let (block_in_progress_provenance, block_in_progress) =
-        match read_block_in_progress(&safe_host)? {
+    let (block_in_progress_provenance, block_in_progress, snapshot) =
+        match read_block_in_progress(host)? {
             Some(block_in_progress) => {
                 log!(Debug, "Restauring BIP from storage.");
-                (BlockInProgressProvenance::Storage, block_in_progress)
+                // Re-attach to the in-progress snapshot via its shared marker;
+                // the live roots keep the partial work done in earlier reboots.
+                let name_refs: Vec<&Name> = root_names.iter().collect();
+                let snapshot = Snapshot::resume(host, &name_refs).map_err(|e| {
+                    anyhow::anyhow!(
+                        "Failed to resume the in-progress block snapshot: {e:?}"
+                    )
+                })?;
+                (
+                    BlockInProgressProvenance::Storage,
+                    block_in_progress,
+                    snapshot,
+                )
             }
             None => {
-                // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-                // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host)?;
+                // The sequencer pool address lives outside every snapshotted
+                // root, and this runs before the snapshot is taken, so it acts
+                // directly on the committed durable storage — as before, when
+                // it escaped the `SafeStorage` `/tmp` shadow via `safe_host.host`.
+                upgrade::possible_sequencer_upgrade(host)?;
 
                 log!(Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
                 let block_in_progress = match build_next_bip_from_blueprints(
-                    safe_host.host,
+                    host,
                     chain_config,
                     next_bip_number,
                     timestamp,
@@ -614,16 +714,27 @@ where
                     }
                 };
 
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
-                safe_host.start()?;
-                (BlockInProgressProvenance::Blueprint, *block_in_progress)
+                // We are going to execute a new block: back up every root so we
+                // can revert if it fails. The live handles are only needed for
+                // the backup copy, so they are dropped once `start` returns.
+                let snapshot = {
+                    let roots = load_block_roots(host, &root_names)?;
+                    let live_refs: Vec<&Host::KeySpace> = roots.iter().collect();
+                    Snapshot::start(host, &live_refs).map_err(|e| {
+                        anyhow::anyhow!("Failed to start the block snapshot: {e:?}")
+                    })?
+                };
+                (
+                    BlockInProgressProvenance::Blueprint,
+                    *block_in_progress,
+                    snapshot,
+                )
             }
         };
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut safe_host,
+        host,
         &registry,
         chain_config,
         &outbox_queue,
@@ -643,7 +754,8 @@ where
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut safe_host,
+                host,
+                snapshot,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
@@ -653,11 +765,10 @@ where
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
-                && crate::storage::read_michelson_runtime_sunrise_level(safe_host.host)
-                    .is_none()
+                && crate::storage::read_michelson_runtime_sunrise_level(host).is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_host.host,
+                    host,
                     processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
@@ -668,35 +779,41 @@ where
                 // the *next* block's Michelson state_root (its content is
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
-                tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_host.host,
-                )
-                .map_err(|e| {
-                    anyhow::anyhow!("seeding alias implementation failed: {e}")
-                })?;
+                tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(host)
+                    .map_err(|e| {
+                        anyhow::anyhow!("seeding alias implementation failed: {e}")
+                    })?;
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(safe_host.host).map_err(
-                    |e| anyhow::anyhow!("seeding address registry failed: {e}"),
-                )?;
+                tezos_execution::mir_ctx::init_address_registry(host).map_err(|e| {
+                    anyhow::anyhow!("seeding address registry failed: {e}")
+                })?;
             }
-            upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+            upgrade::possible_sequencer_key_change(host, timestamp)?;
 
-            if safe_host.is_evm_node() {
+            if host.is_evm_node() {
                 Ok(ComputationResult::Finished)
             } else {
                 Ok(ComputationResult::RebootNeeded)
             }
         }
         Ok(BlockComputationResult::RebootNeeded) => {
-            // The computation will resume at next reboot, we leave the
-            // storage untouched.
+            // The computation will resume at the next reboot. The live roots
+            // keep their partial writes and the snapshot's backups + shared
+            // marker persist in durable storage (the `snapshot` handle is
+            // simply dropped here), so the next run resumes via the marker.
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
+            // Reload the live root handles (dropped after `start`) so `revert`
+            // can move each backup back over its root.
+            let mut roots = load_block_roots(host, &root_names)?;
+            let mut lives: Vec<&mut Host::KeySpace> = roots.iter_mut().collect();
             revert_block(
-                &mut safe_host,
+                host,
+                snapshot,
+                &mut lives,
                 &block_in_progress_provenance,
                 processed_blueprint,
                 err,
@@ -2870,16 +2987,9 @@ mod tests {
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // The block is in progress; under mutate-live it lives directly in the
+        // world state (no `/tmp` shadow), so it is read straight from the host.
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -2972,16 +3082,9 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // The block is in progress; under mutate-live it lives directly in the
+        // world state (no `/tmp` shadow), so it is read straight from the host.
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 

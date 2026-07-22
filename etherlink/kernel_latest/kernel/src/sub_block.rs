@@ -8,8 +8,8 @@ use std::collections::VecDeque;
 use crate::{
     apply::WITHDRAWAL_OUTBOX_QUEUE,
     block::{
-        compute, promote_block, BlockInProgressComputationResult,
-        BlockInProgressProvenance, GAS_LIMIT,
+        block_root_names, compute, load_block_roots, promote_block,
+        BlockInProgressComputationResult, BlockInProgressProvenance, GAS_LIMIT,
     },
     block_in_progress::BlockInProgress,
     block_storage,
@@ -39,12 +39,12 @@ use tezos_ethereum::{
 use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::Snapshot;
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
 
@@ -227,64 +227,75 @@ where
     // [SafeStorage] — see [block::produce] for the rationale.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(host);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
-    {
-        Some(bip) => {
-            if input_data.block_number != bip.number {
-                return Err(anyhow!(
-                    "Critical: Transaction and BIP block numbers do not match"
-                ));
-            }
-            bip
-        }
-        None => {
-            safe_host.start()?;
+    // Block-transaction roots for this sub-block (the keyspace replacement for
+    // the `SafeStorage` `/tmp` shadow; see [block::produce]). The snapshot's
+    // per-root backups and shared marker persist across the per-transaction
+    // kernel runs; [assemble_block] commits them, and a failure/abort reverts.
+    let root_names = block_root_names(&config, input_data.block_number)?;
 
-            BlockInProgress {
-                number: input_data.block_number,
-                tx_queue: VecDeque::new(),
-                valid_txs: Vec::new(),
-                delayed_txs: Vec::new(),
-                cumulative_gas: U256::zero(),
-                index: 0,
-                michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(&safe_host)?,
-                logs_bloom: Bloom::default(),
-                logs_offset: 0,
-                timestamp: input_data.timestamp,
-                base_fee_per_gas: block_constants
-                    .evm_runtime_block_constants
-                    .base_fee_per_gas(),
-                cumulative_execution_gas: U256::zero(),
-                cumulative_receipts: Vec::new(),
-                cumulative_tx_objects: Vec::new(),
-                cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    &safe_host,
-                    &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-                )
-                .unwrap_or_else(|_| {
-                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                }),
+    let (mut block_in_progress, _snapshot) =
+        match crate::storage::read_block_in_progress(host)? {
+            Some(bip) => {
+                if input_data.block_number != bip.number {
+                    return Err(anyhow!(
+                        "Critical: Transaction and BIP block numbers do not match"
+                    ));
+                }
+                let name_refs: Vec<&Name> = root_names.iter().collect();
+                let snapshot = Snapshot::resume(host, &name_refs).map_err(|e| {
+                    anyhow!("Failed to resume the sub-block snapshot: {e:?}")
+                })?;
+                (bip, snapshot)
             }
-        }
-    };
+            None => {
+                // First transaction of the block: back up every root.
+                let snapshot = {
+                    let roots = load_block_roots(host, &root_names)?;
+                    let live_refs: Vec<&Host::KeySpace> = roots.iter().collect();
+                    Snapshot::start(host, &live_refs).map_err(|e| {
+                        anyhow!("Failed to start the sub-block snapshot: {e:?}")
+                    })?
+                };
+
+                let bip = BlockInProgress {
+                    number: input_data.block_number,
+                    tx_queue: VecDeque::new(),
+                    valid_txs: Vec::new(),
+                    delayed_txs: Vec::new(),
+                    cumulative_gas: U256::zero(),
+                    index: 0,
+                    michelson_index: 0,
+                    ethereum_parent_hash: read_current_block_hash(host)?,
+                    logs_bloom: Bloom::default(),
+                    logs_offset: 0,
+                    timestamp: input_data.timestamp,
+                    base_fee_per_gas: block_constants
+                        .evm_runtime_block_constants
+                        .base_fee_per_gas(),
+                    cumulative_execution_gas: U256::zero(),
+                    cumulative_receipts: Vec::new(),
+                    cumulative_tx_objects: Vec::new(),
+                    cumulative_tezos_operation_receipts: OperationsWithReceipts::default(
+                    ),
+                    tezos_parent_hash: crate::block_storage::read_current_hash(
+                        host,
+                        &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
+                    )
+                    .unwrap_or_else(|_| {
+                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                    }),
+                };
+                (bip, snapshot)
+            }
+        };
 
     block_in_progress.repush_tx(input_data.tx);
 
     let result = compute(
-        &mut safe_host,
+        host,
         &registry,
         &config,
         &outbox_queue,
@@ -300,12 +311,15 @@ where
             "Critical: Reboot is required by a single transaction execution"
         )),
         BlockInProgressComputationResult::Finished { .. } => {
-            storage::store_block_in_progress(&mut safe_host, &block_in_progress)?;
+            storage::store_block_in_progress(host, &block_in_progress)?;
             block_storage::store_current_transactions_receipts(
-                &mut safe_host,
+                host,
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
+            // `_snapshot` is dropped here: its backups + shared marker persist
+            // in durable storage so the next sub-block resumes, and
+            // [assemble_block] finally commits.
             Ok(())
         }
     }
@@ -348,41 +362,43 @@ where
         block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
 
     let mut configuration = fetch_configuration(host);
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
+
+    // Re-attach to the in-progress sub-block snapshot; the roots' live storage
+    // already holds the accumulated sub-block work, ready to be committed.
+    let root_names = block_root_names(&config, input_data.block_number)?;
+    let name_refs: Vec<&Name> = root_names.iter().collect();
+    let snapshot = Snapshot::resume(host, &name_refs).map_err(|e| {
+        anyhow!("Failed to resume the sub-block snapshot for assembly: {e:?}")
+    })?;
+
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?
+    let block_in_progress = crate::storage::read_block_in_progress(host)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
-        &mut safe_host,
+        host,
         block_in_progress.cumulative_execution_gas,
         block_in_progress.timestamp,
         block_in_progress.queue_length(),
     )?;
     let number = block_in_progress.number;
     let block = block_in_progress.finalize_and_store(
-        &mut safe_host,
+        host,
         &block_constants,
         config.is_tezos_runtime_enabled(number),
     )?;
 
     let timestamp = block.timestamp();
     promote_block(
-        &mut safe_host,
+        host,
+        snapshot,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
         block.header(),
         &mut configuration,
         delayed_hashes,
     )?;
-    upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+    upgrade::possible_sequencer_key_change(host, timestamp)?;
 
     Ok(())
 }
