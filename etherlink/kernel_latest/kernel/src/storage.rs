@@ -30,8 +30,8 @@ use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, Name};
 use tezos_storage::{
-    keyspace, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
-    store_bin, store_read_slice, write_u256_le, write_u64_le,
+    keyspace, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
+    store_read_slice, write_u256_le, write_u64_le,
 };
 
 use crate::error::{Error, StorageError};
@@ -153,8 +153,13 @@ const KERNEL_VERSION_KEY: Key = Key::from_static(b"/kernel_version");
 // through the `/base` keyspace.
 pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 const ADMIN_KEY: Key = Key::from_static(b"/admin");
+// `/evm/world_state/sequencer_governance` keeps its absolute form: it is
+// written from outside the kernel, while the kernel reader goes through the
+// `/evm/world_state` keyspace via [SEQUENCER_GOVERNANCE_KEY].
+#[allow(dead_code)]
 pub const SEQUENCER_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_governance");
+const SEQUENCER_GOVERNANCE_KEY: Key = Key::from_static(b"/sequencer_governance");
 const KERNEL_GOVERNANCE_KEY: Key = Key::from_static(b"/kernel_governance");
 const KERNEL_SECURITY_GOVERNANCE_KEY: Key =
     Key::from_static(b"/kernel_security_governance");
@@ -165,8 +170,14 @@ const MAXIMUM_ALLOWED_TICKS_KEY: Key = Key::from_static(b"/maximum_allowed_ticks
 pub const STAGE_ONE_WITNESS_PATH: RefPath =
     RefPath::assert_from(b"/base/stage_one_witness");
 
+// `/evm/world_state/maximum_gas_per_transaction` keeps its absolute form: the
+// value is read from outside the kernel, while the kernel reader/writer go
+// through the `/evm/world_state` keyspace via [MAXIMUM_GAS_PER_TRANSACTION_KEY].
+#[allow(dead_code)]
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
+const MAXIMUM_GAS_PER_TRANSACTION_KEY: Key =
+    Key::from_static(b"/maximum_gas_per_transaction");
 
 // Path to the block in progress, used between reboots
 pub const EVM_BLOCK_IN_PROGRESS: RefPath =
@@ -177,7 +188,12 @@ pub const EVM_BLOCK_IN_PROGRESS: RefPath =
 /// push-only counter (`length`) and indexed values are stored.
 const EVENTS_KEY: Key = Key::from_static(b"/rollup_events");
 
+// Canonical durable path of the EVM chain id. Kept for tests asserting the
+// resolved path; the reader/writer go through the `/evm/world_state` keyspace
+// via [EVM_CHAIN_ID_KEY].
+#[allow(dead_code)]
 const EVM_CHAIN_ID_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
+const EVM_CHAIN_ID_KEY: Key = Key::from_static(b"/chain_id");
 
 const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
     RefPath::assert_from(b"/tez/world_state/chain_id");
@@ -679,14 +695,19 @@ where
 }
 
 pub fn store_evm_chain_id(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     evm_chain_id: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_CHAIN_ID_PATH, evm_chain_id).map_err(Error::from)
+    let mut ws = load_world_state_keyspace(host)?;
+    keyspace::write_u256_le(&mut ws, &EVM_CHAIN_ID_KEY, evm_chain_id)?;
+    Ok(())
 }
 
-pub fn read_evm_chain_id(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_CHAIN_ID_PATH).map_err(Error::from)
+pub fn read_evm_chain_id(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<U256, Error> {
+    let ws = load_world_state_keyspace(host)?;
+    keyspace::read_u256_le(&ws, &EVM_CHAIN_ID_KEY).map_err(Error::from)
 }
 
 pub fn store_michelson_runtime_chain_id(
@@ -829,8 +850,11 @@ pub fn read_admin(base: &impl KeySpace) -> Option<ContractKt1Hash> {
     keyspace::read_b58_kt1(base, &ADMIN_KEY)
 }
 
-pub fn read_sequencer_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
+pub fn read_sequencer_governance(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Option<ContractKt1Hash> {
+    let ws = load_world_state_keyspace(host).ok()?;
+    keyspace::read_b58_kt1(&ws, &SEQUENCER_GOVERNANCE_KEY)
 }
 
 pub fn read_kernel_governance(base: &impl KeySpace) -> Option<ContractKt1Hash> {
@@ -872,12 +896,17 @@ where
 /// we write the kernel default value in the storage. The value becomes accessible
 /// from outside the kernel.
 pub fn read_or_set_maximum_gas_per_transaction(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
 ) -> anyhow::Result<u64> {
-    match read_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION) {
+    let mut ws = load_world_state_keyspace(host)?;
+    match keyspace::read_u64_le(&ws, &MAXIMUM_GAS_PER_TRANSACTION_KEY) {
         Ok(gas_limit) => Ok(gas_limit),
         Err(_) => {
-            write_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION, MAXIMUM_GAS_LIMIT)?;
+            keyspace::write_u64_le(
+                &mut ws,
+                &MAXIMUM_GAS_PER_TRANSACTION_KEY,
+                MAXIMUM_GAS_LIMIT,
+            )?;
             Ok(MAXIMUM_GAS_LIMIT)
         }
     }
@@ -1814,5 +1843,45 @@ mod tests {
         assert_eq!(decoded[1].response_status, 204);
         assert_eq!(decoded[1].request_body, b"payload".to_vec());
         assert_eq!(decoded[1].response_body, b"r2".to_vec());
+    }
+
+    #[test]
+    fn world_state_scalars_resolve_to_absolute_paths() {
+        use crate::storage::{
+            read_evm_chain_id, read_or_set_maximum_gas_per_transaction,
+            read_sequencer_governance, store_evm_chain_id, EVM_CHAIN_ID_PATH,
+            MAXIMUM_GAS_PER_TRANSACTION, SEQUENCER_GOVERNANCE,
+        };
+        use primitive_types::U256;
+        use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
+
+        let mut host = MockKernelHost::default();
+
+        // chain_id: the keyspace writer must land at the historical absolute
+        // path, and the keyspace reader must read it back.
+        store_evm_chain_id(&mut host, U256::from(1234)).unwrap();
+        assert_eq!(
+            tezos_storage::read_u256_le(&host, &EVM_CHAIN_ID_PATH).unwrap(),
+            U256::from(1234)
+        );
+        assert_eq!(read_evm_chain_id(&mut host).unwrap(), U256::from(1234));
+
+        // maximum_gas_per_transaction: the read-or-set writer persists the
+        // default at the historical absolute path (read back raw).
+        let max_gas = read_or_set_maximum_gas_per_transaction(&mut host).unwrap();
+        assert_eq!(
+            tezos_storage::read_u64_le(&host, &MAXIMUM_GAS_PER_TRANSACTION).unwrap(),
+            max_gas
+        );
+
+        // sequencer_governance: a value written raw at the absolute path (as an
+        // external writer would) is read back through the keyspace reader.
+        let kt1 = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";
+        host.store_write_all(&SEQUENCER_GOVERNANCE, kt1.as_bytes())
+            .unwrap();
+        assert_eq!(
+            read_sequencer_governance(&mut host),
+            ContractKt1Hash::from_b58check(kt1).ok()
+        );
     }
 }

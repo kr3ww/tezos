@@ -148,7 +148,7 @@ impl TezosContracts {
 // The `/evm` contracts are read through the raw host; the `/base` ones go
 // through the keyspace handle.
 fn fetch_tezos_contracts(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     base: &impl KeySpace,
 ) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
@@ -178,7 +178,7 @@ fn fetch_tezos_contracts(
 
 pub fn fetch_evm_limits<Host>(host: &mut Host) -> EvmLimits
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
@@ -203,7 +203,7 @@ fn fetch_dal_configuration(
     }
 }
 
-pub fn fetch_evm_chain_id(host: &mut impl StorageV1) -> U256 {
+pub fn fetch_evm_chain_id(host: &mut (impl StorageV1 + KeySpaceLoader)) -> U256 {
     read_evm_chain_id(host).unwrap_or_else(|err| {
         // Chain id not in storage yet: fall back to the default and persist.
         log!(

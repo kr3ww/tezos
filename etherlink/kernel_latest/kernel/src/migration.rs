@@ -38,7 +38,7 @@ const MAINNET_CHAIN_ID: u64 = 42793;
 
 #[allow(dead_code)]
 fn is_etherlink_network(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     expected_chain_id: u64,
 ) -> Result<bool, Error> {
     match read_evm_chain_id(host) {
