@@ -13,7 +13,8 @@
 //! [`StorageV1`]: tezos_smart_rollup_host::storage::StorageV1
 
 use crate::error::Error;
-use crate::KT1_B58_SIZE;
+use crate::{KT1_B58_SIZE, WORD_SIZE};
+use primitive_types::{H256, U256};
 use rlp::{Decodable, Encodable};
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
@@ -82,6 +83,74 @@ pub fn read_u32_le_default(
 /// root [`store_read_slice`](crate::store_read_slice)/`store_write` pair.
 pub fn write_u32_le(ks: &mut impl KeySpace, key: &Key, value: u32) -> Result<(), Error> {
     ks.set(key, value.to_le_bytes()).map_err(Error::from)
+}
+
+/// Write an unsigned 8 bytes value at the given `key`.
+///
+/// NB: The value is stored in little endian order, byte-compatible with the
+/// root [`write_u64_le`](crate::write_u64_le).
+pub fn write_u64_le(ks: &mut impl KeySpace, key: &Key, value: u64) -> Result<(), Error> {
+    ks.set(key, value.to_le_bytes()).map_err(Error::from)
+}
+
+/// Return an unsigned 32 bytes value at the given `key`.
+///
+/// NB: The given bytes are interpreted in little endian order. Mirrors the
+/// root [`read_u256_le`](crate::read_u256_le): a value shorter than 32 bytes
+/// is zero-extended rather than rejected.
+pub fn read_u256_le(ks: &impl KeySpace, key: &Key) -> Result<U256, Error> {
+    let mut bytes = [0u8; WORD_SIZE];
+    ks.read(key, 0, bytes.as_mut_slice())
+        .ok_or(Error::Runtime(RuntimeError::PathNotFound))?;
+    Ok(U256::from_little_endian(&bytes))
+}
+
+/// Return an unsigned 32 bytes value at the given `key`, or `default` when the
+/// key is absent (or holds fewer than 32 bytes).
+///
+/// Mirrors the root [`read_u256_le_default`](crate::read_u256_le_default).
+pub fn read_u256_le_default(
+    ks: &impl KeySpace,
+    key: &Key,
+    default: U256,
+) -> Result<U256, Error> {
+    match ks.get_prefix_exact::<WORD_SIZE>(key) {
+        Some(bytes) => Ok(U256::from_little_endian(&bytes)),
+        None => Ok(default),
+    }
+}
+
+/// Write an unsigned 32 bytes value at the given `key`.
+///
+/// NB: The value is stored in little endian order, byte-compatible with the
+/// root [`write_u256_le`](crate::write_u256_le).
+pub fn write_u256_le(
+    ks: &mut impl KeySpace,
+    key: &Key,
+    value: U256,
+) -> Result<(), Error> {
+    let mut bytes = [0u8; WORD_SIZE];
+    value.to_little_endian(&mut bytes);
+    ks.set(key, bytes).map_err(Error::from)
+}
+
+/// Return a 32 bytes hash at the given `key`.
+///
+/// NB: The given bytes are interpreted in big endian order. Mirrors the root
+/// [`read_h256_be`](crate::read_h256_be).
+pub fn read_h256_be(ks: &impl KeySpace, key: &Key) -> Result<H256, Error> {
+    let bytes = ks
+        .get_prefix_exact::<WORD_SIZE>(key)
+        .ok_or(Error::Runtime(RuntimeError::PathNotFound))?;
+    Ok(H256::from_slice(&bytes))
+}
+
+/// Write a 32 bytes hash at the given `key`.
+///
+/// NB: The hash is stored in big endian order, byte-compatible with the root
+/// [`write_h256_be`](crate::write_h256_be).
+pub fn write_h256_be(ks: &mut impl KeySpace, key: &Key, hash: H256) -> Result<(), Error> {
+    ks.set(key, hash.as_bytes()).map_err(Error::from)
 }
 
 /// Return an unsigned 2 bytes value at the given `key`.
@@ -254,6 +323,87 @@ mod tests {
 
         let ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
         assert_eq!(read_i64_le(&ks, &key(b"/number")), Ok(-42));
+    }
+
+    #[test]
+    fn u64_le_write_lands_at_absolute_path_and_round_trips() {
+        let mut host = MockKernelHost::default();
+        {
+            let mut ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+            write_u64_le(&mut ks, &key(b"/n"), 123).unwrap();
+        }
+        // The keyspace write must land at the historical durable location.
+        assert_eq!(
+            crate::read_u64_le(&host, &RefPath::assert_from(b"/ks/n")),
+            Ok(123)
+        );
+        let ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+        assert_eq!(read_u64_le(&ks, &key(b"/n")), Ok(123));
+    }
+
+    #[test]
+    fn u256_le_byte_compatible_with_absolute_helper() {
+        let mut host = MockKernelHost::default();
+        let value = U256::from(u128::MAX) + U256::from(7);
+
+        // raw write -> keyspace read
+        crate::write_u256_le(&mut host, &RefPath::assert_from(b"/ks/big"), value)
+            .unwrap();
+        {
+            let ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+            assert_eq!(read_u256_le(&ks, &key(b"/big")), Ok(value));
+            assert_eq!(
+                read_u256_le_default(&ks, &key(b"/big"), U256::zero()),
+                Ok(value)
+            );
+        }
+
+        // keyspace write -> raw read
+        {
+            let mut ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+            write_u256_le(&mut ks, &key(b"/big2"), value).unwrap();
+        }
+        assert_eq!(
+            crate::read_u256_le(&host, &RefPath::assert_from(b"/ks/big2")),
+            Ok(value)
+        );
+    }
+
+    #[test]
+    fn u256_le_default_and_missing() {
+        let mut host = MockKernelHost::default();
+        let ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+        assert_eq!(
+            read_u256_le_default(&ks, &key(b"/absent"), U256::from(5)),
+            Ok(U256::from(5))
+        );
+        assert_eq!(
+            read_u256_le(&ks, &key(b"/absent")),
+            Err(Error::Runtime(RuntimeError::PathNotFound))
+        );
+    }
+
+    #[test]
+    fn h256_be_byte_compatible_with_absolute_helper() {
+        let mut host = MockKernelHost::default();
+        let hash = H256::from_slice(&[0xAB; 32]);
+
+        // raw write -> keyspace read
+        crate::write_h256_be(&mut host, &RefPath::assert_from(b"/ks/h"), hash).unwrap();
+        {
+            let ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+            assert_eq!(read_h256_be(&ks, &key(b"/h")), Ok(hash));
+        }
+
+        // keyspace write -> raw read
+        {
+            let mut ks = host.load_or_create("/ks".parse().unwrap()).unwrap();
+            write_h256_be(&mut ks, &key(b"/h2"), hash).unwrap();
+        }
+        assert_eq!(
+            crate::read_h256_be(&host, &RefPath::assert_from(b"/ks/h2")).ok(),
+            Some(hash)
+        );
     }
 
     #[test]

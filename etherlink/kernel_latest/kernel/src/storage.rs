@@ -106,6 +106,28 @@ pub fn load_base_keyspace<L: KeySpaceLoader>(
         .map_err(StorageError::KeySpaceLoad)
 }
 
+/// Name of the `/evm/world_state` keyspace, the primary EVM world-state root
+/// (chain config scalars, fees, sequencer state, EVM version, block index and
+/// current-block pointers).
+pub const WORLD_STATE_KEYSPACE_NAME: Name = Name::from_static("/evm/world_state");
+
+/// Load the `/evm/world_state` keyspace.
+///
+/// Same single-owner scoping contract as [load_base_keyspace]: within the block
+/// production phase exactly one live handle may exist, loaded once at the top
+/// and threaded down as `&impl KeySpace` / `&mut impl KeySpace`. During block
+/// production this handle is the live root the [`Snapshot`] backs up, so the
+/// same bytes are seen by readers and by revert.
+///
+/// [`Snapshot`]: tezos_evm_runtime::snapshot::Snapshot
+pub fn load_world_state_keyspace<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, StorageError> {
+    loader
+        .load_or_create(WORLD_STATE_KEYSPACE_NAME)
+        .map_err(StorageError::KeySpaceLoad)
+}
+
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
 
 // Canonical durable path of the storage version. The reader/writer go through
