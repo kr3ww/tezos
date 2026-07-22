@@ -13,10 +13,22 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::Info};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_storage::{read_u256_le, write_h256_be, write_u256_le};
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_storage::{keyspace, read_u256_le, write_h256_be, write_u256_le};
 
-use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, l2block::L2Block};
+use crate::l2block::L2Block;
+use crate::storage::load_world_state_keyspace;
 use rlp::Encodable;
+
+// Relative keys inside the `/evm/world_state` keyspace, byte-compatible with the
+// prefix-parameterized raw paths above (which remain in use for the `/tez`
+// root). These serve the EVM block subtree only.
+const CURRENT_BLOCK_NUMBER_KEY: Key = Key::from_static(b"/blocks/current/number");
+const CURRENT_BLOCK_HASH_KEY: Key = Key::from_static(b"/blocks/current/hash");
+const CURRENT_BLOCK_KEY: Key = Key::from_static(b"/blocks/current/block");
+const CURRENT_BLOCK_TX_RECEIPTS_KEY: Key =
+    Key::from_static(b"/blocks/current/transactions_receipts");
+const BLOCK_INDEXES_KEY_PREFIX: &str = "/blocks/indexes";
 
 mod path {
     use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
@@ -24,8 +36,6 @@ mod path {
     const CURRENT_BLOCK_PATH: RefPath = RefPath::assert_from(b"/blocks/current/block");
     const CURRENT_BLOCK_TRANSACTIONS_OBJECTS: RefPath =
         RefPath::assert_from(b"/blocks/current/transactions_objects");
-    const CURRENT_BLOCK_TRANSACTIONS_RECEIPTS: RefPath =
-        RefPath::assert_from(b"/blocks/current/transactions_receipts");
     const CURRENT_BLOCK_NUMBER_PATH: RefPath =
         RefPath::assert_from(b"/blocks/current/number");
     const CURRENT_BLOCK_HASH_PATH: RefPath =
@@ -50,12 +60,6 @@ mod path {
         root: &impl Path,
     ) -> Result<OwnedPath, PathError> {
         concat(root, &CURRENT_BLOCK_TRANSACTIONS_OBJECTS)
-    }
-
-    pub fn current_block_transactions_receipts(
-        root: &impl Path,
-    ) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_TRANSACTIONS_RECEIPTS)
     }
 
     pub fn block_indexes(root: &impl Path) -> Result<OwnedPath, PathError> {
@@ -181,9 +185,67 @@ pub fn store_current_transactions_objects(
     Ok(())
 }
 
-pub fn store_current_transactions_receipts(
-    host: &mut impl StorageV1,
-    root: &impl Path,
+pub fn read_current_etherlink_block(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> anyhow::Result<EthBlock> {
+    let ws = load_world_state_keyspace(host)?;
+    let bytes = ws
+        .get(&CURRENT_BLOCK_KEY)
+        .ok_or_else(|| anyhow::anyhow!("current Etherlink block not found"))?;
+    let block_from_bytes = EthBlock::from_bytes(&bytes)?;
+    Ok(block_from_bytes)
+}
+
+/// EVM (`/evm/world_state`) keyspace counterpart of [store_current]. The EVM
+/// path never maintains the `live_blocks` set (that is Michelson-only), so this
+/// omits it entirely. Byte-compatible with the raw prefix-parameterized writers.
+pub fn store_current_evm(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+    block: &L2Block,
+) -> Result<(), crate::Error> {
+    let mut ws = load_world_state_keyspace(host)?;
+    keyspace::write_u256_le(&mut ws, &CURRENT_BLOCK_NUMBER_KEY, block.number())?;
+    keyspace::write_h256_be(&mut ws, &CURRENT_BLOCK_HASH_KEY, block.hash())?;
+
+    // Block-hash index: `{root}/blocks/indexes/{number}` -> hash, evicting the
+    // entry leaving the `BLOCKS_STORED` window.
+    let block_number = block.number().as_u64();
+    if let Some(old_block_number) = block_number.checked_sub(BLOCKS_STORED) {
+        let old_key =
+            Key::try_from(format!("{BLOCK_INDEXES_KEY_PREFIX}/{old_block_number}"))?;
+        ws.delete(&old_key);
+    }
+    let index_key = Key::try_from(format!("{BLOCK_INDEXES_KEY_PREFIX}/{block_number}"))?;
+    ws.set(&index_key, block.hash().as_bytes())?;
+
+    ws.set(&CURRENT_BLOCK_KEY, block.to_bytes())?;
+    log!(
+        Info,
+        "Storing block {} at {} containing {} transaction(s) for {} gas used.",
+        block.number(),
+        block.timestamp(),
+        block.number_of_transactions(),
+        U256::to_string(&block.gas_used())
+    );
+    Ok(())
+}
+
+pub fn read_current_number_evm(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<U256, crate::Error> {
+    let ws = load_world_state_keyspace(host)?;
+    Ok(keyspace::read_u256_le(&ws, &CURRENT_BLOCK_NUMBER_KEY)?)
+}
+
+pub fn read_current_hash_evm(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<H256, crate::Error> {
+    let ws = load_world_state_keyspace(host)?;
+    Ok(keyspace::read_h256_be(&ws, &CURRENT_BLOCK_HASH_KEY)?)
+}
+
+pub fn store_current_transactions_receipts_evm(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     receipts: &[TransactionReceipt],
 ) -> Result<(), crate::Error> {
     let stream = rlp::RlpStream::new_list(receipts.len());
@@ -195,17 +257,9 @@ pub fn store_current_transactions_receipts(
         })
         .out()
         .to_vec();
-    host.store_write_all(&path::current_block_transactions_receipts(root)?, &bytes)?;
+    let mut ws = load_world_state_keyspace(host)?;
+    ws.set(&CURRENT_BLOCK_TX_RECEIPTS_KEY, &bytes)?;
     Ok(())
-}
-
-pub fn read_current_etherlink_block(
-    host: &mut impl StorageV1,
-) -> anyhow::Result<EthBlock> {
-    let block_path = path::current_block(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-    let bytes = &host.store_read_all(&block_path)?;
-    let block_from_bytes = EthBlock::from_bytes(bytes)?;
-    Ok(block_from_bytes)
 }
 
 pub fn read_current_number(
@@ -239,7 +293,7 @@ pub fn read_tez_current_block(host: &mut impl StorageV1) -> anyhow::Result<Vec<u
 pub mod internal_for_tests {
     use tezos_ethereum::transaction::{TransactionHash, TransactionStatus};
 
-    use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, error::Error};
+    use crate::error::Error;
 
     use super::*;
 
@@ -263,13 +317,14 @@ pub mod internal_for_tests {
     }
 
     pub fn read_transaction_receipt(
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + super::KeySpaceLoader),
         tx_hash: &TransactionHash,
     ) -> Result<TransactionReceipt, Error> {
-        let receipts_path =
-            path::current_block_transactions_receipts(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-        let bytes = &host.store_read_all(&receipts_path)?;
-        let rlp = rlp::Rlp::new(bytes);
+        let ws = super::load_world_state_keyspace(host)?;
+        let bytes = ws.get(&super::CURRENT_BLOCK_TX_RECEIPTS_KEY).ok_or(
+            Error::RlpDecoderError(rlp::DecoderError::Custom("Receipts not found.")),
+        )?;
+        let rlp = rlp::Rlp::new(&bytes);
         for i in 0..rlp.item_count()? {
             let receipt: TransactionReceipt = rlp.at(i)?.as_val()?;
             if &receipt.hash == tx_hash {
@@ -287,7 +342,7 @@ pub mod internal_for_tests {
         tx_hash: &TransactionHash,
     ) -> Result<TransactionStatus, Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + super::KeySpaceLoader,
     {
         let receipt = read_transaction_receipt(host, tx_hash)?;
         Ok(receipt.status)

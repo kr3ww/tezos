@@ -190,7 +190,7 @@ where
 
 #[cfg(test)]
 fn retrieve_base_fee_per_gas(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     minimum_base_fee_per_gas: U256,
 ) -> U256 {
     match block_storage::read_current_etherlink_block(host) {

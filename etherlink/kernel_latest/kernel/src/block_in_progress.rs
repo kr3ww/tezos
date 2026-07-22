@@ -520,9 +520,8 @@ impl BlockInProgress {
         );
         let state_root = crate::state_hash::evm_state_hash(host, &blueprint_hash);
         let receipts_root = self.receipts_root();
-        block_storage::store_current_transactions_receipts(
+        block_storage::store_current_transactions_receipts_evm(
             host,
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
             &self.cumulative_receipts,
         )?;
         let transactions_root = self.transactions_root();
@@ -595,13 +594,8 @@ impl BlockInProgress {
             base_fee_per_gas,
         );
         let new_block = L2Block::Etherlink(Box::new(new_block));
-        block_storage::store_current(
-            host,
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-            &new_block,
-            false, // maintain_live_blocks
-        )
-        .context("Failed to store the current block")?;
+        block_storage::store_current_evm(host, &new_block)
+            .context("Failed to store the current block")?;
 
         Ok(new_block)
     }

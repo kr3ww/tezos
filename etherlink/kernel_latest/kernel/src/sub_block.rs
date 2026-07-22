@@ -14,11 +14,10 @@ use crate::{
     block_in_progress::BlockInProgress,
     block_storage,
     chains::{
-        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig,
-        TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig, TezosXTransaction,
     },
     configuration::{fetch_configuration, fetch_tezosx_configuration},
-    error::{Error, StorageError},
+    error::Error,
     fees::DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
     gas_price::base_fee_per_gas,
     retrieve_da_fee,
@@ -312,9 +311,8 @@ where
         )),
         BlockInProgressComputationResult::Finished { .. } => {
             storage::store_block_in_progress(host, &block_in_progress)?;
-            block_storage::store_current_transactions_receipts(
+            block_storage::store_current_transactions_receipts_evm(
                 host,
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
             // `_snapshot` is dropped here: its backups + shared marker persist
@@ -325,13 +323,14 @@ where
     }
 }
 
-fn read_current_block_hash(host: &impl StorageV1) -> Result<H256, Error> {
-    match block_storage::read_current_hash(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH) {
+fn read_current_block_hash(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<H256, Error> {
+    match block_storage::read_current_hash_evm(host) {
         Ok(block_hash) => Ok(block_hash),
-        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
-            Ok(H256::zero())
-        }
-        Err(err) => Err(err),
+        // Absent (genesis) or unreadable current hash defaults to zero, as the
+        // previous raw reader did for `PathNotFound`.
+        Err(_) => Ok(H256::zero()),
     }
 }
 

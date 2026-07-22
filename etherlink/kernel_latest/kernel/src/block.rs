@@ -1328,7 +1328,9 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity(host: &mut impl StorageV1) {
+    fn assert_current_block_reading_validity(
+        host: &mut (impl StorageV1 + KeySpaceLoader),
+    ) {
         match block_storage::read_current_etherlink_block(host) {
             Ok(_) => (),
             Err(e) => {

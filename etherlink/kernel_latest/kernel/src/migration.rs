@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block_storage::read_current_number;
+use crate::block_storage::read_current_number_evm;
 use crate::chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use crate::error::Error;
 use crate::error::StorageError;
@@ -78,9 +78,7 @@ where
         StorageVersion::V47 => Ok(MigrationStatus::Done),
         StorageVersion::V48 => {
             // Clean remaining leftover block indexes from V41.
-            if let Ok(current_number) =
-                read_current_number(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)
-            {
+            if let Ok(current_number) = read_current_number_evm(host) {
                 let last_to_keep = current_number.as_u64().saturating_sub(BLOCKS_STORED);
                 let paths_indexed_blocks = concat(
                     &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
