@@ -17,7 +17,7 @@ use revm::{
     interpreter::{
         gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
         CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
-        InstructionResult, InterpreterTypes,
+        InstructionResult, Interpreter, InterpreterTypes,
     },
     primitives::{hardfork::SpecId, Address, Bytes, Log, B256, U256},
     Inspector,
@@ -230,6 +230,21 @@ impl CallTracer {
         initial_gas
     }
 
+    /// Attach a log observed at emission to the frame currently executing,
+    /// i.e. the frame on top of the stack. The entry point for logs emitted
+    /// outside the interpreter — e.g. custom precompile logs, through
+    /// [`crate::TracerInspector::precompile_log`] — while interpreter LOG
+    /// opcodes arrive through the `log_full` hook.
+    pub fn observe_log(&mut self, log: Log) {
+        if !self.config.with_logs {
+            return;
+        }
+
+        if let Some(t) = self.call_trace.last_mut() {
+            t.logs.get_or_insert_with(Vec::new).push(log);
+        }
+    }
+
     fn end_transaction_layer<CTX>(
         &mut self,
         _context: &mut CTX,
@@ -383,15 +398,23 @@ where
         );
     }
 
-    fn log(&mut self, _context: &mut CTX, log: Log) {
-        if !self.config.with_logs {
-            return;
-        }
-
-        // The frame that emitted the LOG opcode is the one currently
-        // executing, i.e. the frame on top of the stack.
-        if let Some(t) = self.call_trace.last_mut() {
-            t.logs.get_or_insert_with(Vec::new).push(log);
-        }
+    /// Interpreter LOG opcodes, delivered at emission: attach to the
+    /// emitting frame, i.e. the frame on top of the stack.
+    fn log_full(
+        &mut self,
+        _interpreter: &mut Interpreter<INTR>,
+        _context: &mut CTX,
+        log: Log,
+    ) {
+        self.observe_log(log);
     }
+
+    /// Journal-diff logs revm replays through this hook when a custom
+    /// precompile frame resolves. Deliberately a no-op: every log is
+    /// already attached at emission — interpreter logs via
+    /// [`Self::log_full`], everything else via
+    /// [`CallTracer::observe_log`] — so replaying would double-attach
+    /// them (e.g. an inner gateway's `CrossRuntimeCallSent` sentinel
+    /// duplicated onto the caller's frame on nested crossings).
+    fn log(&mut self, _context: &mut CTX, _log: Log) {}
 }

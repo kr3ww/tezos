@@ -1536,6 +1536,139 @@ mod test {
         assert_eq!(storage_slot_value, U256::from(66));
     }
 
+    /// Interpreter logs must reach the call tracer at emission (log_full)
+    /// and be attached to the emitting frame.
+    #[test]
+    fn test_call_tracer_attaches_interpreter_logs() {
+        use evm_inspectors::{
+            call_tracer::{CallTracer, CallTracerConfig},
+            storage::trace_tx_path,
+            Tracer,
+        };
+        use tezos_indexable_storage::IndexableStorage;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        // Callee 0x3333...: LOG0 with empty data, then STOP.
+        // 60006000a000
+        let callee_bytecode = Bytecode::new_raw(Bytes::from_hex("60006000a000").unwrap());
+        // Caller contract 0x2222...: CALL 0x3333..., RETURN.
+        let code_hex = concat!(
+            "60006000600060006000",
+            "73",
+            "3333333333333333333333333333333333333333",
+            "5af1",
+            "60005260206000f3",
+        );
+        let bytecode = Bytecode::new_raw(Bytes::from_hex(code_hex).unwrap());
+
+        let mut host = MockKernelHost::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let contract =
+            Address::from_hex("2222222222222222222222222222222222222222").unwrap();
+        let callee =
+            Address::from_hex("3333333333333333333333333333333333333333").unwrap();
+        StorageAccount::from_address(&caller)
+            .unwrap()
+            .set_info_without_code(
+                &mut host,
+                AccountInfo {
+                    balance: U256::MAX,
+                    nonce: 0,
+                    code_hash: Default::default(),
+                    origin: AccountOrigin::Unclassified,
+                    code: None,
+                },
+            )
+            .unwrap();
+        StorageAccount::from_address(&contract)
+            .unwrap()
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: U256::ZERO,
+                    nonce: 0,
+                    code_hash: bytes_hash(bytecode.original_byte_slice()),
+                    origin: AccountOrigin::Unclassified,
+                    code: Some(bytecode.clone()),
+                },
+            )
+            .unwrap();
+        StorageAccount::from_address(&callee)
+            .unwrap()
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: U256::ZERO,
+                    nonce: 0,
+                    code_hash: bytes_hash(callee_bytecode.original_byte_slice()),
+                    origin: AccountOrigin::Unclassified,
+                    code: Some(callee_bytecode.clone()),
+                },
+            )
+            .unwrap();
+
+        let registry = Registry::new();
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        // Simulate a leg dispatched mid-crossing: the shared journal sits
+        // at an elevated depth and the REVM cap depth is stashed.
+        journal.evm.inner.depth = 3;
+        journal.evm.set_revm_call_depth(Some(3));
+        journal.evm.set_tracer(Tracer::CallTracer(CallTracer::new(
+            CallTracerConfig {
+                only_top_call: false,
+                with_logs: true,
+            },
+            DEFAULT_SPEC_ID,
+            None,
+        )));
+
+        let outcome = run_transaction(
+            &mut host,
+            &registry,
+            &mut journal,
+            &block_constants,
+            None,
+            caller,
+            Some(contract),
+            Bytes::new(),
+            GasData::new(GAS_LIMIT, 0, GAS_LIMIT),
+            U256::ZERO,
+            None,
+            false,
+            TransactionOrigin::CrossRuntime { credit: None },
+        )
+        .unwrap();
+
+        // Persist the recorded frames the way the tracer's installer
+        // would, then read them back from the base path (no tx hash on
+        // the tracer).
+        let mut tracer = journal.evm.take_tracer().expect("tracer on journal");
+        tracer
+            .finalize(&mut host, &outcome.result)
+            .expect("tracer finalization should succeed");
+        let path = trace_tx_path(&None, &RefPath::assert_from(b"/call_trace")).unwrap();
+        let store = IndexableStorage::new_owned_path(path);
+        let len = store.length(&host).unwrap();
+        assert!(len >= 2, "expected two frames recorded, got {len}");
+        // A trace's logs are the 10th RLP field; the callee's frame must
+        // carry its emitted LOG0.
+        let frames_with_log = (0..len)
+            .filter(|i| {
+                let bytes = store.get_value(&host, *i).unwrap();
+                let rlp = rlp::Rlp::new(&bytes);
+                rlp.at(9)
+                    .map(|logs| logs.item_count().unwrap_or(0) > 0)
+                    .unwrap_or(false)
+            })
+            .count();
+        assert_eq!(
+            frames_with_log, 1,
+            "exactly one frame (the callee) must carry the emitted log"
+        );
+    }
+
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:
     /// when an outgoing precompile-gateway CRAC stashes a non-zero
     /// depth on the journal, the next `run_transaction` reads it,
