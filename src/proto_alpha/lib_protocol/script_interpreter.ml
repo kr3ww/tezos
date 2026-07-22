@@ -160,6 +160,31 @@ module Raw = struct
    evaluation is logged.
 
  *)
+  (* A signature produced by a non-quantum-resistant algorithm cannot be
+     verified when the quantum-resistance feature flag is enabled. The algorithm
+     is carried by the (runtime) key value, so this is checked here at
+     interpretation rather than at typechecking. *)
+  let check_non_quantum_resistant_public_key ctxt (key : Signature.public_key) =
+    let open Result_syntax in
+    if Alpha_context.Constants.quantum_resistance_enable ctxt then
+      match key with
+      | Ed25519 _ ->
+          tzfail
+            (Script_tc_errors.Non_quantum_resistant_signature_algorithm
+               "Ed25519")
+      | Secp256k1 _ ->
+          tzfail
+            (Script_tc_errors.Non_quantum_resistant_signature_algorithm
+               "Secp256k1")
+      | P256 _ ->
+          tzfail
+            (Script_tc_errors.Non_quantum_resistant_signature_algorithm "P256")
+      | Bls _ ->
+          tzfail
+            (Script_tc_errors.Non_quantum_resistant_signature_algorithm "Bls")
+      | Mldsa44 _ -> return_unit
+    else return_unit
+
   let rec kmap_exit : type a b c e f m n o.
       (a, b, c, e, f, m, n, o) kmap_exit_type =
    fun instrument g gas body xs ty ys yk ks accu stack ->
@@ -1344,6 +1369,8 @@ module Raw = struct
               (step [@ocaml.tailcall]) g gas k ks min_block_time new_stack
           | ICheck_signature (_, k) ->
               let key = accu and signature, (message, stack) = stack in
+              let ctxt = update_context gas ctxt in
+              let*? () = check_non_quantum_resistant_public_key ctxt key in
               let res = Script_signature.check key signature message in
               (step [@ocaml.tailcall]) g gas k ks res stack
           | IHash_key (_, k) ->

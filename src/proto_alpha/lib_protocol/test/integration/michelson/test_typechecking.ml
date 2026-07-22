@@ -1392,6 +1392,94 @@ let test_chest_type_only_contract_still_loads () =
         Environment.Error_monad.pp_trace
         trace
 
+(* CHECK_SIGNATURE is retained (to host quantum-resistant schemes); only the
+   non-quantum-resistant signature algorithms are disabled. *)
+let check_signature_code =
+  {tz|
+    { parameter (pair key (pair signature bytes)) ;
+      storage bool ;
+      code { CAR ; UNPAIR ; DIP { UNPAIR } ; CHECK_SIGNATURE ;
+             NIL operation ; PAIR } }
+  |tz}
+
+let push_key_code pk_b58 =
+  Printf.sprintf
+    {tz|
+    { parameter unit ;
+      storage unit ;
+      code { DROP ; PUSH key %S ; DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+    pk_b58
+
+(* The instruction and the key/signature types must remain usable regardless of
+   the flag (FR-001/SC-009). *)
+let test_check_signature_retained ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      check_signature_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "CHECK_SIGNATURE and the key/signature types must remain usable \
+         (quantum_resistance_enable = %b): %a"
+        quantum_resistance_enable
+        Environment.Error_monad.pp_trace
+        trace
+
+(* A non-quantum-resistant public-key literal is rejected in new code when the
+   flag is on (FR-016), and accepted when off. *)
+let test_non_qr_key_literal ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let account = Account.new_account ~algo:Signature.Ed25519 () in
+  let pk = Signature.Public_key.to_b58check account.Account.pk in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      (push_key_code pk)
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "a tz1 (Ed25519) key literal should be rejected in new code when \
+           quantum resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "a tz1 key literal should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* The post-quantum tz5/Mldsa44 key literal must be accepted even when the flag
+   is on. *)
+let test_qr_key_literal_allowed () =
+  let open Lwt_result_syntax in
+  let account = Account.new_account ~algo:Signature.Mldsa44 () in
+  let pk = Signature.Public_key.to_b58check account.Account.pk in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:false
+      (push_key_code pk)
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "a tz5 (Mldsa44) key literal must be allowed even when quantum \
+         resistance is enabled: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
 let tests =
   [
     Tztest.tztest "unparse view" `Quick test_unparse_view;
@@ -1549,6 +1637,26 @@ let tests =
       "chest type-only contract still loads (legacy)"
       `Quick
       test_chest_type_only_contract_still_loads;
+    Tztest.tztest
+      "CHECK_SIGNATURE retained when quantum resistance enabled"
+      `Quick
+      (test_check_signature_retained ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "CHECK_SIGNATURE usable when quantum resistance disabled"
+      `Quick
+      (test_check_signature_retained ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "non-QR (tz1) key literal rejected when quantum resistance enabled"
+      `Quick
+      (test_non_qr_key_literal ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "non-QR (tz1) key literal allowed when quantum resistance disabled"
+      `Quick
+      (test_non_qr_key_literal ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "QR (tz5/Mldsa44) key literal allowed when quantum resistance enabled"
+      `Quick
+      test_qr_key_literal_allowed;
   ]
 
 let () =
