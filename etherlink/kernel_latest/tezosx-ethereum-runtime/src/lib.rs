@@ -144,6 +144,7 @@ impl EthereumRuntime {
         // duration so the frame does not appear in `callTracer` output
         // (the trace only shows the re-entrant legs themselves, cf. the
         // NAC callTracer RFC).
+        let logs_before_priming = journal.evm.inner.logs.len();
         let tracer = journal.evm.take_tracer();
         let outcome = run_transaction(
             host,
@@ -162,6 +163,22 @@ impl EthereumRuntime {
             TransactionOrigin::CrossRuntime { credit: None },
         );
         journal.evm.restore_tracer(tracer);
+        // The priming frames stay hidden, but the run's logs (the
+        // forwarder's `Initialized` event) are real receipt logs: forward
+        // them to the tracer so trace log parity with the receipt holds.
+        // They attach to the deepest open frame — the enclosing gateway on
+        // an outgoing crossing, the operation's synthetic root on an
+        // incoming one.
+        let priming_logs: Vec<Log> =
+            journal.evm.inner.logs[logs_before_priming..].to_vec();
+        if !priming_logs.is_empty() {
+            if let Some(mut tracer) = journal.evm.take_tracer() {
+                for log in priming_logs {
+                    tracer.observe_precompile_log(log);
+                }
+                journal.evm.restore_tracer(Some(tracer));
+            }
+        }
         let outcome =
             outcome.map_err(|e| classify_evm_run_error("EVM execution failed", e))?;
 
@@ -452,6 +469,15 @@ where
         }
         .into_log_data(),
     };
+    // The tracer observes the sentinel at emission: the journal push alone
+    // only reaches the receipt — the call tracer ignores revm's journal-diff
+    // replay, so a log never forwarded at emission would be missing from the
+    // trace. On a nested crossing the deepest open frame is the enclosing
+    // gateway; on a pure incoming leg it is the operation's synthetic root.
+    if let Some(mut tracer) = journal.evm.take_tracer() {
+        tracer.observe_precompile_log(crac_log.clone());
+        journal.evm.restore_tracer(Some(tracer));
+    }
     journal.evm.inner.log(crac_log);
 
     // `tx.origin` returns the inbound CRAC originator

@@ -16,7 +16,7 @@ use revm::{
     interpreter::{
         gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
         CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
-        InstructionResult, InterpreterTypes,
+        InstructionResult, Interpreter, InterpreterTypes,
     },
     primitives::{hardfork::SpecId, Address, Bytes, Log, B256, U256},
     Inspector,
@@ -240,6 +240,28 @@ impl CallTracer {
         initial_gas
     }
 
+    /// Attach a log observed at emission to the deepest open frame. Logs
+    /// emitted while frames are skipped belong to a skipped inner frame, not
+    /// to the frame at the top of the stack: under `only_top_call` the
+    /// top-level frame must only carry its own logs.
+    fn observe_log(&mut self, log: Log) {
+        if !self.config.with_logs || self.skipped_frames > 0 {
+            return;
+        }
+        if let Some(frame) = self.open_frames.last_mut() {
+            frame.logs.get_or_insert_with(Vec::new).push(log);
+        }
+    }
+
+    /// Attach a log a custom precompile emits, at emission time — precompiles
+    /// run outside the interpreter, so their logs never reach the `log_full`
+    /// hook. Called through
+    /// [`crate::TracerInspector::precompile_log`] by the kernel's precompile
+    /// log helper alongside the journal push.
+    pub fn observe_precompile_log(&mut self, log: Log) {
+        self.observe_log(log);
+    }
+
     fn end_transaction_layer<CTX>(
         &mut self,
         context: &mut CTX,
@@ -250,6 +272,11 @@ impl CallTracer {
         CTX: ContextTr<Db: HasHost<H: StorageV1>>,
     {
         if let Some(mut call_trace) = self.open_frames.pop() {
+            if self.config.with_logs && call_trace.logs.is_none() {
+                // Frames always carry a log list under `withLog`, even when
+                // empty, so the node-visible output shape is stable.
+                call_trace.add_logs(Some(Vec::new()));
+            }
             let initial_gas = call_trace.initial_gas;
             call_trace.add_gas_used(gas_spent + initial_gas);
             call_trace.add_output(Some(output.to_vec()));
@@ -391,24 +418,24 @@ where
         );
     }
 
-    fn log(&mut self, _context: &mut CTX, log: Log) {
-        if !self.config.with_logs {
-            return;
-        }
-
-        // A log emitted while frames are skipped belongs to a skipped inner
-        // frame, not to the frame at the top of the stack: under
-        // `only_top_call` the top-level frame must only carry its own logs.
-        if self.skipped_frames > 0 {
-            return;
-        }
-
-        // The frame that emits a LOG opcode is the one currently executing,
-        // i.e. the innermost open frame — the top of the stack. (Its children,
-        // if any, have already been closed and popped by the time control
-        // returns to it.)
-        if let Some(t) = self.open_frames.last_mut() {
-            t.logs.get_or_insert_with(Vec::new).push(log);
-        }
+    /// Interpreter LOG opcodes, delivered at emission: attach to the deepest
+    /// open frame.
+    fn log_full(
+        &mut self,
+        _interpreter: &mut Interpreter<INTR>,
+        _context: &mut CTX,
+        log: Log,
+    ) {
+        self.observe_log(log);
     }
+
+    /// Journal-diff logs revm replays through this hook when a precompile
+    /// frame closes (the journal slice spanning the frame, chained with the
+    /// error-path `precompile_call_logs`). Deliberately a no-op: every log is
+    /// already attached at emission — interpreter logs via `log_full`, custom
+    /// precompile logs via [`CallTracer::observe_precompile_log`] — so
+    /// replaying would double-attach them (e.g. an inner gateway's
+    /// `CrossRuntimeCallSent` sentinel duplicated onto the outer gateway
+    /// frame on nested crossings).
+    fn log(&mut self, _context: &mut CTX, _log: Log) {}
 }
