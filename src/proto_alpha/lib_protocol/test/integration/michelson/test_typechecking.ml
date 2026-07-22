@@ -1250,6 +1250,77 @@ let test_numeric_add_unaffected ~quantum_resistance_enable () =
         Environment.Error_monad.pp_trace
         trace
 
+(* Sapling verification (Groth16 over BLS12-381) is not quantum resistant. *)
+let sapling_state_storage_code =
+  {tz|
+    { parameter unit ;
+      storage (sapling_state 8) ;
+      code { CDR ; NIL operation ; PAIR } }
+  |tz}
+
+let sapling_empty_state_code =
+  {tz|
+    { parameter unit ;
+      storage unit ;
+      code { DROP ; SAPLING_EMPTY_STATE 8 ; DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+
+let test_sapling_type_in_new_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      sapling_state_storage_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "sapling_state type should be rejected in new code when quantum \
+           resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "sapling_state type should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+let test_sapling_instr_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      sapling_empty_state_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "SAPLING_EMPTY_STATE must be rejected under legacy typechecking when \
+         quantum resistance is enabled (existing contracts become uncallable)"
+  | Error _ -> return_unit
+
+let test_sapling_type_only_contract_still_loads () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      sapling_state_storage_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "A contract holding sapling_state (no Sapling instruction) must still \
+         load under legacy typechecking: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
 let tests =
   [
     Tztest.tztest "unparse view" `Quick test_unparse_view;
@@ -1375,6 +1446,22 @@ let tests =
       "numeric ADD unaffected when quantum resistance disabled"
       `Quick
       (test_numeric_add_unaffected ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "sapling_state type rejected in new code when quantum resistance enabled"
+      `Quick
+      (test_sapling_type_in_new_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "sapling_state type allowed when quantum resistance disabled"
+      `Quick
+      (test_sapling_type_in_new_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "Sapling instruction rejected in legacy code (existing uncallable)"
+      `Quick
+      test_sapling_instr_rejected_in_legacy_code;
+    Tztest.tztest
+      "sapling_state type-only contract still loads (legacy)"
+      `Quick
+      test_sapling_type_only_contract_still_loads;
   ]
 
 let () =
