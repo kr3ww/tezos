@@ -534,6 +534,7 @@ let constants_mainnet : Constants.Parametric.t =
     native_contracts_enable = false;
     swrr_new_baker_lottery_enable = false;
     tz5_account_enable = true;
+    quantum_resistance_enable = false;
   }
 
 let constants_sandbox =

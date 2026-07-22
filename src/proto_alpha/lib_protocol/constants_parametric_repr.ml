@@ -377,6 +377,7 @@ type t = {
   native_contracts_enable : bool;
   swrr_new_baker_lottery_enable : bool;
   tz5_account_enable : bool;
+  quantum_resistance_enable : bool;
 }
 
 let sc_rollup_encoding =
@@ -690,7 +691,8 @@ let encoding =
                         c.all_bakers_attest_activation_threshold,
                         c.native_contracts_enable,
                         c.swrr_new_baker_lottery_enable,
-                        c.tz5_account_enable ) ) ) ) ) ) ) ) ))
+                        c.tz5_account_enable,
+                        c.quantum_resistance_enable ) ) ) ) ) ) ) ) ))
     (fun ( ( ( consensus_rights_delay,
                blocks_preservation_cycles,
                delegate_parameters_activation_delay,
@@ -738,7 +740,8 @@ let encoding =
                            all_bakers_attest_activation_threshold,
                            native_contracts_enable,
                            swrr_new_baker_lottery_enable,
-                           tz5_account_enable ) ) ) ) ) ) ) ) )
+                           tz5_account_enable,
+                           quantum_resistance_enable ) ) ) ) ) ) ) ) )
        ->
       {
         consensus_rights_delay;
@@ -790,6 +793,7 @@ let encoding =
         native_contracts_enable;
         swrr_new_baker_lottery_enable;
         tz5_account_enable;
+        quantum_resistance_enable;
       })
     (merge_objs
        (merge_objs
@@ -855,14 +859,15 @@ let encoding =
                          (merge_objs sc_rollup_encoding zk_rollup_encoding)
                          (merge_objs
                             adaptive_issuance_encoding
-                            (obj5
+                            (obj6
                                (req "direct_ticket_spending_enable" bool)
                                (req
                                   "all_bakers_attest_activation_threshold"
                                   Ratio_repr.encoding)
                                (req "native_contracts_enable" bool)
                                (req "swrr_new_baker_lottery_enable" bool)
-                               (req "tz5_account_enable" bool))))))))))
+                               (req "tz5_account_enable" bool)
+                               (req "quantum_resistance_enable" bool))))))))))
 
 let update_sc_rollup_parameter ratio_i32 c =
   (* Constants remain small enough to fit in [int32] after update (as a
