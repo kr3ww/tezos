@@ -448,7 +448,16 @@ where
                 EtherlinkHandler::default()
             }
             .with_call_depth(call_depth);
-        handler.run(evm_context)
+        // `inspect_run` runs the interpreter through `inspect_instructions`,
+        // which brackets every opcode with `Inspector::step`/`step_end`.
+        // The instruction table is the same either way; the hooks are the
+        // cost (~+75% on an interpreter-bound run). Only pay for them when
+        // the journal actually owns a tracer for `TracerInspector` to drive.
+        if evm_context.ctx.journaled_state.journal.evm.has_tracer() {
+            handler.inspect_run(evm_context)
+        } else {
+            handler.run(evm_context)
+        }
     })
 }
 
