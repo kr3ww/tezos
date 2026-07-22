@@ -865,6 +865,12 @@ let rec parse_ty : type ret name.
           let+ ty = map_t loc ta tr in
           return ctxt ty
       | Prim (loc, T_sapling_transaction, [memo_size], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive
+              ctxt
+              ~legacy
+              T_sapling_transaction
+          in
           let* () = check_type_annot loc annot in
           let+ memo_size = parse_memo_size memo_size in
           return ctxt (sapling_transaction_t ~memo_size)
@@ -893,6 +899,9 @@ let rec parse_ty : type ret name.
           return ctxt ty
       | Prim (loc, T_sapling_state, [memo_size], annot) when allow_lazy_storage
         ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_sapling_state
+          in
           let* () = check_type_annot loc annot in
           let+ memo_size = parse_memo_size memo_size in
           return ctxt (sapling_state_t ~memo_size)
@@ -3567,6 +3576,13 @@ and parse_instr : type a s.
       let instr = {apply = (fun k -> IBig_map_get_and_update (loc, k))} in
       (typed ctxt loc instr stack : ((a, s) judgement * context) tzresult Lwt.t)
   (* Sapling *)
+  (* Sapling verification uses Groth16 zk-SNARKs over BLS12-381 pairings and is
+     not quantum resistant: reject the Sapling instructions (both stack shapes,
+     both legacy values) when the quantum-resistance feature flag is enabled. *)
+  | ( Prim (_, ((I_SAPLING_EMPTY_STATE | I_SAPLING_VERIFY_UPDATE) as prim), _, _),
+      _ )
+    when Constants.quantum_resistance_enable ctxt ->
+      tzfail (Deprecated_instruction prim)
   | Prim (loc, I_SAPLING_EMPTY_STATE, [memo_size], annot), rest ->
       let*? memo_size = parse_memo_size memo_size in
       let*? () = check_var_annot loc annot in
