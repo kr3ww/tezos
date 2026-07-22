@@ -6669,6 +6669,103 @@ let test_michelson_address_registry_view_lambda () =
   in
   check_storage ~__LOC__ get_kt1 "Some 2"
 
+let test_crac_id_log_in_debug_trace ~runtime () =
+  Setup.register_sandbox_with_oberver_test
+    ~title:"debug_traceTransaction surfaces the EVM->Michelson CRAC-id log"
+    ~tags:["rpc"; "cross_runtime"; "trace"; "crac_id"; "with_logs"]
+    ~with_runtimes:[runtime]
+    ~uses_client:true
+    ~tez_bootstrap_accounts:[Constant.bootstrap1]
+    ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
+  @@ fun {sandbox; observer = _} ->
+  (* Originate the Michelson contract that will be the CRAC target. *)
+  let* tez_client = tezlink_client sandbox in
+  let script_path =
+    Michelson_script.(
+      find ["opcodes"; "store_input"] Michelson_contracts.tezlink_protocol
+      |> path)
+  in
+  let* kt1_address =
+    Client.originate_contract
+      ~alias:"store_input_crac_trace"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:{|""|}
+      ~prg:script_path
+      ~burn_cap:Tez.one
+      tez_client
+  in
+  let*@ _ = Rpc.produce_block sandbox in
+  (* Send an EVM tx that triggers an EVM->Michelson CRAC through the gateway
+     precompile. This bakes a block containing the traced transaction. *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let url = sf "http://tezos/%s/default" kt1_address in
+  let micheline_hello = "0x010000000e48656c6c6f2066726f6d2045564d" in
+  let* receipt =
+    craft_and_send_evm_transaction
+      ~sequencer:sandbox
+      ~sender
+      ~nonce:0
+      ~value:Wei.zero
+      ~address:evm_gateway_address
+      ~abi_signature:"call(string,(string,string)[],bytes,uint8)"
+      ~arguments:[url; "[]"; micheline_hello; "1"]
+      ()
+  in
+  let tx_hash = receipt.transactionHash in
+  (* Trace the transaction with the callTracer, asking for per-frame logs. *)
+  let*@ trace =
+    Rpc.trace_transaction
+      ~transaction_hash:tx_hash
+      ~tracer:"callTracer"
+      ~tracer_config:[("withLog", `Bool true); ("onlyTopCall", `Bool false)]
+      sandbox
+  in
+  (* Gather the logs attributed to every frame of the call tree. *)
+  let rec collect_logs frame =
+    let own = Option.value ~default:[] JSON.(frame |-> "logs" |> as_list_opt) in
+    let nested =
+      Option.value ~default:[] JSON.(frame |-> "calls" |> as_list_opt)
+    in
+    own @ List.concat_map collect_logs nested
+  in
+  let logs = collect_logs trace in
+  (* [CrossRuntimeCallSent(string,string,string,uint256)]: all arguments are
+     non-indexed, so [topic[0]] is the sole topic and carries the event
+     selector, while the ABI-encoded [data] carries the [crossRuntimeCallId]
+     first. *)
+  let crac_sent_topic =
+    "0x63d7b3745d574412126b88bc586adea349b617cd75e87d47aff3dbc765bd834b"
+  in
+  let topic0 log =
+    match JSON.(log |-> "topics" |> as_list) with
+    | t :: _ -> String.lowercase_ascii (JSON.as_string t)
+    | [] -> ""
+  in
+  let crac_logs =
+    List.filter
+      (fun log -> topic0 log = String.lowercase_ascii crac_sent_topic)
+      logs
+  in
+  Check.(
+    (List.length crac_logs = 1)
+      int
+      ~error_msg:
+        "Expected exactly one CrossRuntimeCallSent (CRAC-id) log in the \
+         debug_traceTransaction call tree, got %L. Precompile-emitted logs \
+         must be forwarded to the tracer, not only to the tx receipt.") ;
+  let crac_log = List.hd crac_logs in
+  (* The log must be attributed to the runtime gateway precompile frame. *)
+  let log_address =
+    String.lowercase_ascii JSON.(crac_log |-> "address" |> as_string)
+  in
+  Check.(
+    (log_address = String.lowercase_ascii evm_gateway_address)
+      string
+      ~error_msg:
+        "CRAC-id log must be attributed to the gateway precompile %R, got %L") ;
+  unit
+
 let () =
   test_native_branch_valid_applied () ;
   test_native_branch_valid_delayed_applied [Alpha] ;
@@ -6733,6 +6830,7 @@ let () =
   test_script_no_synthetic_views_for_originated_contract () ;
   test_trace_call_evm ~runtime:Tezos () ;
   test_http_trace_replay ~runtime:Tezos () ;
+  test_crac_id_log_in_debug_trace ~runtime:Tezos () ;
   test_cross_runtime_evm_sender_is_alias () ;
   test_cross_runtime_michelson_sender_is_alias () ;
   test_alias_forwarder_forwards_to_evm () ;
