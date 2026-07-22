@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use call_tracer::{CallTracer, CallTracerInput};
+use call_tracer::{CallTrace, CallTracer, CallTracerInput};
 use error::InspectorError;
 use revm::{
     context::{result::ExecutionResult, ContextTr},
@@ -94,6 +94,23 @@ impl Tracer {
         match self {
             Tracer::CallTracer(call_tracer) => call_tracer.finalize(host, result),
             Tracer::StructLogger(struct_logger) => struct_logger.finalize(host, result),
+        }
+    }
+
+    /// See [`CallTracer::open_root_frame`]; no-op on the struct logger.
+    pub fn open_root_frame(&mut self) {
+        match self {
+            Tracer::CallTracer(tracer) => tracer.open_root_frame(),
+            Tracer::StructLogger(_) => (),
+        }
+    }
+
+    /// See [`CallTracer::close_root_frame`]; the struct logger records
+    /// opcodes, not call frames: the trace is dropped.
+    pub fn close_root_frame(&mut self, trace: CallTrace) {
+        match self {
+            Tracer::CallTracer(tracer) => tracer.close_root_frame(trace),
+            Tracer::StructLogger(_) => (),
         }
     }
 

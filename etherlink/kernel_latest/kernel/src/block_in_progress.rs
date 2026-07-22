@@ -31,7 +31,9 @@ use evm_inspectors::storage::{
 };
 use evm_inspectors::TracerInput;
 use primitive_types::{H160, H256, U256};
+use revm::context::result::{ExecutionResult, Output, ResultGas, SuccessReason};
 use revm::primitives::hardfork::SpecId;
+use revm::primitives::Bytes;
 use revm_etherlink::helpers::legacy::alloy_to_log;
 use rlp::{Decodable, DecoderError, Encodable};
 use std::collections::VecDeque;
@@ -689,7 +691,7 @@ impl BlockInProgress {
     fn register_crac_evm_transaction<Host>(
         &mut self,
         host: &mut Host,
-        effect: EvmCracEffect,
+        mut effect: EvmCracEffect,
         tracer_input: Option<TracerInput>,
     ) -> Result<(), anyhow::Error>
     where
@@ -767,15 +769,55 @@ impl BlockInProgress {
                     trace.add_gas(Some(gas_used_u64));
                     trace.add_gas_used(gas_used_u64);
                     trace.add_output(Some(Vec::new()));
-                    if input.config.with_logs {
-                        trace.add_logs(Some(effect.logs.clone()));
-                    }
-                    if let Err(e) = flush_call_traces(host, &[trace], &trace_hash) {
-                        log!(
-                            Debug,
-                            "Failed to flush call traces for cross-runtime call tx: {:?}",
-                            e
-                        );
+                    match effect.tracer.take() {
+                        Some(mut tracer) => {
+                            // The journal tracer recorded the operation's
+                            // EVM legs below the root frame opened when
+                            // the tracer was installed. The root carries
+                            // the NAC-ID event first (`root_logs`), then
+                            // the border sentinels it collected at
+                            // emission — each leg's other logs sit on its
+                            // own frames — so the flat union of the
+                            // trace's logs matches the receipt.
+                            if input.config.with_logs {
+                                trace.add_logs(Some(effect.root_logs.clone()));
+                            }
+                            tracer.close_root_frame(trace);
+                            // The fake transaction the operation registers
+                            // is a successful call with no return data.
+                            let result = ExecutionResult::Success {
+                                reason: SuccessReason::Stop,
+                                gas: ResultGas::new(gas_used_u64, gas_used_u64, 0, 0, 0),
+                                logs: vec![],
+                                output: Output::Call(Bytes::new()),
+                            };
+                            if let Err(e) = tracer.finalize(host, &result) {
+                                log!(
+                                    Debug,
+                                    "Failed to finalize call traces for \
+                                     cross-runtime call tx: {:?}",
+                                    e
+                                );
+                            }
+                        }
+                        None => {
+                            // No shared tracer was installed (onlyTopCall):
+                            // the childless root is the whole render and
+                            // carries the whole receipt, as the transaction
+                            // appears in the block.
+                            if input.config.with_logs {
+                                trace.add_logs(Some(effect.logs.clone()));
+                            }
+                            if let Err(e) = flush_call_traces(host, &[trace], &trace_hash)
+                            {
+                                log!(
+                                    Debug,
+                                    "Failed to flush call traces for cross-runtime \
+                                     call tx: {:?}",
+                                    e
+                                );
+                            }
+                        }
                     }
                 }
                 Some(TracerInput::StructLogger(_)) => {
@@ -1044,8 +1086,10 @@ mod tests {
         crate::apply::EvmCracEffect {
             crac_id: "0".to_string(),
             logs: Vec::new(),
+            root_logs: Vec::new(),
             source: H160::zero(),
             gas_used: U256::from(gas_used),
+            tracer: None,
         }
     }
 

@@ -439,6 +439,12 @@ where
         }
         .into_log_data(),
     };
+    // Emitted outside any EVM execution, so no inspector hook sees it:
+    // deliver it to the tracer here. It attaches to the frame currently
+    // on top of the tracer's stack — the operation's synthetic root for
+    // a Michelson-origin crossing, the enclosing gateway frame for an
+    // EVM-origin re-entry.
+    journal.evm.observe_log(crac_log.clone());
     journal.evm.inner.log(crac_log);
 
     // `tx.origin` returns the inbound CRAC originator

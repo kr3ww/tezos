@@ -7,10 +7,10 @@
 // SPDX-License-Identifier: MIT
 
 use alloy_sol_types::{sol, SolCall};
-use evm_inspectors::{get_tracer_configuration, TracerInput};
+use evm_inspectors::{get_tracer_configuration, Tracer, TracerInput};
 use primitive_types::{H160, U256};
 use revm::primitives::alloy_primitives::IntoLogData;
-use revm::primitives::{Address, Bytes};
+use revm::primitives::{Address, Bytes, B256};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
 use revm_etherlink::precompiles::constants::{
     FA_BRIDGE_SOL_ADDR, FA_DEPOSIT_EXECUTION_COST, FEED_DEPOSIT_ADDR,
@@ -258,6 +258,34 @@ pub enum RuntimeTransactionResult {
     },
 }
 
+/// Select the tracer to install on a Michelson operation's journal: the
+/// call tracer, when the trace request targets the operation's fake EVM
+/// transaction hash or the whole block. The EVM legs the operation
+/// dispatches are then recorded through the existing journal-owned
+/// tracer threading, below the root frame opened at installation, and
+/// flush in one batch when the fake transaction registers in the block
+/// (see [`EvmCracEffect::tracer`]).
+pub fn route_crac_tracer(
+    crac_id: &CracId,
+    tracer_input: Option<TracerInput>,
+    block_number: U256,
+) -> Option<TracerInput> {
+    // Only the call tracer renders the incoming NAC legs; under
+    // onlyTopCall the childless synthetic root built at registration is
+    // the whole render, so no leg needs recording.
+    let input @ TracerInput::CallTracer(call_input) = tracer_input? else {
+        return None;
+    };
+    if call_input.config.only_top_call {
+        return None;
+    }
+    let fake_hash = crate::block_in_progress::compute_crac_fake_tx_hash(
+        block_number,
+        &crac_id.to_string(),
+    );
+    get_tracer_configuration(B256::from(fake_hash), Some(input))
+}
+
 /// Extract cross-runtime side effects accumulated in the journal
 /// during a Michelson transaction that may have CRACed into EVM.
 ///
@@ -283,12 +311,17 @@ pub fn extract_cross_runtime_effects(
             .to_log_data(),
         };
 
+        // The synthetic root frame of the fake tx keeps the receipt logs
+        // no EVM frame claims: the NAC-ID event.
+        let root_logs = vec![crac_id_log.clone()];
+
         let mut logs = vec![crac_id_log];
         logs.extend(journal.evm.inner.logs.iter().cloned());
 
         effects.push(CrossRuntimeEffect::Evm(EvmCracEffect {
             crac_id,
             logs,
+            root_logs,
             source: H160(*tx_info.source.0),
             gas_used: U256::from(
                 tezosx_interfaces::gas::convert(
@@ -298,6 +331,7 @@ pub fn extract_cross_runtime_effects(
                 )
                 .unwrap_or(0),
             ),
+            tracer: journal.evm.take_tracer(),
         }));
     }
 
@@ -1083,11 +1117,22 @@ pub struct EvmCracEffect {
     pub crac_id: String,
     /// Logs accumulated from all `serve()` calls.
     pub logs: Vec<revm::primitives::Log>,
+    /// The subset of `logs` no EVM frame claims in a callTracer render —
+    /// the synthetic NAC-ID event — attached to the fake transaction's
+    /// synthetic root frame when it registers.
+    pub root_logs: Vec<revm::primitives::Log>,
     /// EVM address (alias) of the top-level originator (from
     /// X-Tezos-Source). Invariant across all crossings in the op.
     pub source: H160,
     /// Cumulative gas used across all CRAC executions.
     pub gas_used: U256,
+    /// Call tracer shared with the operation's journal, holding the EVM
+    /// legs the operation dispatched below its still-open root frame.
+    /// Present only when the trace request targeted this operation's fake
+    /// transaction hash or the whole block; the root is closed and the
+    /// whole trace flushed when the fake transaction registers in the
+    /// block.
+    pub tracer: Option<Box<Tracer>>,
 }
 
 pub struct TezosExecutionInfo {

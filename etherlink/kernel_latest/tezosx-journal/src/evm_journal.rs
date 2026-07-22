@@ -7,7 +7,7 @@ use anyhow::anyhow;
 use evm_inspectors::Tracer;
 use revm::{
     context::{transaction::AccessList, JournalInner},
-    primitives::Address,
+    primitives::{Address, Log},
     JournalEntry,
 };
 use tezos_ethereum::block::BlockConstants;
@@ -145,6 +145,12 @@ impl EvmJournal {
         // backtracked Michelson operation to drop accumulated EVM state,
         // but a later CRAC in the same operation must still observe the
         // same block — wiping it here would re-zero those observables.
+        //
+        // `tracer` is likewise NOT reset: tracing targets the whole
+        // operation's fake transaction, so a later CRAC in the same
+        // operation must keep recording, and frames recorded before the
+        // backtrack stay in the trace (reverted frames are kept, as in
+        // geth's callTracer).
     }
 
     pub fn enable_debug_precompiles(&mut self) {
@@ -250,6 +256,21 @@ impl EvmJournal {
 
     pub fn set_tracer(&mut self, tracer: Tracer) {
         self.tracer.0 = Some(Box::new(tracer))
+    }
+
+    /// Forward a log emitted outside any EVM execution to the owned
+    /// tracer, if any (see [`Tracer::observe_log`]).
+    pub fn observe_log(&mut self, log: Log) {
+        if let Some(tracer) = self.tracer.0.as_deref_mut() {
+            tracer.observe_log(log)
+        }
+    }
+
+    /// See [`Tracer::open_root_frame`]; no-op without a tracer.
+    pub fn open_root_frame(&mut self) {
+        if let Some(tracer) = self.tracer.0.as_deref_mut() {
+            tracer.open_root_frame()
+        }
     }
 
     pub fn tracer(&self) -> Option<&Tracer> {

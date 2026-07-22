@@ -223,6 +223,33 @@ impl CallTracer {
         }
     }
 
+    /// Open a placeholder root frame for a kernel-built transaction:
+    /// while it is open, recorded executions nest below it and
+    /// [`Self::observe_log`] attaches to it. Closed (and replaced) by
+    /// [`Self::close_root_frame`].
+    pub fn open_root_frame(&mut self) {
+        let placeholder = CallTrace::new_minimal_trace(
+            b"CALL".to_vec(),
+            Address::ZERO,
+            U256::ZERO,
+            Vec::new(),
+            self.call_trace.len() as u16,
+        );
+        self.call_trace.push(placeholder);
+    }
+
+    /// Replace the placeholder from [`Self::open_root_frame`] with the
+    /// kernel-built trace, appending the logs the placeholder collected
+    /// after `trace`'s own; persists at [`Self::finalize`].
+    pub fn close_root_frame(&mut self, mut trace: CallTrace) {
+        if let Some(placeholder) = self.call_trace.pop() {
+            if let Some(observed) = placeholder.logs {
+                trace.logs.get_or_insert_with(Vec::new).extend(observed);
+            }
+        }
+        self.pending_traces.push(trace);
+    }
+
     #[inline]
     fn initial_gas(&self, tx: impl Transaction) -> u64 {
         let InitialAndFloorGas { initial_gas, .. } =

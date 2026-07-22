@@ -779,6 +779,15 @@ impl TezosXChainConfig {
             self.evm_chain_id.low_u64(),
             block_in_progress.number.low_u64(),
         );
+        // Route the call tracer to this operation's journal when the
+        // trace request targets its fake EVM transaction hash or the
+        // whole block, so the EVM legs it dispatches are recorded (see
+        // `route_crac_tracer`).
+        let tracer_input = crate::apply::route_crac_tracer(
+            &crac_id,
+            tracer_input,
+            block_in_progress.number,
+        );
         // Seed the journal with this block's EVM environment so any
         // inbound CRAC the Michelson operation dispatches to the EVM
         // runtime exposes the live block observables (BASEFEE,
@@ -790,8 +799,13 @@ impl TezosXChainConfig {
             http_trace_enabled,
             &DebugFeatures::default(),
             0,
-            None, // TODO: feed tracer_input once the support is properly implemented
+            tracer_input,
         );
+        // Open the fake transaction's root frame so the legs' frames and
+        // the gateway-border sentinels nest below it; it is closed with
+        // the kernel-built root when the fake transaction registers in
+        // the block (see `register_crac_evm_transaction`).
+        journal.evm.open_root_frame();
         let result = apply_tezos_operation(
             &self.michelson_chain_id,
             block_in_progress,
