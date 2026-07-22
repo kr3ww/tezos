@@ -438,4 +438,13 @@ Development Protocol Alpha
 
 :doc:`Full Protocol Alpha Changelog<../protocols/alpha>`
 
-N/A
+- A new ``quantum_resistance_enable`` protocol parameter (disabled by default)
+  gates the removal of the Michelson operations that are not quantum resistant.
+  When it is enabled, contracts using ``PAIRING_CHECK``, BLS12-381 arithmetic,
+  Sapling or ``OPEN_CHEST`` (and the corresponding types) are rejected —
+  already-originated contracts using such instructions become uncallable — and
+  ``CHECK_SIGNATURE`` no longer verifies signatures produced by the
+  non-quantum-resistant algorithms (``tz1``/``tz2``/``tz3``/``tz4``), while the
+  instruction and the ``key``/``signature`` types are kept for the
+  quantum-resistant ``tz5`` (Mldsa44) scheme. While the flag is disabled (the
+  default), behaviour is unchanged.

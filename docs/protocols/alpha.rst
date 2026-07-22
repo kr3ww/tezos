@@ -45,6 +45,28 @@ Gas improvements
 Breaking Changes
 ----------------
 
+- Added a ``quantum_resistance_enable`` feature flag (disabled by default).
+  When enabled, Michelson rejects the cryptographic operations that are not
+  quantum resistant. Contracts and their scripts are otherwise unaffected while
+  the flag is disabled. Specifically, when the flag is on:
+
+  - the ``PAIRING_CHECK`` instruction, the BLS12-381 arithmetic instructions
+    (``ADD``/``MUL``/``NEG``/``INT`` on ``bls12_381_g1``/``bls12_381_g2``/
+    ``bls12_381_fr``), the Sapling instructions (``SAPLING_EMPTY_STATE``,
+    ``SAPLING_VERIFY_UPDATE``) and the timelock instruction ``OPEN_CHEST`` are
+    rejected during typechecking. This applies to already-originated contracts
+    as well, which become uncallable;
+  - the associated types (``bls12_381_g1``/``g2``/``fr``, ``sapling_state``,
+    ``sapling_transaction``, ``chest``, ``chest_key``) are rejected in newly
+    originated contracts, while existing contracts that merely hold such a type
+    (without a rejected instruction) remain callable;
+  - ``CHECK_SIGNATURE`` and the ``key``/``signature`` types are retained so a
+    quantum-resistant signature scheme (Mldsa44, ``tz5``) can be verified, but
+    verification of signatures produced by the non-quantum-resistant algorithms
+    (Ed25519 ``tz1``, Secp256k1 ``tz2``, P256 ``tz3``, BLS ``tz4``) fails at
+    runtime, and non-quantum-resistant public-key/signature literals are
+    rejected in newly originated contracts.
+
 RPC Changes
 -----------
 
@@ -61,6 +83,10 @@ Protocol parameters
 
 - Added ``smart_rollup_canonical_rollup_address``, identifying the
   canonical rollup for the current chain. (MR :gl:`!21634`)
+
+- Added ``quantum_resistance_enable`` (boolean, default ``false``), a feature
+  flag gating the removal of non-quantum-resistant Michelson operations (see
+  Breaking Changes).
 
 - Removed ``allow_tz4_delegate_enable`` and ``aggregate_attestation`` from the
   parametric constants. Both feature flags had been ``true`` since their

@@ -10,6 +10,23 @@ and strict static type checking. Its design cherry-picks traits from
 several language families. Vigilant readers will notice direct
 references to Forth, Scheme, ML and Cat.
 
+.. note::
+
+   When the ``quantum_resistance_enable`` protocol parameter is enabled
+   (disabled by default), the cryptographic operations that are not quantum
+   resistant are removed from the language: the ``PAIRING_CHECK`` instruction,
+   the BLS12-381 arithmetic instructions and their types
+   (``bls12_381_g1``/``bls12_381_g2``/``bls12_381_fr``), the Sapling
+   instructions (``SAPLING_EMPTY_STATE``, ``SAPLING_VERIFY_UPDATE``) and types
+   (``sapling_state``, ``sapling_transaction``), and the timelock instruction
+   ``OPEN_CHEST`` and its types (``chest``, ``chest_key``) are rejected during
+   typechecking. ``CHECK_SIGNATURE`` and the ``key``/``signature`` types are
+   retained, but verification of signatures produced by non-quantum-resistant
+   algorithms (Ed25519 ``tz1``, Secp256k1 ``tz2``, P256 ``tz3``, BLS ``tz4``)
+   fails; only the post-quantum Mldsa44 (``tz5``) scheme can be verified.
+   Hashing operations (``BLAKE2B``, ``SHA256``, ``SHA512``, ``SHA3``,
+   ``KECCAK``) and ``HASH_KEY`` are unaffected.
+
 A Michelson program is a series of instructions that are run in
 sequence: each instruction receives as input the stack resulting from the
 previous instruction, and rewrites it for the next one. The stack
