@@ -2,6 +2,30 @@
 //
 // SPDX-License-Identifier: MIT
 
+use evm_inspectors::TracerInspector;
+use revm::{
+    context::ContextTr, interpreter::interpreter::EthInterpreter, primitives::Log,
+    Inspector,
+};
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_interfaces::Registry;
+
+use crate::{database::EtherlinkVMDB, journal::Journal};
+
+pub fn log<'j, Host, R, CTX>(context: &mut CTX, log: Log)
+where
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
+{
+    <TracerInspector as Inspector<CTX, EthInterpreter>>::log(
+        &mut TracerInspector,
+        context,
+        log.clone(),
+    );
+    context.journal_mut().log(log);
+}
+
 pub mod change_sequencer_key;
 pub mod constants;
 pub mod initializer;
