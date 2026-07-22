@@ -2127,6 +2127,38 @@ let normalized_lam_rec ~unparse_code_rec ~stack_depth ctxt kdescr code_field =
              [allow_forged_lazy_storage_id] should be [false] but [allow_forged_tickets] should be [true] as users are allowed to transfer tickets. Checking ticket ownership is handled by the ticket table.
            *)
 
+(* Quantum resistance: returns [Some algorithm_name] when the public key uses a
+   non-quantum-resistant signature algorithm is used in a public-key literal,
+   when quantum resistance is enforced (feature flag on, non-legacy parsing).
+   The post-quantum Mldsa44 is allowed. *)
+let check_non_quantum_resistant_public_key ctxt ~legacy
+    (pk : Signature.public_key) =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    match pk with
+    | Ed25519 _ -> tzfail (Non_quantum_resistant_signature_algorithm "Ed25519")
+    | Secp256k1 _ ->
+        tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
+    | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
+    | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
+    | Mldsa44 _ -> return_unit
+  else return_unit
+
+(* Same for a signature literal whose algorithm is known; a raw ([Unknown])
+   signature has no known algorithm yet and is left to the runtime check. *)
+let check_non_quantum_resistant_signature ctxt ~legacy
+    (s : Script_typed_ir.signature) =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    match Script_signature.get s with
+    | Ed25519 _ -> tzfail (Non_quantum_resistant_signature_algorithm "Ed25519")
+    | Secp256k1 _ ->
+        tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
+    | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
+    | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
+    | Mldsa44 _ | Unknown _ -> return_unit
+  else return_unit
+
 let rec parse_data : type a ac.
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
     elab_conf:elab_conf ->
@@ -2303,10 +2335,23 @@ let rec parse_data : type a ac.
   | Mutez_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_mutez ctxt expr
   | Timestamp_t, expr ->
       Lwt.return @@ traced_no_lwt @@ parse_timestamp ctxt expr
-  | Key_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_key ctxt expr
+  | Key_t, expr ->
+      Lwt.return @@ traced_no_lwt
+      @@
+      let open Result_syntax in
+      let* k, ctxt = parse_key ctxt expr in
+      (* Reject non-quantum-resistant public-key literals in new code. *)
+      let+ () = check_non_quantum_resistant_public_key ctxt ~legacy k in
+      (k, ctxt)
   | Key_hash_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_key_hash ctxt expr
   | Signature_t, expr ->
-      Lwt.return @@ traced_no_lwt @@ parse_signature ctxt expr
+      Lwt.return @@ traced_no_lwt
+      @@
+      let open Result_syntax in
+      let* s, ctxt = parse_signature ctxt expr in
+      (* Reject non-quantum-resistant signature literals in new code. *)
+      let+ () = check_non_quantum_resistant_signature ctxt ~legacy s in
+      (s, ctxt)
   | Operation_t, _ ->
       (* operations cannot appear in parameters or storage,
           the protocol should never parse the bytes of an operation *)
