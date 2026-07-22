@@ -81,6 +81,18 @@ impl Tracer {
             }) => *transaction_hash,
         }
     }
+
+    /// Attach a log emitted by a custom precompile, at emission time. The
+    /// struct logger records opcodes, not logs: no-op.
+    pub fn observe_precompile_log<CTX>(&mut self, context: &mut CTX, log: Log)
+    where
+        CTX: ContextTr,
+    {
+        match self {
+            Tracer::CallTracer(tracer) => tracer.observe_precompile_log(context, log),
+            Tracer::StructLogger(_) => (),
+        }
+    }
 }
 
 /// Access to the [`Tracer`] owned by a journal, for [`TracerInspector`].
@@ -135,6 +147,21 @@ impl TracerInspector {
         let outcome = f(&mut tracer, context);
         context.journal_mut().restore_tracer(Some(tracer));
         outcome
+    }
+
+    /// Route a custom precompile's log to the journal-owned tracer at
+    /// emission time. Not an [`Inspector`] hook: the `log` hook is reserved
+    /// for revm's own deliveries (the journal-diff replay when a precompile
+    /// frame closes), which the call tracer deliberately ignores — every log
+    /// is attached when it is emitted, interpreter logs through `log_full`
+    /// and precompile logs through this method.
+    pub fn precompile_log<CTX>(&mut self, context: &mut CTX, log: Log)
+    where
+        CTX: ContextTr<Db: HasHost<H: StorageV1>, Journal: TracerContainer>,
+    {
+        self.with_tracer(context, |tracer, context| {
+            tracer.observe_precompile_log(context, log)
+        });
     }
 }
 

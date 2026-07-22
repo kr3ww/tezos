@@ -3,10 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use evm_inspectors::TracerInspector;
-use revm::{
-    context::ContextTr, interpreter::interpreter::EthInterpreter, primitives::Log,
-    Inspector,
-};
+use revm::{context::ContextTr, primitives::Log};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
 
@@ -18,11 +15,11 @@ where
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
-    <TracerInspector as Inspector<CTX, EthInterpreter>>::log(
-        &mut TracerInspector,
-        context,
-        log.clone(),
-    );
+    // Forward at emission through the dedicated tracer entry point — not the
+    // `Inspector::log` hook, which is reserved for revm's own journal-diff
+    // replay at precompile-frame close (a replay the call tracer ignores to
+    // avoid double-attaching).
+    TracerInspector.precompile_log(context, log.clone());
     context.journal_mut().log(log);
 }
 
