@@ -4697,6 +4697,82 @@ mod test {
             assert_eq!(trace_to(&frame), Some(identity));
             assert_eq!(trace_output(&frame), Some(input.to_vec()));
         }
+
+        // Deploy raw runtime bytecode through a minimal init code
+        // (CODECOPY + RETURN of the appended runtime).
+        fn deploy_runtime(
+            rk: &mut MockRuntimeKeyspaces,
+            caller: Address,
+            runtime: &[u8],
+        ) -> Address {
+            let len = u8::try_from(runtime.len()).unwrap();
+            let mut initcode =
+                vec![0x60, len, 0x60, 0x0a, 0x5f, 0x39, 0x60, len, 0x5f, 0xf3];
+            initcode.extend_from_slice(runtime);
+            let outcome = run(rk, caller, None, Bytes::from(initcode), None);
+            match outcome.result {
+                ExecutionResult::Success {
+                    output: Output::Create(_, Some(addr)),
+                    ..
+                } => addr,
+                other => panic!("runtime deploy failed: {other:?}"),
+            }
+        }
+
+        fn trace_logs_count(trace: &Rlp) -> usize {
+            trace
+                .at(9)
+                .ok()
+                .and_then(|logs| logs.item_count().ok())
+                .unwrap_or(0)
+        }
+
+        /// A child frame that emits a log and then reverts (the parent
+        /// swallows the revert) must keep the log on its trace frame: the
+        /// kernel performs no revert-drop of trace logs.
+        #[test]
+        fn reverted_child_frame_keeps_its_logs() {
+            let mut rk = RuntimeKeyspaces::default();
+            let caller = Address::from([0x11; 20]);
+            fund(rk.host_mut(), caller);
+
+            // Child: LOG0 (empty payload) then REVERT.
+            let child =
+                deploy_runtime(&mut rk, caller, &[0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0xfd]);
+            // Parent: CALL the child (result swallowed), then STOP.
+            let mut parent_runtime = vec![0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x73];
+            parent_runtime.extend_from_slice(child.as_slice());
+            parent_runtime.extend_from_slice(&[0x5a, 0xf1, 0x50, 0x00]);
+            let parent = deploy_runtime(&mut rk, caller, &parent_runtime);
+
+            let tx_hash = B256::from([0xE3; 32]);
+            let tracer = Tracer::CallTracer(CallTracer::new(
+                CallTracerConfig {
+                    only_top_call: false,
+                    with_logs: true,
+                },
+                DEFAULT_SPEC_ID,
+                Some(tx_hash),
+            ));
+            let outcome = run_traced(&mut rk, caller, parent, Bytes::new(), tracer);
+            assert!(
+                outcome.result.is_success(),
+                "parent swallowing the child revert should succeed"
+            );
+
+            let traces = read_traces(rk.host(), tx_hash);
+            assert_eq!(traces.len(), 2, "expected parent and child frames");
+            let child_frame = traces
+                .iter()
+                .map(|bytes| Rlp::new(bytes))
+                .find(|trace| trace_depth(trace) == 1)
+                .expect("child frame should be recorded");
+            assert_eq!(
+                trace_logs_count(&child_frame),
+                1,
+                "the reverted child frame must keep its emitted log"
+            );
+        }
     }
 
     /// A frame must account the intrinsic (initial) gas of *its own*
