@@ -576,18 +576,14 @@ where
             _ => None,
         };
 
-        // Use `EtherlinkHandler` so our `first_frame_input` override
-        // fires; stock `inspect_one_tx` would bypass it.
         let is_static_top_frame = matches!(origin, TransactionOrigin::CrossRuntimeStatic);
-        evm_context.set_tx(&tx);
-        let mut handler: EtherlinkHandler<_, EVMError<EvmDbError>, _> =
-            if is_static_top_frame {
-                EtherlinkHandler::new_static()
-            } else {
-                EtherlinkHandler::default()
-            }
-            .with_call_depth(call_depth);
-        let result = match handler.inspect_run(&mut evm_context) {
+        let result = match execute_transaction(
+            &mut evm_context,
+            &tx,
+            transaction_hash,
+            is_static_top_frame,
+            call_depth,
+        ) {
             Ok(r) => r,
             Err(e) => {
                 if let Some(cp) = credit_checkpoint {
