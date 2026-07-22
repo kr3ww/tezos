@@ -257,10 +257,13 @@ struct
   module Internal_test = struct
     let launch_task_and_wait_domains name on_request ?on_completion param
         domains =
+      if !current_domains <> domains then worker := make_worker_domains domains ;
+
       launch_task_and_wait_domains name on_request ?on_completion param domains
 
     let launch_tasks_and_wait_domains ?(max_fibers = max_int) name func
         ?on_completion args domains =
+      if !current_domains <> domains then worker := make_worker_domains domains ;
       launch_tasks_and_wait_domains
         ~max_fibers
         name
