@@ -230,7 +230,7 @@ fn sequencer_upgrade<Host>(
     sequencer: &PublicKey,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(Info, "sequencer upgrade initialisation.");
 

@@ -638,7 +638,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {

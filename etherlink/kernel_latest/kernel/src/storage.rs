@@ -248,14 +248,16 @@ const BACKLOG_TIMESTAMP_KEY: Key = Key::from_static(b"/fees/last_timestamp");
 ///
 /// This may be updated by the governance mechanism over time. If it is not set, the data-availability
 /// fees are instead burned.
+#[allow(dead_code)]
 pub const SEQUENCER_POOL_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_pool_address");
+const SEQUENCER_POOL_KEY: Key = Key::from_static(b"/sequencer_pool_address");
 
 /// Key to the last L1 level seen, inside the `/base` keyspace. Resolves to
 /// the durable path `/base/l1_level`.
 const L1_LEVEL_KEY: Key = Key::from_static(b"/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
+const EVM_BURNED_FEES_KEY: Key = Key::from_static(b"/fees/burned");
 
 /// Key to the last info per level timestamp seen, inside the `/base`
 /// keyspace. Resolves to the durable path `/base/info_per_level/timestamp`.
@@ -789,41 +791,46 @@ pub fn read_da_fee(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<U256,
 }
 
 pub fn update_burned_fees(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     burned_fee: U256,
 ) -> Result<(), Error> {
-    let path = &EVM_BURNED_FEES;
-    let current = read_u256_le(host, path).unwrap_or_else(|_| U256::zero());
+    let mut ws = load_world_state_keyspace(host)?;
+    let current =
+        keyspace::read_u256_le_default(&ws, &EVM_BURNED_FEES_KEY, U256::zero())?;
     let new = current.saturating_add(burned_fee);
-    write_u256_le(host, path, new).map_err(Error::from)
+    keyspace::write_u256_le(&mut ws, &EVM_BURNED_FEES_KEY, new).map_err(Error::from)
 }
 
 #[cfg(test)]
-pub fn read_burned_fees(host: &mut impl StorageV1) -> U256 {
-    let path = &EVM_BURNED_FEES;
-    read_u256_le(host, path).unwrap_or_else(|_| U256::zero())
+pub fn read_burned_fees(host: &mut (impl StorageV1 + KeySpaceLoader)) -> U256 {
+    let Ok(ws) = load_world_state_keyspace(host) else {
+        return U256::zero();
+    };
+    keyspace::read_u256_le_default(&ws, &EVM_BURNED_FEES_KEY, U256::zero())
+        .unwrap_or_else(|_| U256::zero())
 }
 
-pub fn read_sequencer_pool_address<Host>(host: &Host) -> Option<H160>
+pub fn read_sequencer_pool_address<Host>(host: &mut Host) -> Option<H160>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    let mut bytes = [0; std::mem::size_of::<H160>()];
-    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice())
-    else {
-        log!(Debug, "No sequencer pool address set");
-        return None;
-    };
-    Some(bytes.into())
+    let ws = load_world_state_keyspace(host).ok()?;
+    match ws.get_prefix_exact::<{ std::mem::size_of::<H160>() }>(&SEQUENCER_POOL_KEY) {
+        Some(bytes) => Some(bytes.into()),
+        None => {
+            log!(Debug, "No sequencer pool address set");
+            None
+        }
+    }
 }
 
 pub fn store_sequencer_pool_address(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     address: H160,
 ) -> Result<(), Error> {
-    let bytes = address.to_fixed_bytes();
-    host.store_write(&SEQUENCER_POOL_PATH, bytes.as_slice(), 0)?;
-    Ok(())
+    let mut ws = load_world_state_keyspace(host)?;
+    ws.set(&SEQUENCER_POOL_KEY, address.to_fixed_bytes())
+        .map_err(Error::from)
 }
 
 #[allow(dead_code)]
