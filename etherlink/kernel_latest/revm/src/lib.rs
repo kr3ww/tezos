@@ -595,7 +595,7 @@ where
             TransactionOrigin::CrossRuntime {
                 credit: Some((addr, amount)),
             } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
+                let cp = evm_context.ctx.journaled_state.credit_checkpoint();
                 evm_context
                     .ctx
                     .journaled_state
@@ -625,9 +625,9 @@ where
 
         if let Some(cp) = credit_checkpoint {
             if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
+                evm_context.ctx.journaled_state.credit_checkpoint_commit();
             } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
+                evm_context.ctx.journaled_state.credit_checkpoint_revert(cp);
             }
         }
 
@@ -661,7 +661,7 @@ where
             TransactionOrigin::CrossRuntime {
                 credit: Some((addr, amount)),
             } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
+                let cp = evm_context.ctx.journaled_state.credit_checkpoint();
                 evm_context
                     .ctx
                     .journaled_state
@@ -687,9 +687,9 @@ where
 
         if let Some(cp) = credit_checkpoint {
             if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
+                evm_context.ctx.journaled_state.credit_checkpoint_commit();
             } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
+                evm_context.ctx.journaled_state.credit_checkpoint_revert(cp);
             }
         }
 
@@ -1790,6 +1790,146 @@ mod test {
             run_with_journal_depth(Some(1024)),
             U256::ZERO,
             "with revm_call_depth=1024, REVM should reject the inner CALL"
+        );
+    }
+
+    /// The cross-runtime balance credit wraps the leg's run in a journal
+    /// checkpoint, but is not a call frame: it must not shift the depths
+    /// the `CallTracer` records (`Journal::credit_checkpoint`). Run the
+    /// same CALL-chain leg with and without a credit and assert the
+    /// recorded traces are byte-identical.
+    #[test]
+    fn test_credit_checkpoint_keeps_call_tracer_depths() {
+        use evm_inspectors::{
+            call_tracer::{CallTracer, CallTracerConfig},
+            TracedOutcome, Tracer,
+        };
+        use tezos_indexable_storage::IndexableStorage;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        // Same shape as `test_revm_call_depth_caps_inner_revm_chain`:
+        // the contract CALLs into 0x3333... and returns the CALL result.
+        let code_hex = concat!(
+            "60006000600060006000",
+            "73",
+            "3333333333333333333333333333333333333333",
+            "5af1",
+            "60005260206000f3",
+        );
+        let bytecode = Bytecode::new_raw(Bytes::from_hex(code_hex).unwrap());
+        let callee_bytecode = Bytecode::new_raw(Bytes::from_hex("00").unwrap());
+
+        let run_with_credit = |credit: Option<(Address, U256)>| -> Vec<Vec<u8>> {
+            let mut host = MockKernelHost::default();
+            let block_constants = BlockConstants::test_block_with_no_fees();
+            let caller =
+                Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+            let contract =
+                Address::from_hex("2222222222222222222222222222222222222222").unwrap();
+            let callee =
+                Address::from_hex("3333333333333333333333333333333333333333").unwrap();
+            StorageAccount::from_address(&caller)
+                .unwrap()
+                .set_info_without_code(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::MAX,
+                        nonce: 0,
+                        code_hash: Default::default(),
+                        origin: AccountOrigin::Unclassified,
+                        code: None,
+                    },
+                )
+                .unwrap();
+            StorageAccount::from_address(&contract)
+                .unwrap()
+                .set_info(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::ZERO,
+                        nonce: 0,
+                        code_hash: bytes_hash(bytecode.original_byte_slice()),
+                        origin: AccountOrigin::Unclassified,
+                        code: Some(bytecode.clone()),
+                    },
+                )
+                .unwrap();
+            StorageAccount::from_address(&callee)
+                .unwrap()
+                .set_info(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::ZERO,
+                        nonce: 0,
+                        code_hash: bytes_hash(callee_bytecode.original_byte_slice()),
+                        origin: AccountOrigin::Unclassified,
+                        code: Some(callee_bytecode.clone()),
+                    },
+                )
+                .unwrap();
+
+            let registry = Registry::new();
+            let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+            journal.evm.set_tracer(Tracer::CallTracer(CallTracer::new(
+                CallTracerConfig {
+                    only_top_call: false,
+                    with_logs: false,
+                },
+                DEFAULT_SPEC_ID,
+                None,
+            )));
+
+            let outcome = run_transaction(
+                &mut host,
+                &registry,
+                &mut journal,
+                DEFAULT_SPEC_ID,
+                &block_constants,
+                None,
+                caller,
+                Some(contract),
+                Bytes::new(),
+                GasData::new(GAS_LIMIT, 0, GAS_LIMIT),
+                U256::ZERO,
+                None,
+                false,
+                TransactionOrigin::CrossRuntime { credit },
+            )
+            .unwrap();
+
+            // Persist the recorded frames the way the tracer's installer
+            // would, then read them back from the base path (no tx hash
+            // on the tracer).
+            let mut tracer = journal.evm.take_tracer().expect("tracer on journal");
+            tracer.finalize(
+                &mut host,
+                &TracedOutcome {
+                    is_success: outcome.result.is_success(),
+                    output: None,
+                    gas_used: outcome.result.gas_used(),
+                },
+            );
+            let store =
+                IndexableStorage::new(&RefPath::assert_from(b"/base/trace/call_trace"))
+                    .unwrap();
+            let len = store.length(&host).unwrap();
+            (0..len)
+                .map(|i| store.get_value(&host, i).unwrap())
+                .collect()
+        };
+
+        let without_credit = run_with_credit(None);
+        let with_credit = run_with_credit(Some((
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap(),
+            U256::from(42u64),
+        )));
+        assert!(
+            !without_credit.is_empty(),
+            "expected the leg's frames to be recorded"
+        );
+        assert_eq!(
+            without_credit, with_credit,
+            "a value-carrying credit must not shift the recorded call traces"
         );
     }
 

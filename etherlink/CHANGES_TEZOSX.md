@@ -4,6 +4,13 @@
 
 ### EVM Runtime
 
+- `debug_traceTransaction` / `debug_traceBlockByNumber` with `callTracer`:
+  the balance credit of a value-carrying inbound crossing no longer counts
+  as a call level, so the crossing's frames are recorded at the same depth
+  whether or not the crossing carries value (a value-carrying crossing
+  used to leave a hole in the depth sequence that broke the node-side
+  call-tree reconstruction). (!22576)
+
 - Sequencer key changes via the `change_sequencer_key` precompile are now
   replay-protected: the signature covers the new key bound to the chain id and a
   monotonic change counter, so captured calldata is single-use and cannot be
