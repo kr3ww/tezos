@@ -992,6 +992,7 @@ module Constants : sig
       native_contracts_enable : bool;
       swrr_new_baker_lottery_enable : bool;
       tz5_account_enable : bool;
+      quantum_resistance_enable : bool;
     }
 
     val encoding : t Data_encoding.t
@@ -1143,6 +1144,8 @@ module Constants : sig
   val direct_ticket_spending_enable : context -> bool
 
   val tz5_account_enable : context -> bool
+
+  val quantum_resistance_enable : context -> bool
 
   val native_contracts_enable : context -> bool
 

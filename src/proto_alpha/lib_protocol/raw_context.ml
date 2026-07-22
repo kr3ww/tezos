@@ -1309,6 +1309,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  native_contracts_enable;
                  swrr_new_baker_lottery_enable;
                  tz5_account_enable;
+                 quantum_resistance_enable;
                }
                 : Previous.t) =
             c
@@ -1364,6 +1365,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             native_contracts_enable;
             swrr_new_baker_lottery_enable;
             tz5_account_enable;
+            quantum_resistance_enable;
           }
         in
         let*! ctxt = add_constants ctxt constants in
@@ -1673,6 +1675,9 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             native_contracts_enable;
             swrr_new_baker_lottery_enable;
             tz5_account_enable;
+            (* Absent from the predecessor protocol: default the quantum
+               resistance feature flag to disabled on migration. *)
+            quantum_resistance_enable = false;
           }
         in
         let*! ctxt = add_constants ctxt constants in
