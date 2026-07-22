@@ -544,169 +544,87 @@ where
     let classify_native = (!is_cross_runtime).then_some(caller);
     let db = EtherlinkVMDB::new(rk, registry, block_constants, classify_native)?;
 
-    if journal.evm.has_tracer() {
-        let precompiles =
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
-        let mut evm_context = build_evm_context(
-            db,
-            journal,
-            &block_env,
-            &tx,
-            gas_data.maximum_gas_per_transaction,
-            precompiles,
-            block_constants.chain_id.as_u64(),
-            block_constants.spec_id,
-            is_simulation,
-            is_cross_runtime,
-            alias_delegation,
-        )?;
+    let precompiles =
+        EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
+    let mut evm_context = build_evm_context(
+        db,
+        journal,
+        &block_env,
+        &tx,
+        gas_data.maximum_gas_per_transaction,
+        precompiles,
+        block_constants.chain_id.as_u64(),
+        block_constants.spec_id,
+        is_simulation,
+        is_cross_runtime,
+        alias_delegation,
+    )?;
 
-        let credit_checkpoint = match origin {
-            TransactionOrigin::CrossRuntime {
-                credit: Some((addr, amount)),
-            } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
-                evm_context
-                    .ctx
-                    .journaled_state
-                    .balance_incr(addr, amount)
-                    .map_err(EVMError::Database)?;
-                Some(cp)
-            }
-            _ => None,
-        };
+    let credit_checkpoint = match origin {
+        TransactionOrigin::CrossRuntime {
+            credit: Some((addr, amount)),
+        } if amount > U256::ZERO => {
+            let cp = evm_context.ctx.journaled_state.checkpoint();
+            evm_context
+                .ctx
+                .journaled_state
+                .balance_incr(addr, amount)
+                .map_err(EVMError::Database)?;
+            Some(cp)
+        }
+        _ => None,
+    };
 
-        let is_static_top_frame = matches!(origin, TransactionOrigin::CrossRuntimeStatic);
-        let result = match execute_transaction(
-            &mut evm_context,
-            &tx,
-            transaction_hash,
-            is_static_top_frame,
-            call_depth,
-        ) {
-            Ok(r) => r,
-            Err(e) => {
-                if let Some(cp) = credit_checkpoint {
-                    evm_context.ctx.journaled_state.checkpoint_revert(cp);
-                }
-                return Err(e.into());
-            }
-        };
-
-        if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
+    let is_static_top_frame = matches!(origin, TransactionOrigin::CrossRuntimeStatic);
+    let result = match execute_transaction(
+        &mut evm_context,
+        &tx,
+        transaction_hash,
+        is_static_top_frame,
+        call_depth,
+    ) {
+        Ok(r) => r,
+        Err(e) => {
             if let Some(cp) = credit_checkpoint {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
             }
-            return Err(EvmKernelError::Runtime(err).into());
+            return Err(e.into());
         }
+    };
 
+    if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
         if let Some(cp) = credit_checkpoint {
-            if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
-            } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
+            evm_context.ctx.journaled_state.checkpoint_revert(cp);
         }
-
-        let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
-            evm_context.commit_inner();
-
-            if !evm_context.db_mut().commit_status() {
-                // No need to revert the possible database changes because
-                // we are in a safe storage.
-                return Err(EvmDbError::CommitMismatch.into());
-            }
-
-            evm_context.db_mut().take_withdrawals()
-        } else {
-            Vec::new()
-        };
-
-        Ok(ExecutionOutcome {
-            result,
-            withdrawals,
-        })
-    } else {
-        let mut evm_context = build_evm_context(
-            db,
-            journal,
-            &block_env,
-            &tx,
-            gas_data.maximum_gas_per_transaction,
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
-            block_constants.chain_id.as_u64(),
-            block_constants.spec_id,
-            is_simulation,
-            is_cross_runtime,
-            alias_delegation,
-        )?;
-
-        let credit_checkpoint = match origin {
-            TransactionOrigin::CrossRuntime {
-                credit: Some((addr, amount)),
-            } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
-                evm_context
-                    .ctx
-                    .journaled_state
-                    .balance_incr(addr, amount)
-                    .map_err(EVMError::Database)?;
-                Some(cp)
-            }
-            _ => None,
-        };
-
-        let is_static_top_frame = matches!(origin, TransactionOrigin::CrossRuntimeStatic);
-        let result = match execute_transaction(
-            &mut evm_context,
-            &tx,
-            transaction_hash,
-            is_static_top_frame,
-            call_depth,
-        ) {
-            Ok(r) => r,
-            Err(e) => {
-                if let Some(cp) = credit_checkpoint {
-                    evm_context.ctx.journaled_state.checkpoint_revert(cp);
-                }
-                return Err(e.into());
-            }
-        };
-
-        if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
-            if let Some(cp) = credit_checkpoint {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
-            return Err(EvmKernelError::Runtime(err).into());
-        }
-
-        if let Some(cp) = credit_checkpoint {
-            if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
-            } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
-        }
-
-        let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
-            evm_context.commit_inner();
-
-            if !evm_context.db_mut().commit_status() {
-                // No need to revert the possible database changes because
-                // we are in a safe storage.
-                return Err(EvmDbError::CommitMismatch.into());
-            }
-
-            evm_context.db_mut().take_withdrawals()
-        } else {
-            Vec::new()
-        };
-
-        Ok(ExecutionOutcome {
-            result,
-            withdrawals,
-        })
+        return Err(EvmKernelError::Runtime(err).into());
     }
+
+    if let Some(cp) = credit_checkpoint {
+        if result.is_success() {
+            evm_context.ctx.journaled_state.checkpoint_commit();
+        } else {
+            evm_context.ctx.journaled_state.checkpoint_revert(cp);
+        }
+    }
+
+    let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
+        evm_context.commit_inner();
+
+        if !evm_context.db_mut().commit_status() {
+            // No need to revert the possible database changes because
+            // we are in a safe storage.
+            return Err(EvmDbError::CommitMismatch.into());
+        }
+
+        evm_context.db_mut().take_withdrawals()
+    } else {
+        Vec::new()
+    };
+
+    Ok(ExecutionOutcome {
+        result,
+        withdrawals,
+    })
 }
 
 #[cfg(test)]
