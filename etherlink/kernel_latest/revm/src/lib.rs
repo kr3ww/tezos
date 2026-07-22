@@ -54,17 +54,14 @@ type EVMInnerContext<'a, 'host, Host, KS, R> = Context<
     Journal<'a, 'host, Host, KS, R>,
 >;
 
+/// The etherlink-shaped `Evm`. The inspector slot always holds
+/// [`TracerInspector`], a zero-sized handle that drives the
+/// journal-owned `Tracer` when one is installed and is a no-op
+/// otherwise — so a single context type serves both traced and
+/// untraced runs.
 type EvmContext<'a, 'host, Host, KS, R> = Evm<
     EVMInnerContext<'a, 'host, Host, KS, R>,
-    (),
-    EthInstructions<EthInterpreter, EVMInnerContext<'a, 'host, Host, KS, R>>,
-    EtherlinkPrecompiles,
-    EthFrame<EthInterpreter>,
->;
-
-pub type EvmInspection<'a, 'host, Host, KS, INSP, R> = Evm<
-    EVMInnerContext<'a, 'host, Host, KS, R>,
-    INSP,
+    TracerInspector,
     EthInstructions<EthInterpreter, EVMInnerContext<'a, 'host, Host, KS, R>>,
     EtherlinkPrecompiles,
     EthFrame<EthInterpreter>,
@@ -267,13 +264,9 @@ fn etherlink_origin<'a, 'host, Host, KS, R>(
 }
 
 /// Install [`etherlink_origin`] in `evm.instruction` as the handler for
-/// `ORIGIN`. Call once per `Evm` construction (see
-/// [`build_evm_inspector_context`] / [`build_evm_context`]). Uses
-/// [`EvmInspection`] as the type alias for the etherlink-shaped `Evm`;
-/// the non-inspector [`EvmContext`] is just `EvmInspection` with
-/// `INSP = ()`, so the same function covers both call sites.
-fn install_etherlink_origin<'a, 'host, Host, KS, R, INSP>(
-    evm: &mut EvmInspection<'a, 'host, Host, KS, INSP, R>,
+/// `ORIGIN`. Call once per `Evm` construction (see [`build_evm_context`]).
+fn install_etherlink_origin<'a, 'host, Host, KS, R>(
+    evm: &mut EvmContext<'a, 'host, Host, KS, R>,
 ) where
     Host: KeyspaceHost<KS>,
     KS: SafeKeyspace,
@@ -331,8 +324,8 @@ fn etherlink_gasprice<'a, 'host, Host, KS, R>(
 /// the context builders only for cross-runtime origins, so a native EVM
 /// transaction keeps the stock handler (reading the real
 /// `TxEnv.gas_price`) and is left completely untouched.
-fn install_etherlink_gasprice<'a, 'host, Host, KS, R, INSP>(
-    evm: &mut EvmInspection<'a, 'host, Host, KS, INSP, R>,
+fn install_etherlink_gasprice<'a, 'host, Host, KS, R>(
+    evm: &mut EvmContext<'a, 'host, Host, KS, R>,
 ) where
     Host: KeyspaceHost<KS>,
     KS: SafeKeyspace,
@@ -349,7 +342,7 @@ fn install_etherlink_gasprice<'a, 'host, Host, KS, R, INSP>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_inspector_context<'a, 'host, Host, KS, R>(
+fn build_evm_context<'a, 'host, Host, KS, R>(
     db: EtherlinkVMDB<'a, 'host, Host, KS, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -361,7 +354,7 @@ fn build_evm_inspector_context<'a, 'host, Host, KS, R>(
     is_simulation: bool,
     is_cross_runtime: bool,
     alias_delegation: Option<Address>,
-) -> Result<EvmInspection<'a, 'host, Host, KS, TracerInspector, R>, EvmRunError>
+) -> Result<EvmContext<'a, 'host, Host, KS, R>, EvmRunError>
 where
     Host: KeyspaceHost<KS>,
     KS: SafeKeyspace,
@@ -401,66 +394,6 @@ where
     let mut evm = ctx
         .build_mainnet_with_inspector(TracerInspector)
         .with_precompiles(precompiles);
-    install_etherlink_origin(&mut evm);
-    if is_cross_runtime {
-        install_etherlink_gasprice(&mut evm);
-    }
-    install_alias_delegation(&mut evm.ctx.journaled_state, alias_delegation)?;
-    Ok(evm)
-}
-
-#[instrument(skip_all)]
-#[allow(clippy::too_many_arguments)]
-fn build_evm_context<
-    'a,
-    'host,
-    Host,
-    KS,
-    R: Registry<Journal = tezosx_journal::TezosXJournal>,
->(
-    db: EtherlinkVMDB<'a, 'host, Host, KS, R>,
-    journal: &'a mut TezosXJournal,
-    block: &'a BlockEnv,
-    tx: &'a TxEnv,
-    maximum_gas_per_transaction: u64,
-    precompiles: EtherlinkPrecompiles,
-    chain_id: u64,
-    spec_id: SpecId,
-    is_simulation: bool,
-    is_cross_runtime: bool,
-    alias_delegation: Option<Address>,
-) -> Result<EvmContext<'a, 'host, Host, KS, R>, EvmRunError>
-where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
-{
-    let mut cfg = CfgEnv::new()
-        .with_chain_id(chain_id)
-        .with_spec_and_mainnet_gas_params(spec_id);
-    cfg.disable_eip3607 = is_simulation;
-    cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
-    // See `build_evm_inspector_context` for the rationale: open the
-    // basefee preflight gate for cross-runtime origins, which run
-    // `gas_price = 0` against a live block.
-    cfg.disable_base_fee = is_cross_runtime;
-
-    // IMPORTANT
-    // `Journal::new_with_inner` is the only working constructor of our `Journal` implementation.
-    // `Journal` holds a mutable reference to its inner data that exists before it creation and must outlive it.
-    // `Journal::new` exists only as a requirement for the `revm::context_interface::JournalTr` trait impl.
-    // `Journal::new` is `unimplemented!()` and will panic.
-    let mut journal = Journal::new_with_inner(db, journal);
-    journal.set_spec_id(spec_id);
-    let ctx = Context {
-        tx,
-        block,
-        cfg,
-        journaled_state: journal,
-        chain: (),
-        local: LocalContext::default(),
-        error: Ok(()),
-    };
-    let mut evm = ctx.build_mainnet().with_precompiles(precompiles);
     install_etherlink_origin(&mut evm);
     if is_cross_runtime {
         install_etherlink_gasprice(&mut evm);
@@ -605,7 +538,7 @@ where
     if journal.evm.has_tracer() {
         let precompiles =
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
-        let mut evm_context = build_evm_inspector_context(
+        let mut evm_context = build_evm_context(
             db,
             journal,
             &block_env,
