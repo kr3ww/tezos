@@ -240,7 +240,8 @@ let register_protocol_tests_that_use_supports_correctly () =
   Dal.register ~protocols ;
   Zodal.register ~protocols ;
   Yes_crypto.register ~protocols ;
-  Native_contracts.register ~protocols
+  Native_contracts.register ~protocols ;
+  Quantum_safe_michelson.register ~protocols
 
 (* Regression tests are not easy to maintain for multiple protocols because one needs
    to update and maintain all the expected output files. Some of them, such as
