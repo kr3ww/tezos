@@ -81,6 +81,35 @@ impl<'a, Host: StorageV1, R: Registry> Journal<'a, Host, R> {
     pub fn take_deferred_error(&mut self) -> Option<RuntimeError> {
         self.deferred_error.take()
     }
+
+    /// Take a checkpoint for the cross-runtime balance credit without
+    /// contributing a call-depth level.
+    ///
+    /// The credit wraps the leg's whole run but is not a call frame:
+    /// letting it bump `JournalInner::depth` would shift every frame the
+    /// `CallTracer` records during the leg by one — but only when the
+    /// crossing carries value, since a zero-amount crossing takes no
+    /// credit checkpoint — leaving a hole in the recorded depths that the
+    /// node-side tree reconstruction rejects.
+    pub fn credit_checkpoint(&mut self) -> JournalCheckpoint {
+        let checkpoint = self.checkpoint();
+        self.journal.evm.inner.depth = self.journal.evm.inner.depth.saturating_sub(1);
+        checkpoint
+    }
+
+    /// Commit a checkpoint taken with [`Self::credit_checkpoint`],
+    /// restoring the depth level the commit expects to undo.
+    pub fn credit_checkpoint_commit(&mut self) {
+        self.journal.evm.inner.depth += 1;
+        self.checkpoint_commit();
+    }
+
+    /// Revert to a checkpoint taken with [`Self::credit_checkpoint`],
+    /// restoring the depth level the revert expects to undo.
+    pub fn credit_checkpoint_revert(&mut self, checkpoint: JournalCheckpoint) {
+        self.journal.evm.inner.depth += 1;
+        self.checkpoint_revert(checkpoint);
+    }
 }
 
 /// Expose the journal-owned tracer to the `TracerInspector` filling the
