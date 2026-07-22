@@ -545,6 +545,17 @@ type ('ret, 'name) parse_ty_ret =
   | Parse_entrypoints :
       (ex_parameter_ty_and_entrypoints_node, Entrypoint.t option) parse_ty_ret
 
+(* Reject a Michelson primitive that relies on non-quantum-resistant
+   cryptography when the quantum-resistance feature flag is enabled. Types pass
+   the script's [legacy] flag so they are forbidden only in newly created
+   contracts; instructions omit it (defaulting to [false]) so they are rejected
+   for both legacy values, making existing contracts uncallable. *)
+let check_non_quantum_resistant_primitive ctxt ?(legacy = false) prim =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    tzfail (Deprecated_instruction prim)
+  else return_unit
+
 let rec parse_ty : type ret name.
     context ->
     stack_depth:int ->
@@ -4602,6 +4613,8 @@ and parse_instr : type a s.
   | ( Prim (loc, I_PAIRING_CHECK, [], annot),
       Item_t (List_t (Pair_t (Bls12_381_g1_t, Bls12_381_g2_t, _, _), _), rest) )
     ->
+      (* BLS12-381 pairings are not quantum resistant. *)
+      let*? () = check_non_quantum_resistant_primitive ctxt I_PAIRING_CHECK in
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> IPairing_check_bls12_381 (loc, k))} in
       let stack = Item_t (bool_t, rest) in
