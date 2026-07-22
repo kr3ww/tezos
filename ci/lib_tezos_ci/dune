@@ -4,7 +4,8 @@
 (library
  (name tezos_ci)
  (libraries
-  gitlab_ci)
+  gitlab_ci
+  yojson)
  (flags
   (:standard)
   -open Gitlab_ci.Base))

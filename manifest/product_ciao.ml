@@ -33,7 +33,7 @@ let ci_lib_tezos_ci =
     ~opam:""
     ~path:"ci/lib_tezos_ci"
     ~bisect_ppx:No
-    ~deps:[ci_lib_gitlab_ci_main |> open_ ~m:"Base"]
+    ~deps:[ci_lib_gitlab_ci_main |> open_ ~m:"Base"; yojson]
     ~release_status:Unreleased
 
 let ci_lib_cacio =

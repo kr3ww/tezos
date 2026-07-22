@@ -141,6 +141,8 @@ let ezgzip = external_lib "ezgzip" V.True
 
 let ezjsonm = external_lib "ezjsonm" V.(at_least "1.3.0")
 
+let yojson = external_lib "yojson" V.(at_least "3.0.0")
+
 let fmt = external_lib "fmt" V.(at_least "0.8.7")
 
 let fmt_cli = external_sublib fmt "fmt.cli"

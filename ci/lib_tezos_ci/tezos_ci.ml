@@ -1431,9 +1431,18 @@ module Base_images = struct
   let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 
   (* Version tag shared by all base images below (built together by the
-     [base_images.daily] pipeline). Current version created by
-     https://gitlab.com/tezos/tezos/-/pipelines/2690710152 (commit 73a6a3d6). *)
-  let base_images_tag = "master-73a6a3d6"
+     [base_images.daily] pipeline). Its value lives in [ci/ci_images_version.json]
+     and is read here at generation time, so bumping it needs no OCaml
+     change. *)
+  let base_images_tag =
+    let path = project_root // "ci/ci_images_version.json" in
+    (* [from_file] raises a clear [Sys_error]/[Json_error] if the file is
+       missing or malformed; we only handle the missing/non-string key. *)
+    match
+      Yojson.Safe.Util.member "base_images_tag" (Yojson.Safe.from_file path)
+    with
+    | `String tag -> tag
+    | _ -> failwith "no string base_images_tag in %s" path
 
   let make_img distro =
     Image.mk_external
