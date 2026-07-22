@@ -268,7 +268,7 @@ where
         };
 
     let block_in_progress = bip_from_blueprint(
-        &host,
+        &mut host,
         &chain_config,
         blueprint_header.number,
         H256::zero(),

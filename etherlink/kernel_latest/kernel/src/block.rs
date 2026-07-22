@@ -280,7 +280,7 @@ enum BlueprintParsing<BIP> {
 }
 
 pub fn bip_from_blueprint<Host>(
-    host: &Host,
+    host: &mut Host,
     chain_config: &TezosXChainConfig,
     next_bip_number: U256,
     hash: H256,
@@ -288,7 +288,7 @@ pub fn bip_from_blueprint<Host>(
     blueprint: Blueprint,
 ) -> BlockInProgress
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
 

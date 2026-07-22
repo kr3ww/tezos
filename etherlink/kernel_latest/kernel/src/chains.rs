@@ -518,7 +518,11 @@ impl TezosXChainConfig {
             .michelson_to_evm_gas_multiplier
     }
 
-    pub fn base_fee_per_gas(&self, host: &impl StorageV1, timestamp: Timestamp) -> U256 {
+    pub fn base_fee_per_gas(
+        &self,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
+        timestamp: Timestamp,
+    ) -> U256 {
         crate::gas_price::base_fee_per_gas(
             host,
             timestamp,
@@ -712,7 +716,7 @@ impl TezosXChainConfig {
         _chain_header: EVMBlockHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let current_level = block_in_progress.number;
         block_in_progress.finalize_and_store(

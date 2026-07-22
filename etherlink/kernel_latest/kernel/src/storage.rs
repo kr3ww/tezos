@@ -242,9 +242,8 @@ const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/michelson_to_evm_gas_multiplier");
 const EVM_DA_FEE: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
-const BACKLOG_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/fees/backlog");
-const BACKLOG_TIMESTAMP_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/last_timestamp");
+const BACKLOG_KEY: Key = Key::from_static(b"/fees/backlog");
+const BACKLOG_TIMESTAMP_KEY: Key = Key::from_static(b"/fees/last_timestamp");
 
 /// The sequencer pool is the designated account that the data-availability fees are sent to.
 ///
@@ -730,23 +729,20 @@ pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Erro
     read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
 }
 
-pub fn read_backlog(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_PATH).map_err(Error::from)
+pub fn read_backlog(ws: &impl KeySpace) -> Result<u64, Error> {
+    keyspace::read_u64_le(ws, &BACKLOG_KEY).map_err(Error::from)
 }
 
-pub fn store_backlog(host: &mut impl StorageV1, value: u64) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_PATH, value).map_err(Error::from)
+pub fn store_backlog(ws: &mut impl KeySpace, value: u64) -> Result<(), Error> {
+    keyspace::write_u64_le(ws, &BACKLOG_KEY, value).map_err(Error::from)
 }
 
-pub fn read_backlog_timestamp(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_TIMESTAMP_PATH).map_err(Error::from)
+pub fn read_backlog_timestamp(ws: &impl KeySpace) -> Result<u64, Error> {
+    keyspace::read_u64_le(ws, &BACKLOG_TIMESTAMP_KEY).map_err(Error::from)
 }
 
-pub fn store_backlog_timestamp(
-    host: &mut impl StorageV1,
-    value: u64,
-) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_TIMESTAMP_PATH, value)?;
+pub fn store_backlog_timestamp(ws: &mut impl KeySpace, value: u64) -> Result<(), Error> {
+    keyspace::write_u64_le(ws, &BACKLOG_TIMESTAMP_KEY, value)?;
     Ok(())
 }
 

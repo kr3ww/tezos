@@ -149,7 +149,7 @@ fn block_constants<Host>(
     number: U256,
 ) -> Result<TezosXBlockConstants, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
     let da_fee_per_byte = retrieve_da_fee(host)?;
