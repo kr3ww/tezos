@@ -179,9 +179,12 @@ pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
 const MAXIMUM_GAS_PER_TRANSACTION_KEY: Key =
     Key::from_static(b"/maximum_gas_per_transaction");
 
-// Path to the block in progress, used between reboots
+// Path to the block in progress, used between reboots. Kept for the raw
+// cleanup in `health_check` and for tests; the reader/writer go through the
+// `/evm/world_state` keyspace via [BLOCK_IN_PROGRESS_KEY].
 pub const EVM_BLOCK_IN_PROGRESS: RefPath =
     RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+const BLOCK_IN_PROGRESS_KEY: Key = Key::from_static(b"/blocks/in_progress");
 
 /// Relative key of the rollup events index inside the `/base` keyspace. It
 /// resolves to the absolute durable path `/base/rollup_events`, where the
@@ -991,17 +994,19 @@ pub fn store_block_in_progress<Host>(
     bip: &BlockInProgress,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    let bytes = &bip.rlp_bytes();
+    let mut ws = load_world_state_keyspace(host)?;
+    let bytes = bip.rlp_bytes();
     log!(
         Benchmarking,
         "Storing Block In Progress of size {}",
         bytes.len()
     );
-    host.store_write_all(&path, bytes)
-        .context("Failed to store current block in progress")
+    ws.set(&BLOCK_IN_PROGRESS_KEY, &bytes).map_err(|e| {
+        anyhow::anyhow!("Failed to store current block in progress: {e:?}")
+    })?;
+    Ok(())
 }
 
 // DO NOT RENAME: function name is used during benchmark
@@ -1009,33 +1014,34 @@ where
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn read_block_in_progress<Host>(
-    host: &Host,
+    host: &mut Host,
 ) -> anyhow::Result<Option<BlockInProgress>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    if let Some(ValueType::Value) = host.store_has(&path)? {
-        let bytes = host
-            .store_read_all(&path)
-            .context("Failed to read current block in progress")?;
-        log!(
-            Benchmarking,
-            "Reading Block In Progress of size {}",
-            bytes.len()
-        );
-        let decoder = Rlp::new(bytes.as_slice());
-        let bip = BlockInProgress::decode(&decoder)
-            .context("Failed to decode current block in progress")?;
-        Ok(Some(bip))
-    } else {
-        Ok(None)
+    let ws = load_world_state_keyspace(host)?;
+    match ws.get(&BLOCK_IN_PROGRESS_KEY) {
+        Some(bytes) => {
+            log!(
+                Benchmarking,
+                "Reading Block In Progress of size {}",
+                bytes.len()
+            );
+            let decoder = Rlp::new(bytes.as_slice());
+            let bip = BlockInProgress::decode(&decoder)
+                .context("Failed to decode current block in progress")?;
+            Ok(Some(bip))
+        }
+        None => Ok(None),
     }
 }
 
-pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&EVM_BLOCK_IN_PROGRESS)
-        .context("Failed to delete block in progress")
+pub fn delete_block_in_progress(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> anyhow::Result<()> {
+    let mut ws = load_world_state_keyspace(host)?;
+    ws.delete(&BLOCK_IN_PROGRESS_KEY);
+    Ok(())
 }
 
 pub fn sequencer(host: &impl StorageV1) -> anyhow::Result<Option<PublicKey>> {

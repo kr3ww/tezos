@@ -388,7 +388,7 @@ pub fn compute_bip<Host>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     let constants =
         chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;
@@ -2989,7 +2989,7 @@ mod tests {
 
         // The block is in progress; under mutate-live it lives directly in the
         // world state (no `/tmp` shadow), so it is read straight from the host.
-        let bip = read_block_in_progress(&host)
+        let bip = read_block_in_progress(&mut host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -3084,7 +3084,7 @@ mod tests {
 
         // The block is in progress; under mutate-live it lives directly in the
         // world state (no `/tmp` shadow), so it is read straight from the host.
-        let bip = read_block_in_progress(&host)
+        let bip = read_block_in_progress(&mut host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
