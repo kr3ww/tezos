@@ -30,8 +30,8 @@ use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, Name};
 use tezos_storage::{
-    keyspace, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
-    store_read_slice, write_u256_le, write_u64_le,
+    keyspace, read_optional_nom_value, read_u256_le, store_bin, store_read_slice,
+    write_u256_le,
 };
 
 use crate::error::{Error, StorageError};
@@ -236,12 +236,11 @@ pub const ENABLE_DEBUG_PRECOMPILES: RefPath =
     RefPath::assert_from(b"/base/debug_features_flags/enable_debug_precompiles");
 // EOF Debug Features
 
-const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
-const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/michelson_to_evm_gas_multiplier");
-const EVM_DA_FEE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
+const EVM_MINIMUM_BASE_FEE_PER_GAS_KEY: Key =
+    Key::from_static(b"/fees/minimum_base_fee_per_gas");
+const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY: Key =
+    Key::from_static(b"/fees/michelson_to_evm_gas_multiplier");
+const EVM_DA_FEE_KEY: Key = Key::from_static(b"/fees/da_fee_per_byte");
 const BACKLOG_KEY: Key = Key::from_static(b"/fees/backlog");
 const BACKLOG_TIMESTAMP_KEY: Key = Key::from_static(b"/fees/last_timestamp");
 
@@ -725,8 +724,11 @@ pub fn read_michelson_runtime_chain_id(
     read_optional_nom_value(host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
 }
 
-pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
+pub fn read_minimum_base_fee_per_gas(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<U256, Error> {
+    let ws = load_world_state_keyspace(host)?;
+    keyspace::read_u256_le(&ws, &EVM_MINIMUM_BASE_FEE_PER_GAS_KEY).map_err(Error::from)
 }
 
 pub fn read_backlog(ws: &impl KeySpace) -> Result<u64, Error> {
@@ -747,32 +749,43 @@ pub fn store_backlog_timestamp(ws: &mut impl KeySpace, value: u64) -> Result<(),
 }
 
 pub fn store_minimum_base_fee_per_gas(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     price: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS, price).map_err(Error::from)
+    let mut ws = load_world_state_keyspace(host)?;
+    keyspace::write_u256_le(&mut ws, &EVM_MINIMUM_BASE_FEE_PER_GAS_KEY, price)
+        .map_err(Error::from)
 }
 
-pub fn read_michelson_to_evm_gas_multiplier(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER).map_err(Error::from)
+pub fn read_michelson_to_evm_gas_multiplier(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Result<u64, Error> {
+    let ws = load_world_state_keyspace(host)?;
+    keyspace::read_u64_le(&ws, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY)
+        .map_err(Error::from)
 }
 
 pub fn store_michelson_to_evm_gas_multiplier(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     value: u64,
 ) -> Result<(), Error> {
-    write_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER, value).map_err(Error::from)
+    let mut ws = load_world_state_keyspace(host)?;
+    keyspace::write_u64_le(&mut ws, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY, value)
+        .map_err(Error::from)
 }
 
 pub fn store_da_fee(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_DA_FEE, base_fee_per_gas).map_err(Error::from)
+    let mut ws = load_world_state_keyspace(host)?;
+    keyspace::write_u256_le(&mut ws, &EVM_DA_FEE_KEY, base_fee_per_gas)
+        .map_err(Error::from)
 }
 
-pub fn read_da_fee(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_DA_FEE).map_err(Error::from)
+pub fn read_da_fee(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<U256, Error> {
+    let ws = load_world_state_keyspace(host)?;
+    keyspace::read_u256_le(&ws, &EVM_DA_FEE_KEY).map_err(Error::from)
 }
 
 pub fn update_burned_fees(

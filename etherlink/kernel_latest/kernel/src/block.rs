@@ -1283,7 +1283,7 @@ mod tests {
     }
 
     fn store_block_fees(
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         block_fees: &BlockFees,
     ) -> anyhow::Result<()> {
         storage::store_minimum_base_fee_per_gas(

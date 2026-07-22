@@ -291,7 +291,7 @@ mod test {
 
     fn load_gas_price<Host>(host: &mut Host) -> (U256, U256)
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let bf = crate::retrieve_block_fees(host).unwrap();
 

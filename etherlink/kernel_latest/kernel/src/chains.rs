@@ -447,7 +447,9 @@ pub struct TezosXBlockConstants {
     pub michelson_runtime_block_constants: TezlinkBlockConstants,
 }
 
-fn read_or_init_michelson_to_evm_gas_multiplier(host: &mut impl StorageV1) -> u64 {
+fn read_or_init_michelson_to_evm_gas_multiplier(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> u64 {
     match read_michelson_to_evm_gas_multiplier(host) {
         Ok(value) => value,
         Err(_) => {
@@ -476,7 +478,7 @@ impl TezosXChainConfig {
 
     pub fn constants(
         &self,
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         coinbase: H160,
