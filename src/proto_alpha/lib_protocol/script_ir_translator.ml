@@ -630,9 +630,15 @@ let rec parse_ty : type ret name.
           let+ () = check_type_annot loc annot in
           return ctxt key_hash_t
       | Prim (loc, T_chest_key, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_chest_key
+          in
           let+ () = check_type_annot loc annot in
           return ctxt chest_key_t
       | Prim (loc, T_chest, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_chest
+          in
           let+ () = check_type_annot loc annot in
           return ctxt chest_t
       | Prim (loc, T_timestamp, [], annot) ->
@@ -4731,6 +4737,9 @@ and parse_instr : type a s.
   (* Timelocks *)
   | ( Prim (loc, I_OPEN_CHEST, [], _),
       Item_t (Chest_key_t, Item_t (Chest_t, Item_t (Nat_t, rest))) ) ->
+      (* Timelock relies on RSA-style assumptions broken by Shor's algorithm
+         and is not quantum resistant. *)
+      let*? () = check_non_quantum_resistant_primitive ctxt I_OPEN_CHEST in
       let instr = {apply = (fun k -> IOpen_chest (loc, k))} in
       typed ctxt loc instr (Item_t (option_bytes_t, rest))
   (* Events *)
