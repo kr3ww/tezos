@@ -4,6 +4,15 @@
 
 ### EVM Runtime
 
+- `debug_traceTransaction` / `debug_traceBlockByNumber` with `callTracer`
+  now render the EVM legs of an incoming Michelson-origin operation as
+  children of its fake transaction's synthetic root frame (they used to be
+  invisible: the render was a childless root). Under `withLog`, the root
+  carries the NAC-ID event and the `CrossRuntimeCallReceived` sentinels,
+  each leg's logs sit on its own frames, and the trace's flat log union
+  matches the receipt. Alias-forwarder priming runs appear as ordinary
+  frames (`from` = the kernel handler address), per the NAC callTracer
+  RFC as amended. (!22563)
 - Sequencer key changes via the `change_sequencer_key` precompile are now
   replay-protected: the signature covers the new key bound to the chain id and a
   monotonic change counter, so captured calldata is single-use and cannot be
