@@ -19,7 +19,10 @@ use tezos_data_encoding::types::Zarith;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use typed_arena::Arena;
 
-use super::{Micheline, Type, TypedValue};
+use super::{
+    CreateContract, Micheline, MichelsonList, OperationInfo, TransferTokens, Type,
+    TypedValue,
+};
 use crate::gas::OutOfGas;
 use crate::serializer::DecodeError;
 use crate::typechecker::TcError;
@@ -686,91 +689,195 @@ mod test_big_map_operations {
 
 impl<'a> TypedValue<'a> {
     /// Traverses a `TypedValue` in AST pre-order and applies `f` to every big
-    /// map inside it. Big maps nested in a map value are reached via
-    /// [RedBlackTreeMap::get_mut], which path-copies the node so `f`'s writes
-    /// stick.
+    /// map inside it, replacing self with the updated value.
     fn for_each_big_map_mut(&mut self, f: &mut impl FnMut(&mut BigMap<'a>)) {
-        use crate::ast::Or::*;
-        use TypedValue::*;
-        match self {
-            Int(_) => {}
-            Nat(_) => {}
-            Mutez(_) => {}
-            Bool(_) => {}
-            Unit => {}
-            String(_) => {}
-            Bytes(_) => {}
-            Address(_) => {}
-            KeyHash(_) => {}
-            Key(_) => {}
-            Signature(_) => {}
-            ChainId(_) => {}
-            Contract(_) => {}
-            Timestamp(_) => {}
-            #[cfg(feature = "bls")]
-            Bls12381Fr(_) => {}
-            #[cfg(feature = "bls")]
-            Bls12381G1(_) => {}
-            #[cfg(feature = "bls")]
-            Bls12381G2(_) => {}
-            Pair(l, r) => {
-                Rc::make_mut(l).for_each_big_map_mut(f);
-                Rc::make_mut(r).for_each_big_map_mut(f);
-            }
-            Or(p) => match p {
-                Left(l) => Rc::make_mut(l).for_each_big_map_mut(f),
-                Right(r) => Rc::make_mut(r).for_each_big_map_mut(f),
-            },
-            Option(p) => {
-                if let Some(x) = p.as_mut() {
-                    Rc::make_mut(x).for_each_big_map_mut(f)
-                }
-            }
-            List(l) => l
-                .iter_mut()
-                .for_each(|v| Rc::make_mut(v).for_each_big_map_mut(f)),
-            Set(_) => {
-                // Elements are comparable and so have no big maps
-            }
-            Map(m) => {
-                // Keys are comparable (no big maps); visit each value via
-                // get_mut. Collect the keys first so we can call get_mut,
-                // which borrows the map mutably, one at a time.
-                let keys: Vec<Rc<TypedValue<'a>>> = m.keys().cloned().collect();
-                for k in keys {
-                    if let Some(v) = m.get_mut(&k) {
-                        Rc::make_mut(v).for_each_big_map_mut(f)
-                    }
-                }
-            }
-            BigMap(m) => f(m),
-            Ticket(_) => {
-                // Value is comparable, has no big map
-            }
-            Lambda(_) => {
-                // Can contain only pushable values, thus no big maps
-            }
-            Operation(op) => match &mut op.as_mut().operation {
-                crate::ast::Operation::TransferTokens(t) => {
-                    t.param.for_each_big_map_mut(f)
-                }
-                crate::ast::Operation::SetDelegate(_) => {}
-                crate::ast::Operation::Emit(_) => {
-                    // Can contain only pushable values, thus no big maps
-                }
-                crate::ast::Operation::CreateContract(cc) => {
-                    cc.storage.for_each_big_map_mut(f)
-                }
-            },
+        if let Some(updated) = self.update_big_maps(f) {
+            // Sole owner of a freshly built value, so this moves, never clones.
+            *self = TypedValue::unwrap_rc(updated);
         }
     }
 
-    /// Read-only counterpart of [TypedValue::for_each_big_map_mut]: applies
+    /// Copy-on-write core of [TypedValue::for_each_big_map_mut]: applies `f`
+    /// to every big map in self, in AST pre-order, and returns
+    /// `Some(rebuilt)` when self held at least one big map, `None` when it
+    /// held none (in which case self is left untouched).
+    ///
+    /// Only the spine leading to a big map is rebuilt; every other child is
+    /// carried over as an `Rc::clone`. Descending with [Rc::make_mut]
+    /// instead would deep-copy *every* shared child on the way down, big map
+    /// below it or not — including leaves that can hold gigabytes, such as
+    /// `bytes`. A value duplicated N times then cost N full copies, enough to
+    /// exhaust the kernel's `wasm32` heap and abort it (L2-1831).
+    ///
+    /// A shared subtree is still visited once per occurrence and each
+    /// occurrence gets its own rebuilt big map, so [dump_one_big_map]'s dedup
+    /// sees them separately exactly as the `Rc::make_mut` walk made it.
+    ///
+    /// Kept exhaustive (no catch-all) and in lock-step with
+    /// [TypedValue::for_each_big_map], see that function's comment.
+    ///
+    /// Returns an `Rc` rather than an owned value, and delegates the container
+    /// arms to `#[inline(never)]` helpers, to keep this frame small: it
+    /// recurses once per level of a value whose depth is attacker-chosen,
+    /// against a 1 MiB kernel stack, so a fat frame here is itself a way to
+    /// trap the kernel.
+    fn update_big_maps(&self, f: &mut impl FnMut(&mut BigMap<'a>)) -> Option<Rc<Self>> {
+        use crate::ast::Or::*;
+        use TypedValue::*;
+        match self {
+            Int(_) => None,
+            Nat(_) => None,
+            Mutez(_) => None,
+            Bool(_) => None,
+            Unit => None,
+            String(_) => None,
+            Bytes(_) => None,
+            Address(_) => None,
+            KeyHash(_) => None,
+            Key(_) => None,
+            Signature(_) => None,
+            ChainId(_) => None,
+            Contract(_) => None,
+            Timestamp(_) => None,
+            #[cfg(feature = "bls")]
+            Bls12381Fr(_) => None,
+            #[cfg(feature = "bls")]
+            Bls12381G1(_) => None,
+            #[cfg(feature = "bls")]
+            Bls12381G2(_) => None,
+            Pair(l, r) => {
+                let new_l = l.update_big_maps(f);
+                let new_r = r.update_big_maps(f);
+                match (new_l, new_r) {
+                    (None, None) => None,
+                    (new_l, new_r) => Some(Rc::new(Pair(
+                        new_l.unwrap_or_else(|| l.clone()),
+                        new_r.unwrap_or_else(|| r.clone()),
+                    ))),
+                }
+            }
+            Or(p) => match p {
+                Left(l) => l.update_big_maps(f).map(|l| Rc::new(Or(Left(l)))),
+                Right(r) => r.update_big_maps(f).map(|r| Rc::new(Or(Right(r)))),
+            },
+            Option(p) => p
+                .as_ref()
+                .and_then(|x| x.update_big_maps(f))
+                .map(|x| Rc::new(Option(Some(x)))),
+            List(l) => Self::update_big_maps_in_list(l, f),
+            Set(_) => {
+                // Elements are comparable and so have no big maps
+                None
+            }
+            Map(m) => Self::update_big_maps_in_map(m, f),
+            BigMap(m) => {
+                let mut m = m.clone();
+                f(&mut m);
+                Some(Rc::new(BigMap(m)))
+            }
+            Ticket(_) => {
+                // Value is comparable, has no big map
+                None
+            }
+            Lambda(_) => {
+                // Can contain only pushable values, thus no big maps
+                None
+            }
+            Operation(op) => Self::update_big_maps_in_operation(op, f),
+        }
+    }
+
+    /// The `List` arm of [TypedValue::update_big_maps], kept out of its frame.
+    #[inline(never)]
+    fn update_big_maps_in_list(
+        l: &MichelsonList<Rc<Self>>,
+        f: &mut impl FnMut(&mut BigMap<'a>),
+    ) -> Option<Rc<Self>> {
+        // Build the replacement vector lazily: a list with no big map
+        // anywhere must not even allocate one pointer per element.
+        let mut new: Option<Vec<Rc<Self>>> = None;
+        for (i, v) in l.iter().enumerate() {
+            match v.update_big_maps(f) {
+                Some(new_v) => new
+                    .get_or_insert_with(|| l.iter().take(i).cloned().collect())
+                    .push(new_v),
+                None => {
+                    if let Some(new) = new.as_mut() {
+                        new.push(v.clone())
+                    }
+                }
+            }
+        }
+        new.map(|new| Rc::new(TypedValue::List(new.into())))
+    }
+
+    /// The `Map` arm of [TypedValue::update_big_maps], kept out of its frame.
+    #[inline(never)]
+    fn update_big_maps_in_map(
+        m: &RedBlackTreeMap<Rc<Self>, Rc<Self>>,
+        f: &mut impl FnMut(&mut BigMap<'a>),
+    ) -> Option<Rc<Self>> {
+        // Keys are comparable (no big maps); only values are visited.
+        let mut new: Option<RedBlackTreeMap<Rc<Self>, Rc<Self>>> = None;
+        for (k, v) in m.iter() {
+            if let Some(new_v) = v.update_big_maps(f) {
+                new.get_or_insert_with(|| m.clone())
+                    .insert_mut(k.clone(), new_v);
+            }
+        }
+        new.map(|new| Rc::new(TypedValue::Map(new)))
+    }
+
+    /// The `Operation` arm of [TypedValue::update_big_maps], kept out of its
+    /// frame.
+    #[inline(never)]
+    fn update_big_maps_in_operation(
+        op: &OperationInfo<'a>,
+        f: &mut impl FnMut(&mut BigMap<'a>),
+    ) -> Option<Rc<Self>> {
+        let operation = match &op.operation {
+            crate::ast::Operation::TransferTokens(t) => {
+                t.param.update_big_maps(f).map(|param| {
+                    crate::ast::Operation::TransferTokens(TransferTokens {
+                        // Sole owner of a freshly built value: moves.
+                        param: TypedValue::unwrap_rc(param),
+                        destination_address: t.destination_address.clone(),
+                        amount: t.amount,
+                    })
+                })
+            }
+            crate::ast::Operation::SetDelegate(_) => None,
+            crate::ast::Operation::Emit(_) => {
+                // Can contain only pushable values, thus no big maps
+                None
+            }
+            crate::ast::Operation::CreateContract(cc) => {
+                cc.storage.update_big_maps(f).map(|storage| {
+                    crate::ast::Operation::CreateContract(CreateContract {
+                        storage: TypedValue::unwrap_rc(storage),
+                        delegate: cc.delegate.clone(),
+                        amount: cc.amount,
+                        code: cc.code.clone(),
+                        micheline_code: cc.micheline_code,
+                        address: cc.address.clone(),
+                    })
+                })
+            }
+        };
+        operation.map(|operation| {
+            Rc::new(TypedValue::Operation(Box::new(OperationInfo {
+                operation,
+                counter: op.counter,
+            })))
+        })
+    }
+
+    /// Read-only counterpart of [TypedValue::update_big_maps]: applies
     /// `f` to every big map inside self in AST order without mutating it. Map
     /// values are walked via [RedBlackTreeMap::values].
     ///
     /// Kept exhaustive (no catch-all) and in lock-step with
-    /// [TypedValue::for_each_big_map_mut] on purpose: this read-only walk feeds
+    /// [TypedValue::update_big_maps] on purpose: this read-only walk feeds
     /// `started_with_map_ids` while the mutable walk feeds `seen_source_ids`,
     /// and [dump_big_map_updates] removes ids present in the former but not the
     /// latter. A new big-map-carrying variant must be added to both walks or a
@@ -1451,5 +1558,248 @@ mod review_verification {
             (0..=5).map(BigMapId::from).collect::<Vec<_>>(),
             "view_big_map_ids missed a big map in some container position"
         );
+    }
+
+    /// The mutable walk must not unshare a subtree that holds no big map:
+    /// `DUP` is an `Rc::clone`, so a duplicated multi-gigabyte value would
+    /// otherwise be deep-copied once per occurrence and exhaust the kernel's
+    /// `wasm32` heap (L2-1831). Asserted on pointer identity rather than
+    /// value equality, which a deep copy would still satisfy.
+    #[test]
+    fn walk_leaves_big_map_free_subtrees_shared() {
+        let shared = Rc::new(TypedValue::Bytes(vec![0xab; 64]));
+        // The value shape of the L2-1831 reproduction: one operation `DUP`ed
+        // into a three-element `list operation`, all three elements pointing
+        // at a single allocation.
+        let mut root = TypedValue::List(MichelsonList::from(vec![
+            shared.clone(),
+            shared.clone(),
+            shared.clone(),
+        ]));
+        let strong_before = Rc::strong_count(&shared);
+
+        let mut visited = 0;
+        root.for_each_big_map_mut(&mut |_| visited += 1);
+
+        assert_eq!(visited, 0, "no big map to visit");
+        assert_eq!(
+            Rc::strong_count(&shared),
+            strong_before,
+            "the walk copied a big-map-free subtree"
+        );
+        let TypedValue::List(elements) = &root else {
+            panic!("root is no longer a list")
+        };
+        for element in elements.iter() {
+            assert!(Rc::ptr_eq(element, &shared));
+        }
+    }
+
+    /// Mutable-walk counterpart of
+    /// [view_big_map_ids_covers_all_container_positions]: a big map sitting in
+    /// any container position must be visited by `for_each_big_map_mut`, and
+    /// in AST pre-order. [dump_one_big_map] allocates lazy-storage ids in
+    /// visit order, so this order is consensus-observable — a container arm
+    /// that visits out of order, or not at all, changes execution results.
+    ///
+    /// `test_big_map_to_storage_update::dump_maps` only ever builds a
+    /// right-nested comb of `Pair`s, so without this the `Or` / `Option` /
+    /// `List` / `Map` / `Operation` arms have no ordering coverage.
+    #[test]
+    fn mutable_walk_visits_every_container_position_in_order() {
+        let bm = |id: i64| {
+            TypedValue::BigMap(BigMap {
+                content: BigMapContent::FromId(BigMapFromId {
+                    id: id.into(),
+                    overlay: RedBlackTreeMap::new(),
+                }),
+                key_type: Type::Int,
+                value_type: Type::Int,
+            })
+        };
+        let operation_carrying = |inner: TypedValue<'static>| {
+            TypedValue::new_operation(
+                crate::ast::Operation::TransferTokens(TransferTokens {
+                    param: inner,
+                    destination_address:
+                        crate::ast::michelson_address::Address::try_from(
+                            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw",
+                        )
+                        .unwrap(),
+                    amount: 0,
+                }),
+                0,
+            )
+        };
+        // Distinct ids, laid out so that AST pre-order is 0,1,2,3,4,5,6.
+        let mut value = TypedValue::new_pair(
+            TypedValue::new_pair(bm(0), bm(1)),
+            TypedValue::new_pair(
+                TypedValue::Or(Or::Left(Rc::new(bm(2)))),
+                TypedValue::new_pair(
+                    TypedValue::Option(Some(Rc::new(bm(3)))),
+                    TypedValue::new_pair(
+                        TypedValue::List(MichelsonList::from(vec![
+                            Rc::new(bm(4)),
+                            Rc::new(operation_carrying(bm(5))),
+                        ])),
+                        TypedValue::Map(RedBlackTreeMap::from_iter([(
+                            Rc::new(TypedValue::int(0)),
+                            Rc::new(bm(6)),
+                        )])),
+                    ),
+                ),
+            ),
+        );
+
+        let mut visit_order = vec![];
+        value.for_each_big_map_mut(&mut |map| {
+            if let BigMapContent::FromId(ref m) = map.content {
+                visit_order.push(m.id.clone())
+            }
+        });
+        assert_eq!(
+            visit_order,
+            (0..=6).map(BigMapId::from).collect::<Vec<_>>(),
+            "the mutable walk missed a container position or visited out of order"
+        );
+        // The rebuilt value must still expose the same big maps in the same
+        // order, i.e. the rebuild put every child back where it belongs.
+        let mut ids_after = vec![];
+        value.view_big_map_ids(&mut ids_after);
+        assert_eq!(ids_after, (0..=6).map(BigMapId::from).collect::<Vec<_>>());
+    }
+
+    /// The walk recurses once per level of a value whose depth the contract
+    /// chooses, against the kernel's 1 MiB stack, so its frame size is a
+    /// safety property. Pins that a spine far deeper than anything the
+    /// existing dump tests build still completes.
+    ///
+    /// This is a frame-size regression guard, NOT proof of unbounded-depth
+    /// safety. The walk is recursive, before and after the copy-on-write
+    /// rewrite, and a deep enough spine overflows it.
+    ///
+    /// **The cost per level depends on the container**, because the `List`,
+    /// `Map` and `Operation` arms live in `#[inline(never)]` helpers, so
+    /// recursing through one of those costs two frames per level rather than
+    /// one. Measured on this debug build (`sub $…,%rsp` plus pushes plus the
+    /// return address):
+    ///
+    /// | spine   | frames per level          | bytes |
+    /// |---------|---------------------------|-------|
+    /// | `pair`  | `update_big_maps`         |   704 |
+    /// | `list`  | ` + …_in_list`            |  1056 |
+    /// | `map`   | ` + …_in_map`             |  1200 |
+    ///
+    /// So all three shapes are exercised here, and `DEPTH` is set for the
+    /// worst of them: 1 MiB / 1200 ≈ 870 levels, leaving a margin. A `pair`
+    /// spine alone would pass at 1_000 and prove much less.
+    ///
+    /// Reaching such a depth takes straight-line code — a `LOOP` body has to
+    /// preserve the stack type, so it cannot grow a spine — which bounds it by
+    /// the contract's code size rather than by `MICHELSON_MAXIMUM_TYPE_SIZE`,
+    /// since that parse cap does not bound instruction-synthesised types (see
+    /// [crate::bounded_fmt]). Defence-in-depth, then, rather than an open
+    /// vector — but this walk is the last recursive traversal left, `Drop`,
+    /// `Debug`, the untypers and the comparison walk having all been made
+    /// iterative (L2-1446, L2-1672). Raise `DEPTH` to 100_000 to match
+    /// `drop_safety` once this one is too.
+    #[test]
+    fn walk_survives_a_deep_spine_on_the_kernel_stack() {
+        // Sized for the `map` spine, the most expensive of the three.
+        const DEPTH: usize = 500;
+
+        fn deep_pair(depth: usize) -> TypedValue<'static> {
+            (0..depth).fold(TypedValue::Unit, |acc, _| {
+                TypedValue::new_pair(TypedValue::Unit, acc)
+            })
+        }
+        fn deep_list(depth: usize) -> TypedValue<'static> {
+            (0..depth).fold(TypedValue::Unit, |acc, _| {
+                TypedValue::List(MichelsonList::from(vec![Rc::new(acc)]))
+            })
+        }
+        fn deep_map(depth: usize) -> TypedValue<'static> {
+            (0..depth).fold(TypedValue::Unit, |acc, _| {
+                TypedValue::Map(RedBlackTreeMap::from_iter([(
+                    Rc::new(TypedValue::int(0)),
+                    Rc::new(acc),
+                )]))
+            })
+        }
+
+        for build in [deep_pair, deep_list, deep_map] {
+            std::thread::Builder::new()
+                // The WASM kernel stack budget.
+                .stack_size(1024 * 1024)
+                .spawn(move || {
+                    let mut value = build(DEPTH);
+                    let mut visited = 0;
+                    value.for_each_big_map_mut(&mut |_| visited += 1);
+                    assert_eq!(visited, 0);
+                })
+                .unwrap()
+                .join()
+                .expect("worker thread completes without stack overflow");
+        }
+    }
+
+    /// The flip side of [walk_leaves_big_map_free_subtrees_shared]: a big map
+    /// under a shared spine is still reached, still visited once per
+    /// occurrence, and the rebuilt value carries `f`'s writes — while the
+    /// big-map-free sibling stays shared.
+    #[test]
+    fn walk_updates_big_maps_under_a_shared_spine() {
+        let big_map = |id: i64| {
+            TypedValue::BigMap(BigMap {
+                content: BigMapContent::FromId(BigMapFromId {
+                    id: id.into(),
+                    overlay: RedBlackTreeMap::new(),
+                }),
+                key_type: Type::Int,
+                value_type: Type::Int,
+            })
+        };
+        let shared_payload = Rc::new(TypedValue::Bytes(vec![0xcd; 64]));
+        let shared_spine = Rc::new(TypedValue::new_pair_rc(
+            Rc::new(big_map(7)),
+            shared_payload.clone(),
+        ));
+        let mut root = TypedValue::List(MichelsonList::from(vec![
+            shared_spine.clone(),
+            shared_spine.clone(),
+        ]));
+
+        // Renumber every visited big map, so each visit is observable.
+        let mut visited = 0;
+        root.for_each_big_map_mut(&mut |map| {
+            visited += 1;
+            if let BigMapContent::FromId(ref mut m) = map.content {
+                m.id = BigMapId::from(100 + visited);
+            }
+        });
+
+        assert_eq!(visited, 2, "each occurrence must be visited on its own");
+        // Only the pair spine is rebuilt; its big-map-free half is carried
+        // over as an `Rc::clone`, never copied.
+        let TypedValue::List(elements) = &root else {
+            panic!("root is no longer a list")
+        };
+        for element in elements.iter() {
+            let TypedValue::Pair(_, payload) = &**element else {
+                panic!("element is no longer a pair")
+            };
+            assert!(
+                Rc::ptr_eq(payload, &shared_payload),
+                "the big-map-free half of the pair was copied"
+            );
+        }
+        let mut ids = vec![];
+        root.view_big_map_ids(&mut ids);
+        assert_eq!(ids, vec![BigMapId::from(101), BigMapId::from(102)]);
+        // The original is untouched: rebuilding is copy-on-write.
+        let mut original_ids = vec![];
+        shared_spine.view_big_map_ids(&mut original_ids);
+        assert_eq!(original_ids, vec![BigMapId::from(7)]);
     }
 }

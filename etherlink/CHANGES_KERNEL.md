@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Michelson runtime: a contract that duplicates a large value and returns it can
+  no longer exhaust the kernel heap through the end-of-execution walk. `DUP`
+  shares a pointer rather than copying, but the walk that looks for big maps to
+  persist unshared every value it descended through, whether or not a big map
+  sat below it, so `Pair(V, V)` cost a full copy of `V`. That copy was not
+  charged any gas, so a contract could abort the kernel on an out-of-memory
+  before running out of gas. The walk now rebuilds copy-on-write, touching only
+  the values it actually rewrites (!22586).
 - Michelson runtime: `CONCAT` now rejects a result larger than the maximum
   allocatable size with a bounded `Overflow` error, instead of aborting the
   kernel with a capacity-overflow panic (!22534).
