@@ -457,10 +457,28 @@ module State = struct
       let* () = Pvm.Context.wait_gc_completion ctxt.index in
       let stop_timestamp = Time.System.now () in
       Metrics.stop_pruning () ;
-      Evm_context_events.gc_finished
-        ~gc_level
-        ~head_level
-        (Ptime.diff stop_timestamp start_timestamp)
+      let* () =
+        Evm_context_events.gc_finished
+          ~gc_level
+          ~head_level
+          (Ptime.diff stop_timestamp start_timestamp)
+      in
+      (* The Irmin garbage collection worker runs in a domain of this process
+         (see [Pvm.Context.load ~async_domain:true]), so its whole working set
+         is allocated in the shared major heap. Once the worker is done that
+         memory is collected, but the freed pools stay on the runtime's free
+         list and are never handed back to the operating system, which
+         permanently raises the node's resident set size.
+
+         Compaction gives them back, but it is stop-the-world: the node
+         answers no RPC and applies no block while it runs. Hence the opt-out
+         under [experimental_features]. *)
+      if ctxt.configuration.experimental_features.gc_heap_compaction then (
+        let compaction_start = Time.System.now () in
+        Stdlib.Gc.compact () ;
+        Evm_context_events.gc_heap_compacted
+          (Ptime.diff (Time.System.now ()) compaction_start))
+      else return_unit
     in
 
     let data_dir = ctxt.configuration.data_dir in

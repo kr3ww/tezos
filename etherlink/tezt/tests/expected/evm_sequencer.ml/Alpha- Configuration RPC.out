@@ -32,7 +32,8 @@
     "periodic_snapshot_path": null,
     "preconfirmation_stream_enabled": true,
     "compact_receipt_encoding": false,
-    "sqlite_compression": false
+    "sqlite_compression": false,
+    "gc_heap_compaction": true
   },
   "gcp_kms": {
     "connection_pool_size": 4,
@@ -126,7 +127,8 @@
     "periodic_snapshot_path": null,
     "preconfirmation_stream_enabled": true,
     "compact_receipt_encoding": false,
-    "sqlite_compression": false
+    "sqlite_compression": false,
+    "gc_heap_compaction": true
   },
   "gcp_kms": {
     "connection_pool_size": 4,

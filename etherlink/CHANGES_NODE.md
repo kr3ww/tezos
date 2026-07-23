@@ -10,6 +10,9 @@
 
 ### Monitoring changes
 
+- Emit a `gc_heap_compacted` event reporting how long the node was paused by
+  the heap compaction that follows each history garbage collection. (!MR_ID)
+
 ### Command-line interface changes
 
 ### Execution changes
@@ -24,6 +27,18 @@
 features. They can be modified or removed without any deprecation notices. If
 you start using them, you probably want to use `octez-evm-node check config
 --config-file PATH` to assert your configuration file is still valid.*
+
+- Add an `experimental_features.gc_heap_compaction` flag, **enabled by
+  default**, compacting the heap once each history garbage collection has
+  finished. The Irmin garbage collection worker runs in a domain of the node
+  process, so its working set is allocated in the node's own heap; the freed
+  pools were kept by the runtime and never returned to the operating system,
+  permanently raising the node's resident set size after the first collection.
+  **Compaction is stop-the-world: the node answers no RPC and applies no block
+  for its whole duration, which is unbounded and grows with the size of the
+  live heap.** It runs once per garbage collection, an hour operators can pin
+  off-peak with `gc_time_of_day`. Set the flag to `false` to trade a
+  permanently higher resident set size for never pausing. (!MR_ID)
 
 ## Version 0.63 (2026-07-22)
 
