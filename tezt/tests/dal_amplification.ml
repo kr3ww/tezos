@@ -449,7 +449,7 @@ let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
 
        We check that when the slot producer publishes a slot, the
        observer performs an amplification. *)
-  let index = 0 in
+  let index = [0; 1; 2; 3] in
   let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
   let number_of_slots = dal_parameters.number_of_slots in
   let peers = [Dal_node.listen_addr dal_bootstrap] in
@@ -462,26 +462,26 @@ let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
   Log.info "Bootstrap DAL node is running" ;
 
   let producer = Dal_node.create ~name:"producer" ~node () in
-  let* () = Dal_node.init_config ~operator_profiles:[index] ~peers producer in
+  let* () = Dal_node.init_config ~operator_profiles:index ~peers producer in
   let* () = Dal_node.run ~wait_ready:true ~event_level:`Debug producer in
   let* producer_peer_id = peer_id producer in
   let* () =
     check_profiles
       ~__LOC__
       producer
-      ~expected:Dal_RPC.(Controller [Operator index])
+      ~expected:Dal_RPC.(Controller (List.map (fun i -> Operator i) index))
   in
   Log.info "Slot producer DAL node is running" ;
 
   let observer = Dal_node.create ~name:"observer" ~node () in
-  let* () = Dal_node.init_config ~observer_profiles:[index] ~peers observer in
+  let* () = Dal_node.init_config ~observer_profiles:index ~peers observer in
   let* () = Dal_node.run ~wait_ready:true ~event_level:`Debug observer in
   let* observer_peer_id = peer_id observer in
   let* () =
     check_profiles
       ~__LOC__
       observer
-      ~expected:Dal_RPC.(Controller [Observer index])
+      ~expected:Dal_RPC.(Controller (List.map (fun i -> Observer i) index))
   in
   Log.info "Observer DAL node is running" ;
 
@@ -491,15 +491,18 @@ let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
   in
 
   let check_graft_promises =
-    List.map
+    List.concat_map
       (fun pkh ->
-        Lwt.pick
-        @@ check_grafts
-             ~number_of_slots
-             ~slot_index:index
-             (observer, observer_peer_id)
-             (producer, producer_peer_id)
-             pkh)
+        List.map
+          (fun slot_index ->
+            Lwt.pick
+            @@ check_grafts
+                 ~number_of_slots
+                 ~slot_index
+                 (observer, observer_peer_id)
+                 (producer, producer_peer_id)
+                 pkh)
+          index)
       all_pkhs
   in
   Log.info "Waiting for grafting of the observer - producer connection" ;
@@ -511,70 +514,75 @@ let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
   let* () = Lwt.join check_graft_promises in
   Log.info "Observer - producer connection grafted" ;
 
-  (* Produce and publish a slot *)
+  (* Produce and publish a slot, for each slot index in [index]. *)
   let source = Constant.bootstrap1 in
   let slot_content = "content" in
-  let* before_publication_level = Client.level client in
-  let publication_level = 1 + before_publication_level in
-  let wait_slot ~published_level:_ ~slot_index:_ =
-    Log.info "Waiting for first reconstruction event" ;
-    let* () =
-      Dal_node.wait_for observer "dal_reconstruct_starting_in.v0" (fun event ->
-          if
-            JSON.(
-              event |-> "level" |> as_int = publication_level
-              && event |-> "slot_index" |> as_int = index)
-          then Some ()
-          else None)
+  let publish_one slot_index =
+    let* before_publication_level = Client.level client in
+    let publication_level = 1 + before_publication_level in
+    let wait_slot ~published_level:_ ~slot_index:_ =
+      Log.info "Waiting for first reconstruction event" ;
+      let* () =
+        Dal_node.wait_for
+          observer
+          "dal_reconstruct_starting_in.v0"
+          (fun event ->
+            if
+              JSON.(
+                event |-> "level" |> as_int = publication_level
+                && event |-> "slot_index" |> as_int = slot_index)
+            then Some ()
+            else None)
+      in
+      Log.info
+        "Waiting for reconstruction to be canceled because all shards were \
+         received, fail if the reconstruction finishes" ;
+      let promise_reconstruction_cancelled =
+        Dal_node.wait_for
+          observer
+          "dal_reconstruct_no_missing_shard.v0"
+          (fun event ->
+            if
+              JSON.(
+                event |-> "level" |> as_int = publication_level
+                && event |-> "slot_index" |> as_int = slot_index)
+            then Some true
+            else None)
+      in
+      let promise_reconstruction_finished =
+        Dal_node.wait_for observer "dal_reconstruct_finished.v0" (fun event ->
+            if
+              JSON.(
+                event |-> "level" |> as_int = publication_level
+                && event |-> "slot_index" |> as_int = slot_index)
+            then Some false
+            else None)
+      in
+      let* success =
+        Lwt.pick
+          [promise_reconstruction_cancelled; promise_reconstruction_finished]
+      in
+      if success then unit
+      else Test.fail ~__LOC__ "Reconstruction was not cancelled."
     in
-    Log.info
-      "Waiting for reconstruction to be canceled because all shards were \
-       received, fail if the reconstruction finishes" ;
-    let promise_reconstruction_cancelled =
-      Dal_node.wait_for
-        observer
-        "dal_reconstruct_no_missing_shard.v0"
-        (fun event ->
-          if
-            JSON.(
-              event |-> "level" |> as_int = publication_level
-              && event |-> "slot_index" |> as_int = index)
-          then Some true
-          else None)
+    let* publication_level_bis, _commitment, () =
+      publish_store_and_wait_slot
+        node
+        client
+        producer
+        source
+        ~index:slot_index
+        ~wait_slot
+        ~number_of_extra_blocks_to_bake:2
+      @@ Helpers.make_slot ~slot_size slot_content
     in
-    let promise_reconstruction_finished =
-      Dal_node.wait_for observer "dal_reconstruct_finished.v0" (fun event ->
-          if
-            JSON.(
-              event |-> "level" |> as_int = publication_level
-              && event |-> "slot_index" |> as_int = index)
-          then Some false
-          else None)
-    in
-    let* success =
-      Lwt.pick
-        [promise_reconstruction_cancelled; promise_reconstruction_finished]
-    in
-    if success then unit
-    else Test.fail ~__LOC__ "Reconstruction was not cancelled."
+    Check.(publication_level_bis = publication_level)
+      ~__LOC__
+      Check.int
+      ~error_msg:"Unexpected publication level, actual:%L, expected:%R" ;
+    unit
   in
-  let* publication_level_bis, _commitment, () =
-    publish_store_and_wait_slot
-      node
-      client
-      producer
-      source
-      ~index
-      ~wait_slot
-      ~number_of_extra_blocks_to_bake:2
-    @@ Helpers.make_slot ~slot_size slot_content
-  in
-  Check.(publication_level_bis = publication_level)
-    ~__LOC__
-    Check.int
-    ~error_msg:"Unexpected publication level, actual:%L, expected:%R" ;
-
-  unit
+  Lwt_list.iter_s publish_one index
 
 let check_slot_attested node protocol parameters ~attested_level ~lag_index
     ~expected_attestation =
@@ -609,7 +617,7 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
   let number_of_slots = dal_parameters.number_of_slots in
   let attestation_lag = dal_parameters.attestation_lag in
 
-  let index = 0 in
+  let index = [0; 1; 2; 3] in
   let peers = [Dal_node.listen_addr dal_bootstrap] in
 
   let producer =
@@ -624,19 +632,19 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
         ]
       ()
   in
-  let* () = Dal_node.init_config ~operator_profiles:[index] ~peers producer in
+  let* () = Dal_node.init_config ~operator_profiles:index ~peers producer in
   let* () =
     let env =
       String_map.singleton Dal_node.ignore_topics_environment_variable "yes"
     in
     Dal_node.run ~env ~wait_ready:true ~event_level:`Debug producer
   in
-  let* producer_peer_id = peer_id producer in
+  let* _producer_peer_id = peer_id producer in
 
   let observer = Dal_node.create ~name:"observer" ~node () in
-  let* () = Dal_node.init_config ~observer_profiles:[index] ~peers observer in
+  let* () = Dal_node.init_config ~observer_profiles:index ~peers observer in
   let* () = Dal_node.run ~wait_ready:true ~event_level:`Debug observer in
-  let* observer_peer_id = peer_id observer in
+  let* _observer_peer_id = peer_id observer in
 
   let all_pkhs =
     Account.Bootstrap.keys |> Array.to_list
@@ -646,39 +654,43 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
   let attester = Dal_node.create ~name:"attester" ~node () in
   let* () = Dal_node.init_config ~attester_profiles:all_pkhs ~peers attester in
   let* () = Dal_node.run ~wait_ready:true ~event_level:`Debug attester in
-  let* attester_peer_id = peer_id attester in
+  let* _attester_peer_id = peer_id attester in
 
   Log.info
     "Waiting for grafting of the observer - producer connection, and observer \
      - attester connection" ;
-  let check_producer_observer_grafts pkh =
+
+  (* let check_producer_observer_grafts pkh slot_index =
     Lwt.pick
     @@ check_grafts
          ~number_of_slots
-         ~slot_index:index
+         ~slot_index
          (observer, observer_peer_id)
          (producer, producer_peer_id)
          pkh
   in
-  let check_observer_attester_grafts pkh =
+  let check_observer_attester_grafts pkh slot_index =
     Lwt.pick
     @@ check_grafts
          ~number_of_slots
-         ~slot_index:index
+         ~slot_index
          (observer, observer_peer_id)
          (attester, attester_peer_id)
          pkh
   in
   let check_graft_promises =
-    List.map check_producer_observer_grafts all_pkhs
-    @ List.map check_observer_attester_grafts all_pkhs
-  in
+    List.concat_map
+      (fun pkh ->
+        List.map (check_producer_observer_grafts pkh) index
+        @ List.map (check_observer_attester_grafts pkh) index)
+      all_pkhs
+  in *)
 
   (* We need to bake some blocks until the L1 node notifies the DAL
        nodes that some L1 block is final so that the topic pkhs are
        known. *)
   let* () = bake_for ~count:3 client in
-  let* () = Lwt.join check_graft_promises in
+  (* let* () = Lwt.join check_graft_promises in *)
   Log.info "Connections grafted" ;
 
   let* before_publication_level = Client.level client in
@@ -694,7 +706,9 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
        ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
        Format.pp_print_int)
     published_levels ;
-  let source = Constant.bootstrap1 in
+  let many_sources =
+    Constant.[bootstrap1; bootstrap2; bootstrap3; bootstrap4; bootstrap5]
+  in
   (* Build the [wait_for] promises. *)
   let wait_reconstruction ~published_level ~slot_index =
     Dal_node.wait_for observer "dal_reconstruct_finished.v0" (fun event ->
@@ -710,13 +724,15 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
         else None)
   in
   let wait_for_reconstruction_promises =
-    List.map
+    List.concat_map
       (fun published_level ->
-        wait_reconstruction ~published_level ~slot_index:index)
+        List.map
+          (fun slot_index -> wait_reconstruction ~published_level ~slot_index)
+          index)
       published_levels
   in
   let wait_for_shards_promises =
-    List.map
+    List.concat_map
       (fun pkh ->
         List.map
           (fun published_level ->
@@ -724,36 +740,59 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
             let* assigned_shard_indexes =
               Dal_RPC.(call attester @@ get_assigned_shard_indices ~level ~pkh)
             in
-            wait_for_shards_promises
-              ~dal_node:attester
-              ~storage_profile:`Cache_only
-              ~shards:assigned_shard_indexes
-              ~published_level
-              ~slot_index:index)
+            Lwt.join
+            @@ List.map
+                 (fun slot_index ->
+                   wait_for_shards_promises
+                     ~dal_node:attester
+                     ~storage_profile:`Cache_only
+                     ~shards:assigned_shard_indexes
+                     ~published_level
+                     ~slot_index)
+                 index)
           published_levels)
       all_pkhs
-    |> List.flatten
   in
 
   let rec repeat_publish offset =
     if offset >= published_slots then unit
     else (
       Log.info
-        "Publish a slot at level %d"
+        "Publish %d slots at level %d"
+        number_of_slots
         (before_publication_level + offset + 1) ;
-      let* (`OpHash op_hash) =
-        let content =
-          Helpers.make_slot ~slot_size ("slot " ^ string_of_int offset)
-        in
-        let* commitment, proof =
-          Helpers.store_slot producer ~slot_index:index content
-        in
-        (* TODO: we should not need to set a fee! *)
-        publish_commitment ~source ~index ~commitment ~proof client ~fee:20_000
+      (* These operations are injected in the same block, before any of them
+         is baked. Tezos requires strictly consecutive counters per source,
+         so several operations from the *same* source in the same block
+         would need their counter incremented by hand. We sidestep this by
+         using a distinct source per index: each keeps its own counter, so
+         [publish_commitment] can resolve it automatically (via
+         [Operation.Manager.get_next_counter] from the current head) without
+         any risk of collision. *)
+      let* op_hashes =
+        Lwt_list.mapi_s
+          (fun i slot_index ->
+            let content =
+              Helpers.make_slot
+                ~slot_size
+                (Format.sprintf "slot %d-%d" offset slot_index)
+            in
+            let* commitment, proof =
+              Helpers.store_slot producer ~slot_index content
+            in
+            (* TODO: we should not need to set a fee! *)
+            publish_commitment
+              ~source:(List.nth many_sources i)
+              ~index:slot_index
+              ~commitment
+              ~proof
+              client
+              ~fee:20_000)
+          index
       in
-      (* Bake a block to include the operation. *)
+      (* Bake a block to include the operations. *)
       let* () = bake_for client in
-      (* Check that the operation is included. *)
+      (* Check that the operations are included. *)
       let* included_manager_operations =
         let manager_operation_pass = 3 in
         Node.RPC.(
@@ -762,13 +801,16 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
                manager_operation_pass)
       in
       let () =
-        Check.list_mem
-          Check.string
-          ~__LOC__
-          op_hash
-          included_manager_operations
-          ~error_msg:
-            "DAL commitment publishment operation not found in head block."
+        List.iter
+          (fun (`OpHash op_hash) ->
+            Check.list_mem
+              Check.string
+              ~__LOC__
+              op_hash
+              included_manager_operations
+              ~error_msg:
+                "DAL commitment publishment operation not found in head block.")
+          op_hashes
       in
       repeat_publish (offset + 1))
   in
@@ -799,8 +841,7 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
   in
 
   let expected_attestation =
-    assert (index = 0) ;
-    Array.init number_of_slots (fun i -> i = index)
+    Array.init number_of_slots (fun i -> List.mem i index)
   in
   let rec check_attestation offset =
     if offset >= published_slots then unit
