@@ -1224,8 +1224,17 @@ let run (config : Configuration.t) =
          incentives_enable;
          traps_fraction;
          minimal_block_delay;
+         refutation_game_period;
        } =
     L1_tracker.get_dal_constants json_cctxt
+  in
+  (* Log the refutation window learned from L1 (steps 14-15): it sizes an
+     operator's slot retention ({!Window.slot_payload_retention}). If unreadable,
+     warn — retention then falls back to the flat non-operator floor. *)
+  let*! () =
+    match refutation_game_period with
+    | Some period -> Event.emit Event.refutation_period_learned period
+    | None -> Event.emit Event.refutation_period_unavailable ()
   in
   (* Traps (HLP step 11) only bite when DAL incentives are enabled; otherwise the
      node never abstains on a trap line. *)

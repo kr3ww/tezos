@@ -463,6 +463,13 @@ let json_seconds_field json name =
       | _ -> None)
   | _ -> None
 
+(* The nested JSON object under [name], for reading fields grouped under a
+   sub-record (e.g. [smart_rollup_reveal_activation_level]). *)
+let json_obj_field json name =
+  match json with
+  | `O fields -> List.assoc_opt ~equal:String.equal name fields
+  | _ -> None
+
 (** The DAL constants the node reads from L1 at startup: the cryptobox
     [parameters] (so the node's square geometry matches the protocol's),
     [number_of_slots] (the range of slot indices it serves, HLP step 9-c),
@@ -486,6 +493,15 @@ type dal_constants = {
       (* Seconds per block ([minimal_block_delay]); [None] if unreadable. Used
          only for a best-effort startup sanity check (see {!Daemon.run}), never
          on a hot path, so its absence must not block startup. *)
+  refutation_game_period : int option;
+      (* How many levels back a DAL-page refutation can reach:
+         [smart_rollup_challenge_window_in_blocks + commitment_period_in_blocks +
+         dal_attested_slots_validity_lag] (the KZG node's [get_refutation_game_
+         period], src/lib_dal_node/profile_manager.ml). An operator sizes its slot
+         retention from this (HLP steps 14-15, {!Window.slot_payload_retention}).
+         Best-effort like [minimal_block_delay]: [None] if any smart-rollup
+         constant is unreadable, in which case retention falls back to the flat
+         non-operator floor rather than blocking startup. *)
 }
 
 (** [get_dal_constants cctxt] reads all of {!type:dal_constants} from L1's
@@ -497,6 +513,26 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
   (* Best-effort, top-level (not under [dal_parametric]); kept out of the
      required-field match below so an unreadable value never blocks startup. *)
   let minimal_block_delay = json_seconds_field json "minimal_block_delay" in
+  (* Smart-rollup constants determining how far back a DAL-page refutation reaches
+     (see {!type:dal_constants}). [challenge_window] and [commitment_period] are
+     top-level [smart_rollup_*] fields; [dal_attested_slots_validity_lag] is nested
+     under [smart_rollup_reveal_activation_level]. Best-effort: [None] if any is
+     unreadable. *)
+  let refutation_game_period =
+    let validity_lag =
+      match json_obj_field json "smart_rollup_reveal_activation_level" with
+      | Some obj -> json_int_field obj "dal_attested_slots_validity_lag"
+      | None -> None
+    in
+    match
+      ( json_int_field json "smart_rollup_challenge_window_in_blocks",
+        json_int_field json "smart_rollup_commitment_period_in_blocks",
+        validity_lag )
+    with
+    | Some challenge_window, Some commitment_period, Some validity_lag ->
+        Some (challenge_window + commitment_period + validity_lag)
+    | _ -> None
+  in
   let dal =
     match json with
     | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
@@ -540,6 +576,7 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
                   attestation_lags;
                   incentives_enable;
                   traps_fraction;
+                  refutation_game_period;
                   minimal_block_delay;
                 }
           | _ ->

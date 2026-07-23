@@ -332,6 +332,33 @@ let slot_cache_gc =
     ("count", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
+(* The DAL-page refutation window learned from L1 at startup (steps 14-15): an
+   operator retains a produced/reconstructed slot for ~2x this. Logged at Notice —
+   network-visible operational state (how long the node will serve a slot). *)
+let refutation_period_learned =
+  declare_1
+    ~section
+    ~name:"zodal_refutation_period_learned"
+    ~msg:
+      "DAL-page refutation window learned from L1: {period} levels (an \
+       operator retains produced slots for ~2x this)"
+    ~level:Notice
+    ("period", Data_encoding.int31)
+
+(* The smart-rollup constants needed to size the refutation retention were
+   unreadable; the node falls back to the flat non-operator retention floor rather
+   than blocking startup. Logged at Warning: an operator so configured cannot
+   defend a refutation opened beyond that floor. *)
+let refutation_period_unavailable =
+  declare_0
+    ~section
+    ~name:"zodal_refutation_period_unavailable"
+    ~msg:
+      "could not read the smart-rollup refutation constants from L1; slot \
+       retention falls back to the default floor"
+    ~level:Warning
+    ()
+
 let proof_vecs_stored =
   declare_2
     ~section
