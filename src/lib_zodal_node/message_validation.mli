@@ -31,11 +31,15 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
     payload is then crypto-checked when gossipsub processes the full message.
 
     [finalized_level] is a reference to the node's latest finalized L1 level
-    (updated per head by {!Daemon.track_layer1}). The freshness floor below which
-    a publication's bundle has been garbage-collected is derived from it as
-    [finalized_level - Window.bundle_retention ~attestation_lag]: a message for a
-    publication below that floor yields [`Outdated] (no bundle will ever be
-    available again, so drop it) rather than [`Unknown] (kept for retry). *)
+    (updated per head by {!Daemon.track_layer1}). The freshness floor is derived
+    from it as [finalized_level - Window.bundle_retention ~attestation_lag] and is
+    checked {e first, from the message level alone}, before the bundle is looked
+    up: a message for a publication below that floor yields [`Outdated] (it can
+    never be verified again, so drop it) rather than [`Unknown] (kept for retry) —
+    {e independently of whether its bundle is still cached}. This decoupling keeps
+    the gossip freshness policy from widening as a side effect of retaining bundles
+    longer for serving (e.g. an operator keeping produced slots for the refutation
+    window). *)
 val validate :
   Cryptobox.t ->
   Published_commitments.t ->

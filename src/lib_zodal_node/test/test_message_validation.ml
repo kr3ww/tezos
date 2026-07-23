@@ -414,6 +414,35 @@ let test_aged_out_outdated () =
        ~message_id
        ())
 
+(* The freshness floor is decided from the message level alone, {e before} the
+   bundle is looked up — so an aged-out message is [`Outdated] even when its
+   bundle is {e still cached} (as an operator retaining a produced slot for the
+   refutation window would keep it). This pins the decoupling of the gossip
+   freshness policy from the bundle cache's retention: without it, the [Some]
+   branch (which has no level check) would re-verify and accept the old line the
+   moment its bundle is kept for any reason. *)
+let test_aged_out_with_bundle_present_outdated () =
+  let enc, pc, _pv = encode_ok (random_slot ()) in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
+  (* The bundle IS cached (unlike {!test_aged_out_outdated}, which uses an empty
+     cache): the verdict must still be [`Outdated], from the level alone. *)
+  let published = publish pc in
+  let aged = ref (Int32.add level 100l) in
+  let message_id =
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
+  in
+  expect
+    "aged-out message with a still-cached bundle is Outdated"
+    `Outdated
+    (Message_validation.validate
+       t
+       published
+       ~attestation_lag
+       aged
+       ~message:(Types.Message.Line line)
+       ~message_id
+       ())
+
 (* ----- Gossip-retention regression (seen-window vs bundle retention) --------
 
    The gossipsub automaton dedups a message-id in its "seen" cache for
@@ -583,6 +612,10 @@ let () =
             "aged-out message is outdated"
             `Quick
             test_aged_out_outdated;
+          Alcotest.test_case
+            "aged-out message with cached bundle is outdated"
+            `Quick
+            test_aged_out_with_bundle_present_outdated;
           Alcotest.test_case
             "seen-window outlasts bundle retention"
             `Quick
