@@ -61,6 +61,14 @@ let homebrew_daily = scheduled && var "TZ_SCHEDULE_KIND" == str "homebrew.daily"
 let base_images_daily =
   scheduled && var "TZ_SCHEDULE_KIND" == str "base_images.daily"
 
+(* The refresh pipeline rebuilds the base images from scratch. It has its own
+   schedule kind ([base_images.refresh]) and only runs on the [master-ci-images]
+   branch, so it is mutually exclusive with [base_images_daily]. *)
+let base_images_refresh =
+  scheduled
+  && var "TZ_SCHEDULE_KIND" == str "base_images.refresh"
+  && Predefined_vars.ci_commit_branch == str "master-ci-images"
+
 let schedule_extended_rpc_tests =
   scheduled && var "TZ_SCHEDULE_KIND" == str "EXTENDED_RPC_TESTS"
 
