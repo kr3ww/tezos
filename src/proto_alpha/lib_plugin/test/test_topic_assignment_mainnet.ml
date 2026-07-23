@@ -10,15 +10,17 @@
     Component:    Protocol.Dal_committee (ZODA committee assignment, step 9)
     Invocation:   dune exec src/proto_alpha/lib_plugin/test/main.exe \
                   -- --file test_topic_assignment_mainnet.ml
-    Subject:      Simulate [Dal_committee_repr.assign_topics] on real Mainnet stake
-                  distributions (cycles 1269-1273, fixture
-                  topic_assignment_mainnet_data.ml). Logs a sweep over
-                  (number_of_topics, k), and asserts that the *current Mainnet
-                  parameters* (constants_mainnet) yield good properties — in
-                  particular every topic is covered (#zero = 0). This ties the
-                  committed number_of_topics/dal_topic_coverage to a soundness check:
-                  lowering k or raising number_of_topics past ~ln(number_of_topics) would
-                  reintroduce uncovered topics and fail this test.
+    Subject:      On real Mainnet stake distributions (cycles 1269-1273, fixture
+                  topic_assignment_mainnet_data.ml): (1) an informative sweep over
+                  (number_of_topics, k) of the stateless
+                  [Dal_committee_repr.assign_topics], which shows uncovered topics
+                  appearing at small k (per-index coverage ~Poisson(k)) — the
+                  motivation for the stateful scheme; and (2) a regression guard
+                  that the *shipped* committee (Option B,
+                  [Dal_committee_repr.rebalance_topics] — the scheme the cycle
+                  boundary actually stores) gives *exact* coverage at the committed
+                  Mainnet parameters: every topic owned by exactly k delegates, no
+                  holes, for any k (so it does not depend on k >~ ln number_of_topics).
 *)
 
 let register_test =
@@ -124,11 +126,41 @@ let () =
     [(32, 4); (1024, 4); (8192, 4); (8192, 8); (32768, 8)] ;
   Lwt.return_unit
 
+(* The shipped committee: Option B ([rebalance_topics]), seeded from scratch with
+   the [k' = min (k, v)] clamp the cycle boundary applies for small committees.
+   Returns the effective coverage [k'] and the assignment. *)
+let committee_assignment ~number_of_topics ~k delegates =
+  let idelegates =
+    List.map
+      (fun (pkh, w) ->
+        match
+          Implicit_account_repr.of_b58check
+            (Signature.Public_key_hash.to_b58check pkh)
+        with
+        | Ok d -> (d, w)
+        | Error _ -> Test.fail "cannot convert pkh to an implicit account")
+      delegates
+  in
+  let v =
+    List.length (List.filter (fun (_, w) -> Compare.Int64.(w > 0L)) idelegates)
+  in
+  let k' = Compare.Int.min k v in
+  match
+    Dal_committee_repr.rebalance_topics
+      ~number_of_topics
+      ~k:k'
+      ~prev:[]
+      idelegates
+  with
+  | Ok assignment -> (k', assignment)
+  | Error _ ->
+      Test.fail "rebalance_topics: infeasible at the committed Mainnet params"
+
 (* Regression guard: the committed Mainnet parameters must give a sound, well
-   behaved assignment on real Mainnet stake. *)
+   behaved committee on real Mainnet stake. *)
 let () =
   register_test
-    ~title:"mainnet parameters: every topic covered"
+    ~title:"mainnet parameters: committee gives exact coverage"
     ~additional_tags:["coverage"; "soundness"]
   @@ fun () ->
   let dal = Default_parameters.constants_mainnet.dal in
@@ -160,22 +192,48 @@ let () =
     k ;
   List.iter
     (fun (cycle, delegates) ->
-      let s = compute ~number_of_topics ~k delegates in
-      log_stats ~number_of_topics ~k ~cycle s ;
-      (* No uncovered topic: a line on an uncovered topic would be checked by
-         nobody. *)
-      Check.((s.cov_zero = 0) int)
+      let k', assignment =
+        committee_assignment ~number_of_topics ~k delegates
+      in
+      let coverage = Array.make number_of_topics 0 in
+      List.iter
+        (fun (_, topics) ->
+          List.iter (fun j -> coverage.(j) <- coverage.(j) + 1) topics)
+        assignment ;
+      let cov_min = Array.fold_left min max_int coverage in
+      let cov_max = Array.fold_left max 0 coverage in
+      let cov_zero =
+        Array.to_list coverage |> List.filter (fun c -> c = 0) |> List.length
+      in
+      let count_min =
+        List.fold_left
+          (fun m (_, topics) -> min m (List.length topics))
+          max_int
+          assignment
+      in
+      Log.info
+        "cycle %d: coverage[min %d max %d #zero %d] count_min %d (k'=%d)"
+        cycle
+        cov_min
+        cov_max
+        cov_zero
+        count_min
+        k' ;
+      (* Option B gives *exactly* k' owners per topic (k' = k at Mainnet scale,
+         where v >> k): no uncovered topic — no ZODA line checked by nobody — and
+         no over-coverage. *)
+      Check.((cov_zero = 0) int)
         ~error_msg:
           (Printf.sprintf "cycle %d: %%L topics uncovered (want %%R)" cycle) ;
-      Check.((s.cov_min >= 1) int)
-        ~error_msg:(Printf.sprintf "cycle %d: min coverage %%L < %%R" cycle) ;
-      (* Small-baker floor: every (positive-stake) baker holds at least one
-         topic. *)
-      Check.((s.count_min >= 1) int)
+      Check.((cov_min = k') int)
         ~error_msg:
-          (Printf.sprintf "cycle %d: a baker holds %%L topics (< %%R)" cycle) ;
-      (* Mean coverage is at least k (the ceiling only ever over-covers). *)
-      if s.cov_mean < float_of_int k then
-        Test.fail "cycle %d: mean coverage %f < k = %d" cycle s.cov_mean k)
+          (Printf.sprintf "cycle %d: min coverage %%L (want exactly %%R)" cycle) ;
+      Check.((cov_max = k') int)
+        ~error_msg:
+          (Printf.sprintf "cycle %d: max coverage %%L (want exactly %%R)" cycle) ;
+      (* Small-baker floor: every positive-stake baker holds at least one topic. *)
+      Check.((count_min >= 1) int)
+        ~error_msg:
+          (Printf.sprintf "cycle %d: a baker holds %%L topics (< %%R)" cycle))
     cycles ;
   Lwt.return_unit
