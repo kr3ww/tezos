@@ -7,7 +7,7 @@
 // SPDX-License-Identifier: MIT
 
 use alloy_sol_types::{sol, SolCall};
-use evm_inspectors::{get_tracer_configuration, TracerInput};
+use evm_inspectors::{get_tracer_configuration, TracedOutcome, TracerInput};
 use primitive_types::{H160, U256};
 use revm::primitives::alloy_primitives::IntoLogData;
 use revm::primitives::hardfork::SpecId;
@@ -563,6 +563,33 @@ fn log_transaction_type(to: Option<H160>, data: &[u8]) {
     }
 }
 
+/// Persist the traced diagnostics of a completed transaction: detach the
+/// journal's tracer, if any, and let it flush what it buffered under its
+/// own transaction hash. Called by the sites that install the tracer
+/// (`prepare_tezosx_journal`) once the outcome of the outer run is known,
+/// so installation and persistence live at the same layer. A run aborting
+/// with an error never reaches this point and leaves nothing in trace
+/// storage; cross-runtime legs never own the journal, so they cannot
+/// finalize it mid-transaction.
+pub fn finalize_tracer<Host>(
+    host: &mut Host,
+    journal: &mut TezosXJournal,
+    outcome: &ExecutionOutcome,
+) where
+    Host: StorageV1,
+{
+    if let Some(mut tracer) = journal.evm.take_tracer() {
+        tracer.finalize(
+            host,
+            &TracedOutcome {
+                is_success: outcome.result.is_success(),
+                output: outcome.result.output().map(AsRef::as_ref),
+                gas_used: outcome.result.gas_used(),
+            },
+        );
+    }
+}
+
 #[trace_kernel]
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
@@ -762,6 +789,8 @@ where
 
     let execution_outcome = run_result?;
 
+    finalize_tracer(host, &mut journal, &execution_outcome);
+
     // Drain any CRAC receipts produced by EVM→Michelson calls during
     // this transaction so they can be included in the Michelson runtime block.
     let crac_receipts = drain_pending_crac_receipts(&mut journal);
@@ -879,6 +908,7 @@ where
             if !execution_outcome.result.is_success() {
                 caller_account.sub_balance(host, u256_to_alloy(&value))?;
             }
+            finalize_tracer(host, &mut journal, &execution_outcome);
             Ok(execution_outcome)
         }
         Err(err) => {
@@ -994,7 +1024,7 @@ where
         tracer_input,
     );
 
-    revm_run_transaction(
+    let run_result = revm_run_transaction(
         host,
         registry,
         &mut journal,
@@ -1013,7 +1043,11 @@ where
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
         },
-    )
+    );
+    if let Ok(execution_outcome) = &run_result {
+        finalize_tracer(host, &mut journal, execution_outcome);
+    }
+    run_result
 }
 
 #[allow(clippy::too_many_arguments)]

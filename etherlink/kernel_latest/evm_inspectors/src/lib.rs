@@ -61,6 +61,13 @@ impl TracerInput {
     }
 }
 
+/// Outcome of a completed traced transaction, for [`Tracer::finalize`].
+pub struct TracedOutcome<'a> {
+    pub is_success: bool,
+    pub output: Option<&'a [u8]>,
+    pub gas_used: u64,
+}
+
 pub enum Tracer {
     CallTracer(CallTracer),
     StructLogger(StructLogger),
@@ -79,6 +86,22 @@ impl Tracer {
             Tracer::StructLogger(StructLogger {
                 transaction_hash, ..
             }) => *transaction_hash,
+        }
+    }
+
+    /// Persist everything the tracer buffered for the transaction that
+    /// just completed, under the tracer's own transaction hash. Called
+    /// exactly once per traced transaction, by the layer that installed
+    /// the tracer, once the outcome is known. Storage failures are
+    /// logged, never propagated: tracing is diagnostics and must not
+    /// abort the block.
+    pub fn finalize<Host>(&mut self, host: &mut Host, outcome: &TracedOutcome)
+    where
+        Host: StorageV1,
+    {
+        match self {
+            Tracer::CallTracer(tracer) => tracer.finalize(host),
+            Tracer::StructLogger(tracer) => tracer.finalize(host, outcome),
         }
     }
 }

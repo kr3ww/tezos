@@ -8,7 +8,6 @@ use super::{
         append_option_u64_le, append_u16_le, append_u256_le, append_u64_le,
     },
     storage::flush_call_traces,
-    HasHost,
 };
 
 use revm::{
@@ -189,9 +188,9 @@ impl CallTrace {
 pub struct CallTracer {
     config: CallTracerConfig,
     call_trace: HashMap<u16, CallTrace>,
-    /// Traces buffered in memory, flushed to storage once at the end of
-    /// each transaction (depth == 0).  RLP encoding is deferred to flush
-    /// time so the buffer remains readable.
+    /// Traces buffered in memory, flushed to storage in one batch by
+    /// [`Self::finalize`] once the traced transaction completes. RLP
+    /// encoding is deferred to flush time so the buffer remains readable.
     pending_traces: Vec<CallTrace>,
     pub(crate) transaction_hash: Option<B256>,
     initial_gas: u64,
@@ -214,6 +213,25 @@ impl CallTracer {
         }
     }
 
+    /// Flush the recorded traces to storage in one batch, under the
+    /// tracer's own transaction hash (the block-level base path when
+    /// tracing a whole block). Consumes the buffer: a second call has
+    /// nothing left to write.
+    pub fn finalize<Host>(&mut self, host: &mut Host)
+    where
+        Host: StorageV1,
+    {
+        if self.pending_traces.is_empty() {
+            return;
+        }
+        let traces = std::mem::take(&mut self.pending_traces);
+        flush_call_traces(host, &traces, &self.transaction_hash)
+            .inspect_err(|err| {
+                log!(Debug, "Flushing call traces failed with: {err:?}");
+            })
+            .ok();
+    }
+
     #[inline]
     fn set_call_trace(&mut self, depth: u16, call_trace: CallTrace) {
         self.call_trace.insert(depth, call_trace);
@@ -233,7 +251,7 @@ impl CallTracer {
         output: &Bytes,
         instruction_result: &InstructionResult,
     ) where
-        CTX: ContextTr<Db: HasHost<H: StorageV1>>,
+        CTX: ContextTr,
     {
         let depth = context.journal().depth() as u16;
 
@@ -248,27 +266,12 @@ impl CallTracer {
 
             self.pending_traces.push(call_trace);
         }
-
-        // At depth 0 (end of top-level transaction), flush all buffered
-        // traces to storage in a single batch operation.
-        if depth == 0 && !self.pending_traces.is_empty() {
-            let traces = std::mem::take(&mut self.pending_traces);
-            flush_call_traces(
-                context.db_mut().as_host_mut(),
-                &traces,
-                &self.transaction_hash,
-            )
-            .inspect_err(|err| {
-                log!(Debug, "Flushing call traces failed with: {err:?}");
-            })
-            .ok();
-        }
     }
 }
 
 impl<CTX, INTR> Inspector<CTX, INTR> for CallTracer
 where
-    CTX: ContextTr<Db: HasHost<H: StorageV1>>,
+    CTX: ContextTr,
     INTR: InterpreterTypes<ReturnData = ReturnDataImpl>,
 {
     fn call(

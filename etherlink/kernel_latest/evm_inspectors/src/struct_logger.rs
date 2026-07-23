@@ -2,10 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use super::{
-    error::InspectorError,
-    rlp_helpers::{append_option_canonical, append_u16_le, append_u64_le},
-};
+use super::rlp_helpers::{append_option_canonical, append_u16_le, append_u64_le};
 
 use revm::{
     context::{ContextTr, JournalTr},
@@ -16,7 +13,7 @@ use revm::{
         CallInputs, CallOutcome, CreateInputs, CreateOutcome, InstructionResult,
         Interpreter, InterpreterTypes, Stack,
     },
-    primitives::{Address, Bytes, B256},
+    primitives::{Address, B256},
     state::AccountInfo,
     Database, Inspector,
 };
@@ -188,23 +185,29 @@ impl StructLogger {
         }
     }
 
+    /// Persist the transaction-level outcome (`failed`, `gas`,
+    /// `return_value`) under the logger's transaction hash. The opcode
+    /// logs are not buffered: they stream to storage at each step, so the
+    /// outcome is all that remains to write when the transaction
+    /// completes.
     #[instrument(skip_all)]
-    pub fn store_outcome<Host>(
-        host: &mut Host,
-        is_success: bool,
-        output: Option<&Bytes>,
-        gas_used: u64,
-        transaction_hash: Option<B256>,
-    ) -> Result<(), InspectorError>
+    pub fn finalize<Host>(&mut self, host: &mut Host, outcome: &crate::TracedOutcome)
     where
         Host: StorageV1,
     {
-        store_trace_failed(host, is_success, &transaction_hash)?;
-        store_trace_gas(host, gas_used, &transaction_hash)?;
-        if let Some(return_value) = output {
-            store_return_value(host, return_value, &transaction_hash)?;
-        };
-        Ok(())
+        store_trace_failed(host, outcome.is_success, &self.transaction_hash)
+            .inspect_err(|err| log!(Debug, "Storing trace failed with: {err:?}"))
+            .ok();
+        store_trace_gas(host, outcome.gas_used, &self.transaction_hash)
+            .inspect_err(|err| log!(Debug, "Storing trace gas failed with: {err:?}"))
+            .ok();
+        if let Some(return_value) = outcome.output {
+            store_return_value(host, return_value, &self.transaction_hash)
+                .inspect_err(|err| {
+                    log!(Debug, "Storing return value failed with: {err:?}")
+                })
+                .ok();
+        }
     }
 }
 

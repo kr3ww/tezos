@@ -527,7 +527,7 @@ impl Evaluation {
             tracer_input,
         );
 
-        let sim_result = match revm_run_transaction(
+        let run_result = revm_run_transaction(
             host,
             registry,
             &mut journal,
@@ -547,7 +547,11 @@ impl Evaluation {
             TransactionOrigin::UserInput {
                 access_list: revm::context::transaction::AccessList::default(),
             },
-        ) {
+        );
+        if let Ok(outcome) = &run_result {
+            crate::apply::finalize_tracer(host, &mut journal, outcome);
+        }
+        let sim_result = match run_result {
             Ok(outcome) if !self.with_da_fees => {
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(outcome).into();

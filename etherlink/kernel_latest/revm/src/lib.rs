@@ -6,7 +6,6 @@
 use crate::{journal::Journal, storage::world_state_handler::StorageAccount};
 use database::EtherlinkVMDB;
 pub use error::{EvmDbError, EvmKernelError, EvmRunError};
-use evm_inspectors::struct_logger::StructLogger;
 use evm_inspectors::TracerInspector;
 use handler::EtherlinkHandler;
 use helpers::storage::u256_to_le_bytes;
@@ -576,13 +575,6 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
     if journal.evm.has_tracer() {
-        // Capture the struct logger's identity up front: the `Evm` context
-        // borrows the journal (which owns the tracer) for the whole run.
-        let struct_logger_tx_hash = journal
-            .evm
-            .tracer()
-            .filter(|tracer| tracer.is_struct_logger())
-            .map(|tracer| tracer.transaction_hash());
         let precompiles =
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
         let mut evm_context = build_evm_inspector_context(
@@ -636,20 +628,6 @@ where
                 evm_context.ctx.journaled_state.checkpoint_commit();
             } else {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
-        }
-
-        // Cross-runtime legs inherit the outer transaction's tracer; only
-        // the outer run's outcome belongs in storage.
-        if !is_cross_runtime {
-            if let Some(transaction_hash) = struct_logger_tx_hash {
-                StructLogger::store_outcome(
-                    evm_context.ctx.db_mut().host,
-                    result.is_success(),
-                    result.output(),
-                    result.gas_used(),
-                    transaction_hash,
-                )?
             }
         }
 
@@ -1561,6 +1539,131 @@ mod test {
             contract_account.get_storage(&host, &U256::from(1)).unwrap();
 
         assert_eq!(storage_slot_value, U256::from(66));
+    }
+
+    /// The call tracer persists nothing on its own: the recorded frames
+    /// stay buffered until the installer calls [`Tracer::finalize`], which
+    /// flushes them in one batch under the tracer's transaction hash.
+    #[test]
+    fn test_call_tracer_flushes_at_finalize_only() {
+        use evm_inspectors::{
+            call_tracer::{CallTracer, CallTracerConfig},
+            TracedOutcome, Tracer,
+        };
+        use tezos_indexable_storage::IndexableStorage;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        // Contract 0x2222... CALLs 0x3333... and returns the CALL result.
+        let code_hex = concat!(
+            "60006000600060006000",
+            "73",
+            "3333333333333333333333333333333333333333",
+            "5af1",
+            "60005260206000f3",
+        );
+        let bytecode = Bytecode::new_raw(Bytes::from_hex(code_hex).unwrap());
+        let callee_bytecode = Bytecode::new_raw(Bytes::from_hex("00").unwrap());
+
+        let mut host = MockKernelHost::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let contract =
+            Address::from_hex("2222222222222222222222222222222222222222").unwrap();
+        let callee =
+            Address::from_hex("3333333333333333333333333333333333333333").unwrap();
+        StorageAccount::from_address(&caller)
+            .unwrap()
+            .set_info_without_code(
+                &mut host,
+                AccountInfo {
+                    balance: U256::MAX,
+                    nonce: 0,
+                    code_hash: Default::default(),
+                    origin: AccountOrigin::Unclassified,
+                    code: None,
+                },
+            )
+            .unwrap();
+        StorageAccount::from_address(&contract)
+            .unwrap()
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: U256::ZERO,
+                    nonce: 0,
+                    code_hash: bytes_hash(bytecode.original_byte_slice()),
+                    origin: AccountOrigin::Unclassified,
+                    code: Some(bytecode.clone()),
+                },
+            )
+            .unwrap();
+        StorageAccount::from_address(&callee)
+            .unwrap()
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: U256::ZERO,
+                    nonce: 0,
+                    code_hash: bytes_hash(callee_bytecode.original_byte_slice()),
+                    origin: AccountOrigin::Unclassified,
+                    code: Some(callee_bytecode.clone()),
+                },
+            )
+            .unwrap();
+
+        let registry = Registry::new();
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        journal.evm.set_tracer(Tracer::CallTracer(CallTracer::new(
+            CallTracerConfig {
+                only_top_call: false,
+                with_logs: false,
+            },
+            DEFAULT_SPEC_ID,
+            None,
+        )));
+
+        let outcome = run_transaction(
+            &mut host,
+            &registry,
+            &mut journal,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            None,
+            caller,
+            Some(contract),
+            Bytes::new(),
+            GasData::new(GAS_LIMIT, 0, GAS_LIMIT),
+            U256::ZERO,
+            None,
+            false,
+            TransactionOrigin::CrossRuntime { credit: None },
+        )
+        .unwrap();
+
+        let store =
+            IndexableStorage::new(&RefPath::assert_from(b"/base/trace/call_trace"))
+                .unwrap();
+        assert_eq!(
+            store.length(&host).unwrap(),
+            0,
+            "nothing may reach trace storage before finalize"
+        );
+
+        let mut tracer = journal.evm.take_tracer().expect("tracer on journal");
+        tracer.finalize(
+            &mut host,
+            &TracedOutcome {
+                is_success: outcome.result.is_success(),
+                output: None,
+                gas_used: outcome.result.gas_used(),
+            },
+        );
+        assert_eq!(
+            store.length(&host).unwrap(),
+            2,
+            "finalize must flush the two recorded frames in one batch"
+        );
     }
 
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:
@@ -4288,7 +4391,7 @@ mod test {
         use evm_inspectors::{
             call_tracer::{CallTracer, CallTracerConfig},
             storage::trace_tx_path,
-            Tracer,
+            TracedOutcome, Tracer,
         };
         use revm::{
             context::{
@@ -4336,7 +4439,7 @@ mod test {
             if let Some(tracer) = tracer {
                 journal.evm.set_tracer(tracer);
             }
-            run_transaction(
+            let outcome = run_transaction(
                 host,
                 &registry,
                 &mut journal,
@@ -4354,7 +4457,20 @@ mod test {
                     access_list: AccessList::default(),
                 },
             )
-            .unwrap()
+            .unwrap();
+            // Persistence happens at finalize, driven by the tracer's
+            // installer once the outcome is known.
+            if let Some(mut tracer) = journal.evm.take_tracer() {
+                tracer.finalize(
+                    host,
+                    &TracedOutcome {
+                        is_success: outcome.result.is_success(),
+                        output: None,
+                        gas_used: outcome.result.gas_used(),
+                    },
+                );
+            }
+            outcome
         }
 
         fn deploy(host: &mut MockKernelHost, caller: Address) -> Address {
