@@ -23,7 +23,11 @@ let held_lines store slot_id ~kind ~bound =
    it could not be produced (kept event-free so both the amplifier and the RPC
    serving path — see [Rpc_server] — can report it in their own vocabulary). *)
 type reconstruction =
-  | Reconstructed of Slot_cache.entry
+  | Reconstructed of {entry : Slot_cache.entry; slot : Cryptobox.slot}
+      (** The re-encoded prover handle [entry], and the decoded [slot] payload it
+          was built from — the caller persists the latter in the compact
+          {!Slot_payload_store} (steps 14-15) so it can re-encode the handle later
+          without holding it in memory or re-reconstructing from lines. *)
   | Reconstruction_failed of string
       (** Not enough lines held to decode a dimension, or the re-encode failed. *)
   | Commitment_mismatch
@@ -70,9 +74,17 @@ let reconstruct_entry ~cryptobox ~store ~on_chain_commitment ~level ~slot_index
           else
             return
               (Reconstructed
-                 Slot_cache.
-                   {publication_commitment; proof_vectors; encoding; slot_index})
-      )
+                 {
+                   entry =
+                     Slot_cache.
+                       {
+                         publication_commitment;
+                         proof_vectors;
+                         encoding;
+                         slot_index;
+                       };
+                   slot;
+                 }))
 
 (* Reconstruct the square from the held lines and rebroadcast every line. Assumes
    the eligibility checks already passed. *)
@@ -98,7 +110,7 @@ let reconstruct_and_broadcast ~cryptobox ~store ~on_chain_commitment ~level
         Event.(emit amplification_commitment_mismatch) (slot_index, level)
       in
       return_unit
-  | Reconstructed entry ->
+  | Reconstructed {entry; slot = _} ->
       let () = broadcast entry ~level in
       let lines = 2 * Cryptobox.number_of_rows cryptobox in
       let*! () = Event.(emit amplification_done) (slot_index, level, lines) in

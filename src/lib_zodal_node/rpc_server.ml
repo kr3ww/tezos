@@ -63,51 +63,90 @@ let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
 
 (* Resolve the prover handle ({!Slot_cache.entry}) for the slot published at
    [(slot_level, slot_index)] with on-chain publication bundle [pc], for the
-   page-serving RPCs below.
+   page-serving RPCs below, through a three-tier fallback (fastest first):
 
-   - If this node {e produced} the slot, its handle is already in the
-     {!Slot_cache} (keyed by the durable commitment [pc.commitment]).
-   - Otherwise (Gap 2) the node reconstructs it from the lines it {e received} on
-     gossip and persisted in [store] ({!Amplificator.reconstruct_entry}), and
-     caches the result so the many page/proof fetches a rollup makes for one slot
-     reconstruct it only once (the reconstruct is an O(square) FFI decode+encode).
+   1. {!Slot_cache} (RAM, hot) — a slot this node produced, or one served
+      recently; keyed by the durable commitment [pc.commitment].
+   2. {!Slot_payload_store} (disk, kept for the refutation window) — re-encode the
+      handle from the stored 1× payload ({!Cryptobox.encode}). This is the durable
+      serving path once the RAM handle has been evicted (steps 14-15): the producer
+      stores its payload at dissemination, so it can still defend a page long after
+      the hot cache aged out.
+   3. {!Amplificator.reconstruct_entry} from the lines in [store] — a node that
+      only {e received} the slot rebuilds the handle from its lines; the decoded
+      payload is then persisted to [payload_store] so later serves take tier 2.
 
-   Fails if the node holds neither the prover handle nor enough lines to
-   reconstruct a dimension — the honest rollup operator must therefore hold (or
-   have amplified, step 13) the slot's lines before it can defend a page. *)
-let resolve_entry cryptobox store cache (pc : Cryptobox.publication_commitment)
-    ~slot_level ~slot_index =
+   A resolved handle is cached in {!Slot_cache} (stamped with the level, so it ages
+   out with the producer's handles, Gap 4) — the many page/proof fetches a rollup
+   makes for one slot then reconstruct/re-encode it only once. Fails if the node
+   holds none of the three — the honest operator must hold (or have amplified,
+   step 13) the slot's data within its retention window to defend a page. *)
+let resolve_entry cryptobox store payload_store cache
+    (pc : Cryptobox.publication_commitment) ~slot_level ~slot_index =
   let open Lwt_result_syntax in
+  let cache_and_return entry =
+    Slot_cache.add ~published_level:slot_level cache entry ;
+    return entry
+  in
   match Slot_cache.find cache pc.Cryptobox.commitment with
   | Some entry -> return entry
   | None -> (
-      let* reconstruction =
-        Amplificator.reconstruct_entry
-          ~cryptobox
-          ~store
-          ~on_chain_commitment:pc.Cryptobox.commitment
-          ~level:slot_level
+      (* Tier 2: re-encode from the stored payload. *)
+      let* payload =
+        Slot_payload_store.find
+          payload_store
+          ~published_level:slot_level
           ~slot_index
       in
-      match reconstruction with
-      | Amplificator.Reconstructed entry ->
-          (* Cache with the level known, so it ages out with the producer's
-             handles (Gap 4) rather than lingering as an un-stamped entry. *)
-          Slot_cache.add ~published_level:slot_level cache entry ;
-          return entry
-      | Amplificator.Reconstruction_failed msg ->
-          failwith
-            "ZODA DAL node holds neither the prover handle nor enough lines to \
-             serve the slot published at level %ld, index %d (%s)"
-            slot_level
-            slot_index
-            msg
-      | Amplificator.Commitment_mismatch ->
-          failwith
-            "ZODA DAL node reconstructed the slot published at level %ld, \
-             index %d, but it re-encoded to a different commitment"
-            slot_level
-            slot_index)
+      match payload with
+      | Some slot -> (
+          match Cryptobox.encode cryptobox slot with
+          | Ok (encoding, publication_commitment, proof_vectors) ->
+              cache_and_return
+                Slot_cache.
+                  {publication_commitment; proof_vectors; encoding; slot_index}
+          | Error (`Slot_wrong_size msg | `Fail msg) ->
+              failwith
+                "ZODA DAL node could not re-encode the stored payload of the \
+                 slot published at level %ld, index %d: %s"
+                slot_level
+                slot_index
+                msg)
+      | None -> (
+          (* Tier 3: reconstruct from the received lines, and persist the decoded
+             payload so subsequent serves take tier 2. *)
+          let* reconstruction =
+            Amplificator.reconstruct_entry
+              ~cryptobox
+              ~store
+              ~on_chain_commitment:pc.Cryptobox.commitment
+              ~level:slot_level
+              ~slot_index
+          in
+          match reconstruction with
+          | Amplificator.Reconstructed {entry; slot} ->
+              let* () =
+                Slot_payload_store.save
+                  payload_store
+                  ~published_level:slot_level
+                  ~slot_index
+                  slot
+              in
+              cache_and_return entry
+          | Amplificator.Reconstruction_failed msg ->
+              failwith
+                "ZODA DAL node holds neither the prover handle, the slot \
+                 payload, nor enough lines to serve the slot published at \
+                 level %ld, index %d (%s)"
+                slot_level
+                slot_index
+                msg
+          | Amplificator.Commitment_mismatch ->
+              failwith
+                "ZODA DAL node reconstructed the slot published at level %ld, \
+                 index %d, but it re-encoded to a different commitment"
+                slot_level
+                slot_index))
 
 (* [GET /levels/<level>/slots/<index>/pages] — serve a produced slot as its
    ordered list of raw [page_size]-byte pages, so a rollup can consume its data
@@ -129,8 +168,8 @@ let resolve_entry cryptobox store cache (pc : Cryptobox.publication_commitment)
    reconstructed from the lines it received on gossip and stored (Gap 2). This
    mirrors the KZG node's [get_slot_content ~reconstruct_if_missing] (which
    reconstructs from stored shards). *)
-let get_slot_pages_handler cryptobox store published cache slot_level slot_index
-    () () =
+let get_slot_pages_handler cryptobox store payload_store published cache
+    slot_level slot_index () () =
   let open Lwt_result_syntax in
   match Published_commitments.find published ~level:slot_level ~slot_index with
   | None ->
@@ -140,7 +179,14 @@ let get_slot_pages_handler cryptobox store published cache slot_level slot_index
         slot_index
   | Some pc ->
       let* (entry : Slot_cache.entry) =
-        resolve_entry cryptobox store cache pc ~slot_level ~slot_index
+        resolve_entry
+          cryptobox
+          store
+          payload_store
+          cache
+          pc
+          ~slot_level
+          ~slot_index
       in
       let pages_per_slot = Cryptobox.pages_per_slot cryptobox in
       let rec loop i acc =
@@ -168,8 +214,8 @@ let get_slot_pages_handler cryptobox store published cache slot_level slot_index
    only {e received} the slot's lines reconstructs the handle from them (Gap 2), so
    an honest rollup operator that is not the slot producer can still produce the
    layer-(a) page proof it needs to defend a refutation. *)
-let get_slot_page_proof_handler cryptobox store published cache slot_level
-    slot_index page_index () () =
+let get_slot_page_proof_handler cryptobox store payload_store published cache
+    slot_level slot_index page_index () () =
   let open Lwt_result_syntax in
   match Published_commitments.find published ~level:slot_level ~slot_index with
   | None ->
@@ -179,7 +225,14 @@ let get_slot_page_proof_handler cryptobox store published cache slot_level
         slot_index
   | Some pc -> (
       let* (entry : Slot_cache.entry) =
-        resolve_entry cryptobox store cache pc ~slot_level ~slot_index
+        resolve_entry
+          cryptobox
+          store
+          payload_store
+          cache
+          pc
+          ~slot_level
+          ~slot_index
       in
       match Cryptobox.open_page entry.encoding ~page_index with
       | Ok (_page, proof) -> return proof
@@ -222,7 +275,7 @@ let commitments_history_hash_content =
       / "hash" /: Tezos_rpc.Arg.string)
 
 let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
-    ~attestable_input ~attestable_state ~cell_store cache =
+    ~payload_store ~attestable_input ~attestable_state ~cell_store cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -283,13 +336,18 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
     Tezos_rpc.Directory.register2
       dir
       Services.get_slot_pages
-      (get_slot_pages_handler cryptobox store published cache)
+      (get_slot_pages_handler cryptobox store payload_store published cache)
   in
   let dir =
     Tezos_rpc.Directory.register3
       dir
       Services.get_slot_page_proof
-      (get_slot_page_proof_handler cryptobox store published cache)
+      (get_slot_page_proof_handler
+         cryptobox
+         store
+         payload_store
+         published
+         cache)
   in
   (* [GET /plugin/<proto>/commitments_history/hash/<hash>] — the refutation
      skip-list cell walk (step 15, Gap 1a). [opt_register2]: an unknown/aged-out
@@ -333,7 +391,8 @@ let parse_addr addr =
   | None -> invalid ()
 
 let start (config : Configuration.t) ~parameters ~cryptobox ~published ~store
-    ~transport_layer ~attestable_input ~attestable_state ~cell_store cache =
+    ~payload_store ~transport_layer ~attestable_input ~attestable_state
+    ~cell_store cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
   let dir =
@@ -343,6 +402,7 @@ let start (config : Configuration.t) ~parameters ~cryptobox ~published ~store
       ~cryptobox
       ~published
       ~store
+      ~payload_store
       ~transport_layer
       ~attestable_input
       ~attestable_state

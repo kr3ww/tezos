@@ -332,6 +332,32 @@ let slot_cache_gc =
     ("count", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
+(* On-disk retention of the compact slot-payload store, logged at Notice alongside
+   {!lines_pruned}: how much disk the node holds in slot payloads, pruned each
+   finalized head at the [Window.slot_payload_retention] floor (steps 14-15). *)
+let slot_payload_pruned =
+  declare_2
+    ~section
+    ~name:"zodal_slot_payload_pruned"
+    ~msg:
+      "pruned {count} slot payload(s) with published level below {level} from \
+       the payload store"
+    ~level:Notice
+    ("count", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
+let slot_payload_pruned_failed =
+  declare_2
+    ~section
+    ~name:"zodal_slot_payload_pruned_failed"
+    ~msg:
+      "could not prune the slot-payload store below level {level}: {error}; \
+       disk usage may keep growing until the next successful pass"
+    ~level:Error
+    ~pp2:Error_monad.pp_print_trace
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
 (* The DAL-page refutation window learned from L1 at startup (steps 14-15): an
    operator retains a produced/reconstructed slot for ~2x this. Logged at Notice —
    network-visible operational state (how long the node will serve a slot). *)

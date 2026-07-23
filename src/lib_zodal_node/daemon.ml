@@ -147,6 +147,37 @@ let self_store_lines store cryptobox (entry : Slot_cache.entry) ~level =
   in
   loop 0
 
+(* Persist the producer's own slot payload to the compact {!Slot_payload_store}
+   (steps 14-15): concatenate the encoding's pages — [Cryptobox.open_page] returns
+   exactly [slot.[i*page_size .. +page_size)] — to recover the 1x slot bytes and
+   store them under [(level, slot_index)]. This is the durable source the producer
+   re-encodes from to serve the slot's pages/proofs across the (long) refutation
+   window, long after its RAM handle ({!Slot_cache}) and lines have aged out. Best
+   effort: an [open_page] failure (unreachable for the producer's own valid
+   encoding) skips the save rather than storing a truncated payload — the lines
+   remain a reconstruction fallback. One-time O(pages) per produced slot. *)
+let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
+    =
+  let open Lwt_result_syntax in
+  let pages_per_slot = Cryptobox.pages_per_slot cryptobox in
+  let buf = Buffer.create 0 in
+  let rec collect i =
+    if i >= pages_per_slot then true
+    else
+      match Cryptobox.open_page entry.encoding ~page_index:i with
+      | Ok (page, _proof) ->
+          Buffer.add_bytes buf page ;
+          collect (i + 1)
+      | Error `Page_index_out_of_range -> false
+  in
+  if collect 0 then
+    Slot_payload_store.save
+      payload_store
+      ~published_level:level
+      ~slot_index:entry.slot_index
+      (Buffer.to_bytes buf)
+  else return_unit
+
 (* Publish a dummy slot: ZODA-encode deterministic content, inject its
    [Publish_commitment] operation on L1, and — on success — cache the encoding
    so its proof vectors and lines are disseminated once the publication is seen
@@ -625,8 +656,8 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [app_out_callback]). It also GCs the verdict/assignment caches past the
    retention window ([gc_attestability]). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
-    l1 store ~cell_store ~(config : Configuration.t) ~number_of_slots
-    ~attestation_lag ~attestation_lags ~traps_fraction ~peer_id
+    l1 store ~cell_store ~payload_store ~(config : Configuration.t)
+    ~number_of_slots ~attestation_lag ~attestation_lags ~traps_fraction ~peer_id
     ~notify_attestable ~gc_attestability ~finalized_ref =
   let open Lwt_result_syntax in
   (* Step-9-c subscription state (only used when the profile has attesters): the
@@ -813,19 +844,41 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
       Int32.sub finalized_level (Window.line_retention ~attestation_lag)
     in
     let* prune_result = Store.gc store ~below_level:line_floor in
-    match prune_result with
+    let* () =
+      match prune_result with
+      | Error trace ->
+          (* Non-per-directory failure (should not happen — [Store.gc] collects
+             per-directory failures in [failures]); surface it and move on. *)
+          Event.emit Event.lines_pruned_failed (line_floor, trace)
+      | Ok (count, failures) ->
+          let* () =
+            if count > 0 then Event.emit Event.lines_pruned (count, line_floor)
+            else return_unit
+          in
+          List.iter_s
+            (fun failure ->
+              Event.emit Event.lines_pruned_failed (line_floor, failure))
+            failures
+    in
+    (* Slot payloads (steps 14-15): the compact durable serving source. Pruned on
+       the same floor as the lines for now; the profile-aware refutation-window
+       floor lands with the retention re-tiering. *)
+    let payload_floor = line_floor in
+    let* payload_result =
+      Slot_payload_store.gc payload_store ~below_level:payload_floor
+    in
+    match payload_result with
     | Error trace ->
-        (* Non-per-directory failure (should not happen — [Store.gc] collects
-           per-directory failures in [failures]); surface it and move on. *)
-        Event.emit Event.lines_pruned_failed (line_floor, trace)
+        Event.emit Event.slot_payload_pruned_failed (payload_floor, trace)
     | Ok (count, failures) ->
         let* () =
-          if count > 0 then Event.emit Event.lines_pruned (count, line_floor)
+          if count > 0 then
+            Event.emit Event.slot_payload_pruned (count, payload_floor)
           else return_unit
         in
         List.iter_s
           (fun failure ->
-            Event.emit Event.lines_pruned_failed (line_floor, failure))
+            Event.emit Event.slot_payload_pruned_failed (payload_floor, failure))
           failures
   in
   (* Step 15 (Gap 1a): track this finalized block's DAL confirmed-slots skip-list
@@ -888,6 +941,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
               entry.proof_vectors ;
             let* () =
               self_store_lines store cryptobox entry ~level:finalized_level
+            in
+            (* Also persist the compact payload for long-window serving (steps
+               14-15): the producer defends a page from this after its hot handle
+               and lines age out. *)
+            let* () =
+              self_store_payload
+                payload_store
+                cryptobox
+                entry
+                ~level:finalized_level
             in
             let*! () =
               Event.emit
@@ -1309,6 +1372,14 @@ let run (config : Configuration.t) =
   in
   let canceler = Lwt_canceler.create () in
   let* store = Store.init ~root_dir:(Filename.concat config.data_dir "lines") in
+  (* Steps 14-15: on-disk store of decoded slot payloads (1x the data), the compact
+     durable source the serving path re-encodes from once the RAM handle has been
+     evicted — so a produced/received slot's pages/proofs stay servable across the
+     refutation window. Filled at dissemination / reconstruction, read by
+     {!Rpc_server.resolve_entry}, GC'd each head by {!track_layer1}. *)
+  let* payload_store =
+    Slot_payload_store.init ~root_dir:(Filename.concat config.data_dir "slots")
+  in
   (* Step 15 (Gap 1a): in-memory cache of DAL confirmed-slots skip-list cells,
      keyed by hash, filled each finalized head by {!track_layer1} and read by the
      [commitments_history/hash_content] RPC to serve a rollup node's DAL-page
@@ -1601,6 +1672,7 @@ let run (config : Configuration.t) =
       ~cryptobox
       ~published
       ~store
+      ~payload_store
       ~transport_layer
       ~attestable_input
       ~attestable_state
@@ -1665,6 +1737,7 @@ let run (config : Configuration.t) =
         l1
         store
         ~cell_store
+        ~payload_store
         ~config
         ~number_of_slots
         ~attestation_lag

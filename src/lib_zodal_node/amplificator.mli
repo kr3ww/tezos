@@ -24,7 +24,9 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
 (** Outcome of {!reconstruct_entry}. *)
 type reconstruction =
-  | Reconstructed of Slot_cache.entry
+  | Reconstructed of {entry : Slot_cache.entry; slot : Cryptobox.slot}
+      (** The re-encoded prover handle [entry] and the decoded [slot] payload it
+          was built from (the caller persists the latter in {!Slot_payload_store}). *)
   | Reconstruction_failed of string
       (** Not enough lines held to decode a dimension, or the re-encode failed. *)
   | Commitment_mismatch

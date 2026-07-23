@@ -25,9 +25,12 @@
     ordered raw pages (opened via [cryptobox]), so a rollup can consume its data
     (ZODA step 14). The [(level, index)] coordinates are resolved to the slot's
     commitment through [published] (the node's [(level, index) -> bundle] map).
-    The prover handle is taken from [cache] if this node produced the slot, else
-    reconstructed from the lines it received and persisted in [store] (step 15,
-    Gap 2), so a non-producer operator can serve too.
+    The prover handle is resolved by a three-tier fallback (see
+    {!Rpc_server.resolve_entry}): the RAM [cache] (hot); else re-encoded from the
+    decoded payload in [payload_store] (kept for the refutation window, steps
+    14-15); else reconstructed from the lines in [store] (Gap 2) — so a
+    non-producer operator can serve too, and a producer can serve long after its
+    hot handle has aged out.
 
     [GET /profiles/<pkh>/monitor/attestable_slots] first replays the node's
     current per-slot verdicts from [attestable_state] (a backfill, so a
@@ -52,6 +55,7 @@ val start :
   cryptobox:Tezos_crypto_zodal.Cryptobox.t ->
   published:Published_commitments.t ->
   store:Store.t ->
+  payload_store:Slot_payload_store.t ->
   transport_layer:Gossipsub.Transport_layer.t ->
   attestable_input:
     (Signature.Public_key_hash.t option * Types.Attestable_event.t)
