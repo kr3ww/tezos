@@ -51,13 +51,13 @@ let validation_slack = 4
    long-term {e data-retention} window, not an attestation window, so — like KZG —
    it is a flat constant, clamped below to never drop under [bundle_retention].
 
-   TODO (ZODA PoC steps 13 and 14-15): make this profile-dependent. Every profile
-   currently retains for the same [line_retention]. The KZG node keeps an
-   operator's attested slots longer still (see [operator_slot_storage_period] in
-   [src/lib_dal_node/node_context.ml], the refutation window). Once
-   amplification/reconstruction (step 13) and page proofs / refutation (steps
-   14-15) land, observer and operator profiles will need a longer floor than an
-   attester. *)
+   Profile-independent (like the KZG node's shards): lines are the short-lived
+   reconstruction/amplification source, not the durable serving source. The
+   profile-dependent, refutation-window retention — the counterpart of the KZG
+   node's operator [operator_slot_storage_period] — lives in
+   {!attested_data_retention} below and applies to the durable slot payloads and
+   skip-list cells, which an operator reconstructs/re-encodes from long after the
+   lines are gone. *)
 let shard_retention_period = 150
 
 (* How many levels of publication bundles to retain for line verification. A
@@ -75,36 +75,41 @@ let bundle_retention ~attestation_lag =
 let line_retention ~attestation_lag =
   Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
 
-(* How many finalized levels of DAL skip-list cells the node keeps in memory for
-   serving the rollup's DAL-page refutation walk (step 15, Gap 1a — see
-   [dal-pq-notes/step-15-refutation-game.md]). A refutation game may open long
-   after a slot was confirmed, and its proof walk reaches back across the confirmed
-   history, so cells must outlive attestation: sized like [line_retention] (the KZG
-   node keeps received shards ~150 levels for the same serving/reconstruction/
-   refutation reason).
+(* How many finalized levels of {e refutation-serving} data the node keeps: the
+   confirmed-slots skip-list cells (layer (b), {!Skip_list_cell_store}) and the
+   decoded slot payloads (layer (a), {!Slot_payload_store}) — both are only needed
+   to defend a DAL-page refutation (steps 14-15), which reaches back across the
+   confirmed history up to a full challenge window after publication. So the
+   retention is {e profile-dependent}, mirroring the KZG node's
+   [get_attested_data_default_store_period] ([src/lib_dal_node/profile_manager.ml]):
 
-   PoC limit (booked, zoda-agents §2): a rollup [challenge_window] longer than this
-   would age out cells the honest node's walk still needs. The retention is a flat
-   data-retention window, not an attestation window — hence the deliberate reuse of
-   the [shard_retention_period] magnitude rather than an [attestation_lag]-derived
-   size. *)
-let skip_list_cell_retention ~attestation_lag =
-  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
+   - an {b operator} (a node that must defend a rollup) keeps them for the whole
+     refutation window with slack — [2 * refutation_game_period]
+     ([challenge_window + commitment_period + dal_attested_slots_validity_lag],
+     learned from L1 at startup, {!L1_tracker.dal_constants.refutation_game_period});
+   - every other profile (observer, attester, bootstrap — which does not defend a
+     game) keeps only the flat [shard_retention_period] (KZG shard parity), also the
+     fallback when the smart-rollup constants were unreadable
+     ([refutation_game_period = None]).
+
+   Clamped to at least the attestation window so it never drops below where data is
+   still gossip-live. *)
+let attested_data_retention ~attestation_lag ~has_operator
+    ~refutation_game_period =
+  let levels =
+    match (has_operator, refutation_game_period) with
+    | true, Some period -> max (2 * period) (attestation_lag + validation_slack)
+    | true, None | false, _ -> shard_retention_period
+  in
+  Int32.of_int levels
 
 (* How many finalized levels a produced (or reconstructed) slot's prover handle is
-   kept in the in-memory {!Slot_cache} (steps 14-15, Gap 4 — see
-   [dal-pq-notes/step-15-refutation-game.md]). The handle serves the slot's pages
-   and page proofs; a refutation game reaches back across the confirmed history, so
-   like [skip_list_cell_retention] it must outlive attestation. Sized the same
-   ([line_retention] magnitude, ~150), so the handle is available for exactly as
-   long as the lines that could otherwise reconstruct it (step 13 / Gap 2) — past
-   this floor both are gone and the slot is out of the serving window.
-
-   Without this the cache grew one square per produced slot for the node's whole
-   lifetime (the Gap-4 leak). PoC limit (booked, zoda-agents §2): a rollup
-   [challenge_window] longer than this would age out a handle the honest operator
-   still needs to defend a page; a tighter bound (small hot cache + reconstruct
-   older slots from the on-disk line store, now that Gap 2 is wired) is a possible
-   follow-up. *)
-let slot_cache_retention ~attestation_lag =
-  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
+   kept in the in-memory {!Slot_cache} (steps 14-15). Unlike the durable stores
+   above, this is a {e hot cache}: the encoded square is large (~4x the data), so
+   it is kept only for the dissemination/attestation window ([bundle_retention]),
+   when a freshly produced slot is actively served to consuming rollups. Serving it
+   later (e.g. during a refutation) falls back to re-encoding from the compact
+   on-disk {!Slot_payload_store} ({!Rpc_server.resolve_entry}), so the RAM cost is
+   bounded to the hot set — not the whole refutation window, which would keep one
+   square per produced slot resident for weeks. *)
+let slot_cache_retention ~attestation_lag = bundle_retention ~attestation_lag

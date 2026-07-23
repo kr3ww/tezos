@@ -554,8 +554,10 @@ let test_prune_old_slot_cache protocol =
     JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
   in
   (* Mirror of {!Window.slot_cache_retention} (a tezt cannot read the node's
-     constants): [max (attestation_lag + validation_slack) shard_retention_period]. *)
-  let slot_cache_retention = max (attestation_lag + 4) 150 in
+     constants): the short hot-cache window [bundle_retention = attestation_lag +
+     validation_slack]. Serving a slot past this re-encodes it from the on-disk
+     payload store, so the RAM handle is dropped here regardless. *)
+  let slot_cache_retention = attestation_lag + 4 in
   let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
   let* () = Zodal_node.run dal_a in
   let slot_content =
@@ -2060,6 +2062,85 @@ let test_non_producer_serves_slot_pages protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* Steps 14-15, Gap 4 / tier-2 serving: a producer serves a page proof from the
+   compact on-disk payload store {e after} its in-memory prover handle has been
+   evicted (the short hot-cache window). This is the path a producer takes to defend
+   a page during a refutation game, which reaches back long after the handle aged
+   out — the very path the refutation grid exercises once the slot cache is bounded.
+   We assert the proof served post-eviction (re-encoded from the stored payload)
+   equals the one served while the handle was hot: re-encoding is deterministic, so
+   the on-chain verifier accepts it identically. *)
+let test_producer_serves_after_eviction protocol =
+  let open Lwt.Syntax in
+  let slot_size = 3840 in
+  let* node, client = init_layer1_with_dal ~slot_size protocol in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let attestation_lag =
+    JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+  in
+  (* Mirror of {!Window.slot_cache_retention} (the short hot-cache window). *)
+  let slot_cache_retention = attestation_lag + 4 in
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 slot_content
+  in
+  (* A broadcasts (and self-stores lines + payload) once it processes the finalized
+     publish block. *)
+  let broadcast = Zodal_node.wait_for_broadcast_lines dal_a in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* _nb_lines = broadcast in
+  let published_level = Int32.of_int published_level in
+  let page_index = 2 in
+  (* Proof while the RAM handle is hot (served from the Slot_cache, tier 1). *)
+  let* proof_hot =
+    Zodal_node.get_slot_page_proof
+      dal_a
+      ~published_level
+      ~slot_index:0
+      ~page_index
+  in
+  (* Bake past the hot-cache window so A evicts the RAM handle, then confirm the
+     eviction fired before querying again. *)
+  let evicted = Zodal_node.wait_for_slot_cache_gc dal_a in
+  let* () =
+    Client.bake_until_level
+      ~target_level:(Int32.to_int published_level + slot_cache_retention + 6)
+      client
+  in
+  let* _count, _floor = evicted in
+  (* Proof after eviction: re-encoded from the on-disk payload (tier 2). It must be
+     byte-identical to the hot one. *)
+  let* proof_cold =
+    Zodal_node.get_slot_page_proof
+      dal_a
+      ~published_level
+      ~slot_index:0
+      ~page_index
+  in
+  Check.(
+    (JSON.encode proof_cold = JSON.encode proof_hot)
+      string
+      ~error_msg:
+        "the page proof served from the payload store after cache eviction \
+         (tier 2) must equal the one served from the hot cache (tier 1)") ;
+  Zodal_node.terminate dal_a
+
 (* End-to-end (ZODA step 14): a smart rollup consumes DAL data. A producer DAL
    node [dal_a] ZODA-encodes and holds a slot; the slot is published and
    DAL-attested (step 10, 2-bit); the [dal_echo_kernel] rollup — pointed at
@@ -2927,6 +3008,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_non_producer_serves_slot_pages
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL producer serves pages after cache eviction"
+    ~tags:["zodal"; "dal"; "node"; "page"; "serve"; "payload"; "eviction"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_producer_serves_after_eviction
     protocols ;
   Protocol.register_test
     ~__FILE__

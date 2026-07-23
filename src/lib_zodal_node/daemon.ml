@@ -657,9 +657,24 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    retention window ([gc_attestability]). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     l1 store ~cell_store ~payload_store ~(config : Configuration.t)
-    ~number_of_slots ~attestation_lag ~attestation_lags ~traps_fraction ~peer_id
-    ~notify_attestable ~gc_attestability ~finalized_ref =
+    ~number_of_slots ~attestation_lag ~attestation_lags ~refutation_game_period
+    ~traps_fraction ~peer_id ~notify_attestable ~gc_attestability ~finalized_ref
+    =
   let open Lwt_result_syntax in
+  (* Only an operator (a node that defends a rollup) keeps the refutation-serving
+     data — slot payloads and skip-list cells — for the whole refutation window;
+     others keep the flat floor ({!Window.attested_data_retention}). *)
+  let has_operator =
+    Controller_profiles.has_operator (Configuration.controller_profile config)
+  in
+  let attested_data_floor ~finalized_level =
+    Int32.sub
+      finalized_level
+      (Window.attested_data_retention
+         ~attestation_lag
+         ~has_operator
+         ~refutation_game_period)
+  in
   (* Step-9-c subscription state (only used when the profile has attesters): the
      set of line-topic indices currently joined for the attesters. It tracks the
      current cycle's assignment [T_A] (per cycle and stable), refreshed each head
@@ -801,28 +816,26 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
        gossip validation hook ([Message_validation.validate] derives its own
        freshness floor from it). *)
     finalized_ref := finalized_level ;
-    (* In-memory GC of the publication bundles and proof vectors: drop everything
-       below the {e validation} floor ([finalized_level - bundle_retention]), the
-       same floor at which the gossip hook stops accepting a slot's lines. *)
     let bundle_floor =
       Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
     in
-    (* Keep a bundle for a slot this node {e produced} (its commitment is still in
-       the {!Slot_cache}) past the short gossip floor, so the producer can still
-       resolve [(level, index) -> commitment] and serve the slot's page proof when
-       a DAL-page refutation game reaches back for it (step 15). The cache is now
-       bounded ([Slot_cache.gc] below), so the retained bundles are bounded with it
-       — this [~keep] no longer pins them for the node's whole lifetime (Gap 4). *)
+    (* Publication bundles must outlive the hot {!Slot_cache}: the page-serving RPC
+       resolves [(level, index) -> commitment] through {!Published_commitments}, and
+       a slot is served (re-encoded from the payload store) across the whole
+       refutation window — long after its RAM handle is evicted. So retain the
+       bundles on the same profile-aware floor as the payloads/cells, {e not} the
+       short gossip floor. This does not relax gossip freshness: the gossip hook
+       ([Message_validation.validate]) checks its own [bundle_retention] floor from
+       the message level {e before} consulting this cache, so an aged-out line is
+       dropped even though its bundle is still retained for serving. *)
     Published_commitments.gc
       published
-      ~below_level:bundle_floor
-      ~keep:(fun (bundle : Cryptobox.publication_commitment) ->
-        Option.is_some (Slot_cache.find cache bundle.Cryptobox.commitment)) ;
-    (* Evict produced/reconstructed prover handles past the refutation-window floor
+      ~below_level:(attested_data_floor ~finalized_level) ;
+    (* Evict produced/reconstructed prover handles past the short hot-cache floor
        (Gap 4): the {!Slot_cache} previously grew one square per produced slot for
-       the node's lifetime. Sized like [line_retention], so a handle is dropped
-       exactly when the lines that could reconstruct it are also pruned — past this
-       floor the slot is out of the serving window. Logged at Notice (memory held). *)
+       the node's lifetime. Kept only for the dissemination/attestation window;
+       serving a slot later re-encodes it from the on-disk payload store. Logged at
+       Notice (memory held). *)
     let slot_cache_floor =
       Int32.sub finalized_level (Window.slot_cache_retention ~attestation_lag)
     in
@@ -860,10 +873,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
               Event.emit Event.lines_pruned_failed (line_floor, failure))
             failures
     in
-    (* Slot payloads (steps 14-15): the compact durable serving source. Pruned on
-       the same floor as the lines for now; the profile-aware refutation-window
-       floor lands with the retention re-tiering. *)
-    let payload_floor = line_floor in
+    (* Slot payloads (steps 14-15): the compact durable serving source, pruned on
+       the profile-aware refutation-window floor (an operator keeps them across the
+       whole window; others briefly). *)
+    let payload_floor = attested_data_floor ~finalized_level in
     let* payload_result =
       Slot_payload_store.gc payload_store ~below_level:payload_floor
     in
@@ -885,9 +898,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
      cells into [cell_store], keyed by hash, so the [commitments_history/hash_content]
      RPC can serve the rollup node's DAL-page refutation walk. Best-effort: a read
      failure is warned and retried next head (a level with no cells returns an empty
-     list, not an error). Then GC the store past the [skip_list_cell_retention]
-     floor — deliberately far older than attestation, since a game may open long
-     after confirmation. *)
+     list, not an error). Then GC the store past the refutation-window floor
+     ([attested_data_retention]) — deliberately far older than attestation, since a
+     game may open long after confirmation (an operator keeps cells the whole
+     window; others briefly). *)
   let track_skip_list_cells ~finalized_level =
     let open Lwt_syntax in
     let* result =
@@ -905,11 +919,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
               ~hash
               ~cell)
           cells ;
-        let cell_floor =
-          Int32.sub
-            finalized_level
-            (Window.skip_list_cell_retention ~attestation_lag)
-        in
+        let cell_floor = attested_data_floor ~finalized_level in
         Skip_list_cell_store.gc cell_store ~below_level:cell_floor ;
         if List.is_empty cells then return_unit
         else
@@ -1742,6 +1752,7 @@ let run (config : Configuration.t) =
         ~number_of_slots
         ~attestation_lag
         ~attestation_lags
+        ~refutation_game_period
         ~traps_fraction
         ~peer_id
         ~notify_attestable

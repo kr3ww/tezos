@@ -57,8 +57,9 @@ val set_published_level : t -> Cryptobox.commitment -> int32 -> unit
     level strictly below [below_level], returning how many were dropped. Entries
     not yet stamped with a published level ({!set_published_level}) are kept — a
     just-encoded, not-yet-published slot must not be evicted before it is even
-    disseminated. Called each finalized head at the refutation-window floor
-    ({!Window.slot_cache_retention}): past it, the producer no longer holds the
-    prover handle in memory and serves (if at all) by reconstructing from the line
-    store, which is retained for the same window. *)
+    disseminated. Called each finalized head at the {e hot-cache} floor
+    ({!Window.slot_cache_retention}, the short dissemination window): past it, the
+    node no longer holds the (large) prover handle in memory and serves the slot by
+    re-encoding from the compact on-disk {!Slot_payload_store}
+    ({!Rpc_server.resolve_entry}). *)
 val gc : t -> below_level:int32 -> int

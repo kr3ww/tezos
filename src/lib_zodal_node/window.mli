@@ -45,22 +45,30 @@ val bundle_retention : attestation_lag:int -> int32
     least [bundle_retention]. *)
 val line_retention : attestation_lag:int -> int32
 
-(** [skip_list_cell_retention ~attestation_lag] is how many finalized levels of
-    DAL skip-list cells the node keeps in memory for serving the rollup's
-    DAL-page refutation walk (step 15, Gap 1a). Sized like {!line_retention}
-    (flat data-retention window ≈ 150 levels): a refutation game may open long
-    after a slot was confirmed, and its proof walk reaches back across the
-    confirmed history, so cells must outlive attestation. Booked PoC limit: a
-    rollup [challenge_window] longer than this ages out cells the walk still
-    needs. *)
-val skip_list_cell_retention : attestation_lag:int -> int32
+(** [attested_data_retention ~attestation_lag ~has_operator
+    ~refutation_game_period] is how many finalized levels of {e refutation-serving}
+    data — the confirmed-slots skip-list cells ({!Skip_list_cell_store}) and the
+    decoded slot payloads ({!Slot_payload_store}) — the node keeps (steps 14-15).
+    Both are only needed to defend a DAL-page refutation, so the retention is
+    profile-dependent, mirroring the KZG node's
+    [get_attested_data_default_store_period]: an operator keeps them for the whole
+    refutation window with slack ([2 * refutation_game_period]); every other
+    profile keeps only the flat [shard_retention_period] (also the fallback when
+    [refutation_game_period] is [None]). Clamped to at least the attestation
+    window. *)
+val attested_data_retention :
+  attestation_lag:int ->
+  has_operator:bool ->
+  refutation_game_period:int option ->
+  int32
 
 (** [slot_cache_retention ~attestation_lag] is how many finalized levels a
     produced (or reconstructed) slot's prover handle is kept in the in-memory
-    {!Slot_cache} before {!Slot_cache.gc} evicts it (steps 14-15, Gap 4). Sized
-    like {!skip_list_cell_retention} / {!line_retention} (≈ 150 levels), so the
-    handle outlives attestation and is available for the same window as the lines
-    that could otherwise reconstruct it; past this floor both are gone and the
-    slot is out of the serving window. Bounds the cache, which previously grew one
-    square per produced slot for the node's whole lifetime. *)
+    {!Slot_cache} before {!Slot_cache.gc} evicts it (steps 14-15, Gap 4). This is a
+    {e hot cache} (the encoded square is ~4× the data), so it is sized to the
+    dissemination/attestation window ({!bundle_retention}) — when a fresh slot is
+    actively served to consuming rollups — {e not} the refutation window. Serving
+    a slot later re-encodes it from the compact on-disk {!Slot_payload_store}
+    ({!Rpc_server.resolve_entry}), so RAM stays bounded to the hot set rather than
+    holding one square per produced slot for weeks. *)
 val slot_cache_retention : attestation_lag:int -> int32

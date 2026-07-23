@@ -6129,6 +6129,7 @@ let _octez_zodal_node_lib_tests =
     [
       "test_store";
       "test_slot_payload_store";
+      "test_window";
       "test_message_validation";
       "test_attestable";
       "test_topic_permutation";
