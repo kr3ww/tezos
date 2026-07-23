@@ -456,6 +456,9 @@ type global_pipeline =
      which would allow using [register_scheduled_pipeline] and avoid adding
      a [global_pipeline] variant for it. *)
   | Base_images_daily
+  (* Same jobs as [Base_images_daily], but the pipeline only runs on the
+     [master-ci-images] branch (where the base images are refreshed). *)
+  | Base_images_refresh
 
 (** Add jobs to a given global pipeline. *)
 val register_jobs : global_pipeline -> (trigger * job) list -> unit
