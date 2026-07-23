@@ -778,7 +778,7 @@ pub enum TypedValue<'a> {
     Signature(Signature),
     Lambda(Closure<'a>),
     KeyHash(PublicKeyHash),
-    Operation(Box<OperationInfo<'a>>),
+    Operation(Rc<OperationInfo<'a>>),
     Ticket(Box<Ticket<'a>>),
     Timestamp(BigInt),
     #[cfg(feature = "bls")]
@@ -1367,7 +1367,9 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                         frames.push(TvImFrame::Visit(unwrap_ticket(*std::mem::take(t))));
                     }
                     TV::Operation(operation_info) => {
-                        match std::mem::take(operation_info).operation {
+                        match OperationInfo::unwrap_rc(std::mem::take(operation_info))
+                            .operation
+                        {
                             Operation::TransferTokens(tt) => {
                                 frames.push(TvImFrame::BuildTransferTokens);
                                 frames.push(TvImFrame::Visit(TV::Mutez(tt.amount)));
@@ -1863,9 +1865,9 @@ impl<'a> TypedValue<'a> {
         Self::Or(x)
     }
 
-    /// Convenience function to construct a new [Self::Operation]. Allocates a new [Box].
+    /// Convenience function to construct a new [Self::Operation]. Allocates a new [Rc].
     pub fn new_operation(o: Operation<'a>, c: u128) -> Self {
-        Self::Operation(Box::new(OperationInfo {
+        Self::Operation(Rc::new(OperationInfo {
             operation: o,
             counter: c,
         }))
@@ -2067,7 +2069,7 @@ take_out_via_default_generic!(
     Or<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
     Closure<'a>,
     Box<Ticket<'a>>,
-    Box<OperationInfo<'a>>,
+    Rc<OperationInfo<'a>>,
 );
 
 fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'a>>) {
@@ -2164,18 +2166,22 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
         }
         TV::Operation(info) => {
             // Operations carry `TypedValue` payloads (transfer parameter, emit
-            // value, originated storage) that may be deep; drain them. They are
-            // `Rc`-shared, so only the last owner actually drains one.
+            // value, originated storage) that may be deep; drain them. Both the
+            // operation and its payloads are `Rc`-shared, so only the last
+            // owner of each actually drains one — when `get_mut` returns
+            // `None` the operation is left for its other owner.
             let unit = || Rc::new(TV::Unit);
-            match &mut info.operation {
-                Operation::TransferTokens(tt) => {
-                    push_rc(replace(&mut tt.param, unit()), stack)
+            if let Some(info) = Rc::get_mut(info) {
+                match &mut info.operation {
+                    Operation::TransferTokens(tt) => {
+                        push_rc(replace(&mut tt.param, unit()), stack)
+                    }
+                    Operation::Emit(e) => push_rc(replace(&mut e.value, unit()), stack),
+                    Operation::CreateContract(c) => {
+                        push_rc(replace(&mut c.storage, unit()), stack)
+                    }
+                    Operation::SetDelegate(_) => {}
                 }
-                Operation::Emit(e) => push_rc(replace(&mut e.value, unit()), stack),
-                Operation::CreateContract(c) => {
-                    push_rc(replace(&mut c.storage, unit()), stack)
-                }
-                Operation::SetDelegate(_) => {}
             }
         }
         TV::BigMap(m) => {
@@ -2981,6 +2987,56 @@ mod test_untypers {
         assert_eq!(result, Err(OutOfGas));
     }
 
+    /// `operation` is duplicable, so a contract can `DUP` one onto the stack
+    /// and into the returned operation list. Like every other deep
+    /// `TypedValue`, the operation must then be shared rather than copied:
+    /// its payload is unbounded, and N copies exhaust the kernel's `wasm32`
+    /// heap (L2-1831).
+    ///
+    /// Mostly a tripwire rather than a behavioural test: re-inlining either
+    /// the operation or its payload fails to *compile* against these
+    /// assertions long before they can fail. The `strong_count` check is the
+    /// one part that would catch a still-compiling regression — a rebuild
+    /// that re-allocated the payload per duplicate instead of sharing it.
+    #[test]
+    fn cloning_an_operation_shares_it() {
+        let payload = Rc::new(TypedValue::Bytes(vec![0xef; 64]));
+        let operation = TypedValue::new_operation(
+            Operation::TransferTokens(TransferTokens {
+                param: payload.clone(),
+                destination_address: michelson_address::Address::try_from(
+                    "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw",
+                )
+                .unwrap(),
+                amount: 0,
+            }),
+            0,
+        );
+        // Duplicating the operation many times must not allocate anything
+        // proportional to the payload: the payload's refcount stays put
+        // because the duplicates share one `OperationInfo`.
+        let payload_strong_before = Rc::strong_count(&payload);
+        let duplicates: Vec<TypedValue> = (0..16).map(|_| operation.clone()).collect();
+        assert_eq!(
+            Rc::strong_count(&payload),
+            payload_strong_before,
+            "duplicating an operation re-allocated its payload"
+        );
+
+        let TypedValue::Operation(original) = &operation else {
+            panic!("not an operation")
+        };
+        for duplicate in &duplicates {
+            let TypedValue::Operation(duplicate) = duplicate else {
+                panic!("not an operation")
+            };
+            assert!(
+                Rc::ptr_eq(original, duplicate),
+                "duplicating an operation copied it"
+            );
+        }
+    }
+
     /// Unparsing an `EMIT` value with a field tag must charge
     /// `unparsing_cost::annotation` for the tag — the old `*a = annots`
     /// stamp-on skipped it, under-charging tagged emits.
@@ -2989,7 +3045,7 @@ mod test_untypers {
         use crate::gas::unparsing_cost;
 
         fn emit(tag: Option<FieldAnnotation<'static>>) -> TypedValue<'static> {
-            TypedValue::Operation(Box::new(OperationInfo {
+            TypedValue::Operation(Rc::new(OperationInfo {
                 operation: Operation::Emit(Emit {
                     tag,
                     value: Rc::new(TypedValue::Unit),
@@ -3218,7 +3274,7 @@ mod drop_safety {
         // An operation carries a `TypedValue` payload (here an EMIT value) that
         // may be deep; it must be drained, not recurse on the default destructor.
         on_kernel_stack(|| {
-            let mut tv = TypedValue::Operation(Box::new(OperationInfo {
+            let mut tv = TypedValue::Operation(Rc::new(OperationInfo {
                 operation: Operation::Emit(Emit {
                     tag: None,
                     value: Rc::new(deep_pair(DEPTH)),

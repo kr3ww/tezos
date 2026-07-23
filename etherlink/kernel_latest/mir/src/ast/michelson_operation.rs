@@ -106,6 +106,16 @@ impl Default for Operation<'_> {
     }
 }
 
+impl<'a> OperationInfo<'a> {
+    /// Take ownership of an `Rc`-shared operation. Cheap: every deep payload
+    /// an operation carries is itself shared behind an [Rc], so the clone this
+    /// falls back to when the operation is still `DUP`ed copies only the
+    /// operation's own (small) fields.
+    pub fn unwrap_rc(rc: Rc<Self>) -> Self {
+        Rc::try_unwrap(rc).unwrap_or_else(|rc| (*rc).clone())
+    }
+}
+
 /// Cheap placeholder operation info, used when moving an `OperationInfo` out of
 /// a `&mut` field without cloning.
 impl Default for OperationInfo<'_> {

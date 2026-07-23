@@ -869,7 +869,7 @@ impl<'a> TypedValue<'a> {
             op: &OperationInfo<'a>,
             operation: crate::ast::Operation<'a>,
         ) -> std::option::Option<Rc<TypedValue<'a>>> {
-            Some(Rc::new(TypedValue::Operation(Box::new(OperationInfo {
+            Some(Rc::new(TypedValue::Operation(Rc::new(OperationInfo {
                 operation,
                 counter: op.counter,
             }))))

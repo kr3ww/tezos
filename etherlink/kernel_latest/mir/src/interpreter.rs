@@ -372,9 +372,15 @@ impl<'a> ContractScript<'a> {
 
         let mut ops = Vec::with_capacity(vec.len());
         for op in vec {
+            // Both unwraps are O(1) even when the operation is still shared:
+            // `TypedValue::Operation` holds an `Rc`, and an operation's deep
+            // payloads are themselves `Rc`-shared, so extracting a `DUP`ed
+            // operation copies nothing (L2-1831).
             let mut op = TypedValue::unwrap_rc(op);
             match &mut op {
-                V::Operation(op) => ops.push(*std::mem::take(op)),
+                V::Operation(op) => {
+                    ops.push(OperationInfo::unwrap_rc(std::mem::take(op)))
+                }
                 _ => {
                     return Err(InterpretError::InternalError(
                         InterpretInvariant::ExpectedOperationElement,

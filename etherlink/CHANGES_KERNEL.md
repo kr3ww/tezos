@@ -11,6 +11,16 @@
   milligas per node of the returned storage and of each outgoing operation, so
   an operation returning a large storage consumes marginally more gas than
   before. Big-map identifiers are still allocated in the same order (!22602).
+- Michelson runtime: a contract that duplicates an *operation* and returns it
+  several times no longer costs a full copy of the operation's payload per
+  duplicate. `operation` is a duplicable type, so the same operation can be
+  `DUP`ed into the returned operation list, and an operation stored its payload
+  inline, so extracting them copied the payload once per occurrence. Those
+  copies were not charged any gas. An operation and its payload are now shared
+  behind a pointer, so duplicating and extracting them copies nothing. One
+  transient copy remains, when the payload is unparsed into the operation
+  receipt; it is still unmetered, so this reduces the exposure from N copies to
+  one rather than removing it (!22583).
 - Michelson runtime: a contract that duplicates a large value and returns it can
   no longer exhaust the kernel heap. Serializing the returned storage took
   ownership of each child, which deep-copies one that is still shared —
