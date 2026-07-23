@@ -751,7 +751,7 @@ etherlink.unit_tests:
   variables:
     CARGO_INCREMENTAL: "0"
     CARGO_NET_OFFLINE: "false"
-    DUNE_ARGS: -j 12
+    DUNE_ARGS: -j 8
     DUNE_CACHE: enabled
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
     DUNE_CACHE_STORAGE_MODE: hardlink

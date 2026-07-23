@@ -201,7 +201,11 @@ let job_unit_tests =
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~dune_cache:true
-    ~variables:[("DUNE_ARGS", "-j 12")]
+      (* Lowered from -j 12: this job builds ~a dozen statically-linked ~272 MB
+         test executables (each re-embeds the ~159 MB octez-rust-deps archive),
+         and at -j 12 the parallel link/run peak OOM-killed the runner. -j 8 cuts
+         that peak by ~1/3 while staying well within the 60-minute timeout. *)
+    ~variables:[("DUNE_ARGS", "-j 8")]
     ~retry:{max = 2; when_ = []}
     ~script:
       [". ./scripts/version.sh"; "eval $(opam env)"; "make test-etherlink-unit"]
