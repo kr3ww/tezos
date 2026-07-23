@@ -261,6 +261,14 @@ struct
 
       launch_task_and_wait_domains name on_request ?on_completion param domains
 
+    (* Same as [launch_task_and_wait_domains], but non-blocking (fire-and-forget,
+       like [launch_task]): dispatch does not wait for the task to complete, so
+       several tasks can genuinely run concurrently on the pinned [domains]. *)
+    let launch_task_domains name on_request ?on_completion param domains =
+      if !current_domains <> domains then worker := make_worker_domains domains ;
+      let r = Request.Task {name; on_request; param; on_completion} in
+      Worker.Queue.push_request_eio (get_worker_domains domains) r
+
     let launch_tasks_and_wait_domains ?(max_fibers = max_int) name func
         ?on_completion args domains =
       if !current_domains <> domains then worker := make_worker_domains domains ;

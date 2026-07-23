@@ -231,7 +231,7 @@ let query_sender_job amplificator =
         in
         let*! _ =
           Lwt_eio.run_eio (fun () ->
-              Task_worker.Internal_test.launch_task_and_wait_domains
+              Task_worker.Internal_test.launch_task_domains
                 "reconstruct"
                 (fun (cryptobox, precomputation, shards) ->
                   reconstruct cryptobox precomputation (List.to_seq shards))

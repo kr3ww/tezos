@@ -83,6 +83,13 @@ module Make
       int ->
       ('b, 'c message_error) result Eio.Promise.t
 
+    (** Same as [launch_task_and_wait_domains], but non-blocking
+        (fire-and-forget, like [launch_task]): dispatch does not wait for the
+        task to complete, so several tasks can genuinely run concurrently on
+        the pinned [domains]. *)
+    val launch_task_domains :
+      string -> ('a -> 'b) -> ?on_completion:('b -> unit) -> 'a -> int -> bool
+
     val launch_tasks_and_wait_domains :
       ?max_fibers:int ->
       string ->
