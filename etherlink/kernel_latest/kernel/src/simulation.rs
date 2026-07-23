@@ -12,6 +12,7 @@ use crate::apply::revm_run_transaction;
 use crate::chains::{DebugFeatures, ExperimentalFeatures};
 use crate::configuration::fetch_evm_chain_id;
 use crate::fees::simulation_add_gas_for_fees;
+use crate::journal::close_tezosx_journal;
 use crate::storage::{
     read_last_info_per_level_timestamp, read_or_set_maximum_gas_per_transaction,
     read_sequencer_pool_address, read_tracer_input,
@@ -528,6 +529,8 @@ impl Evaluation {
             tracer_input,
         );
 
+        let mut execution_result = None;
+
         let sim_result = match revm_run_transaction(
             host,
             registry,
@@ -549,12 +552,14 @@ impl Evaluation {
             },
         ) {
             Ok(outcome) if !self.with_da_fees => {
+                execution_result = Some(outcome.result.clone());
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(outcome).into();
 
                 Ok(result)
             }
             Ok(outcome) => {
+                execution_result = Some(outcome.result.clone());
                 let outcome = simulation_add_gas_for_fees(
                     outcome.into(),
                     &constants.block_fees,
@@ -569,7 +574,12 @@ impl Evaluation {
             }
             Err(err) => Ok(SimulationResult::Err(err.to_string())),
         };
-        let traces = journal.into_http_traces();
+        let traces = journal.http_traces().to_owned();
+
+        if let Some(ref result) = execution_result {
+            close_tezosx_journal(host, journal, result)?;
+        }
+
         sim_result.map(|r| (r, traces))
     }
 }

@@ -2,17 +2,18 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::error::InspectorError;
+
 use super::{
     rlp_helpers::{
         append_address, append_option_address, append_option_canonical,
         append_option_u64_le, append_u16_le, append_u256_le, append_u64_le,
     },
     storage::flush_call_traces,
-    HasHost,
 };
 
 use revm::{
-    context::{ContextTr, CreateScheme, Transaction},
+    context::{result::ExecutionResult, ContextTr, CreateScheme, Transaction},
     interpreter::{
         gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
         CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
@@ -231,12 +232,12 @@ impl CallTracer {
 
     fn end_transaction_layer<CTX>(
         &mut self,
-        context: &mut CTX,
+        _context: &mut CTX,
         gas_spent: u64,
         output: &Bytes,
         instruction_result: &InstructionResult,
     ) where
-        CTX: ContextTr<Db: HasHost<H: StorageV1>>,
+        CTX: ContextTr,
     {
         // Leaving a frame: pop it off the stack.
         if let Some(mut call_trace) = self.call_trace.pop() {
@@ -251,27 +252,34 @@ impl CallTracer {
                 self.pending_traces.push(call_trace);
             }
         }
+    }
 
+    pub fn finalize<Host>(
+        &mut self,
+        host: &mut Host,
+        _result: &ExecutionResult,
+    ) -> Result<(), InspectorError>
+    where
+        Host: StorageV1,
+    {
         // Once the frame stack empties (end of top-level transaction), flush
         // all buffered traces to storage in a single batch operation.
-        if self.call_trace.is_empty() && !self.pending_traces.is_empty() {
+        if !self.pending_traces.is_empty() {
             let traces = std::mem::take(&mut self.pending_traces);
-            flush_call_traces(
-                context.db_mut().as_host_mut(),
-                &traces,
-                &self.transaction_hash,
-            )
-            .inspect_err(|err| {
-                log!(Debug, "Flushing call traces failed with: {err:?}");
-            })
-            .ok();
+            flush_call_traces(host, &traces, &self.transaction_hash)
+                .inspect_err(|err| {
+                    log!(Debug, "Flushing call traces failed with: {err:?}");
+                })
+                .ok();
         }
+
+        Ok(())
     }
 }
 
 impl<CTX, INTR> Inspector<CTX, INTR> for CallTracer
 where
-    CTX: ContextTr<Db: HasHost<H: StorageV1>>,
+    CTX: ContextTr,
     INTR: InterpreterTypes<ReturnData = ReturnDataImpl>,
 {
     fn call(

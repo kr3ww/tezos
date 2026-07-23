@@ -3,8 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 use evm_inspectors::TracerInput;
+use revm::context::result::ExecutionResult;
+use revm_etherlink::EvmRunError;
 use tezos_crypto_rs::hash::OperationHash;
 use tezos_ethereum::block::BlockConstants;
+use tezos_smart_rollup::host::StorageV1;
 use tezosx_journal::{CracId, TezosXJournal};
 
 use crate::chains::DebugFeatures;
@@ -37,4 +40,19 @@ pub fn prepare_tezosx_journal(
     }
 
     journal
+}
+
+pub fn close_tezosx_journal<Host>(
+    host: &mut Host,
+    mut journal: TezosXJournal,
+    result: &ExecutionResult,
+) -> Result<(), EvmRunError>
+where
+    Host: StorageV1,
+{
+    if let Some(mut tracer) = journal.evm.take_tracer() {
+        Ok(tracer.finalize(host, result)?)
+    } else {
+        Ok(())
+    }
 }
