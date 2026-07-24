@@ -5120,6 +5120,38 @@ mod interpreter_tests {
         }
     }
 
+    // CREATE_CONTRACT, EMIT and TRANSFER_TOKENS store their payload behind an
+    // Rc, so building the operation shares the payload rather than copying it. A
+    // large payload kept live by another copy on the stack therefore does not
+    // multiply resident memory. This emits a shared large value and checks the
+    // build allocates far below one copy.
+    #[test]
+    fn emit_shared_payload_is_not_copied() {
+        const OPERAND: usize = 262144;
+        // Building the operation should not allocate anything near a copy.
+        const MAX_BYTES: u64 = (OPERAND / 8) as u64;
+
+        // Duplicate the value so the emitted payload is shared. Built before
+        // measuring, so only the instruction is counted.
+        let mut stack = stk![V::Bytes(vec![0xABu8; OPERAND])];
+        let prog = [
+            Dup(None),
+            Instruction::Emit {
+                tag: None,
+                arg_ty: Or::Left(Type::Bytes),
+            },
+        ];
+        let mut ctx = Ctx::default();
+        let before = thread_allocated_bytes();
+        interpret(&prog, &mut ctx, &mut stack).unwrap();
+        let bytes = thread_allocated_bytes() - before;
+        assert!(
+            bytes < MAX_BYTES,
+            "EMIT allocated {bytes} bytes for a {OPERAND}-byte shared payload, \
+             expected < {MAX_BYTES}; the payload is being copied",
+        );
+    }
+
     #[test]
     fn test_int_nat() {
         let mut stack = stk![V::nat(20), V::nat(10)];
