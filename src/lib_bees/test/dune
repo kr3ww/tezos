@@ -51,6 +51,22 @@
  (libraries tezos_bees bees_backends alcotest eio_main lwt_eio)
  (modules test_bees_lwt_async))
 
+; Manual benchmark, not a correctness test: an [executable], not a [test], so
+; it isn't picked up by `dune runtest`/CI. Run explicitly with
+; `dune exec src/lib_bees/test/bench_reconstruct_parallelism.exe`.
+(executable
+ (name bench_reconstruct_parallelism)
+ (libraries
+  octez-rust-deps
+  bls12-381.archive
+  tezos_bees
+  bees_backends
+  tezos_crypto_dal
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules bench_reconstruct_parallelism))
+
 (env
  (_
   (flags
