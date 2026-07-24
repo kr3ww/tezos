@@ -593,6 +593,25 @@ let job_alpine_ci_merge =
       ]
     "images.alpine-ci-all.merge"
 
+(* Fail if [master-ci-images] has drifted from the [base_images_tag] pinned in
+   [ci/base_images_version.sh] (see scripts/ci/detect_base_images_drift.sh and
+   issue #8367): the refresh pipeline would otherwise rebuild the wrong commit's
+   images while the pinned ones are erased by the registry retention policy.
+   Registered only in [base_images.refresh], which is already gated to
+   [master-ci-images], so it needs no per-job branch rule. Not gated by a
+   changeset, since the drift can be introduced by any merge. *)
+let job_check_master_ci_images_sync =
+  CI.job
+    ~__POS__
+    ~stage:Cacio.Test
+      (* TODO (#8281): once the base images switch to the static alpine-ci-*
+         images, use the lighter [monitoring] image here instead of [build]. *)
+    ~image:Tezos_ci.Images.CI.build_master
+    ~description:
+      "Fail if master-ci-images has drifted from the pinned base_images_tag."
+    ~script:["./scripts/ci/detect_base_images_drift.sh"]
+    "images.check-master-ci-images-sync"
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
@@ -620,6 +639,9 @@ let () =
   in
   Cacio.register_merge_request_jobs jobs ;
   Cacio.register_jobs Cacio.Base_images_daily jobs ;
-  (* Same jobs as the daily pipeline; the [base_images.refresh] pipeline only
-     runs on the [master-ci-images] branch (see [Rules.base_images_refresh]). *)
-  Cacio.register_jobs Cacio.Base_images_refresh jobs
+  (* The [base_images.refresh] pipeline runs the same jobs as the daily one,
+     plus the drift check, and only on the [master-ci-images] branch (see
+     [Rules.base_images_refresh]). *)
+  Cacio.register_jobs
+    Cacio.Base_images_refresh
+    (jobs @ [(Cacio.Auto, job_check_master_ci_images_sync)])
