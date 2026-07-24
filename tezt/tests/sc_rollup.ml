@@ -8184,6 +8184,56 @@ let test_injector_uses_available_keys ~kind =
     }
   @@ fun _protocol rollup_node rollup_addr node client ->
   Log.info "Batcher setup" ;
+  (* [nb_of_keys] direct user injections, each of [msg_per_batch] messages of
+     [msg_size] bytes, sum to
+       16 * 8 * 4000 = 512_000 bytes,
+     which saturates a single L1 block (the manager-operations validation pass
+     is capped at 512kB, see [Main.validation_passes]). This forces the rollup
+     node's own batches to be included at levels distinct from the user ones.
+
+     The rollup node must also spread its [2 * nb_operators] batches across all
+     [nb_operators] available signers, hence across two blocks. We can no longer
+     rely on the operation size limit to keep one posted batch per L1 operation:
+     [max_operation_data_length] now equals the block size limit (512kB), so the
+     batcher and injector would otherwise merge every batch into a single
+     operation signed by a single key. We therefore bound the batch *counts*
+     explicitly: the batcher emits exactly one [Sc_rollup_add_messages]
+     operation per posted batch ([min/max_batch_elements = msg_per_batch]), and
+     the injector puts a single such operation per L1 batch
+     ([max_batch_length = 1]). *)
+  let nb_of_keys = 16 and msg_per_batch = 8 and msg_size = 4000 in
+  let* _config = Sc_rollup_node.config_init rollup_node rollup_addr in
+  let () =
+    Sc_rollup_node.Config_file.update rollup_node @@ fun json ->
+    let json =
+      JSON.update
+        "batcher"
+        (fun batcher ->
+          let batcher =
+            JSON.put
+              ( "min_batch_elements",
+                JSON.annotate
+                  ~origin:"min_batch_elements"
+                  (`Float (Int.to_float msg_per_batch)) )
+              batcher
+          in
+          JSON.put
+            ( "max_batch_elements",
+              JSON.annotate
+                ~origin:"max_batch_elements"
+                (`Float (Int.to_float msg_per_batch)) )
+            batcher)
+        json
+    in
+    JSON.update
+      "injector"
+      (fun injector ->
+        JSON.put
+          ( "max_batch_length",
+            JSON.annotate ~origin:"max_batch_length" (`Float 1.) )
+          injector)
+      json
+  in
   let* () = Sc_rollup_node.run ~event_level:`Debug rollup_node rollup_addr [] in
   let batch ~msg_per_batch ~msg_size =
     let msg_cpt = ref 0 in
@@ -8291,9 +8341,6 @@ let test_injector_uses_available_keys ~kind =
         (list string)
         ~error_msg:"%L found where %R was expected)")
   in
-  (* nb_of_keys * msg_per_batch * msg_size = expected_block_size
-     16 * 8 * 4000 = 512_000 = maximum size of Tezos L1 block *)
-  let nb_of_keys = 16 and msg_per_batch = 8 and msg_size = 4000 in
   let* keys = gen_keys_then_transfer_tez client nb_of_keys in
   let keys_pkh = List.map (fun k -> k.Account.public_key_hash) keys in
   let* () = reveal_key keys in

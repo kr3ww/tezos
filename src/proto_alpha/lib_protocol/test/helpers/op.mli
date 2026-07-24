@@ -209,6 +209,55 @@ val attestations_aggregate :
   Block.t ->
   Operation.packed tzresult Lwt.t
 
+(** Crafts an {!Xmss_attestations_aggregate} operation pointing to the given
+    {!Block.t}. Every committee member must own an XMSS consensus key. Unlike
+    the BLS variant there is no default committee: [committee] and/or
+    [committee_with_dal] must be provided. *)
+val raw_xmss_attestations_aggregate :
+  ?committee:attesting_slot list ->
+  ?committee_with_dal:(attesting_slot * dal_content option) list ->
+  ?level:Raw_level.t ->
+  ?round:Round.t ->
+  ?block_payload_hash:Block_payload_hash.t ->
+  ?branch:Block_hash.t ->
+  Block.t ->
+  Kind.xmss_attestations_aggregate Operation.t tzresult Lwt.t
+
+(** Same as {!raw_xmss_attestations_aggregate} but returns the packed
+    operation. *)
+val xmss_attestations_aggregate :
+  ?committee:attesting_slot list ->
+  ?committee_with_dal:(attesting_slot * dal_content option) list ->
+  ?level:Raw_level.t ->
+  ?round:Round.t ->
+  ?block_payload_hash:Block_payload_hash.t ->
+  ?branch:Block_hash.t ->
+  Block.t ->
+  Operation.packed tzresult Lwt.t
+
+(** Crafts an {!Xmss_preattestations_aggregate} operation pointing to the given
+    {!Block.t}. Every committee member must own an XMSS consensus key. The
+    [committee] is required (there is no default). *)
+val raw_xmss_preattestations_aggregate :
+  ?committee:attesting_slot list ->
+  ?level:Raw_level.t ->
+  ?round:Round.t ->
+  ?block_payload_hash:Block_payload_hash.t ->
+  ?branch:Block_hash.t ->
+  Block.t ->
+  Kind.xmss_preattestations_aggregate Operation.t tzresult Lwt.t
+
+(** Same as {!raw_xmss_preattestations_aggregate} but returns the packed
+    operation. *)
+val xmss_preattestations_aggregate :
+  ?committee:attesting_slot list ->
+  ?level:Raw_level.t ->
+  ?round:Round.t ->
+  ?block_payload_hash:Block_payload_hash.t ->
+  ?branch:Block_hash.t ->
+  Block.t ->
+  Operation.packed tzresult Lwt.t
+
 (** Create a packed preattestation that is expected for a given
     [Block.t] by packing the result of {!raw_preattestation}. *)
 val preattestation :

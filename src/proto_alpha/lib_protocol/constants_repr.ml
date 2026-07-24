@@ -46,7 +46,18 @@ let max_anon_ops_per_block = 132
 
 let max_proposals_per_delegate = 20
 
-let max_operation_data_length = 32 * 1024 (* 32kB *)
+(* Raised from 32kB to accommodate XMSS (pre)attestation aggregates: their
+   STARK-based aggregated proof is up to ~300kB, plus the committee (which
+   already fits within the former 32kB cap for BLS aggregates) and operation
+   overhead. 512kB leaves a comfortable margin. The shell uses this single
+   value as the per-operation size cap on both the mempool path
+   ([shell_operation.ml]) and the block-validation path ([block_validation.ml]);
+   a per-pass/per-kind cap would require extending the cross-protocol
+   environment quota type. The total size of operations in a block remains
+   bounded per validation pass by [Main.validation_passes] ([max_size]), and
+   consensus aggregates are rejected from the mempool ([Aggregate_in_mempool]),
+   so they only ever appear in blocks. *)
+let max_operation_data_length = 512 * 1024 (* 512kB *)
 
 let max_micheline_node_count = 50_000
 

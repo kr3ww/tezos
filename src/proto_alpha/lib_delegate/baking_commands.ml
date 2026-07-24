@@ -223,6 +223,35 @@ let node_version_allowed_arg =
        or a prefix of at least 8 characters long."
     string_parameter
 
+(* Warm the signer's XMSS secret-key cache before baking starts.
+
+   Reconstructing an XMSS secret key rebuilds its whole Merkle tree, an
+   expensive computation the signer backend otherwise performs lazily on the
+   first signature -- which could make the baker miss its first round. Trigger
+   the reconstruction now, while the baker is still initialising and off the
+   consensus critical path, so the first (pre)attestation signs against an
+   already-warm cache. [neuterize] forces the backend to reconstruct (and
+   cache) the key; non-XMSS keys reconstruct cheaply and are skipped, and
+   encrypted keys have typically already been cached by [decrypt_list] above.
+   Warming is best-effort: a failure here is logged rather than fatal, since
+   the genuine signing path will surface any real key error. *)
+let warm_xmss_keys (cctxt : Protocol_client_context.full)
+    (delegates : Baking_state_types.Key.t list) =
+  let open Lwt_syntax in
+  List.iter_p
+    (fun (key : Baking_state_types.Key.t) ->
+      if Client_keys.is_xmss_sk_uri key.secret_key_uri then
+        let* r = Client_keys.neuterize key.secret_key_uri in
+        match r with
+        | Ok _ -> return_unit
+        | Error _ ->
+            cctxt#warning
+              "Could not pre-load XMSS key %s; it will be reconstructed on \
+               first use."
+              key.alias
+      else return_unit)
+    delegates
+
 let get_delegates (cctxt : Protocol_client_context.full)
     (pkhs : Signature.public_key_hash list) =
   let open Lwt_result_syntax in
@@ -260,6 +289,7 @@ let get_delegates (cctxt : Protocol_client_context.full)
          hashes, which are ignored"
     else Lwt.return_unit
   in
+  let*! () = warm_xmss_keys cctxt delegates_no_duplicates in
   return delegates_no_duplicates
 
 let sources_param =

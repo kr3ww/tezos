@@ -490,6 +490,9 @@ module type S = sig
     (string * public_key_hash * public_key * sk_uri) list tzresult Lwt.t
 
   val force_switch : unit -> (bool, 'ctx) Tezos_clic.arg
+
+  val write_xmss_slot :
+    #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 end
 
 module type SIGNER =
@@ -526,6 +529,42 @@ let join_keys keys1_opt keys2 =
   | Some (_, _, Some _), _ -> keys1_opt
   | _ -> Some keys2
 
+let xmss_slots_encoding =
+  Data_encoding.(list (obj2 (req "uri" string) (req "slot" int32)))
+
+let is_xmss_sk_uri (sk_uri : sk_uri) =
+  let p = Uri.path (sk_uri :> Uri.t) in
+  let n = String.length p in
+  (n >= 4 && String.sub p 0 4 = "xmsk") || (n >= 5 && String.sub p 0 5 = "xmesk")
+
+(* [sign] embeds the pre-claimed signing slot as the [xmss_slot] query
+   parameter of the sk URI before calling a backend. This reads it back and
+   validates it against the key's slot range, so all backends agree on slot
+   validation. A missing or unparseable slot indicates a corrupted
+   [xmss_slots] wallet file; an out-of-range slot means the key is exhausted.
+   In both cases reusing or guessing a slot would compromise the XMSS key, so
+   we fail rather than sign. *)
+let xmss_signing_slot uri (xmsk : Signature.Xmss.Secret_key.t) =
+  let open Lwt_result_syntax in
+  match
+    Option.bind (Uri.get_query_param uri "xmss_slot") Int32.of_string_opt
+  with
+  | None ->
+      failwith
+        "Corrupted XMSS signing state: slot counter missing or invalid. The \
+         xmss_slots wallet file may be corrupted or missing."
+  | Some slot ->
+      let slot_start = Signature.Xmss.Secret_key.slot_start xmsk in
+      let slot_end = Signature.Xmss.Secret_key.slot_end xmsk in
+      if Compare.Int32.(slot < slot_start || slot > slot_end) then
+        failwith
+          "XMSS signing slot %ld is out of the key's valid range [%ld, %ld]: \
+           the key is exhausted."
+          slot
+          slot_start
+          slot_end
+      else return slot
+
 module Make (Signature : Signature_S) :
   S
     with type public_key_hash := Signature.Public_key_hash.t
@@ -551,11 +590,11 @@ module Make (Signature : Signature_S) :
 
     type t = sk_uri
 
-    include (CompareUri : Compare.S with type t := t)
+    include CompareUri
 
-    let of_source s = Lwt.return (make_sk_uri @@ Uri.of_string s)
+    let of_source s = Lwt.return (make_sk_uri (Uri.of_string s))
 
-    let to_source t = Lwt.return_ok (Uri.to_string t)
+    let to_source uri = Lwt.return_ok (Uri.to_string (uri :> Uri.t))
 
     let encoding = uri_encoding
   end)
@@ -722,13 +761,54 @@ module Make (Signature : Signature_S) :
     with_scheme_simple_signer uri (fun (module Signer) ->
         Signer.list_known_keys uri)
 
-  let sign cctxt ?watermark sk_uri buf =
+  (* Reads the current slot for [sk_uri] from the xmss_slots wallet file,
+     writes slot+1 as the next available slot (crash-safe: wasting a slot is
+     safe, reusing is not), and returns the slot to sign with. *)
+  let claim_xmss_slot (cctxt : #Client_context.wallet) (sk_uri : sk_uri) =
+    let open Lwt_result_syntax in
+    let uri_str = Uri.to_string sk_uri in
+    let* slots = cctxt#load "xmss_slot" ~default:[] xmss_slots_encoding in
+    let slot =
+      Option.value
+        ~default:0l
+        (List.assoc_opt ~equal:String.equal uri_str slots)
+    in
+    let updated =
+      (uri_str, Int32.succ slot)
+      :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
+    in
+    let* () = cctxt#write "xmss_slot" updated xmss_slots_encoding in
+    return slot
+
+  let write_xmss_slot (cctxt : #Client_context.wallet) (sk_uri : sk_uri) slot =
+    let open Lwt_result_syntax in
+    let uri_str = Uri.to_string sk_uri in
+    let* slots = cctxt#load "xmss_slot" ~default:[] xmss_slots_encoding in
+    let updated =
+      (uri_str, slot)
+      :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
+    in
+    cctxt#write "xmss_slot" updated xmss_slots_encoding
+
+  let sign (cctxt : #Client_context.wallet) ?watermark sk_uri buf =
     let open Lwt_result_syntax in
     with_scheme_simple_signer sk_uri (fun (module Signer) ->
-        let* signature =
-          Signer.sign ~version:Signature.version ?watermark sk_uri buf
+        let* signing_uri =
+          if is_xmss_sk_uri sk_uri then
+            let* slot = claim_xmss_slot cctxt sk_uri in
+            let signing_raw =
+              Uri.add_query_param'
+                (sk_uri : sk_uri)
+                ("xmss_slot", Int32.to_string slot)
+            in
+            let*? signing = make_sk_uri signing_raw in
+            return signing
+          else return sk_uri
         in
-        let* pk_uri = Signer.neuterize sk_uri in
+        let* signature =
+          Signer.sign ~version:Signature.version ?watermark signing_uri buf
+        in
+        let* pk_uri = Signer.neuterize signing_uri in
         let* pubkey =
           let* o = Secret_key.rev_find cctxt sk_uri in
           match o with
@@ -978,6 +1058,8 @@ module V0 = Make (struct
           tzfail (Exn (Failure "BLS public key hash not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V0"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
       | P256 k -> return (P256 k : Public_key_hash.t)
@@ -989,6 +1071,7 @@ module V0 = Make (struct
       | Bls _ -> tzfail (Exn (Failure "BLS public key not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V0"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
       | P256 k -> return (P256 k : Public_key.t)
@@ -999,6 +1082,7 @@ module V0 = Make (struct
       | Bls _ -> tzfail (Exn (Failure "BLS signature not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V0"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
       | P256 k -> return (P256 k : t)
@@ -1018,6 +1102,8 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V1"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V1"))
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -1029,6 +1115,7 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V1"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V1"))
       | Bls k -> return (Bls k : Public_key.t)
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
@@ -1039,6 +1126,7 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V1"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V1"))
       | Bls k -> return (Bls k : t)
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
@@ -1059,6 +1147,8 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V2"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V2"))
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -1070,6 +1160,7 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V2"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V2"))
       | Bls k -> return (Bls k : Public_key.t)
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
@@ -1080,6 +1171,7 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V2"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V2"))
       | Bls k -> return (Bls k : t)
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
@@ -1094,13 +1186,39 @@ module V3 = Make (struct
   let generate_key = generate_key ?algo:None
 
   module Adapter = struct
-    let identity x = Ok x
+    let public_key_hash :
+        Tezos_crypto.Signature.Public_key_hash.t -> Public_key_hash.t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
+      | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
+      | P256 k -> return (P256 k : Public_key_hash.t)
+      | Bls k -> return (Bls k : Public_key_hash.t)
+      | Mldsa44 k -> return (Mldsa44 k : Public_key_hash.t)
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V3"))
 
-    let public_key_hash = identity
+    let public_key :
+        Tezos_crypto.Signature.Public_key.t -> Public_key.t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : Public_key.t)
+      | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
+      | P256 k -> return (P256 k : Public_key.t)
+      | Bls k -> return (Bls k : Public_key.t)
+      | Mldsa44 k -> return (Mldsa44 k : Public_key.t)
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V3"))
 
-    let public_key = identity
-
-    let signature = identity
+    let signature : Tezos_crypto.Signature.t -> t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : t)
+      | Secp256k1 k -> return (Secp256k1 k : t)
+      | P256 k -> return (P256 k : t)
+      | Bls k -> return (Bls k : t)
+      | Unknown k -> return (Unknown k : t)
+      | Mldsa44 k -> return (Mldsa44 k : t)
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V3"))
   end
 end)
 
@@ -1120,6 +1238,7 @@ module V_latest = Make (struct
   end
 end)
 
+module V4 = V_latest
 include V_latest
 
 module Mnemonic = struct

@@ -296,6 +296,9 @@ module type S = sig
     (string * public_key_hash * public_key * sk_uri) list tzresult Lwt.t
 
   val force_switch : unit -> (bool, 'ctx) Tezos_clic.arg
+
+  val write_xmss_slot :
+    #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 end
 
 module V0 :
@@ -330,6 +333,14 @@ module V3 :
      and type watermark := Tezos_crypto.Signature.V3.watermark
      and type signature := Tezos_crypto.Signature.V3.t
 
+module V4 :
+  S
+    with type public_key_hash := Tezos_crypto.Signature.V4.Public_key_hash.t
+     and type public_key := Tezos_crypto.Signature.V4.Public_key.t
+     and type secret_key := Tezos_crypto.Signature.V4.Secret_key.t
+     and type watermark := Tezos_crypto.Signature.V4.watermark
+     and type signature := Tezos_crypto.Signature.V4.t
+
 module V_latest :
   S
     with type public_key_hash :=
@@ -344,6 +355,22 @@ include module type of V_latest
 val string_of_sk_uri : sk_uri -> string
 
 val sk_uri_of_string : string -> sk_uri
+
+val is_xmss_sk_uri : sk_uri -> bool
+
+(** [xmss_signing_slot uri xmsk] reads the [xmss_slot] query parameter that
+    {!sign} embeds in [uri] and validates it against [xmsk]'s slot range.
+    Fails if the slot is missing or unparseable (corrupted [xmss_slots] wallet
+    file) or out of range (the key is exhausted). Shared by the signer
+    backends so they agree on slot validation. *)
+val xmss_signing_slot :
+  Uri.t -> Tezos_crypto.Signature.Xmss.Secret_key.t -> int32 tzresult Lwt.t
+
+(** [write_xmss_slot cctxt sk_uri slot] writes [slot] as the current XMSS
+    slot for [sk_uri] in the wallet's [xmss_slots] file.  Use during key
+    import to restore a previously-exported slot. *)
+val write_xmss_slot :
+  #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 
 (**/**)
 

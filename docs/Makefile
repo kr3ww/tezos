@@ -106,9 +106,9 @@ odoc-lite:
 odoc-raw:
 	rm -rf $(TMPDOCDIR)/
 	mkdir -p $(TMPDOCDIR)/
-	cd ..; rsync --recursive --links --perms --exclude=target \
+	cd ..; rsync --recursive --relative --links --perms --exclude=target \
 		$$(cat script-inputs/octez-source-content) \
-		etherlink websocket lwt_domain efunc-core \
+		etherlink websocket lwt_domain efunc-core vendors/leanMultisig \
 		$(TMPDOCDIR)/
 	cd $(TMPDOCDIR)/ && ./scripts/slim-mode.sh $$slim_mode
 	ODOC_WARN_ERROR=$$odoc_errors dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \

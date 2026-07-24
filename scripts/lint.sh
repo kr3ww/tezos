@@ -62,6 +62,8 @@ etherlink/lwt_domain/lwt_domain.ml
 etherlink/lwt_domain/lwt_domain.mli
 src/rust_libcrux/src/octez_libcrux_ml_dsa.ml
 src/rust_libcrux/src/octez_libcrux_ml_dsa.mli
+src/rust_lean_multisig/src/octez_rust_lean_multisig.ml
+src/rust_lean_multisig/src/octez_rust_lean_multisig.mli
 EOF
 )
 

@@ -203,6 +203,14 @@ let non_bls_key_in_aggregate = function
   | Validate_errors.Consensus.Non_bls_key_in_aggregate -> true
   | _ -> false
 
+let non_xmss_key_in_aggregate = function
+  | Validate_errors.Consensus.Non_xmss_key_in_aggregate -> true
+  | _ -> false
+
+let xmss_aggregate_verification_failure = function
+  | Validate_errors.Consensus.Xmss_aggregate_verification_failure -> true
+  | _ -> false
+
 let unaggregated_eligible_attestation ?kind = function
   | Validate_errors.Consensus.Unaggregated_eligible_operation {kind = kind'; _}
     ->

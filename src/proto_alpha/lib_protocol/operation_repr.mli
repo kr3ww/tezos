@@ -74,6 +74,12 @@ module Kind : sig
   type attestations_aggregate_consensus_kind =
     | Attestations_aggregate_consensus_kind
 
+  type xmss_preattestations_aggregate_consensus_kind =
+    | Xmss_preattestations_aggregate_consensus_kind
+
+  type xmss_attestations_aggregate_consensus_kind =
+    | Xmss_attestations_aggregate_consensus_kind
+
   type 'a consensus =
     | Preattestation_kind : preattestation_consensus_kind consensus
     | Attestation_kind : attestation_consensus_kind consensus
@@ -81,6 +87,10 @@ module Kind : sig
         preattestations_aggregate_consensus_kind consensus
     | Attestations_aggregate_kind :
         attestations_aggregate_consensus_kind consensus
+    | Xmss_preattestations_aggregate_kind :
+        xmss_preattestations_aggregate_consensus_kind consensus
+    | Xmss_attestations_aggregate_kind :
+        xmss_attestations_aggregate_consensus_kind consensus
 
   type preattestation = preattestation_consensus_kind consensus
 
@@ -90,6 +100,12 @@ module Kind : sig
     preattestations_aggregate_consensus_kind consensus
 
   type attestations_aggregate = attestations_aggregate_consensus_kind consensus
+
+  type xmss_preattestations_aggregate =
+    xmss_preattestations_aggregate_consensus_kind consensus
+
+  type xmss_attestations_aggregate =
+    xmss_attestations_aggregate_consensus_kind consensus
 
   type seed_nonce_revelation = Seed_nonce_revelation_kind
 
@@ -190,6 +206,10 @@ type 'a consensus_operation_type =
       Kind.preattestations_aggregate consensus_operation_type
   | Attestations_aggregate :
       Kind.attestations_aggregate consensus_operation_type
+  | Xmss_preattestations_aggregate :
+      Kind.xmss_preattestations_aggregate consensus_operation_type
+  | Xmss_attestations_aggregate :
+      Kind.xmss_attestations_aggregate consensus_operation_type
 
 type consensus_aggregate_content = {
   level : Raw_level_repr.t;
@@ -296,6 +316,20 @@ and _ contents =
       committee : (Slot_repr.t * dal_content option) list;
     }
       -> Kind.attestations_aggregate contents
+  (* Aggregate of XMSS preattestations (multi-message aggregation). *)
+  | Xmss_preattestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : Slot_repr.t list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_preattestations_aggregate contents
+  (* Aggregate of XMSS attestations (multi-message aggregation). *)
+  | Xmss_attestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : (Slot_repr.t * dal_content option) list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_attestations_aggregate contents
   (* Seed_nonce_revelation: Nonces are created by bakers and are
      combined to create pseudo-random seeds. Bakers are urged to reveal their
      nonces after a given number of cycles to keep their block rewards
@@ -743,6 +777,26 @@ val serialize_unsigned_operation :
   _ operation ->
   bytes
 
+(** Raw bytes of a consensus watermark, as fed to the underlying signature
+    scheme. This is the primitive from which {!to_watermark} builds its
+    [Custom] watermark; exposed directly for schemes (e.g. XMSS aggregation)
+    that apply the watermark bytes themselves rather than through
+    [Signature.sign]/[check]. *)
+val consensus_watermark_bytes : consensus_watermark -> bytes
+
+(** [attestation_signing_message shell consensus_content dal_content] returns
+    the exact unsigned bytes an individual attester signs for this attestation,
+    i.e. the serialization (with [unsigned_operation_encoding]) of the single
+    [Attestation] with its real [consensus_content] and [dal_content] on
+    [shell]. Used to reconstruct each signer's message when (dis)aggregating
+    XMSS attestations, and must stay byte-identical to what bakers sign. *)
+val attestation_signing_message :
+  Operation.shell_header -> consensus_content -> dal_content option -> bytes
+
+(** Preattestation counterpart of {!attestation_signing_message}. *)
+val preattestation_signing_message :
+  Operation.shell_header -> consensus_content -> bytes
+
 type ('a, 'b) eq = Eq : ('a, 'a) eq
 
 val equal : 'a operation -> 'b operation -> ('a, 'b) eq option
@@ -768,6 +822,11 @@ module Encoding : sig
   val attestations_aggregate_case : Kind.attestations_aggregate case
 
   val preattestations_aggregate_case : Kind.preattestations_aggregate case
+
+  val xmss_attestations_aggregate_case : Kind.xmss_attestations_aggregate case
+
+  val xmss_preattestations_aggregate_case :
+    Kind.xmss_preattestations_aggregate case
 
   val seed_nonce_revelation_case : Kind.seed_nonce_revelation case
 
