@@ -1,0 +1,321 @@
+# runtime dependencies
+#
+# This image includes
+# - alpine
+# - runtime dependencies (libraries linked at load time of the process)
+#
+# This image is intended for
+# - distributing the Tezos binaries in
+# - building the CI images on top of it in the image stack (see README.md)
+
+# NOTE (prototype for #8368): this file is the runtime -> monitoring -> prebuild
+# -> build chain consolidated into ONE multi-stage build, so a single mode=max
+# registry cache reuses the whole chain (see images/ci/ci-images.hcl). The
+# stages below are the concatenation of Dockerfile.{runtime,monitoring,prebuild,
+# build}; the per-image Dockerfiles remain for reference.
+
+# Global build args (must precede the first FROM to be usable on FROM lines,
+# e.g. the gcloud stage below).
+ARG BUILD_IMAGE
+ARG GCLOUD_VERSION
+# hadolint ignore=DL3006
+FROM ${BUILD_IMAGE} AS runtime
+
+# We must re-introduce BUILD_IMAGE in the scope to use it in the label.
+ARG BUILD_IMAGE
+LABEL org.opencontainers.image.base.name="${BUILD_IMAGE}"
+
+# Use alpine /bin/ash and set shell options
+# See https://docs.docker.com/build/building/best-practices/#using-pipes
+SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+
+# Open Container Initiative
+# https://github.com/opencontainers/image-spec/blob/main/annotations.md
+LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
+      org.opencontainers.image.description="Octez - GitLab CI docker image" \
+      org.opencontainers.image.documentation="https://tezos.gitlab.io/" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://gitlab.com/tezos/tezos" \
+      org.opencontainers.image.title="runtime" \
+      org.opencontainers.image.url="https://gitlab.com/tezos/tezos" \
+      org.opencontainers.image.vendor="Nomadic Labs"
+
+USER root
+
+# Create a static system group and system user (no password + login shell)
+# Prepare sudo, ssh and run
+RUN echo 'tezos:x:1000:tezos' >> /etc/group \
+ && echo 'tezos:x:1000:1000:tezos:/home/tezos:/bin/sh' >> /etc/passwd \
+ && echo 'tezos:!::0:::::' >> /etc/shadow \
+ && mkdir -pv /home/tezos/.ssh /run/tezos/client /run/tezos/node \
+ && chown -R tezos:tezos /home/tezos /run/tezos \
+ && chmod 700 /home/tezos/.ssh \
+ && mkdir -pv /etc/sudoers.d \
+ && echo 'tezos ALL=(ALL:ALL) NOPASSWD:ALL' > /etc/sudoers.d/tezos \
+ && chmod 440 /etc/sudoers.d/tezos
+
+# Sapling parameters
+COPY images/ci/zcash-params/sapling-output.params images/ci/zcash-params/sapling-spend.params /usr/share/zcash-params/
+
+# hadolint ignore=DL3018
+RUN apk update \
+ && apk upgrade \
+ && apk add --no-cache \
+    binutils \
+    gcc \
+    gmp \
+    libgmpxx \
+    hidapi \
+    libc-dev \
+    libev \
+    libffi \
+    sudo \
+    sqlite-libs \
+    zstd-libs \
+    # Used by teztale
+    openssl-libs-static \
+    sqlite-dev \
+    postgresql-dev
+
+USER tezos
+ENV USER=tezos
+WORKDIR /home/tezos
+# runtime + datadog client + basic utils
+# (GCLOUD_VERSION is declared as a global ARG at the top of this file.)
+
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:$GCLOUD_VERSION-alpine AS gcloud
+
+# hadolint ignore=DL3006
+FROM runtime AS monitoring
+
+LABEL org.opencontainers.image.title="monitoring"
+
+USER root
+
+# install gcloud to setup GOOGLE_APPLICATION_CREDENTIALS easily
+# hadolint ignore=DL3022
+COPY --from=gcloud /google-cloud-sdk/ /usr/local/gcloud/google-cloud-sdk/
+ENV PATH $PATH:/usr/local/gcloud/google-cloud-sdk/bin
+
+# [jq] and [curl] are used in the job that parses Container Scanning
+# vulnerability report and sends a notification via a Slack Webhook.
+# These utilities are also used in other Docker images built from this one.
+
+# python3 py3-crcmod are needed to run gcloud
+
+# hadolint ignore=DL3018,DL3019
+RUN apk update && apk add --no-cache curl jq python3 py3-crcmod bash
+
+# Shared kisscache setup for this image and every image built FROM it
+# (prebuild -> build -> test, e2etest, ...): kiss-fetch.sh routes downloads
+# through the in-cluster kisscache proxy instead of hitting the origin
+# directly (which is unreliable from the build runners and was timing out).
+# It must be on PATH: scripts probe for it with [command -v kiss-fetch.sh],
+# which only searches $PATH (no slash in the name). It is a bash script,
+# hence the [bash] package added above. kiss-logs.sh summarizes the hit/miss
+# log that kiss-fetch.sh writes to /tmp/kiss.log.
+COPY --chown=tezos:tezos scripts/kiss-fetch.sh /usr/local/bin/
+COPY --chown=tezos:tezos scripts/kiss-logs.sh /tmp/
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+
+# Install datadog-ci static binary (Alpine/musl-native since v5.18.0).
+# This replaces the previous npm-based installation, removing the need
+# for Node.js and npm in this image.
+COPY images/scripts/install_datadog_static.sh /tmp/install_datadog_static.sh
+RUN /tmp/install_datadog_static.sh && rm /tmp/install_datadog_static.sh
+
+# Summarize this image's kisscache usage and reset the log, so images built
+# FROM monitoring report only their own fetches: /tmp/kiss.log is a plain
+# file that otherwise persists across the FROM boundary and would be
+# double-counted by the descendant's own kiss-logs.sh run. kiss-fetch.sh
+# always touches /tmp/kiss.log, so it exists here after the datadog fetch.
+RUN /tmp/kiss-logs.sh /tmp/kiss.log && rm -f /tmp/kiss.log
+
+USER tezos
+ENV USER=tezos
+WORKDIR /home/tezos
+# runtime + prebuild dependencies
+#
+# This image builds upon the `runtime` image, see its
+# header for details on its content.
+#
+# It adds upon the contents of `runtime`:
+# - non-opam build-dependencies (rust dependencies)
+# - cache for opam build-dependencies
+#
+# This image is intended for
+# - testing the buildability of tezos opam packages
+# - building images on top of it in the image stack (see README.md)
+
+# hadolint ignore=DL3006
+FROM monitoring AS prebuild
+
+LABEL org.opencontainers.image.title="prebuild"
+
+USER root
+
+# SHELL already set in runtime
+
+WORKDIR /tmp
+
+# Automatically set if you use Docker buildx
+ARG TARGETARCH
+
+# why the git config???
+COPY --chown=tezos:tezos images/ci/.gitconfig /home/tezos/
+
+# Rust installer script
+COPY --chown=tezos:tezos images/ci/install-rust.sh /tmp/
+COPY --chown=tezos:tezos images/scripts/install_opam_static.sh /tmp/
+COPY --chown=tezos:tezos images/scripts/install_sccache_static.sh /tmp/
+
+# kisscache setup. kiss-fetch.sh (on PATH), kiss-logs.sh (/tmp) and KISSCACHE
+# are provided by the monitoring image this one is built FROM. Point opam at
+# kiss-fetch.sh so its downloads also go through the kisscache proxy; the
+# install_*.sh scripts above pick it up from PATH on their own via
+# [command -v kiss-fetch.sh].
+ENV OPAMFETCH="/usr/local/bin/kiss-fetch.sh"
+
+# hadolint ignore=DL3018,DL3019
+RUN apk update \
+# Do not use apk --no-cache here because opam needs the cache.
+# See https://github.com/ocaml/opam/issues/5186
+ && apk add --no-cache \
+    autoconf \
+    automake \
+    build-base \
+    ca-certificates \
+    clang-dev \
+    cmake \
+    coreutils \
+    eudev-dev \
+    git \
+    gmp-dev \
+    libev-dev \
+    libffi-dev \
+    libtool \
+    linux-headers \
+    m4 \
+    ncurses-dev \
+    openssh-client \
+    openssl-dev \
+    patch \
+    perl \
+    postgresql14-dev \
+    rsync \
+    tar \
+    unzip \
+    wget \
+    xz \
+    zlib-dev \
+    zlib-static \
+    libusb-dev \
+    hidapi-dev \
+    shfmt \
+    upx \
+    protobuf \
+    protobuf-dev \
+    sqlite-static \
+    sqlite-dev \
+    zstd-dev \
+    zstd-static
+
+# Install Cargo and Rust (more information in the shell script)
+RUN ./install-rust.sh \
+    && rm -rf /tmp/install-rust.sh
+
+ARG OPAM_VERSION
+ENV OPAM_VERSION=$OPAM_VERSION
+# Install opam
+RUN ./install_opam_static.sh \
+    && rm -f /tmp/install_opam_static.sh
+
+RUN ./install_sccache_static.sh \
+    && rm -f /tmp/install_sccache_static.sh
+
+USER tezos
+WORKDIR /home/tezos
+
+# Create an opam-repository directory that is a clone of the public opam repository
+# filtered to only keep packages which we actually need.
+COPY --chown=tezos:tezos images/ci/scripts/create_opam_repo.sh scripts/version.sh opam/virtual/octez-deps.opam.locked opam/virtual/release-tools-deps.opam.locked opam/virtual/dream-httpaf.opam.locked opam/virtual/dream.opam.locked opam/virtual/cohttp.opam.locked opam/virtual/cohttp-lwt.opam.locked opam/virtual/cohttp-lwt-unix.opam.locked ./
+
+# Run the script, then clean up; we only need the result of the script (the opam repository).
+RUN ./create_opam_repo.sh \
+  && rm create_opam_repo.sh \
+  && rm octez-deps.opam.locked \
+  && rm release-tools-deps.opam.locked \
+  && rm dream-httpaf.opam.locked \
+  && rm dream.opam.locked \
+  && rm cohttp.opam.locked \
+  && rm cohttp-lwt.opam.locked \
+  && rm cohttp-lwt-unix.opam.locked \
+  && rm version.sh
+
+# Needed by 'opam admin cache' below
+WORKDIR /home/tezos/opam-repository
+
+# Install OCaml
+ARG OCAML_VERSION
+# hadolint ignore=SC2046,DL4006
+RUN opam init --disable-sandboxing --no-setup --yes \
+              --compiler ocaml-base-compiler.${OCAML_VERSION} \
+              tezos /home/tezos/opam-repository \
+ && opam clean
+
+# Add opam cache
+# [depext=false] prevents opam to search for system dependencies.
+# All build and runtime dependencies needed by opam
+RUN opam admin cache \
+ && opam update \
+ && opam clean \
+ && opam option depext=false
+
+USER root
+RUN /tmp/kiss-logs.sh /tmp/kiss.log \
+ && rm -f /tmp/kiss.log
+
+USER tezos
+
+ENTRYPOINT [ "opam", "exec", "--" ]
+CMD [ "/bin/sh" ]
+# runtime + build dependencies
+#
+# This image builds upon the `prebuild` image,
+# see its header for details on its content.
+#
+# It removes the `cache for opam build-dependencies` from that image, and adds:
+# - opam build-dependencies
+#
+# This image is intended for
+# - building tezos from source
+# - building images on top of it in the image stack (see README.md)
+
+# hadolint ignore=DL3006
+FROM prebuild AS build
+
+LABEL org.opencontainers.image.title="build"
+
+# SHELL already set in runtime
+
+USER tezos
+WORKDIR /home/tezos
+
+# Build blst used by ocaml-bls12-381 without ADX to support old CPU
+# architectures.
+# See https://gitlab.com/tezos/tezos/-/issues/1788 and
+# https://gitlab.com/dannywillems/ocaml-bls12-381/-/merge_requests/135/
+ENV BLST_PORTABLE=yes
+
+# hadolint ignore=SC2046,DL4006
+RUN opam install --yes \
+        # We must tell Opam to assume external dependencies are installed because it is not able to
+        # correctly detect and/or install Cargo and Rust compiler packages using the system package
+        # manager.
+        --assume-depexts \
+        $(opam list --all --short | grep -v ocaml-option-) \
+    # Pin Tezt to its development version.
+    && opam pin --yes tezt https://gitlab.com/nomadic-labs/tezt.git#52549ad611cf24062c8221162ec360c446a34481 \
+    && opam clean
+
+# ENTRYPOINT and CMD already set in prebuild

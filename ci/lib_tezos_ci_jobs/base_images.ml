@@ -592,13 +592,14 @@ let job_alpine_ci_merge =
                image_short_name
                image_short_name)
            [
+             (* Prototype (#8368): core chain only — the consolidated
+                Dockerfile.ci builds runtime -> monitoring -> prebuild -> build.
+                test/release-page/e2etest are added with the same pattern in the
+                production change. *)
              "runtime";
              "monitoring";
              "prebuild";
              "build";
-             "release-page";
-             "test";
-             "e2etest";
            ])
     ~__POS__
     ~description:

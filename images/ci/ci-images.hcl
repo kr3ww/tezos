@@ -1,52 +1,51 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
 
-# Build definitions for the static "alpine-*" CI images, built with
-# [docker buildx bake] from the repository root.
+# PROTOTYPE (#8368): the CI image chain built as ONE multi-stage build
+# (images/ci/Dockerfile.ci) with a SINGLE shared mode=max registry cache.
 #
-# The per-image Dockerfiles (images/ci/Dockerfile.*) build from the repository
-# root and reference their inputs by real repo-root paths (no symlinks), so
-# bake can build them directly.
+# The previous design built each image as its own bake target linked by
+# [target:] contexts, each exporting its own per-image cache manifest. BuildKit's
+# cache-key chain only survives within one manifest / one build graph, so on a
+# warm build only the alpine-base layers were reused and the whole
+# runtime->monitoring->prebuild->build chain rebuilt (no speedup). Consolidating
+# into one build graph with one shared cache reuses the entire chain.
 #
-# The inter-image dependencies (runtime -> monitoring -> prebuild -> build ->
-# test, prebuild -> release-page, {monitoring,build} -> e2etest) are expressed
-# as named build contexts ([contexts = { name = "target:name" }]), matching the
-# [FROM <name>] stages in the Dockerfiles.
+# Scope of this prototype: the core chain runtime -> monitoring -> prebuild ->
+# build (which holds the expensive opam/rust/apk layers). test, release-page and
+# e2etest extend the same single-Dockerfile pattern and are added in the
+# production change.
 
 # ---------------------------------------------------------------------------
 # Variables
 # ---------------------------------------------------------------------------
 
-# Image registry and tag. Set by the CI job that runs bake.
 variable "REGISTRY" { default = "" }
 variable "TAG" { default = "latest" }
 
-# Registry layer-cache tags, set by the CI job. When empty (e.g. local
-# builds), no registry cache is read or written.
-#
-# CACHE_TAG is the per-branch/per-arch cache: read as cache-from and
-# refreshed as cache-to on every build. CACHE_TAG_FALLBACK is read-only;
-# it points to the cache refreshed by the scheduled [base_images.daily]
-# pipeline on the protected 'master-ci-images' branch. That pipeline runs
-# with DOCKER_FORCE_BUILD=true (--no-cache), which ignores cache-from but
-# still exports cache-to — so the fallback cache is rebuilt from scratch
-# daily and everyone else starts from fresh layers.
+# Single shared layer-cache tag for the whole build graph, set by the CI job.
+# Empty (e.g. local builds) => no registry cache is read or written.
+# CACHE_TAG is the per-branch cache (read + refreshed every build);
+# CACHE_TAG_FALLBACK is read-only (the cache the scheduled base_images.daily
+# pipeline refreshes on the protected 'master-ci-images' branch).
 variable "CACHE_TAG" { default = "" }
 variable "CACHE_TAG_FALLBACK" { default = "" }
 
-# mode=max also exports the layers of intermediate stages (monitoring and
-# e2etest are multi-stage), not just the final stage.
+# ONE shared cache manifest for the whole graph (mode=max exports intermediate
+# stages too). Because every target is built from the same Dockerfile in one
+# bake invocation (one build graph), a single manifest reuses the entire chain
+# -- unlike the old per-image cache tags.
 function "cache_from" {
-  params = [image]
+  params = []
   result = concat(
-    CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG}"],
-    CACHE_TAG_FALLBACK == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG_FALLBACK}"],
+    CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-ci-cache:${CACHE_TAG}"],
+    CACHE_TAG_FALLBACK == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-ci-cache:${CACHE_TAG_FALLBACK}"],
   )
 }
 
 function "cache_to" {
-  params = [image]
-  result = CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG},mode=max"]
+  params = []
+  result = CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-ci-cache:${CACHE_TAG},mode=max"]
 }
 
 # Versions (defaults kept in sync with scripts/version.sh).
@@ -54,10 +53,6 @@ variable "ALPINE_VERSION" { default = "3.20" }
 variable "OPAM_VERSION" { default = "2.3.0" }
 variable "OCAML_VERSION" { default = "5.3.0" }
 variable "GCLOUD_VERSION" { default = "543.0.0" }
-
-# npm registry configuration, set in GitLab CI/CD (used by e2etest).
-variable "NPM_REGISTRY_DOMAIN" { default = "" }
-variable "NPM_REGISTRY" { default = "" }
 
 # Image labels, set by the CI job.
 variable "CI_PIPELINE_ID" { default = "" }
@@ -67,11 +62,21 @@ variable "CI_JOB_URL" { default = "" }
 variable "CI_COMMIT_SHA" { default = "" }
 
 # ---------------------------------------------------------------------------
-# Common base (not built directly)
+# Common base (not built directly): one Dockerfile, one shared cache, shared
+# args. Each image target below just selects its stage via [target].
 # ---------------------------------------------------------------------------
 
 target "_common" {
-  context = "."
+  context    = "."
+  dockerfile = "images/ci/Dockerfile.ci"
+  cache-from = cache_from()
+  cache-to   = cache_to()
+  args = {
+    BUILD_IMAGE   = "alpine:${ALPINE_VERSION}"
+    GCLOUD_VERSION = "${GCLOUD_VERSION}"
+    OPAM_VERSION  = "${OPAM_VERSION}"
+    OCAML_VERSION = "${OCAML_VERSION}"
+  }
   labels = {
     "com.tezos.build-pipeline-id"    = CI_PIPELINE_ID
     "com.tezos.build-pipeline-url"   = CI_PIPELINE_URL
@@ -82,101 +87,31 @@ target "_common" {
 }
 
 # ---------------------------------------------------------------------------
-# Targets
+# Targets (stages of images/ci/Dockerfile.ci)
 # ---------------------------------------------------------------------------
 
 target "runtime" {
-  inherits   = ["_common"]
-  cache-from = cache_from("runtime")
-  cache-to   = cache_to("runtime")
-  dockerfile = "images/ci/Dockerfile.runtime"
-  tags       = ["${REGISTRY}/alpine-runtime:${TAG}"]
-  args = {
-    BUILD_IMAGE = "alpine:${ALPINE_VERSION}"
-  }
+  inherits = ["_common"]
+  target   = "runtime"
+  tags     = ["${REGISTRY}/alpine-runtime:${TAG}"]
 }
 
 target "monitoring" {
-  inherits   = ["_common"]
-  cache-from = cache_from("monitoring")
-  cache-to   = cache_to("monitoring")
-  dockerfile = "images/ci/Dockerfile.monitoring"
-  tags       = ["${REGISTRY}/alpine-monitoring:${TAG}"]
-  contexts = {
-    runtime = "target:runtime"
-  }
-  args = {
-    GCLOUD_VERSION = "${GCLOUD_VERSION}"
-  }
+  inherits = ["_common"]
+  target   = "monitoring"
+  tags     = ["${REGISTRY}/alpine-monitoring:${TAG}"]
 }
 
 target "prebuild" {
-  inherits   = ["_common"]
-  cache-from = cache_from("prebuild")
-  cache-to   = cache_to("prebuild")
-  dockerfile = "images/ci/Dockerfile.prebuild"
-  tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
-  contexts = {
-    monitoring = "target:monitoring"
-  }
-  args = {
-    OPAM_VERSION  = "${OPAM_VERSION}"
-    OCAML_VERSION = "${OCAML_VERSION}"
-  }
+  inherits = ["_common"]
+  target   = "prebuild"
+  tags     = ["${REGISTRY}/alpine-prebuild:${TAG}"]
 }
 
 target "build" {
-  inherits   = ["_common"]
-  cache-from = cache_from("build")
-  cache-to   = cache_to("build")
-  dockerfile = "images/ci/Dockerfile.build"
-  tags       = ["${REGISTRY}/alpine-build:${TAG}"]
-  contexts = {
-    prebuild = "target:prebuild"
-  }
-}
-
-target "test" {
-  inherits   = ["_common"]
-  cache-from = cache_from("test")
-  cache-to   = cache_to("test")
-  dockerfile = "images/ci/Dockerfile.test"
-  tags       = ["${REGISTRY}/alpine-test:${TAG}"]
-  contexts = {
-    build = "target:build"
-  }
-}
-
-target "release-page" {
-  inherits   = ["_common"]
-  cache-from = cache_from("release-page")
-  cache-to   = cache_to("release-page")
-  dockerfile = "images/ci/Dockerfile.release-page"
-  tags       = ["${REGISTRY}/alpine-release-page:${TAG}"]
-  contexts = {
-    prebuild = "target:prebuild"
-  }
-}
-
-target "e2etest" {
-  inherits   = ["_common"]
-  cache-from = cache_from("e2etest")
-  cache-to   = cache_to("e2etest")
-  dockerfile = "images/ci/Dockerfile.e2etest"
-  tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
-  # The "npm ci" step mounts this secret to authenticate against the private
-  # npm registry. /tmp/npm_token.txt is created by docker_initialize.sh
-  # (-> docker_registry_auth.sh) in the build job's before_script.
-  secret = ["id=npm_token,src=/tmp/npm_token.txt"]
-  contexts = {
-    monitoring = "target:monitoring"
-    build      = "target:build"
-  }
-  args = {
-    OCAML_VERSION       = "${OCAML_VERSION}"
-    NPM_REGISTRY_DOMAIN = "${NPM_REGISTRY_DOMAIN}"
-    NPM_REGISTRY        = "${NPM_REGISTRY}"
-  }
+  inherits = ["_common"]
+  target   = "build"
+  tags     = ["${REGISTRY}/alpine-build:${TAG}"]
 }
 
 # ---------------------------------------------------------------------------
@@ -184,8 +119,5 @@ target "e2etest" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  targets = [
-    "runtime", "monitoring", "prebuild", "build", "release-page", "test",
-    "e2etest",
-  ]
+  targets = ["runtime", "monitoring", "prebuild", "build"]
 }
