@@ -86,6 +86,46 @@ it or explicitly deciding against it.
   absent from the penalty decision, so the PoC is correct with the current
   `= n` placeholder. This is a model-clarity cleanup, not a behavioural fix.
 
+## 2. `number_of_shards` is a shitty parameter — it makes two reward/participation calculations wrong
+
+- **Motivated by:** [new-dal-parameters.md](new-dal-parameters.md) (`number_of_shards`
+  becomes *derived* under ZODA; "don't bake a fixed `number_of_shards` into
+  types") and [availability-accounting.md](availability-accounting.md) ("use the
+  direct stake weight, **not** `delegate_to_shard_count`").
+- **Current state:** `number_of_shards` survives only as a **KZG-shaped on-chain
+  constant** (`constants_parametric_repr.cryptobox_parameters`). It has **no
+  cryptographic meaning in ZODA** (the geometry is derived from `(n, ρ)`; the
+  atomic unit is a whole line, count `m = n/ρ` per dimension), and the node ignores
+  it (`l1_tracker.ml`). Its committee use is **dead code**: `Baking.delegate_to_shard_count`
+  (`baking.ml:329`, the `number_of_shards`-slot stake sampler) is exported but has
+  **no caller** — committee membership is actually driven by the ZODA line-count
+  assignment (`main.ml:123` → `Dal.Committee.delegate_to_line_count`, floor-1 per
+  positive stake), which is correct and design-conformant.
+- **The bug:** `number_of_shards` is still live on the **reward / participation**
+  path, where it is now a **wrong unit**. The number of attested "shards" is
+  tallied as ZODA **line counts** (`m ≈ 1024` per dimension at the default
+  geometry), but the two reward functions still scale by the KZG constant
+  (`number_of_shards = 512` default):
+  - `delegate_rewards.ml:121` — `Dal_attesting_reward_per_shard = rewards /
+    number_of_shards`: the per-shard reward is divided by 512 while the thing being
+    rewarded is counted in lines (~1024). The reward-per-unit is off by the
+    `line_count / number_of_shards` ratio.
+  - `delegate_missed_attestations_storage.ml:78` (`expected_dal_shards_per_slot_for_given_active_stake`,
+    body at `:83-89`, consumed at `:432`) — `expected = (active_stake/total_stake)
+    · number_of_shards · blocks_per_cycle`: the *expected* participation is computed
+    against 512, but *actual* participation is counted in line units, so the
+    expected/actual comparison that drives participation rewards/penalties compares
+    two different units.
+  Both computations are therefore **numerically wrong** as long as `number_of_shards
+  != line_count`, i.e. essentially always at realistic parameters.
+- **Fix (M4, the KZG→ZODA constants-shape flip — see
+  [implementation-plan.md](implementation-plan.md) ~:732):** delete
+  `Baking.delegate_to_shard_count` (dead), drop `number_of_shards` from
+  `cryptobox_parameters`, and re-base both reward formulas on the actual ZODA unit
+  (assigned line count, or direct stake — an incentive-model decision, not a
+  mechanical rename). Until then the DAL reward/penalty numbers should be treated as
+  **not trustworthy**.
+
 ---
 
 ## Tracked elsewhere (not duplicated here)
