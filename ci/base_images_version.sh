@@ -17,4 +17,4 @@
 ## Version tag shared by all base images (built together by the
 ## [base_images.daily] pipeline). Current version created by
 ## https://gitlab.com/tezos/tezos/-/pipelines/2690710152 (commit 73a6a3d6).
-export base_images_tag=master-73a6a3d6
+export base_images_tag=master-deadbeef
