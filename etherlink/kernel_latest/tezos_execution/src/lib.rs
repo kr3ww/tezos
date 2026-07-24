@@ -681,8 +681,8 @@ where
                     },
                 )?);
                 let dest_contract = contract_from_address(destination_address.hash)?;
-                let value =
-                    param.into_micheline_optimized_legacy(&parser.arena, tc_ctx.gas())?;
+                let value = std::rc::Rc::unwrap_or_clone(param)
+                    .into_micheline_optimized_legacy(&parser.arena, tc_ctx.gas())?;
                 let encoded_value = value.encode(tc_ctx.gas())?.map_err(|e| {
                     TransferError::MichelineSerializationError(e.to_string())
                 })?;
@@ -777,6 +777,7 @@ where
                 address,
             }) => {
                 let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
+                let storage = std::rc::Rc::unwrap_or_clone(storage);
                 let encode_err = |e: tezos_data_encoding::enc::BinError| {
                     ApplyOperationError::Origination(
                         OriginationError::MichelineSerializationError(e.to_string()),
@@ -851,7 +852,7 @@ where
                     ApplyOperationError::EmitMichelineSerializationError(e.to_string())
                 };
                 let payload = Some(
-                    value
+                    std::rc::Rc::unwrap_or_clone(value)
                         .into_micheline_optimized_legacy(&parser.arena, tc_ctx.gas())?
                         .encode(tc_ctx.gas())?
                         .map_err(emit_err)?

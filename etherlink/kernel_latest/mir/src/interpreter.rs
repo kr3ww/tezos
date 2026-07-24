@@ -3083,7 +3083,7 @@ fn interpret_one<'a>(
             stack.push(V::Bool(key.verify_signature(&sig, &msg).unwrap_or(false)));
         }
         I::TransferTokens => {
-            let param = pop!();
+            let param = pop_rc!();
             let mutez_amount = pop!(V::Mutez);
             let contract_address = pop!(V::Contract);
             let counter = fresh_operation_counter(ctx)?;
@@ -3438,7 +3438,7 @@ fn interpret_one<'a>(
         }
         I::Emit { tag, arg_ty } => {
             let counter = fresh_operation_counter(ctx)?;
-            let emit_val = pop!();
+            let emit_val = pop_rc!();
             ctx.gas().consume(interpret_cost::EMIT)?;
             stack.push(TypedValue::new_operation(
                 Operation::Emit(Emit {
@@ -3507,7 +3507,7 @@ fn interpret_one<'a>(
                 })
                 .transpose()?;
             let amount = pop!(V::Mutez);
-            let storage = pop!();
+            let storage = pop_rc!();
             let origination_counter = ctx.origination_counter();
             let address =
                 compute_contract_address(ctx.operation_group_hash(), origination_counter);
@@ -7385,7 +7385,7 @@ mod interpreter_tests {
     #[test]
     fn transfer_tokens() {
         let tt = super::TransferTokens {
-            param: TypedValue::nat(42),
+            param: TypedValue::nat(42).into(),
             destination_address: addr::Address::try_from(
                 "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw",
             )
@@ -7395,7 +7395,7 @@ mod interpreter_tests {
         let stk = &mut stk![
             V::Contract(tt.destination_address.clone()),
             V::Mutez(tt.amount),
-            tt.param.clone()
+            (*tt.param).clone()
         ];
         let ctx = &mut Ctx::default();
         ctx.set_operation_counter(100);
@@ -9024,7 +9024,7 @@ mod interpreter_tests {
             stk![TypedValue::new_operation(
                 Operation::Emit(super::Emit {
                     tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
-                    value: TypedValue::nat(20),
+                    value: TypedValue::nat(20).into(),
                     arg_ty: Left(Type::Nat)
                 }),
                 100
@@ -9059,7 +9059,7 @@ mod interpreter_tests {
             stk![TypedValue::new_operation(
                 Operation::Emit(super::Emit {
                     tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
-                    value: TypedValue::nat(20),
+                    value: TypedValue::nat(20).into(),
                     arg_ty: Or::Right(emit_type_mich)
                 }),
                 100
@@ -10208,7 +10208,7 @@ mod interpreter_tests {
             Operation::CreateContract(super::CreateContract {
                 delegate: None,
                 amount: 100,
-                storage: TypedValue::Unit,
+                storage: TypedValue::Unit.into(),
                 code: Rc::new(cs.clone()),
                 micheline_code: &cs_mich,
                 address: ContractKt1Hash::try_from(expected_addr).unwrap(),

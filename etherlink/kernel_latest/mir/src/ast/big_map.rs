@@ -752,14 +752,14 @@ impl<'a> TypedValue<'a> {
             }
             Operation(op) => match &mut op.as_mut().operation {
                 crate::ast::Operation::TransferTokens(t) => {
-                    t.param.for_each_big_map_mut(f)
+                    Rc::make_mut(&mut t.param).for_each_big_map_mut(f)
                 }
                 crate::ast::Operation::SetDelegate(_) => {}
                 crate::ast::Operation::Emit(_) => {
                     // Can contain only pushable values, thus no big maps
                 }
                 crate::ast::Operation::CreateContract(cc) => {
-                    cc.storage.for_each_big_map_mut(f)
+                    Rc::make_mut(&mut cc.storage).for_each_big_map_mut(f)
                 }
             },
         }

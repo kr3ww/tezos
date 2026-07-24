@@ -13,8 +13,8 @@ use tezos_crypto_rs::{hash::ContractKt1Hash, public_key_hash::PublicKeyHash};
 /// instruction.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct TransferTokens<'a> {
-    /// Transfer parameter.
-    pub param: TypedValue<'a>,
+    /// Transfer parameter. Shared so building the operation does not copy it.
+    pub param: Rc<TypedValue<'a>>,
     /// Transfer destination.
     pub destination_address: Address,
     /// Transfer amount.
@@ -30,8 +30,8 @@ pub struct SetDelegate(pub Option<PublicKeyHash>);
 pub struct Emit<'a> {
     /// Event tag.
     pub tag: Option<FieldAnnotation<'a>>,
-    /// Event value.
-    pub value: TypedValue<'a>,
+    /// Event value. Shared so building the operation does not copy it.
+    pub value: Rc<TypedValue<'a>>,
 
     /// Event type.
     ///
@@ -53,8 +53,9 @@ pub struct CreateContract<'a> {
     pub delegate: Option<PublicKeyHash>,
     /// Contract's inital balance.
     pub amount: i64,
-    /// Contract's initial storage.
-    pub storage: TypedValue<'a>,
+    /// Contract's initial storage. Shared so building the operation does not
+    /// copy it.
+    pub storage: Rc<TypedValue<'a>>,
     /// Contract's typechecked code.
     pub code: Rc<ContractScript<'a>>,
     /// Raw [Micheline] representation of the contract's code. The operation

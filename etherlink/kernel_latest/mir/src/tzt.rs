@@ -192,7 +192,7 @@ fn typecheck_tzt_operation<'a>(
             Ok(TypedValue::new_operation(
                 Operation::Emit(Emit {
                     tag,
-                    value: tc_value,
+                    value: tc_value.into(),
                     arg_ty: Or::Left(arg_ty),
                 }),
                 // The operation counter is dropped when an operation is
