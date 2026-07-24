@@ -814,12 +814,17 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
       in
       repeat_publish (offset + 1))
   in
+  let reconstructions_start_time = Unix.gettimeofday () in
   let* () = repeat_publish 0 in
   (* We bake one block so that the last publish operation becomes final, and
        therefore all reconstructions have started. *)
   let* () = bake_for client in
   Log.info "Waiting for finished reconstruction events" ;
   let* () = Lwt.join wait_for_reconstruction_promises in
+  Log.info
+    "All %d reconstructions completed in %.3fs total"
+    (List.length wait_for_reconstruction_promises)
+    (Unix.gettimeofday () -. reconstructions_start_time) ;
   Log.info "Waiting for shard receipt events" ;
   let* () = Lwt.join wait_for_shards_promises in
 

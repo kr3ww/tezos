@@ -696,6 +696,30 @@ module Dal_RPC = struct
     make ~query_string GET ["p2p"; "gossipsub"; "topics"; "peers"] (fun json ->
         JSON.(json |> as_list |> List.map as_topic_and_peers))
 
+  let get_mesh ?slot_index ?delegate () =
+    let open JSON in
+    let query_string =
+      (match slot_index with
+      | None -> []
+      | Some slot_index -> [("slot_index", string_of_int slot_index)])
+      @ match delegate with None -> [] | Some pkh -> [("delegate", pkh)]
+    in
+    let as_topic json =
+      let topic_slot_index = get "slot_index" json |> as_int in
+      let topic_pkh = get "pkh" json |> as_string in
+      {topic_slot_index; topic_pkh}
+    in
+    let as_topic_and_peers json =
+      let topic = get "topic" json |> as_topic in
+      let peers =
+        get "peers" json |> as_list
+        |> List.map (fun x -> x |-> "peer_id" |> as_string)
+      in
+      (topic, peers)
+    in
+    make ~query_string GET ["p2p"; "gossipsub"; "mesh"] (fun json ->
+        JSON.(json |> as_list |> List.map as_topic_and_peers))
+
   let get_slot_indexes_peers ?(all = false) () =
     let open JSON in
     let query_string = if all then [("all", "true")] else [] in

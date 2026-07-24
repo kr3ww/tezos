@@ -421,6 +421,15 @@ module RPC : sig
   val get_topics_peers :
     ?all:bool -> unit -> (topic * string list) list RPC_core.t
 
+  (** Call RPC "GET /p2p/gossipsub/mesh" to list, for each topic, the peers
+      currently in this node's gossipsub mesh for that topic. Can be
+      filtered by [slot_index] and/or [delegate] (pkh). *)
+  val get_mesh :
+    ?slot_index:int ->
+    ?delegate:string ->
+    unit ->
+    (topic * string list) list RPC_core.t
+
   (** Call RPC "GET /p2p/gossipsub/slot_indexes/peers" to list the peers on each
       slot index part of a subscribed topic. If [all] is [true] (the default is
       [false]) then list the peers on each known topic (not only the subscribed
