@@ -43,6 +43,14 @@ module Event = struct
       ~level:Error
       ()
 
+  let production_lock_set =
+    declare_0
+      ~section
+      ~name:"block_producer_lock_set"
+      ~msg:"block production has been locked"
+      ~level:Notice
+      ()
+
   let transaction_rejected =
     declare_2
       ~section
@@ -91,6 +99,9 @@ let started () = Internal_event.Simple.emit Event.started ()
 let shutdown () = Internal_event.Simple.emit Event.shutdown ()
 
 let production_locked () = Internal_event.Simple.emit Event.production_locked ()
+
+let production_lock_set () =
+  Internal_event.Simple.emit Event.production_lock_set ()
 
 let transaction_rejected tx_hash error =
   Internal_event.Simple.emit Event.transaction_rejected (tx_hash, error)

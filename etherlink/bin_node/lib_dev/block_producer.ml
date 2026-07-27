@@ -998,8 +998,10 @@ module Handlers = struct
               return selected_txns_hashes)
     | Request.Lock_block_production ->
         protect @@ fun () ->
+        let open Lwt_result_syntax in
         state.locked <- true ;
-        Lwt_result_syntax.return_unit
+        let*! () = Block_producer_events.production_lock_set () in
+        return_unit
     | Request.Unlock_block_production ->
         protect @@ fun () ->
         state.locked <- false ;
