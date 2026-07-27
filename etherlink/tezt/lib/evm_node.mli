@@ -385,6 +385,12 @@ val wait_for_finished_exporting_snapshot : ?timeout:float -> t -> string Lwt.t
 
 val wait_for_block_producer_locked : ?timeout:float -> t -> unit Lwt.t
 
+(** [wait_for_block_production_lock_set ?timeout evm_node] waits for the block
+    producer to actually set its production lock (as opposed to
+    {!wait_for_block_producer_locked}, which only fires when a production attempt
+    is refused because the lock is already set). *)
+val wait_for_block_production_lock_set : ?timeout:float -> t -> unit Lwt.t
+
 val wait_for_block_producer_tx_injected : ?timeout:float -> t -> string Lwt.t
 
 val wait_for_retrying_connect : ?timeout:float -> t -> unit Lwt.t

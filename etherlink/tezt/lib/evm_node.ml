@@ -610,6 +610,10 @@ let wait_for_block_producer_locked ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"block_producer_locked.v0"
   @@ Fun.const (Some ())
 
+let wait_for_block_production_lock_set ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"block_producer_lock_set.v0"
+  @@ Fun.const (Some ())
+
 let wait_for_block_producer_tx_injected ?timeout evm_node =
   wait_for_event
     ?timeout

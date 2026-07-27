@@ -1182,11 +1182,21 @@ let test_sequencer_too_ahead =
   @@ fun {sequencer; sc_rollup_node; client; sc_rollup_address; _} _protocol ->
   let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
   let* () = Sc_rollup_node.terminate sc_rollup_node in
+  (* The block producer is locked asynchronously by the blueprint publisher once
+     it has witnessed more than [max_blueprints_ahead] blueprints ahead of the
+     rollup node. This lock is not synchronized with the [produce_block] RPC, so
+     we register a listener for the lock event *before* producing to avoid racing
+     the first production that must fail. *)
+  let wait_for_lock = Evm_node.wait_for_block_production_lock_set sequencer in
   let* () =
     repeat (max_blueprints_ahead + 1) (fun () ->
         let*@ _ = produce_block sequencer in
         unit)
   in
+  (* Wait for the lock to actually be set before attempting a production that
+     must fail: attempting it too early would produce an extra (empty) block
+     since forced production creates an empty block when unlocked. *)
+  let* () = wait_for_lock in
   let* () =
     (* Failing as the block_producer is locked. *)
     let*@? _ = produce_block sequencer in
