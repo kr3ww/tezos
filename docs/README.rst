@@ -2,8 +2,20 @@
 Documenting
 ***********
 
-This documentation is available online at :doc:`https://octez.tezos.com/docs/ <./index>`,
-and always up to date with branch ``master`` on `GitLab <https://gitlab.com/tezos/tezos>`_.
+This documentation is available online at :doc:`https://octez.tezos.com/docs/ <./index>`.
+The website is multi-version:
+
++ ``docs/`` (the default) documents the latest stable Octez release;
++ ``docs/master/`` is always up to date with branch ``master`` on `GitLab <https://gitlab.com/tezos/tezos>`_;
++ ``docs/vX/`` documents the latest minor release of the Octez major version X, and ``docs/vX.Y-rcN/`` (or ``-betaN``) a prerelease;
++ a version dropdown in the sidebar (fed by ``docs/switcher.json``) allows switching between them.
+
+The master documentation is published by the scheduled ``documentation.update``
+CI pipeline; the documentation of a release is published by its release tag
+pipeline (see ``scripts/ci/doc_publish.sh``). Changes to the website layout or
+to the publication scripts can be tested with the scheduled
+``documentation.staging`` pipeline and with test release pipelines, which
+publish to a staging bucket instead of the production website.
 
 Building the documentation
 ==========================
