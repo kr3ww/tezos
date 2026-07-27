@@ -176,9 +176,22 @@ let job_docgen =
    HTML: the base URL of the tree the build is published under (canonical
    links, sitemap) and the URL of the switcher.json file that feeds the
    version dropdown (which differs between the production website and the
-   staging bucket). Both have production defaults in docs/conf.py. *)
+   staging bucket). Both have production defaults in docs/conf.py.
+
+   The [`artifact] target is for builds that are reviewed through the GitLab
+   artifact browser (merge request pipelines): the switcher URL points to a
+   switcher.json generated inside the job's own artifacts (see
+   scripts/ci/doc_artifact_switcher.sh), which is same-origin with the
+   artifact pages, so the version dropdown works in the preview without any
+   CORS configuration. *)
 let build_target_variables = function
   | `prod_root -> []
+  | `artifact ->
+      [
+        ( "OCTEZ_DOCS_SWITCHER_URL",
+          "https://${CI_PROJECT_NAMESPACE}.gitlab.io/-/${CI_PROJECT_NAME}/-/jobs/${CI_JOB_ID}/artifacts/docs/_build/switcher.json"
+        );
+      ]
   | `prod_master ->
       [("OCTEZ_DOCS_BASEURL", "https://octez.tezos.com/docs/master/")]
   | `staging_root ->
@@ -221,12 +234,16 @@ let job_build_all =
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
          ["docs/_build/"])
     ~script:
-      [
-        "eval $(opam env)";
-        ". $HOME/.venv/bin/activate";
-        "make -C docs -j sphinx";
-        "make -C docs -j _build/octezdoc.txt";
-      ]
+      ([
+         "eval $(opam env)";
+         ". $HOME/.venv/bin/activate";
+         "make -C docs -j sphinx";
+         "make -C docs -j _build/octezdoc.txt";
+       ]
+      @
+      match target with
+      | `artifact -> ["./scripts/ci/doc_artifact_switcher.sh"]
+      | _ -> [])
 
 let job_linkcheck =
   Cacio.parameterize @@ fun mode ->
@@ -242,7 +259,11 @@ let job_linkcheck =
       [
         (Artifacts, job_manuals);
         (Artifacts, job_docgen);
-        (Artifacts, job_build_all mode `prod_root);
+        (* [`artifact]: linkcheck only runs in merge request and daily
+           pipelines, whose build_all instance is the artifact-preview
+           one (both jobs must reference the same instance to appear in
+           the same pipeline). *)
+        (Artifacts, job_build_all mode `artifact);
       ]
     ~allow_failure:Yes
     ~script:
@@ -368,7 +389,7 @@ let register () =
     [
       (Immediate, job_rst_check);
       (Auto, job_install_python `debian_trixie `current_branch);
-      (Auto, job_build_all `lite `prod_root);
+      (Auto, job_build_all `lite `artifact);
       (Manual, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline
@@ -379,7 +400,7 @@ let register () =
       (Auto, job_install_python `ubuntu_22_04 `master);
       (Auto, job_install_python `ubuntu_24_04 `master);
       (Auto, job_install_python `debian_trixie `master);
-      (Auto, job_build_all `lite `prod_root);
+      (Auto, job_build_all `lite `artifact);
       (Auto, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline

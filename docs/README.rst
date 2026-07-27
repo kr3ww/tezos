@@ -36,6 +36,11 @@ If you cannot wait for the whole CI to finish, the artifacts are not yet exposed
 
 In both cases, visualize file ``docs/_build/index.html``.
 
+The artifact preview is self-contained: the version dropdown of the pages is
+fed by a ``switcher.json`` generated inside the artifacts themselves (listing
+this build and the trees of the production website), so it also works when
+browsing the artifacts.
+
 Building the documentation locally
 ----------------------------------
 
