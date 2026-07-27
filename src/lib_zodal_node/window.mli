@@ -53,7 +53,7 @@ val line_retention : attestation_lag:int -> int32
     profile-dependent, mirroring the KZG node's
     [get_attested_data_default_store_period]: an operator keeps them for the whole
     refutation window with slack ([2 * refutation_game_period]); every other
-    profile keeps only the flat [shard_retention_period] (also the fallback when
+    profile keeps only the flat [line_retention_period] (also the fallback when
     [refutation_game_period] is [None]). Clamped to at least the attestation
     window. *)
 val attested_data_retention :

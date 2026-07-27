@@ -58,7 +58,7 @@ let validation_slack = 4
    {!attested_data_retention} below and applies to the durable slot payloads and
    skip-list cells, which an operator reconstructs/re-encodes from long after the
    lines are gone. *)
-let shard_retention_period = 150
+let line_retention_period = 150
 
 (* How many levels of publication bundles to retain for line verification. A
    bundle is only useful while its slot's lines are still gossip-acceptable, so
@@ -70,10 +70,10 @@ let bundle_retention ~attestation_lag =
   Int32.of_int (attestation_lag + validation_slack)
 
 (* How many levels of a slot's lines the on-disk store retains before pruning
-   (see [shard_retention_period]). Clamped to at least [bundle_retention] so a
+   (see [line_retention_period]). Clamped to at least [bundle_retention] so a
    slot's lines are never pruned while its verification bundle is still kept. *)
 let line_retention ~attestation_lag =
-  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
+  Int32.of_int (max (attestation_lag + validation_slack) line_retention_period)
 
 (* How many finalized levels of {e refutation-serving} data the node keeps: the
    confirmed-slots skip-list cells (layer (b), {!Skip_list_cell_store}) and the
@@ -88,7 +88,7 @@ let line_retention ~attestation_lag =
      ([challenge_window + commitment_period + dal_attested_slots_validity_lag],
      learned from L1 at startup, {!L1_tracker.dal_constants.refutation_game_period});
    - every other profile (observer, attester, bootstrap — which does not defend a
-     game) keeps only the flat [shard_retention_period] (KZG shard parity), also the
+     game) keeps only the flat [line_retention_period] (KZG shard parity), also the
      fallback when the smart-rollup constants were unreadable
      ([refutation_game_period = None]).
 
@@ -99,7 +99,7 @@ let attested_data_retention ~attestation_lag ~has_operator
   let levels =
     match (has_operator, refutation_game_period) with
     | true, Some period -> max (2 * period) (attestation_lag + validation_slack)
-    | true, None | false, _ -> shard_retention_period
+    | true, None | false, _ -> line_retention_period
   in
   Int32.of_int levels
 

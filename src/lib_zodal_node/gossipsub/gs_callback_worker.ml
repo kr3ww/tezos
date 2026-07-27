@@ -95,7 +95,7 @@ module P2p_callback_worker = struct
      advertised peer is not reachable or is not responding, we might block
      until connection timeout is reached (we observed a timeout of 10
      seconds in some case). Blocking here means that processing of other
-     messages from p2p_output_stream (including shards propagation) will
+     messages from p2p_output_stream (including line propagation) will
      be delayed. *)
     Lwt.dont_wait
       (fun () ->
