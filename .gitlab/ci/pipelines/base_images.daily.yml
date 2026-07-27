@@ -91,6 +91,7 @@ images.alpine-ci-all:amd64:
   - ./scripts/ci/docker_initialize.sh
   - docker buildx create --driver docker-container --use --name tezos
   - docker buildx bake --allow=fs.read=/tmp/npm_token.txt --push --set "*.platform=linux/amd64"
+    $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi)
     -f images/ci/ci-images.hcl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -98,6 +99,8 @@ images.alpine-ci-all:amd64:
   services:
   - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   variables:
+    CACHE_TAG: ${CI_COMMIT_REF_SLUG}-amd64-cache
+    CACHE_TAG_FALLBACK: master-ci-images-amd64-cache
     DOCKER_VERSION: 28.5.1
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
     TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-amd64
@@ -124,6 +127,7 @@ images.alpine-ci-all:arm64:
   - ./scripts/ci/docker_initialize.sh
   - docker buildx create --driver docker-container --use --name tezos
   - docker buildx bake --allow=fs.read=/tmp/npm_token.txt --push --set "*.platform=linux/arm64"
+    $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi)
     -f images/ci/ci-images.hcl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -131,6 +135,8 @@ images.alpine-ci-all:arm64:
   services:
   - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   variables:
+    CACHE_TAG: ${CI_COMMIT_REF_SLUG}-arm64-cache
+    CACHE_TAG_FALLBACK: master-ci-images-arm64-cache
     DOCKER_VERSION: 28.5.1
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
     TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-arm64

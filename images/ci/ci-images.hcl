@@ -21,6 +21,34 @@
 variable "REGISTRY" { default = "" }
 variable "TAG" { default = "latest" }
 
+# Registry layer-cache tags, set by the CI job. When empty (e.g. local
+# builds), no registry cache is read or written.
+#
+# CACHE_TAG is the per-branch/per-arch cache: read as cache-from and
+# refreshed as cache-to on every build. CACHE_TAG_FALLBACK is read-only;
+# it points to the cache refreshed by the scheduled [base_images.daily]
+# pipeline on the protected 'master-ci-images' branch. That pipeline runs
+# with DOCKER_FORCE_BUILD=true (--no-cache), which ignores cache-from but
+# still exports cache-to — so the fallback cache is rebuilt from scratch
+# daily and everyone else starts from fresh layers.
+variable "CACHE_TAG" { default = "" }
+variable "CACHE_TAG_FALLBACK" { default = "" }
+
+# mode=max also exports the layers of intermediate stages (monitoring and
+# e2etest are multi-stage), not just the final stage.
+function "cache_from" {
+  params = [image]
+  result = concat(
+    CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG}"],
+    CACHE_TAG_FALLBACK == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG_FALLBACK}"],
+  )
+}
+
+function "cache_to" {
+  params = [image]
+  result = CACHE_TAG == "" ? [] : ["type=registry,ref=${REGISTRY}/alpine-${image}:${CACHE_TAG},mode=max"]
+}
+
 # Versions (defaults kept in sync with scripts/version.sh).
 variable "ALPINE_VERSION" { default = "3.20" }
 variable "OPAM_VERSION" { default = "2.3.0" }
@@ -59,6 +87,8 @@ target "_common" {
 
 target "runtime" {
   inherits   = ["_common"]
+  cache-from = cache_from("runtime")
+  cache-to   = cache_to("runtime")
   dockerfile = "images/ci/Dockerfile.runtime"
   tags       = ["${REGISTRY}/alpine-runtime:${TAG}"]
   args = {
@@ -68,6 +98,8 @@ target "runtime" {
 
 target "monitoring" {
   inherits   = ["_common"]
+  cache-from = cache_from("monitoring")
+  cache-to   = cache_to("monitoring")
   dockerfile = "images/ci/Dockerfile.monitoring"
   tags       = ["${REGISTRY}/alpine-monitoring:${TAG}"]
   contexts = {
@@ -80,6 +112,8 @@ target "monitoring" {
 
 target "prebuild" {
   inherits   = ["_common"]
+  cache-from = cache_from("prebuild")
+  cache-to   = cache_to("prebuild")
   dockerfile = "images/ci/Dockerfile.prebuild"
   tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
   contexts = {
@@ -93,6 +127,8 @@ target "prebuild" {
 
 target "build" {
   inherits   = ["_common"]
+  cache-from = cache_from("build")
+  cache-to   = cache_to("build")
   dockerfile = "images/ci/Dockerfile.build"
   tags       = ["${REGISTRY}/alpine-build:${TAG}"]
   contexts = {
@@ -102,6 +138,8 @@ target "build" {
 
 target "test" {
   inherits   = ["_common"]
+  cache-from = cache_from("test")
+  cache-to   = cache_to("test")
   dockerfile = "images/ci/Dockerfile.test"
   tags       = ["${REGISTRY}/alpine-test:${TAG}"]
   contexts = {
@@ -111,6 +149,8 @@ target "test" {
 
 target "release-page" {
   inherits   = ["_common"]
+  cache-from = cache_from("release-page")
+  cache-to   = cache_to("release-page")
   dockerfile = "images/ci/Dockerfile.release-page"
   tags       = ["${REGISTRY}/alpine-release-page:${TAG}"]
   contexts = {
@@ -120,6 +160,8 @@ target "release-page" {
 
 target "e2etest" {
   inherits   = ["_common"]
+  cache-from = cache_from("e2etest")
+  cache-to   = cache_to("e2etest")
   dockerfile = "images/ci/Dockerfile.e2etest"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
   # The "npm ci" step mounts this secret to authenticate against the private
