@@ -606,6 +606,169 @@ enum Disposition {
     Apply,
 }
 
+/// One suspended batch of sibling internal operations, plus the bookkeeping
+/// needed to finalize the operation that emitted it.
+///
+/// This is the heap-allocated stand-in for what used to be a native stack
+/// frame of [`execute_internal_operations`]. A Michelson call chain (`KT1_a`
+/// calls `KT1_b` calls `KT1_c` ...) used to recurse through
+/// `execute_internal_operations` -> `transfer` -> `execute_internal_operations`,
+/// so its depth grew the wasm shadow stack — a fixed 1 MiB that cannot grow,
+/// and good for only a few hundred levels once the MIR interpreter frames are
+/// counted, while the per-operation gas limit affords well over a thousand.
+/// Nesting now grows this `Vec` on the heap instead, leaving gas as the only
+/// bound — as in L1, where `Apply.apply_internal_operations` loops over a queue
+/// rather than recursing.
+struct InternalOpFrame<'a> {
+    /// Operations still to execute at this nesting level, in emission order.
+    pending: std::vec::IntoIter<OperationInfo<'a>>,
+    /// The contract that emitted `pending`; the `sender` of their receipts.
+    sender: crate::account_storage::TezosOriginatedAccount,
+    /// Set once any sibling at this level has failed; every remaining sibling
+    /// is then reported as `Skipped`.
+    failed: bool,
+    /// The transfer whose subtree `pending` is; `None` for the batch handed to
+    /// [`execute_internal_operations`] by its caller.
+    parent: Option<PendingParent>,
+}
+
+/// A transfer whose receipt is already in `all_internal_receipts`, but only
+/// provisionally: reading `Applied` is subject to its internal-operation
+/// subtree running to completion. See [`settle_parent_transfer`].
+struct PendingParent {
+    /// Index of that receipt. It sits just before its children, so the flat
+    /// list is in DFS order.
+    receipt_at: usize,
+    /// `(pending, failed, backtracked)` CRAC list lengths captured before the
+    /// subtree ran; see [`splice_reentrant_crac_ops`].
+    crac_watermarks: (usize, usize, usize),
+}
+
+fn transfer_receipt(
+    content: TransferContent,
+    sender: Contract,
+    nonce: u16,
+    result: ContentResult<TransferContent>,
+) -> InternalOperationSum {
+    InternalOperationSum::Transfer(InternalContentWithMetadata {
+        content,
+        sender,
+        nonce,
+        result,
+    })
+}
+
+/// Drain the re-entrant CRAC ops accumulated while the operation whose receipt
+/// sits at `receipt_at` executed (a gateway leg that re-entered the Michelson
+/// runtime) and splice the synthetic frame in at `receipt_at + 1` — right after
+/// that operation and ahead of its inline children (e.g. the `%on_result`
+/// callback). The leg runs before the callback that consumes its payload, so
+/// the frame must precede it. Empty drain → no-op.
+fn splice_reentrant_crac_ops(
+    journal: &mut TezosXJournal,
+    all_internal_receipts: &mut Vec<TaggedInternalOp>,
+    receipt_at: usize,
+    (pending, failed, backtracked): (usize, usize, usize),
+) {
+    let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
+        journal,
+        pending,
+        failed,
+        backtracked,
+    );
+    let frame_at = receipt_at + 1;
+    all_internal_receipts.splice(
+        frame_at..frame_at,
+        reentrant_ops.into_iter().map(TaggedInternalOp::from_crac),
+    );
+}
+
+/// How the internal-operation subtree of a [`PendingParent`] ended.
+enum SubtreeEnd {
+    /// Every operation in it was dequeued; some may have failed receipts.
+    Drained,
+    /// Executing it raised, which the recursive version surfaced out of
+    /// `transfer` as `FailedToExecuteInternalOperation`.
+    Raised(ApplyOperationError),
+}
+
+/// Settle the provisional receipt of the transfer whose subtree just ended, and
+/// fail the batch that transfer belongs to if it did not stay `Applied`.
+///
+/// `stack`'s top must be the frame `parent` was dequeued from — its own subtree
+/// frame is already popped.
+fn settle_parent_transfer(
+    journal: &mut TezosXJournal,
+    all_internal_receipts: &mut Vec<TaggedInternalOp>,
+    stack: &mut [InternalOpFrame<'_>],
+    parent: PendingParent,
+    end: SubtreeEnd,
+) {
+    let PendingParent {
+        receipt_at,
+        crac_watermarks,
+    } = parent;
+    let applied = match end {
+        // A failure anywhere in the subtree leaves its *last* receipt
+        // non-applied — everything dequeued after a failure is `Skipped` — so
+        // the tail alone decides. Read before the CRAC splice below, as the
+        // recursive version did.
+        SubtreeEnd::Drained => {
+            let subtree_applied = all_internal_receipts
+                .get(receipt_at + 1..)
+                .and_then(|sub_ops| sub_ops.last())
+                .is_none_or(|t| t.op.is_applied());
+            if !subtree_applied {
+                if let Some(tagged) = all_internal_receipts.get_mut(receipt_at) {
+                    tagged.op.transform_result_backtrack();
+                }
+            }
+            subtree_applied
+        }
+        SubtreeEnd::Raised(err) => {
+            let err = TransferError::FailedToExecuteInternalOperation(err.to_string());
+            log!(Error, "Internal transfer failed: {err:?}");
+            if let Some(tagged) = all_internal_receipts.get_mut(receipt_at) {
+                if let InternalOperationSum::Transfer(transfer) = &mut tagged.op {
+                    transfer.result =
+                        ContentResult::Failed(ApplyOperationError::from(err).into());
+                }
+                // The transfer's own `TransferSuccess` and delegated storage
+                // cost are dropped on this path, exactly as they were when the
+                // error travelled out of `transfer` instead.
+                tagged.origin = InternalOpOrigin::Own {
+                    delegated_storage_cost: 0,
+                };
+            }
+            false
+        }
+    };
+    if !applied {
+        // The enclosing frame is always still on the stack: only the parent's
+        // own subtree frame was popped.
+        debug_assert!(
+            !stack.is_empty(),
+            "a pending parent always has an enclosing frame"
+        );
+        if let Some(frame) = stack.last_mut() {
+            frame.failed = true;
+        }
+    }
+    splice_reentrant_crac_ops(
+        journal,
+        all_internal_receipts,
+        receipt_at,
+        crac_watermarks,
+    );
+}
+
+/// Execute `internal_operations` and everything they transitively emit,
+/// appending their receipts to `all_internal_receipts` in DFS order.
+///
+/// Iterative by design: `stack` is the explicit DFS worklist that replaces what
+/// used to be native recursion through [`transfer`] — see [`InternalOpFrame`].
+/// Only [`transfer_step`] is reached from here, never [`transfer`], so the cycle
+/// is gone.
 #[allow(clippy::too_many_arguments)]
 fn execute_internal_operations<'a, Host>(
     tc_ctx: &mut TcCtx<'a, Host>,
@@ -621,10 +784,99 @@ fn execute_internal_operations<'a, Host>(
 where
     Host: StorageV1,
 {
-    let mut failed = None;
-    for (index, OperationInfo { operation, counter }) in
-        internal_operations.into_iter().enumerate()
-    {
+    let mut stack = vec![InternalOpFrame {
+        pending: internal_operations.collect::<Vec<_>>().into_iter(),
+        sender: sender_account.clone(),
+        failed: false,
+        parent: None,
+    }];
+    while let Some(frame) = stack.last_mut() {
+        let end = match execute_pending_operations(
+            tc_ctx,
+            operation_ctx,
+            registry,
+            journal,
+            frame,
+            parser,
+            all_internal_receipts,
+            nonce_counter,
+        ) {
+            // One of the operations emitted a batch of its own: run that first.
+            // The transfer that emitted it is settled when this frame comes
+            // back on top and drains.
+            Ok(Some(child)) => {
+                stack.push(child);
+                continue;
+            }
+            Ok(None) => SubtreeEnd::Drained,
+            // A block abort is never contained: it aborts everything.
+            Err(err @ ApplyOperationError::BlockAbort(_)) => return Err(err),
+            // Containment, one nesting level at a time, as in the recursive
+            // version: an error abandons the batch it was raised in, the
+            // transfer that emitted that batch is reported as `Failed`, and
+            // *its* siblings carry on (as `Skipped`).
+            Err(err) => SubtreeEnd::Raised(err),
+        };
+        let done = stack.pop();
+        debug_assert!(done.is_some(), "the finished frame is still on the stack");
+        match done.and_then(|frame| frame.parent) {
+            Some(parent) => settle_parent_transfer(
+                journal,
+                all_internal_receipts,
+                &mut stack,
+                parent,
+                end,
+            ),
+            // The outermost batch has no transfer to settle, and nobody here to
+            // contain an error raised in it.
+            None => match end {
+                SubtreeEnd::Drained => {}
+                SubtreeEnd::Raised(err) => return Err(err),
+            },
+        }
+    }
+    Ok(())
+}
+
+/// Execute the operations still pending in `frame`, appending a receipt per
+/// operation to `all_internal_receipts`, until either the batch drains
+/// (`Ok(None)`) or one of them is a transfer whose callee emitted internal
+/// operations of its own (`Ok(Some(child_frame))`).
+///
+/// Returning that batch instead of executing it here is what keeps a Michelson
+/// call chain off the native stack. The transfer's own receipt is already
+/// appended but only provisionally `Applied`; [`settle_parent_transfer`]
+/// revisits it once the returned frame has drained. `frame` keeps its iterator,
+/// so a later call resumes this batch where it left off.
+#[allow(clippy::too_many_arguments)]
+fn execute_pending_operations<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, Host>,
+    operation_ctx: &mut OperationCtx<'a>,
+    registry: &impl Registry,
+    journal: &mut TezosXJournal,
+    // The batch to execute: supplies each operation's `sender` and carries the
+    // `failed` short-circuit shared by its siblings.
+    frame: &mut InternalOpFrame<'a>,
+    parser: &'a Parser<'a>,
+    all_internal_receipts: &mut Vec<TaggedInternalOp>,
+    nonce_counter: &mut u16,
+) -> Result<Option<InternalOpFrame<'a>>, ApplyOperationError>
+where
+    Host: StorageV1,
+{
+    for OperationInfo { operation, counter } in frame.pending.by_ref() {
+        // Where this operation's own receipt, appended below, lands.
+        let receipt_at = all_internal_receipts.len();
+        // Watermarks for the CRAC drain. Everything pushed to the three CRAC
+        // lists between here and the drain belongs to this op's own re-entrant
+        // subtree. Splicing it at the parent site keeps DFS order rather than
+        // letting it reach the top-level merge with a smaller seq than its
+        // outer parent (would invert DFS — L2-1300).
+        let crac_watermarks = (
+            journal.michelson.pending_crac_receipts.len(),
+            journal.michelson.failed_crac_receipts.len(),
+            journal.michelson.backtracked_crac_receipts.len(),
+        );
         tc_ctx
             .operation_gas
             .consume(Cost::manager_operation())
@@ -646,30 +898,19 @@ where
         // is rejected (matching L1 `Internal_operation_replay`) instead
         // of being applied a second time under a fresh display nonce.
         let is_replay = !operation_ctx.applied_counters.insert(counter);
-        let receipts_before = all_internal_receipts.len();
-        // Watermarks for `drain_reentrant_crac_ops`. Execution is
-        // synchronous and stack-nested, so everything pushed to the three
-        // CRAC lists between here and the drain below is this op's own
-        // re-entrant subtree. Splicing it at the parent site keeps DFS
-        // order rather than letting it reach the top-level merge with a
-        // smaller seq than its outer parent (would invert DFS — L2-1300).
-        let pending_crac_receipts_before = journal.michelson.pending_crac_receipts.len();
-        let failed_crac_receipts_before = journal.michelson.failed_crac_receipts.len();
-        let backtracked_crac_receipts_before =
-            journal.michelson.backtracked_crac_receipts.len();
         // Resolve the disposition once: a prior failure short-circuits
         // every kind to `Skip`, a replayed counter to `Replay`, and a
         // replay also fails the enclosing operation. Only `Apply` needs
         // the per-kind logic below.
-        let disposition = if failed.is_some() {
+        let disposition = if frame.failed {
             Disposition::Skip
         } else if is_replay {
-            failed = Some(index);
+            frame.failed = true;
             Disposition::Replay
         } else {
             Disposition::Apply
         };
-        let (internal_receipt, delegated_storage_cost_delta) = match operation {
+        let subtree = match operation {
             mir::ast::Operation::TransferTokens(TransferTokens {
                 param,
                 destination_address,
@@ -694,13 +935,14 @@ where
                         value: encoded_value,
                     },
                 };
-                let (result, delegated_storage_cost_delta) = match disposition {
-                    Disposition::Skip => (ContentResult::Skipped, 0),
+                let (result, delegated_storage_cost_delta, subtree) = match disposition {
+                    Disposition::Skip => (ContentResult::Skipped, 0, None),
                     Disposition::Replay => (
                         ContentResult::Failed(
                             ApplyOperationError::InternalOperationReplay.into(),
                         ),
                         0,
+                        None,
                     ),
                     Disposition::Apply => {
                         // Internal-operation parameters were produced and
@@ -708,65 +950,58 @@ where
                         // execution, so they may legitimately reference
                         // big_maps it owns.
                         let allow_forged_lazy_storage_id = AllowForgedLazyStorageId::Yes;
-                        let receipt = transfer(
+                        // `transfer_step`, not `transfer`: the callee's own
+                        // internal operations come back to the driver as a
+                        // new frame instead of recursing through here.
+                        let step = transfer_step(
                             tc_ctx,
                             operation_ctx,
                             registry,
                             journal,
-                            sender_account,
+                            &frame.sender,
                             &content.amount,
                             &content.destination,
                             &content.parameters.entrypoint,
                             value,
                             parser,
-                            all_internal_receipts,
                             false,
                             allow_forged_lazy_storage_id,
-                            nonce_counter,
                         );
-                        let delegated_storage_cost_delta = match &receipt {
-                            Ok((_, delta)) => *delta,
-                            Err(_) => 0,
-                        };
-                        let result = match receipt {
-                            Ok((success, _)) => {
-                                let sub_ops_succeeded = all_internal_receipts
-                                    .get(receipts_before..)
-                                    .and_then(|s| s.last())
-                                    .is_none_or(|t| t.op.is_applied());
-                                if sub_ops_succeeded {
-                                    ContentResult::Applied(success.into())
-                                } else {
-                                    failed = Some(index);
-                                    ContentResult::BackTracked(BacktrackedResult {
-                                        errors: None,
-                                        result: success.into(),
-                                    })
-                                }
-                            }
+                        match step {
+                            Ok(TransferStep {
+                                success,
+                                delegated_storage_cost,
+                                emitted,
+                            }) => (
+                                // Provisional: `settle_parent_transfer` demotes it
+                                // to `BackTracked` should `emitted` end in a
+                                // failure.
+                                ContentResult::Applied(success.into()),
+                                delegated_storage_cost,
+                                emitted,
+                            ),
                             Err(CracError::BlockAbort(msg)) => {
                                 return Err(ApplyOperationError::BlockAbort(msg));
                             }
                             Err(CracError::Operation(err)) => {
-                                failed = Some(index);
+                                frame.failed = true;
                                 log!(Error, "Internal transfer failed: {err:?}");
-                                ContentResult::Failed(
-                                    ApplyOperationError::from(err).into(),
+                                (
+                                    ContentResult::Failed(
+                                        ApplyOperationError::from(err).into(),
+                                    ),
+                                    0,
+                                    None,
                                 )
                             }
-                        };
-                        (result, delegated_storage_cost_delta)
+                        }
                     }
                 };
-                (
-                    InternalOperationSum::Transfer(InternalContentWithMetadata {
-                        content,
-                        sender: sender_account.contract(),
-                        nonce,
-                        result,
-                    }),
+                all_internal_receipts.push(TaggedInternalOp::own(
+                    transfer_receipt(content, frame.sender.contract(), nonce, result),
                     delegated_storage_cost_delta,
-                )
+                ));
+                subtree
             }
             mir::ast::Operation::CreateContract(mir::ast::CreateContract {
                 delegate,
@@ -799,7 +1034,7 @@ where
                         let receipt = originate_contract(
                             tc_ctx,
                             address,
-                            sender_account,
+                            &frame.sender,
                             &amount,
                             Some(&script.code),
                             storage,
@@ -808,7 +1043,7 @@ where
                         match receipt {
                             Ok(success) => ContentResult::Applied(success),
                             Err(err) => {
-                                failed = Some(index);
+                                frame.failed = true;
                                 log!(Error, "Internal origination failed: {err:?}");
                                 ContentResult::Failed(
                                     ApplyOperationError::from(err).into(),
@@ -817,19 +1052,20 @@ where
                         }
                     }
                 };
-                (
+                all_internal_receipts.push(TaggedInternalOp::own(
                     InternalOperationSum::Origination(InternalContentWithMetadata {
                         content: OriginationContent {
                             balance: amount,
                             delegate,
                             script,
                         },
-                        sender: sender_account.contract(),
+                        sender: frame.sender.contract(),
                         nonce,
                         result,
                     }),
                     0,
-                )
+                ));
+                None
             }
             mir::ast::Operation::SetDelegate(set_delegate) => {
                 return Err(ApplyOperationError::UnSupportedSetDelegate(format!(
@@ -882,47 +1118,41 @@ where
                         ContentResult::Applied(EventSuccess { consumed_milligas })
                     }
                 };
-                (
+                all_internal_receipts.push(TaggedInternalOp::own(
                     InternalOperationSum::Event(InternalContentWithMetadata {
                         content: EventContent { tag, payload, ty },
-                        sender: sender_account.contract(),
+                        sender: frame.sender.contract(),
                         nonce,
                         result,
                     }),
                     0,
-                )
+                ));
+                None
             }
         };
         log!(Debug, "Internal operation executed successfully");
-        // Insert the parent receipt BEFORE its children so the flat
-        // list follows DFS order: parent op, then its sub-ops.
-        // `receipts_before` was captured before `transfer()` added the
-        // child receipts, so inserting at that index puts the parent
-        // receipt in the correct position.
-        all_internal_receipts.insert(
-            receipts_before,
-            TaggedInternalOp::own(internal_receipt, delegated_storage_cost_delta),
-        );
-        // Drain the re-entrant CRAC ops accumulated during this op's
-        // execution (a gateway leg that re-entered the Michelson runtime)
-        // and splice the synthetic frame in at `receipts_before + 1` —
-        // right after the parent (just inserted at `receipts_before`) and
-        // ahead of its inline children (e.g. the %on_result callback). The
-        // leg runs before the callback that consumes its payload, so the
-        // frame must precede it. Empty drain → no-op (`frame_at == len`).
-        let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
-            journal,
-            pending_crac_receipts_before,
-            failed_crac_receipts_before,
-            backtracked_crac_receipts_before,
-        );
-        let frame_at = receipts_before + 1;
-        all_internal_receipts.splice(
-            frame_at..frame_at,
-            reentrant_ops.into_iter().map(TaggedInternalOp::from_crac),
-        );
+        match subtree {
+            // Nothing was emitted, so the receipt just appended is final.
+            None => splice_reentrant_crac_ops(
+                journal,
+                all_internal_receipts,
+                receipt_at,
+                crac_watermarks,
+            ),
+            Some((callee, ops)) => {
+                return Ok(Some(InternalOpFrame {
+                    pending: ops.into_iter(),
+                    sender: callee,
+                    failed: false,
+                    parent: Some(PendingParent {
+                        receipt_at,
+                        crac_watermarks,
+                    }),
+                }))
+            }
+        }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The internal operations a transfer's callee emitted, together with that
