@@ -39,6 +39,132 @@ let predicate_from_args ?major ?minor ?version_qualifier () =
   | Some Stable -> Option.is_none version.prerelease
   | Some (Prerelease p) -> version.prerelease = Some p
 
+(* [docs_tree version] is the name of the documentation tree of [version]
+   on the documentation website (https://octez.tezos.com/docs):
+   - stable versions share one tree per major version, updated in place by
+     minor releases: [vX];
+   - prereleases each have their own tree: [vX.Y-rcN] / [vX.Y-betaN].
+   This naming scheme must stay in sync with docs/conf.py and
+   scripts/ci/doc_publish.sh. *)
+let docs_tree version =
+  match version.prerelease with
+  | None -> sf "v%d" version.major
+  | Some _ -> to_string version
+
+(* [switcher_of_versions ~base_url ?check_bucket versions] builds the contents
+   of
+   the [switcher.json] file that feeds the version dropdown of the
+   documentation website (pydata-sphinx-theme "version switcher" format:
+   a list of [{name; version; url; preferred?}] objects).
+
+   The switcher lists:
+   - the master (development) documentation;
+   - the latest stable release, served at the root of the documentation
+     website and marked as [preferred];
+   - the other active stable major versions;
+   - the active prereleases that are more recent than the latest stable
+     release (older prereleases are superseded by the release itself).
+
+   The [version] field of each entry must match the [version_match] value
+   stamped into the corresponding Sphinx build by docs/conf.py.
+
+   If [check_bucket] is given (an S3 path such as
+   [site-prod.octez.tezos.com/docs]), entries whose documentation tree does
+   not exist in the bucket are dropped, so that the dropdown never points to
+   a missing tree (e.g. versions released before the documentation website
+   became multi-version). *)
+let switcher_of_versions ~base_url ?check_bucket versions =
+  let entry ?(preferred = false) ~name ~version ~url () : JSON.u =
+    `O
+      ([
+         ("name", `String name);
+         ("version", `String version);
+         ("url", `String url);
+       ]
+      @ if preferred then [("preferred", `Bool true)] else [])
+  in
+  (* [object_exists key] checks that [key] exists in [check_bucket].
+     Always true when no [check_bucket] is given. *)
+  let object_exists key =
+    match check_bucket with
+    | None -> true
+    | Some bucket ->
+        let command = sf "aws s3 ls \"s3://%s/%s\" > /dev/null" bucket key in
+        if Sys.command command = 0 then true
+        else (
+          Format.eprintf
+            "Warning: s3://%s/%s does not exist, the corresponding entry is \
+             not included in the switcher@."
+            bucket
+            key ;
+          false)
+  in
+  let master_entry =
+    if object_exists "master/index.html" then
+      [
+        entry
+          ~name:"master (development)"
+          ~version:"master"
+          ~url:(sf "%s/master/" base_url)
+          ();
+      ]
+    else []
+  in
+  let latest = find_latest versions in
+  let latest_entry =
+    match latest with
+    | None -> []
+    | Some version ->
+        if object_exists "index.html" then
+          [
+            entry
+              ~name:(sf "v%d (latest)" version.major)
+              ~version:(docs_tree version)
+              ~url:(sf "%s/" base_url)
+              ~preferred:true
+              ();
+          ]
+        else []
+  in
+  let versioned_entry tree =
+    if object_exists (tree ^ "/index.html") then
+      [entry ~name:tree ~version:tree ~url:(sf "%s/%s/" base_url tree) ()]
+    else []
+  in
+  let stable_entries =
+    List.filter_map
+      (fun version ->
+        if
+          version.active
+          && Option.is_none version.prerelease
+          &&
+          match latest with
+          | None -> true
+          | Some latest -> version.major <> latest.major
+        then Some version.major
+        else None)
+      versions
+    |> List.sort_uniq (fun a b -> compare b a)
+    |> List.concat_map (fun major -> versioned_entry (sf "v%d" major))
+  in
+  let prerelease_entries =
+    versions
+    |> List.filter (fun version ->
+           version.active
+           && Option.is_some version.prerelease
+           &&
+           match latest with
+           | None -> true
+           | Some latest ->
+               (version.major, version.minor) > (latest.major, latest.minor))
+    |> List.sort (fun a b ->
+           compare
+             (b.major, b.minor, b.prerelease)
+             (a.major, a.minor, a.prerelease))
+    |> List.concat_map (fun version -> versioned_entry (docs_tree version))
+  in
+  `A (master_entry @ latest_entry @ prerelease_entries @ stable_entries)
+
 (* [version_to_rss_items ~component version] converts a [version] of [component]
    to a list of RSS items. The base release item is always included. An
    additional item is generated for each packaging revision in
@@ -185,6 +311,20 @@ let () =
     Clap.case ~description:"Generate RSS feed for releases" "generate-rss"
     @@ fun () -> `generate_rss
   in
+  let generate_switcher =
+    Clap.case
+      ~description:
+        "Generate the switcher.json file that feeds the version dropdown of \
+         the documentation website"
+      "generate-switcher"
+    @@ fun () -> `generate_switcher
+  in
+  let get_latest =
+    Clap.case
+      ~description:"Print the latest (stable) version, e.g. v23.1"
+      "get-latest"
+    @@ fun () -> `get_latest
+  in
   let download =
     Clap.case
       ~description:"Download versions.json from remote storage"
@@ -210,6 +350,8 @@ let () =
         set_active;
         set_inactive;
         generate_rss;
+        generate_switcher;
+        get_latest;
         download;
         upload;
         update_build_number;
@@ -229,9 +371,22 @@ let () =
     Clap.optional_string
       ~long:"base-url"
       ~description:
-        "Base URL for RSS feed links (used with generate-rss command). \
-         Defaults to: https://<PATH>"
+        "Base URL for RSS feed links (used with generate-rss command, defaults \
+         to: https://<PATH>) or for documentation links (used with \
+         generate-switcher command, required, without trailing slash, e.g. \
+         https://octez.tezos.com/docs)."
       ~placeholder:"URL"
+      ()
+  in
+  let check_bucket =
+    Clap.optional_string
+      ~long:"check-bucket"
+      ~description:
+        "S3 path containing the documentation trees (used with \
+         generate-switcher command), e.g. site-prod.octez.tezos.com/docs. If \
+         given, versions whose documentation tree does not exist in the bucket \
+         are not included in the switcher."
+      ~placeholder:"S3_PATH"
       ()
   in
   let output =
@@ -239,7 +394,9 @@ let () =
       ~long:"output"
       ~short:'o'
       ~description:
-        "Output file path for the RSS feed (used with generate-rss command)."
+        "Output file path for the RSS feed (used with generate-rss command; \
+         also the output file path for generate-switcher, which should then be \
+         set to switcher.json)."
       ~placeholder:"FILE"
       "feed.xml"
   in
@@ -397,6 +554,27 @@ let () =
         Printf.printf "RSS feed generated: %s\n%!" output_file
       with Sys_error msg ->
         failwith (sf "System error writing %s: %s" output_file msg))
+  | `generate_switcher -> (
+      let base_url =
+        match base_url with
+        | Some url -> url
+        | None -> failwith "The --base-url option is required for this command."
+      in
+      let versions = load_from_file file in
+      let switcher = switcher_of_versions ~base_url ?check_bucket versions in
+      try
+        let oc = open_out output in
+        Fun.protect ~finally:(fun () -> close_out oc) @@ fun () ->
+        Printf.fprintf oc "%s" (JSON.encode_u switcher) ;
+        Format.printf "Switcher file generated: %s@." output
+      with Sys_error msg ->
+        failwith (sf "System error writing %s: %s" output msg))
+  | `get_latest -> (
+      match find_latest (load_from_file file) with
+      | Some latest -> print_endline (to_string latest)
+      | None ->
+          prerr_endline "No version is marked as latest." ;
+          exit 1)
   | `download ->
       let path = require_path () in
       Storage.download_file ~path ~remote_file:"versions.json" ~local_file:file
