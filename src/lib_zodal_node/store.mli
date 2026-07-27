@@ -63,8 +63,8 @@ val count : t -> slot_id -> kind:Cryptobox.line_kind -> int tzresult Lwt.t
     failures)]: the number of slot directories removed and a [tztrace] per
     directory whose removal failed. It should be called with the {e line}
     retention floor ([finalized_level - Window.line_retention]) — deliberately
-    much older than the [Window.bundle_retention] floor at which the in-memory
-    bundle/verdict GC and gossip validation drop data, so pruning never targets a
+    much older than the [Window.publication_bundle_retention] floor at which the in-memory
+    publication bundle/verdict GC and gossip validation drop data, so pruning never targets a
     still-gossip-acceptable slot and never races a concurrent {!save}.
 
     Never raises: [remove_dir] failures (e.g. an [ENOTEMPTY] from a concurrent

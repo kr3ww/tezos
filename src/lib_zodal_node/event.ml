@@ -289,7 +289,7 @@ let line_stored =
 (* On-disk retention of the line store, logged at Notice: it is
    network-visible operational state (how much disk the node holds), pruned on
    each finalized head at the [Window.line_retention] floor — deliberately far
-   older than the in-memory bundle GC floor (see {!Window.line_retention}). *)
+   older than the in-memory publication bundle GC floor (see {!Window.line_retention}). *)
 let lines_pruned =
   declare_2
     ~section

@@ -18,13 +18,13 @@
 
     [POST /slots] ZODA-encodes a posted slot with [parameters], adds it to
     [cache] (so its proof vectors are disseminated once the publication is seen
-    on L1), and returns the hexadecimal of its publication-commitment bundle —
+    on L1), and returns the hexadecimal of its publication bundle —
     ready to pass to [octez-client publish dal commitment].
 
     [GET /levels/<level>/slots/<index>/pages] serves a published slot as its
     ordered raw pages (opened via [cryptobox]), so a rollup can consume its data
     (ZODA step 14). The [(level, index)] coordinates are resolved to the slot's
-    commitment through [published] (the node's [(level, index) -> bundle] map).
+    commitment through [published] (the node's [(level, index) -> publication bundle] map).
     The prover handle is resolved by a three-tier fallback (see
     {!Rpc_server.resolve_entry}): the RAM [cache] (hot); else re-encoded from the
     decoded payload in [payload_store] (kept for the refutation window, steps

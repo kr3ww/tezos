@@ -11,10 +11,10 @@
    Invocation:   dune exec src/lib_zodal_node/test/main.exe
    Subject:      [Message_validation.validate] accepts an honest line (carried on
                  the virtual topic π maps to its physical index, step 9-c) / proof
-                 vector against the cached on-chain bundle and rejects every
+                 vector against the cached on-chain publication bundle and rejects every
                  mismatch (tampered cell, forged Merkle path, wrong π coordinates,
-                 wrong commitment, cross-slot bundle, kind/content disagreement);
-                 returns [`Unknown] when the bundle is not cached yet, and admits
+                 wrong commitment, cross-slot publication bundle, kind/content disagreement);
+                 returns [`Unknown] when the publication bundle is not cached yet, and admits
                  the identifier-only pre-check once it is. Also pins the
                  gossip-retention relationship: the publication-bundle retention
                  window covers a slot's attestation window yet expires within the
@@ -50,7 +50,7 @@ let slot_index = 3
    assumption, not a live value). *)
 let attestation_lag = 5
 
-(* A bundle cache holding a single publication bundle at [(level, slot_index)]. *)
+(* A publication bundle cache holding a single publication bundle at [(level, slot_index)]. *)
 let publish pc =
   let p = Published_commitments.create () in
   Published_commitments.add p ~level ~slot_index pc ;
@@ -73,7 +73,7 @@ let expect msg expected verdict =
   Alcotest.(check string) msg (verdict_str expected) (verdict_str verdict)
 
 (* Finalized level for the common case: [0], so the derived freshness floor
-   ([finalized - bundle_retention]) sits below every message level under test and
+   ([finalized - publication_bundle_retention]) sits below every message level under test and
    no message is ever deemed aged-out (the [`Outdated] path has its own test). *)
 let finalized = ref 0l
 
@@ -109,7 +109,7 @@ let topic_of_physical pc phys =
   find 0
 
 (* An honest row carried on its assigned virtual topic (the physical line π(0)),
-   with a matching identifier and the bundle cached, is valid. *)
+   with a matching identifier and the publication bundle cached, is valid. *)
 let test_honest_line_valid () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
@@ -130,7 +130,7 @@ let test_honest_line_valid () =
        ())
 
 (* The identifier-only pre-check (no payload) must admit the message once its
-   bundle is known — this is the gating fixed after the first step-8 wiring. *)
+   publication bundle is known — this is the gating fixed after the first step-8 wiring. *)
 let test_id_only_bundle_known_valid () =
   let _enc, pc, _pv = encode_ok (random_slot ()) in
   let published = publish pc in
@@ -138,7 +138,7 @@ let test_id_only_bundle_known_valid () =
     line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
-    "id-only with known bundle is Valid"
+    "id-only with known publication bundle is Valid"
     `Valid
     (Message_validation.validate
        t
@@ -148,7 +148,7 @@ let test_id_only_bundle_known_valid () =
        ~message_id
        ())
 
-(* No bundle cached for the publication: defer (so it is retried), do not reject. *)
+(* No publication bundle cached for the publication: defer (so it is retried), do not reject. *)
 let test_bundle_absent_unknown () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = extract enc ~kind:Cryptobox.Row ~index:0 in
@@ -157,7 +157,7 @@ let test_bundle_absent_unknown () =
     line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
-    "absent bundle is Unknown"
+    "absent publication bundle is Unknown"
     `Unknown
     (Message_validation.validate
        t
@@ -295,7 +295,7 @@ let test_wrong_coordinates_invalid () =
 
 (* An honest line of slot A, announced under the virtual topic of slot B that
    maps to its physical index (so the π coordinate check passes), but verified
-   against slot B's cached bundle: the Merkle check against the wrong roots fails. *)
+   against slot B's cached publication bundle: the Merkle check against the wrong roots fails. *)
 let test_cross_slot_bundle_invalid () =
   let enc_a, pc_a, _pv_a = encode_ok (random_slot ~seed:1 ()) in
   let _enc_b, pc_b, _pv_b = encode_ok (random_slot ~seed:2 ()) in
@@ -309,7 +309,7 @@ let test_cross_slot_bundle_invalid () =
     line_mid ~commitment:(commitment_of pc_b) ~kind:Cryptobox.Row ~index:topic_b
   in
   expect
-    "line verified against another slot's bundle is Invalid"
+    "line verified against another slot's publication bundle is Invalid"
     `Invalid
     (Message_validation.validate
        t
@@ -390,14 +390,14 @@ let test_kind_content_mismatch_invalid () =
        ())
 
 (* A message for a publication below the derived freshness floor is [`Outdated]
-   (its bundle is gone, so it can never be verified), not [`Unknown] (kept for
+   (its publication bundle is gone, so it can never be verified), not [`Unknown] (kept for
    retry). *)
 let test_aged_out_outdated () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let empty = Published_commitments.create () in
   (* A finalized level far enough ahead that the freshness floor [finalized -
-     bundle_retention] is strictly above the message's level [level]. *)
+     publication_bundle_retention] is strictly above the message's level [level]. *)
   let aged = ref (Int32.add level 100l) in
   let message_id =
     line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
@@ -415,16 +415,16 @@ let test_aged_out_outdated () =
        ())
 
 (* The freshness floor is decided from the message level alone, {e before} the
-   bundle is looked up — so an aged-out message is [`Outdated] even when its
-   bundle is {e still cached} (as an operator retaining a produced slot for the
+   publication bundle is looked up — so an aged-out message is [`Outdated] even when its
+   publication bundle is {e still cached} (as an operator retaining a produced slot for the
    refutation window would keep it). This pins the decoupling of the gossip
-   freshness policy from the bundle cache's retention: without it, the [Some]
+   freshness policy from the publication bundle cache's retention: without it, the [Some]
    branch (which has no level check) would re-verify and accept the old line the
-   moment its bundle is kept for any reason. *)
+   moment its publication bundle is kept for any reason. *)
 let test_aged_out_with_bundle_present_outdated () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
-  (* The bundle IS cached (unlike {!test_aged_out_outdated}, which uses an empty
+  (* The publication bundle IS cached (unlike {!test_aged_out_outdated}, which uses an empty
      cache): the verdict must still be [`Outdated], from the level alone. *)
   let published = publish pc in
   let aged = ref (Int32.add level 100l) in
@@ -432,7 +432,7 @@ let test_aged_out_with_bundle_present_outdated () =
     line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
-    "aged-out message with a still-cached bundle is Outdated"
+    "aged-out message with a still-cached publication bundle is Outdated"
     `Outdated
     (Message_validation.validate
        t
@@ -443,7 +443,7 @@ let test_aged_out_with_bundle_present_outdated () =
        ~message_id
        ())
 
-(* ----- Gossip-retention regression (seen-window vs bundle retention) --------
+(* ----- Gossip-retention regression (seen-window vs publication bundle retention) --------
 
    The gossipsub automaton dedups a message-id in its "seen" cache for
    [seen_history_length] heartbeat ticks (gs_default_parameters.ml). Once the id
@@ -454,7 +454,7 @@ let test_aged_out_with_bundle_present_outdated () =
    returns [`Outdated] and drops the copy instead of re-amplifying it (the gossip
    storm seen with the former 256-level retention). The tests below pin that
    relationship by exercising the real validator at the head where the seen-cache
-   lapses; they fail if [bundle_retention] is made too large, or
+   lapses; they fail if [publication_bundle_retention] is made too large, or
    [seen_history_length] too small. *)
 
 (* The gossip "seen" window, in heartbeat ticks; read live so shrinking it trips
@@ -487,17 +487,20 @@ let seen_window_levels = seen_history_length * heartbeat_s / block_delay_s
    into the unified tezt runner would link the node's gossip stack (and its
    [dal.gs] event / [dal_p2p_message] encoding registrations), clashing with the
    KZG node's identical registrations. *)
-let bundle_retention = Int32.to_int (Window.bundle_retention ~attestation_lag)
+let publication_bundle_retention =
+  Int32.to_int (Window.publication_bundle_retention ~attestation_lag)
 
 (* The verdict the node returns for [line]/[message_id] when the chain's finalized
-   level is [finalized], with the bundle cache GC'd exactly as {!Daemon}'s per-head
-   [cache_bundles_and_gc] leaves it (bundle retained iff the slot is within
-   [bundle_retention] of [finalized]) and the validator handed the same [finalized]
+   level is [finalized], with the publication bundle cache GC'd exactly as {!Daemon}'s per-head
+   [cache_publication_bundles_and_gc] leaves it (publication bundle retained iff the slot is within
+   [publication_bundle_retention] of [finalized]) and the validator handed the same [finalized]
    level it reads, from which it derives that very floor. *)
 let verdict_at pc line message_id ~finalized =
-  let bundle_floor = Int32.sub finalized (Int32.of_int bundle_retention) in
+  let publication_bundle_floor =
+    Int32.sub finalized (Int32.of_int publication_bundle_retention)
+  in
   let published = publish pc in
-  Published_commitments.gc published ~below_level:bundle_floor ;
+  Published_commitments.gc published ~below_level:publication_bundle_floor ;
   Message_validation.validate
     t
     published
@@ -510,7 +513,7 @@ let verdict_at pc line message_id ~finalized =
 (* A line first received when its publication finalizes (head [L+2], so
    [finalized = L]) is accepted; by the time a duplicate could escape the gossip
    seen-cache — [seen_window_levels] levels later — the slot has aged past
-   [bundle_retention], so the same line is now [`Outdated] (dropped). The second
+   [publication_bundle_retention], so the same line is now [`Outdated] (dropped). The second
    verdict is the one that, were it [`Valid]/[`Unknown], would let the node
    re-store and re-broadcast the stale line and re-seed the gossip storm. *)
 let test_seen_window_outlasts_retention () =
@@ -558,7 +561,8 @@ let test_retention_window_bounds () =
        pc
        line
        message_id
-       ~finalized:(Int32.add level (Int32.of_int (bundle_retention + 1))))
+       ~finalized:
+         (Int32.add level (Int32.of_int (publication_bundle_retention + 1))))
 
 let () =
   Alcotest.run
@@ -569,11 +573,11 @@ let () =
         [
           Alcotest.test_case "honest line is valid" `Quick test_honest_line_valid;
           Alcotest.test_case
-            "id-only pre-check with known bundle"
+            "id-only pre-check with known publication bundle"
             `Quick
             test_id_only_bundle_known_valid;
           Alcotest.test_case
-            "absent bundle is unknown"
+            "absent publication bundle is unknown"
             `Quick
             test_bundle_absent_unknown;
           Alcotest.test_case
@@ -593,7 +597,7 @@ let () =
             `Quick
             test_wrong_coordinates_invalid;
           Alcotest.test_case
-            "cross-slot bundle is invalid"
+            "cross-slot publication bundle is invalid"
             `Quick
             test_cross_slot_bundle_invalid;
           Alcotest.test_case
@@ -613,11 +617,11 @@ let () =
             `Quick
             test_aged_out_outdated;
           Alcotest.test_case
-            "aged-out message with cached bundle is outdated"
+            "aged-out message with cached publication bundle is outdated"
             `Quick
             test_aged_out_with_bundle_present_outdated;
           Alcotest.test_case
-            "seen-window outlasts bundle retention"
+            "seen-window outlasts publication bundle retention"
             `Quick
             test_seen_window_outlasts_retention;
           Alcotest.test_case

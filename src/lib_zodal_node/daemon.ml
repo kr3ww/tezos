@@ -308,7 +308,7 @@ let emit_attestable_event attestable_input attestable_state verif
   in
   match (pc, pv) with
   | None, _ | _, None ->
-      (* The bundle / proof vectors are not both cached yet, so the proximity
+      (* The publication bundle / proof vectors are not both cached yet, so the proximity
          test cannot run (π is also unknown). Re-evaluated on a later head once
          {!track_layer1} / the gossip hook cache them. *)
       return_unit
@@ -431,7 +431,7 @@ let emit_attestable_event attestable_input attestable_state verif
           else
             (* Steady state: fold only the line that triggered this evaluation, in
                hand (no [Store] read). [notify_attestable] passes [Some line] from
-               the gossip arrival; bundle-/proof-vec re-evaluations pass [None] and
+               the gossip arrival; publication-bundle-/proof-vec re-evaluations pass [None] and
                rely on the catch-up above having run. *)
             match just_arrived with
             | None -> return_unit
@@ -505,7 +505,7 @@ let emit_attestable_event attestable_input attestable_state verif
                  Once [dimension_vouched] holds, [dimension_has_trap] re-scans all
                  [t = |T_A|] of this delegate's assigned lines (a store read + hash
                  each, both dimensions) on every later evaluation of this slot —
-                 any [Line]/[Proof_vecs] arrival and each head's bundle re-eval,
+                 any [Line]/[Proof_vecs] arrival and each head's publication-bundle re-eval,
                  and once per served delegate since this loop runs over all
                  [attesters] — even though the verdict cannot change once the
                  accountable set is complete. Bounded and cheap (the hash is
@@ -770,18 +770,19 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
   in
   (* Record this level's full publication bundles (the transient col-root +
      proof-digest) so the validation hook can verify received lines (step 8) —
-     keeping only bundles whose row-root is a registered header — then GC the
-     bundle and proof-vector caches past the retention window and publish the
-     same floor to the gossip hook, so a message for an aged-out publication is
-     dropped ([`Outdated]) rather than kept for retry ([`Unknown]). *)
-  let cache_bundles_and_gc ~finalized_level ~headers =
+     keeping only publication bundles whose row-root is a registered header —
+     then GC the publication-bundle and proof-vector caches past the retention
+     window and publish the same floor to the gossip hook, so a message for an
+     aged-out publication is dropped ([`Outdated]) rather than kept for retry
+     ([`Unknown]). *)
+  let cache_publication_bundles_and_gc ~finalized_level ~headers =
     let open Lwt_syntax in
-    let* bundles_result =
+    let* publication_bundles_result =
       L1_tracker.get_published_commitments json_cctxt ~level:finalized_level
     in
-    let* bundles =
-      match bundles_result with
-      | Ok bundles -> return bundles
+    let* publication_bundles =
+      match publication_bundles_result with
+      | Ok publication_bundles -> return publication_bundles
       | Error trace ->
           let* () =
             Event.emit
@@ -811,23 +812,26 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
             cache
             pc.Cryptobox.commitment
             finalized_level))
-      bundles ;
+      publication_bundles ;
     (* Publish the finalized level as the single source of truth read by the
        gossip validation hook ([Message_validation.validate] derives its own
        freshness floor from it). *)
     finalized_ref := finalized_level ;
-    let bundle_floor =
-      Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
+    let publication_bundle_floor =
+      Int32.sub
+        finalized_level
+        (Window.publication_bundle_retention ~attestation_lag)
     in
     (* Publication bundles must outlive the hot {!Slot_cache}: the page-serving RPC
        resolves [(level, index) -> commitment] through {!Published_commitments}, and
        a slot is served (re-encoded from the payload store) across the whole
        refutation window — long after its RAM handle is evicted. So retain the
-       bundles on the same profile-aware floor as the payloads/cells, {e not} the
-       short gossip floor. This does not relax gossip freshness: the gossip hook
-       ([Message_validation.validate]) checks its own [bundle_retention] floor from
-       the message level {e before} consulting this cache, so an aged-out line is
-       dropped even though its bundle is still retained for serving. *)
+       publication bundles on the same profile-aware floor as the payloads/cells,
+       {e not} the short gossip floor. This does not relax gossip freshness: the
+       gossip hook ([Message_validation.validate]) checks its own
+       [publication_bundle_retention] floor from the message level {e before}
+       consulting this cache, so an aged-out line is dropped even though its
+       publication bundle is still retained for serving. *)
     Published_commitments.gc
       published
       ~below_level:(attested_data_floor ~finalized_level) ;
@@ -845,11 +849,11 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         Event.emit Event.slot_cache_gc (evicted, slot_cache_floor)
       else return_unit
     in
-    Published_proof_vectors.gc proof_vecs ~below_level:bundle_floor ;
+    Published_proof_vectors.gc proof_vecs ~below_level:publication_bundle_floor ;
     (* On-disk GC of the line store: prune below the {e line-retention} floor,
-       deliberately far older than [bundle_floor] (see {!Window.line_retention}).
+       deliberately far older than [publication_bundle_floor] (see {!Window.line_retention}).
        Because a line the gossip layer still accepts sits at or above
-       [bundle_floor] ≫ [line_floor], pruning never targets a still-live slot and
+       [publication_bundle_floor] ≫ [line_floor], pruning never targets a still-live slot and
        so never races a concurrent [Store.save]. Best-effort: a failed removal is
        reported (never raised — see {!Store.gc}) and retried on the next head
        rather than aborting head processing. *)
@@ -1101,7 +1105,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
           | delegates -> reconcile_subscription ~finalized_level ~delegates
         in
         let*! headers = read_published_headers ~finalized_level in
-        let*! () = cache_bundles_and_gc ~finalized_level ~headers in
+        let*! () = cache_publication_bundles_and_gc ~finalized_level ~headers in
         let*! () = track_skip_list_cells ~finalized_level in
         let* () = disseminate_local ~finalized_level ~headers in
         (* Event-driven attestability replaces the per-head poll: the gossip
@@ -1119,7 +1123,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         let* () =
           List.iter_es
             (fun (h : L1_tracker.published_header) ->
-              (* Bundle-arrival re-evaluation: no specific line arrived, so this
+              (* Publication-bundle-arrival re-evaluation: no specific line arrived, so this
                  relies on the per-slot catch-up scan in [emit_attestable_event]. *)
               notify_attestable
                 ~just_arrived:None
@@ -1164,7 +1168,7 @@ let bootstrap_limits =
 
 (* Create and start the gossipsub worker over the ZODA data model, wiring the
    step-8 message-validation hook ([verify_line] + proof-digest check) against
-   the [published] bundle cache (see {!Message_validation}). A [bootstrap] worker
+   the [published] publication-bundle cache (see {!Message_validation}). A [bootstrap] worker
    uses {!bootstrap_limits} so it behaves as a PX hub. *)
 let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~attestation_lag
     ~finalized_ref =
@@ -1323,7 +1327,7 @@ let run (config : Configuration.t) =
      message-id for [seen_history_length] heartbeats; once it lapses a re-delivered
      stale line is re-validated and, if accepted, re-amplified. For that copy to be
      dropped ([`Outdated]) instead, a slot's publication-bundle retention must
-     expire before its seen-window does — i.e. [bundle_retention] (in levels) must
+     expire before its seen-window does — i.e. [publication_bundle_retention] (in levels) must
      stay below the seen-window measured in levels [seen_history_length *
      heartbeat_s / block_delay_s]. Warn if the live constants violate it; this
      pins, at runtime against the real constants, what the seen-window regression
@@ -1339,7 +1343,7 @@ let run (config : Configuration.t) =
           / block_delay_s
         in
         let retention_levels =
-          Int32.to_int (Window.bundle_retention ~attestation_lag)
+          Int32.to_int (Window.publication_bundle_retention ~attestation_lag)
         in
         if seen_window_levels <= retention_levels then
           Event.emit
@@ -1348,7 +1352,7 @@ let run (config : Configuration.t) =
         else Lwt.return_unit
     | _ -> Lwt.return_unit
   in
-  (* Bundles of slots published on L1: filled by {!track_layer1} and read by the
+  (* Publication bundles of slots published on L1: filled by {!track_layer1} and read by the
      gossip validation hook to verify received lines (step 8). *)
   let published = Published_commitments.create () in
   (* Proof vectors [(u, u')] received on the [Proof_vecs] topic, kept so the
@@ -1358,7 +1362,7 @@ let run (config : Configuration.t) =
   (* Latest finalized L1 level — the single source of truth for "where is the
      chain", updated each head by {!track_layer1} and read by the gossip
      validation hook, which derives its freshness floor ([_ -
-     Window.bundle_retention]) from it to drop aged-out messages. Starts at [0]
+     Window.publication_bundle_retention]) from it to drop aged-out messages. Starts at [0]
      so nothing is deemed outdated before the first head (the derived floor is
      then negative, below any real level). *)
   let finalized_ref = ref 0l in
@@ -1502,7 +1506,7 @@ let run (config : Configuration.t) =
      no-op when this node serves no attesters; [emit_attestable_event] stays
      silent until the publication bundle and proof vectors are both cached, so it
      is safe to call eagerly. This is the event-driven evaluation: invoked on each
-     gossip data arrival (the [app_out_callback] below) and on bundle arrival each
+     gossip data arrival (the [app_out_callback] below) and on publication-bundle arrival each
      head ({!track_layer1}), mirroring the KZG node's
      [Attestable_slots.may_notify_attestable_slot_or_trap]
      (src/lib_dal_node/daemon.ml).

@@ -30,19 +30,19 @@ val attestable_window : attestation_lag:int -> int
     separate from — and much smaller than — the on-disk {!line_retention}. *)
 val validation_slack : int
 
-(** [bundle_retention ~attestation_lag] is the number of levels of publication
+(** [publication_bundle_retention ~attestation_lag] is the number of levels of publication
     bundles the node retains for line verification — i.e. how long a line stays
     gossip-acceptable after publication before [Message_validation.validate]
     drops it as [`Outdated]. Sized to [attestation_lag + validation_slack]. *)
-val bundle_retention : attestation_lag:int -> int32
+val publication_bundle_retention : attestation_lag:int -> int32
 
 (** [line_retention ~attestation_lag] is how many levels of a slot's lines the
     on-disk store keeps before pruning them. This is the {e pruning} slack, and
-    it is decoupled from and far larger than {!bundle_retention}: pruning below
+    it is decoupled from and far larger than {!publication_bundle_retention}: pruning below
     [head - line_retention] can therefore never target a line the gossip layer
     still accepts, so it never races a concurrent line write. Sized to the KZG
     node's flat [Constants.shard_retention_period_in_levels] (150), clamped to at
-    least [bundle_retention]. *)
+    least [publication_bundle_retention]. *)
 val line_retention : attestation_lag:int -> int32
 
 (** [attested_data_retention ~attestation_lag ~has_operator
@@ -66,7 +66,7 @@ val attested_data_retention :
     produced (or reconstructed) slot's prover handle is kept in the in-memory
     {!Slot_cache} before {!Slot_cache.gc} evicts it (steps 14-15, Gap 4). This is a
     {e hot cache} (the encoded square is ~4× the data), so it is sized to the
-    dissemination/attestation window ({!bundle_retention}) — when a fresh slot is
+    dissemination/attestation window ({!publication_bundle_retention}) — when a fresh slot is
     actively served to consuming rollups — {e not} the refutation window. Serving
     a slot later re-encodes it from the compact on-disk {!Slot_payload_store}
     ({!Rpc_server.resolve_entry}), so RAM stays bounded to the hot set rather than

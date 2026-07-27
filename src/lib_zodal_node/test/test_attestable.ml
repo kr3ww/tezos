@@ -33,7 +33,7 @@ let all_rows = Stdlib.List.init number_of_rows Fun.id
 
 let all_cols = Stdlib.List.init number_of_columns Fun.id
 
-(* Encode a slot, returning the prover handle, the on-chain bundle and the proof
+(* Encode a slot, returning the prover handle, the on-chain publication bundle and the proof
    vectors — everything the proximity test consumes. [seed] picks the slot. *)
 let encode_slot ?(seed = 1) () =
   let state = Random.State.make [|seed|] in

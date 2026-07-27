@@ -163,7 +163,7 @@ let get_line_assignment (cctxt : Tezos_rpc.Context.generic) ~level ~slot_index
    by the [dal_publish_commitment] manager operation and is {b not} kept in
    durable storage — the header (and the [published_slot_headers] RPC above)
    retains only the row-root [commitment]. To verify received lines (ZODA step
-   8) a node needs [col_root] and [proof_digest], so it recovers the bundle by
+   8) a node needs [col_root] and [proof_digest], so it recovers the publication bundle by
    reading the block's manager-operation pass. Staying decoupled from
    [proto_alpha] (cf. the header replica above), the operations are read as raw
    JSON — the L1 node decodes the protocol operations for us — and only the

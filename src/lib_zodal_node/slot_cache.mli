@@ -41,7 +41,7 @@ val add : ?published_level:int32 -> t -> entry -> unit
     if any. The page-serving RPC ({!Rpc_server.get_slot_pages_handler}), which is
     keyed by [(published_level, slot_index)], resolves those coordinates to a
     commitment through {!Published_commitments} (the node's authoritative
-    [(level, index) -> bundle] map) and then looks the entry up here — so the
+    [(level, index) -> publication bundle] map) and then looks the entry up here — so the
     level is honoured and the serve is unambiguous even when the producer holds
     several slots at the same index across the attestation window. *)
 val find : t -> Cryptobox.commitment -> entry option

@@ -49,7 +49,7 @@ let validation_slack = 4
    only needing them briefly for attestation. Named divergence from the
    "[attestation_lag + slack], never a hardcoded level count" rule above: this is a
    long-term {e data-retention} window, not an attestation window, so — like KZG —
-   it is a flat constant, clamped below to never drop under [bundle_retention].
+   it is a flat constant, clamped below to never drop under [publication_bundle_retention].
 
    Profile-independent (like the KZG node's shards): lines are the short-lived
    reconstruction/amplification source, not the durable serving source. The
@@ -61,17 +61,17 @@ let validation_slack = 4
 let line_retention_period = 150
 
 (* How many levels of publication bundles to retain for line verification. A
-   bundle is only useful while its slot's lines are still gossip-acceptable, so
+   publication bundle is only useful while its slot's lines are still gossip-acceptable, so
    retention is sized to that window ([attestation_lag + validation_slack]); a
    line or proof-vec for a slot older than this can no longer be verified (its
-   bundle is gone), so [Message_validation.validate] drops it ([`Outdated])
+   publication bundle is gone), so [Message_validation.validate] drops it ([`Outdated])
    rather than keeping it for retry. *)
-let bundle_retention ~attestation_lag =
+let publication_bundle_retention ~attestation_lag =
   Int32.of_int (attestation_lag + validation_slack)
 
 (* How many levels of a slot's lines the on-disk store retains before pruning
-   (see [line_retention_period]). Clamped to at least [bundle_retention] so a
-   slot's lines are never pruned while its verification bundle is still kept. *)
+   (see [line_retention_period]). Clamped to at least [publication_bundle_retention] so a
+   slot's lines are never pruned while its verification publication bundle is still kept. *)
 let line_retention ~attestation_lag =
   Int32.of_int (max (attestation_lag + validation_slack) line_retention_period)
 
@@ -106,10 +106,11 @@ let attested_data_retention ~attestation_lag ~has_operator
 (* How many finalized levels a produced (or reconstructed) slot's prover handle is
    kept in the in-memory {!Slot_cache} (steps 14-15). Unlike the durable stores
    above, this is a {e hot cache}: the encoded square is large (~4x the data), so
-   it is kept only for the dissemination/attestation window ([bundle_retention]),
+   it is kept only for the dissemination/attestation window ([publication_bundle_retention]),
    when a freshly produced slot is actively served to consuming rollups. Serving it
    later (e.g. during a refutation) falls back to re-encoding from the compact
    on-disk {!Slot_payload_store} ({!Rpc_server.resolve_entry}), so the RAM cost is
    bounded to the hot set — not the whole refutation window, which would keep one
    square per produced slot resident for weeks. *)
-let slot_cache_retention ~attestation_lag = bundle_retention ~attestation_lag
+let slot_cache_retention ~attestation_lag =
+  publication_bundle_retention ~attestation_lag

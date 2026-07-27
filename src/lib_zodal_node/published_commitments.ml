@@ -24,24 +24,18 @@ let add t ~level ~slot_index publication_commitment =
 
 let find t ~level ~slot_index = Stdlib.Hashtbl.find_opt t (level, slot_index)
 
-(* Drop every bundle published strictly below [below_level]: once a slot's
-   attestation window has closed, its lines are no longer disseminated or
-   verified and the transient bundle is dead weight.
-
-   Exception — [keep]: a bundle for which [keep bundle] holds is retained past the
-   floor. The producer passes [keep = "this node still holds the slot's prover
-   handle in its Slot_cache"] so a slot it {e produced} keeps its
-   [(level, index) -> bundle] mapping for as long as it can serve the slot's
-   pages/proofs (i.e. indefinitely). Without this, the page-proof serving path
-   ([Rpc_server.get_slot_page_proof_handler]) — which resolves the commitment
-   through this map — stops finding a produced slot ~[attestation_lag] levels after
-   publication, long before a DAL-page {e refutation game} (step 15) reaches back
-   for its proof. This is the ZODA counterpart of the KZG node's
-   [operator_slot_storage_period] (the refutation-window retention an operator
-   keeps its attested slots for); see the retention note in {!Window}. *)
-let gc ?(keep = fun _ -> false) t ~below_level =
+(* Drop every publication bundle published strictly below [below_level]. The
+   caller ({!Daemon.track_layer1}) sets the floor to the refutation-serving window
+   ({!Window.attested_data_retention}), {e not} the shorter gossip window: the
+   page-serving RPC resolves [(level, index) -> commitment] through this map
+   ([Rpc_server.resolve_entry]), so a publication bundle must live as long as its slot's
+   pages/proofs are served — across the whole refutation window for an operator.
+   (Earlier this was tied to the {!Slot_cache} via a [keep] predicate; the cache is
+   now a short hot cache, so the publication bundles are retained by level instead — see the
+   retention note in {!Window}.) *)
+let gc t ~below_level =
   Stdlib.Hashtbl.filter_map_inplace
-    (fun (level, _slot_index) bundle ->
-      if Int32.compare level below_level < 0 && not (keep bundle) then None
-      else Some bundle)
+    (fun (level, _slot_index) publication_bundle ->
+      if Int32.compare level below_level < 0 then None
+      else Some publication_bundle)
     t

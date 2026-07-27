@@ -158,7 +158,7 @@ let resolve_entry cryptobox store payload_store cache
    The RPC is keyed by [(published_level, slot_index)] — the coordinates a rollup
    reveals against — so we honour [slot_level]: we resolve it to the slot's
    commitment through {!Published_commitments} (the node's authoritative
-   [(level, index) -> bundle] map, filled from L1 by {!Daemon.track_layer1}) and
+   [(level, index) -> publication bundle] map, filled from L1 by {!Daemon.track_layer1}) and
    then fetch the cached prover handle by that commitment. This disambiguates a
    producer holding several slots at the same index across the attestation
    window; the KZG node's [get_slot_pages] is keyed the same way.
@@ -295,13 +295,13 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
                 encoding;
                 slot_index = query#slot_index;
               } ;
-            let bundle =
+            let publication_bundle =
               Data_encoding.Binary.to_bytes_exn
                 Cryptobox.publication_commitment_encoding
                 publication_commitment
               |> Hex.of_bytes |> Hex.show
             in
-            return bundle)
+            return publication_bundle)
   in
   (* Baker-bootstrap RPCs (HLP step 10, Track C). The unforked octez-baker drives
      the DAL node through these services for health and attester-profile

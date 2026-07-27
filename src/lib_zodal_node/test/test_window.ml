@@ -13,12 +13,12 @@
                  hot window is the short dissemination window, and the
                  refutation-serving data (payloads, skip-list cells) is kept for
                  [2 * refutation_game_period] only by an operator with a known
-                 period, and for the flat [shard_retention_period] otherwise. *)
+                 period, and for the flat [line_retention_period] otherwise. *)
 
 (* Mirror of the private [Window] constants (a unit test cannot read them). *)
 let validation_slack = 4
 
-let shard_retention_period = 150
+let line_retention_period = 150
 
 let attestation_lag = 5
 
@@ -31,7 +31,7 @@ let attested_data ~has_operator ~refutation_game_period =
     ~has_operator
     ~refutation_game_period
 
-(* The RAM slot-cache is the short hot-cache window (= bundle_retention). *)
+(* The RAM slot-cache is the short hot-cache window (= publication_bundle_retention). *)
 let test_slot_cache_is_hot_window () =
   check_levels
     "slot cache retention is the dissemination window"
@@ -47,11 +47,11 @@ let test_operator_keeps_refutation_window () =
     (2 * period)
     (attested_data ~has_operator:true ~refutation_game_period:(Some period))
 
-(* A non-operator keeps only the flat shard-retention floor, even with a period. *)
+(* A non-operator keeps only the flat line-retention floor, even with a period. *)
 let test_non_operator_flat_floor () =
   check_levels
     "non-operator retains the flat floor"
-    shard_retention_period
+    line_retention_period
     (attested_data ~has_operator:false ~refutation_game_period:(Some 1000))
 
 (* An operator whose smart-rollup constants were unreadable falls back to the flat
@@ -59,7 +59,7 @@ let test_non_operator_flat_floor () =
 let test_operator_no_period_fallback () =
   check_levels
     "operator with no period falls back to the flat floor"
-    shard_retention_period
+    line_retention_period
     (attested_data ~has_operator:true ~refutation_game_period:None)
 
 (* The operator window never drops below the attestation window even for a tiny
