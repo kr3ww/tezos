@@ -6077,6 +6077,240 @@ mod tests {
         }
     }
 
+    /// On parameter `n : nat`, emits one internal `TRANSFER_TOKENS` back to
+    /// `SELF` with `n - 1`, stopping at `0`: a top-level call with `n` unfolds
+    /// into a chain of `n` internal transfers.
+    static SELF_RECURSIVE_TRANSFER_SCRIPT: &str = r#"
+        parameter nat;
+        storage unit;
+        code {
+            CAR;
+            DUP;
+            INT;
+            EQ;
+            IF { DROP; UNIT; NIL operation; PAIR }
+               { PUSH nat 1;
+                 SWAP;
+                 SUB;
+                 ABS;
+                 SELF;
+                 PUSH mutez 0;
+                 DIG 2;
+                 TRANSFER_TOKENS;
+                 NIL operation;
+                 SWAP;
+                 CONS;
+                 UNIT;
+                 SWAP;
+                 PAIR } }"#;
+
+    /// A deep self-transfer chain applies through the iterative worklist,
+    /// yielding a flat DFS list of one applied internal transfer per level.
+    #[test]
+    fn test_deep_internal_transfer_recursion_applies() {
+        const DEPTH: usize = 400;
+
+        // Run on a deliberately small stack — 1 MiB, the size of the wasm
+        // shadow stack the fast executor overflowed at ~150 levels before
+        // internal-operation processing became iterative (L2-1860). The heap
+        // worklist completes at DEPTH on it; reverting to the `transfer` ⇄
+        // `execute_internal_operations` recursion overflows it. Note a stack
+        // overflow aborts the process ("stack overflow, aborting"), it does not
+        // unwind, so that regression shows up as a hard abort of this test
+        // binary rather than a failure reported through `join` below.
+        // `stack_size` overrides the runner's RUST_MIN_STACK.
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                let mut host = MockKernelHost::default();
+                let src = bootstrap1();
+                init_account(&mut host, &src.pkh, 1_000_000);
+                reveal_account(&mut host, &src);
+
+                let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
+                    .expect("ContractKt1Hash b58 conversion should have succeed");
+                init_contract(
+                    &mut host,
+                    &contract_hash,
+                    SELF_RECURSIVE_TRANSFER_SCRIPT,
+                    &Micheline::from(()),
+                    &0_u64.into(),
+                );
+
+                let operation = make_transfer_operation(
+                    10,
+                    1,
+                    660_000,
+                    0,
+                    src.clone(),
+                    0_u64.into(),
+                    Contract::Originated(contract_hash.clone()),
+                    Parameters {
+                        entrypoint: mir::ast::Entrypoint::default(),
+                        value: Micheline::from(DEPTH as i128)
+                            .encode(&mut Gas::default())
+                            .unwrap()
+                            .unwrap(),
+                    },
+                );
+                let receipts = ProcessedOperation::into_receipts(
+                    validate_and_apply_operation(
+                        &mut host,
+                        &NotWiredRegistry,
+                        &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                        OperationHash::default(),
+                        operation,
+                        &block_ctx!(),
+                        false,
+                        None,
+                        None,
+                        &test_safe_roots(),
+                    )
+                    .expect(
+                        "validate_and_apply_operation should not have failed with a kernel error",
+                    ),
+                );
+
+                assert_eq!(
+                    receipts.len(),
+                    1,
+                    "There should be a single top-level receipt"
+                );
+                let internal_operation_results = match &receipts[0].receipt {
+                    OperationResultSum::Transfer(OperationResult {
+                        result: ContentResult::Applied(_),
+                        internal_operation_results,
+                        ..
+                    }) => internal_operation_results.clone(),
+                    other => panic!(
+                        "Top-level operation should be an applied transfer but is {other:?}"
+                    ),
+                };
+                assert_eq!(
+                    internal_operation_results.len(),
+                    DEPTH,
+                    "The chain of {DEPTH} self-transfers should yield {DEPTH} internal receipts"
+                );
+                for (i, internal) in internal_operation_results.iter().enumerate() {
+                    match internal {
+                        InternalOperationSum::Transfer(InternalContentWithMetadata {
+                            content: TransferContent { destination, .. },
+                            result: ContentResult::Applied(_),
+                            ..
+                        }) => assert_eq!(
+                            destination,
+                            &Contract::Originated(contract_hash.clone()),
+                            "Internal transfer #{i} should target the recursing contract"
+                        ),
+                        other => panic!(
+                            "Internal operation #{i} should be an applied transfer but is {other:?}"
+                        ),
+                    }
+                }
+            })
+            .expect("failed to spawn the bounded-stack worker")
+            .join()
+            .expect("the deep internal-transfer recursion assertions failed");
+    }
+
+    /// Negative case: depth is bounded by gas, not the stack. Too little gas to
+    /// run the whole chain backtracks the top-level operation (failure
+    /// contained, no kernel error) instead of overflowing.
+    #[test]
+    fn test_deep_internal_transfer_recursion_bounded_by_gas() {
+        const DEPTH: usize = 200;
+
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh, 1_000_000);
+        reveal_account(&mut host, &src);
+
+        let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
+            .expect("ContractKt1Hash b58 conversion should have succeed");
+        init_contract(
+            &mut host,
+            &contract_hash,
+            SELF_RECURSIVE_TRANSFER_SCRIPT,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        // Enough gas to start the chain but far too little to reach depth 200.
+        let operation = make_transfer_operation(
+            10,
+            1,
+            30_000,
+            0,
+            src.clone(),
+            0_u64.into(),
+            Contract::Originated(contract_hash.clone()),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value: Micheline::from(DEPTH as i128)
+                    .encode(&mut Gas::default())
+                    .unwrap()
+                    .unwrap(),
+            },
+        );
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        assert_eq!(
+            receipts.len(),
+            1,
+            "There should be a single top-level receipt"
+        );
+        let internal = match &receipts[0].receipt {
+            OperationResultSum::Transfer(OperationResult {
+                result: ContentResult::BackTracked(_),
+                internal_operation_results,
+                ..
+            }) => internal_operation_results,
+            other => {
+                panic!("Expected the top-level transfer to backtrack, got {other:?}")
+            }
+        };
+        // The chain must get partway before running out of gas — not die at the
+        // first level for some unrelated reason, nor complete all DEPTH levels.
+        assert!(
+            !internal.is_empty() && internal.len() < DEPTH,
+            "Expected the chain to stop mid-way (0 < len < {DEPTH}), got {}",
+            internal.len()
+        );
+        // The deepest transfer reached is the one that ran out of gas.
+        match internal.last() {
+            Some(InternalOperationSum::Transfer(InternalContentWithMetadata {
+                result: ContentResult::Failed(ApplyOperationErrors { errors }),
+                ..
+            })) => assert!(
+                errors.iter().any(|e| matches!(
+                    e,
+                    ApplyOperationError::Transfer(TransferError::OutOfGas(_))
+                )),
+                "Expected the deepest internal transfer to fail out of gas, got \
+                 {errors:?}"
+            ),
+            other => panic!(
+                "Expected the deepest internal transfer to have failed, got {other:?}"
+            ),
+        }
+    }
+
     /// L2-1637: a contract `DUP`s an `operation` value and emits both
     /// copies. `operation` is `Duplicable`, so this typechecks, but the
     /// two copies share one MIR counter — the identity L1 uses to

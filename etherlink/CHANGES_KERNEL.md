@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Michelson runtime: inter-contract internal-operation processing is now
+  iterative (an explicit heap worklist) instead of recursive. Deep
+  `TRANSFER_TOKENS` call chains are bounded by gas rather than by the kernel
+  stack, so a contract emitting a deep self-referential transfer chain no
+  longer overflows the fast executor's stack and diverges from the reference
+  PVM (!22608).
 - Michelson runtime: `CONCAT` now rejects a result larger than the maximum
   allocatable size with a bounded `Overflow` error, instead of aborting the
   kernel with a capacity-overflow panic (!22534).
