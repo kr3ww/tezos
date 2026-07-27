@@ -1,0 +1,10 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_telemetry_bees_backends)
+ (public_name octez-libs.octez-telemetry-bees_backends)
+ (instrumentation
+  (backend bisect_ppx))
+ (libraries octez-libs.octez-telemetry-bees lwt octez-libs.data-encoding)
+ (wrapped false))

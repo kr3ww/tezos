@@ -1,0 +1,57 @@
+(library
+ (name bees_backends)
+ (wrapped false)
+ (libraries
+  tezos_bees
+  tezos_bees_backends
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules mocked_worker))
+
+(test
+ (name test_bees_unit)
+ (package octez-libs)
+ (libraries
+  tezos_bees
+  bees_backends
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules test_bees_unit))
+
+(test
+ (name test_bees_unit_eio)
+ (package octez-libs)
+ (libraries
+  tezos_bees
+  bees_backends
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  eio_main
+  lwt_eio)
+ (modules test_bees_unit_eio))
+
+(test
+ (name test_bees_task_worker)
+ (package octez-libs)
+ (libraries tezos_bees bees_backends alcotest lwt.unix eio_main lwt_eio)
+ (modules test_bees_task_worker))
+
+(test
+ (name test_bees_lwt_async)
+ (package octez-libs)
+ (libraries tezos_bees bees_backends alcotest eio_main lwt_eio)
+ (modules test_bees_lwt_async))
+
+(env
+ (_
+  (flags
+   (:standard -alert -deprecated))))
