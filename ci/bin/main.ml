@@ -155,9 +155,11 @@ let () =
     If.(on_tezos_namespace && push && on_branch "master")
     ~jobs:(Cacio.get_jobs Master)
     ~description:
-      "Publishes artifacts (docs, static binaries) from master on each merge.\n\n\
-       This pipeline publishes the documentation at tezos.gitlab.io, builds \
-       static binaries, and the 'master' tag of the Octez Docker distribution. \
+      "Publishes artifacts (static binaries, Docker images) from master on \
+       each merge.\n\n\
+       This pipeline builds static binaries and the 'master' tag of the Octez \
+       Docker distribution. (The documentation at octez.tezos.com/docs is \
+       published by the scheduled 'documentation.update' pipeline instead.) \
        This pipeline is created automatically by GitLab on each push, \
        typically resulting from the merge of a merge request, to the 'master' \
        branch on tezos/tezos."

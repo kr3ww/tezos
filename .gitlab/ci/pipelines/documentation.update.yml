@@ -58,6 +58,8 @@ documentation.build_all:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    OCTEZ_DOCS_BASEURL: https://octez.tezos.com/docs/master/
   artifacts:
     expire_in: 1 week
     paths:
@@ -216,18 +218,17 @@ documentation.publish:
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - test -n "${CI_PK_GITLAB_DOC}" || { echo "CI_PK_GITLAB_DOC is empty"; exit 1; }
-  - test -n "${CI_KH}" || { echo "CI_KH is empty"; exit 1; }
   - test -n "${AWS_ACCESS_KEY_ID}" || { echo "AWS_ACCESS_KEY_ID is empty"; exit 1;
     }
   - test -n "${AWS_SECRET_ACCESS_KEY}" || { echo "AWS_SECRET_ACCESS_KEY is empty";
     exit 1; }
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
+  - test -n "${CI_PK_GITLAB_DOC}" || { echo "CI_PK_GITLAB_DOC is empty"; exit 1; }
+  - test -n "${CI_KH}" || { echo "CI_KH is empty"; exit 1; }
   - echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519
   - echo "${CI_KH}" > ~/.ssh/known_hosts
   - chmod 400 ~/.ssh/id_ed25519
-  - ./scripts/ci/doc_publish.sh
+  - eval $(opam env)
+  - ./scripts/ci/doc_publish.sh master
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -235,11 +236,16 @@ documentation.publish:
   variables:
     CARGO_INCREMENTAL: "0"
     CARGO_NET_OFFLINE: "false"
+    DOCS_DISTRIBUTION_ID: ${CLOUDFRONT_DISTRIBUTION_ID}
+    DOCS_S3_BUCKET: site-prod.octez.tezos.com
+    DOCS_URL: https://octez.tezos.com
+    PUSH_GITLAB_REDIRECTS: "true"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_GCS_RW_MODE: READ_ONLY
     SCCACHE_IDLE_TIMEOUT: "0"
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+    VERSIONS_S3_PATH: site-prod.octez.tezos.com/releases
   environment:
     name: documentation
     action: access

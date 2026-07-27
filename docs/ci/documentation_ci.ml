@@ -171,8 +171,34 @@ let job_docgen =
     ~sccache:(Cacio.sccache ())
     ~script:["eval $(opam env)"; "make -C docs -j docexes-gen"]
 
+(* The documentation website is multi-version (see scripts/ci/doc_publish.sh
+   for the layout). Some publication targets need values baked into the built
+   HTML: the base URL of the tree the build is published under (canonical
+   links, sitemap) and the URL of the switcher.json file that feeds the
+   version dropdown (which differs between the production website and the
+   staging bucket). Both have production defaults in docs/conf.py. *)
+let build_target_variables = function
+  | `prod_root -> []
+  | `prod_master ->
+      [("OCTEZ_DOCS_BASEURL", "https://octez.tezos.com/docs/master/")]
+  | `staging_root ->
+      [
+        ( "OCTEZ_DOCS_BASEURL",
+          "https://release-page-test.nomadic-labs.com/docs/" );
+        ( "OCTEZ_DOCS_SWITCHER_URL",
+          "https://release-page-test.nomadic-labs.com/docs/switcher.json" );
+      ]
+  | `staging_master ->
+      [
+        ( "OCTEZ_DOCS_BASEURL",
+          "https://release-page-test.nomadic-labs.com/docs/master/" );
+        ( "OCTEZ_DOCS_SWITCHER_URL",
+          "https://release-page-test.nomadic-labs.com/docs/switcher.json" );
+      ]
+
 let job_build_all =
   Cacio.parameterize @@ fun mode ->
+  Cacio.parameterize @@ fun target ->
   CI.job
     "build_all"
     ~__POS__
@@ -181,6 +207,7 @@ let job_build_all =
     ~description:"Build the RSTs. Include material from previous build jobs."
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
+    ~variables:(build_target_variables target)
     ~needs:
       [
         (Artifacts, job_odoc mode);
@@ -215,7 +242,7 @@ let job_linkcheck =
       [
         (Artifacts, job_manuals);
         (Artifacts, job_docgen);
-        (Artifacts, job_build_all mode);
+        (Artifacts, job_build_all mode `prod_root);
       ]
     ~allow_failure:Yes
     ~script:
@@ -227,41 +254,110 @@ let job_linkcheck =
         "make -C docs linkcheck";
       ]
 
+(* Publication parameters of the documentation website.
+
+   [`real] publishes to the production bucket behind octez.tezos.com;
+   [`test] publishes to the staging bucket of the release page
+   (release-page-test.nomadic-labs.com), which allows testing the
+   multi-version layout, the version dropdown and the publication scripts
+   without touching the production website. The staging bucket belongs to
+   the [release-page] environment, hence the different credentials. *)
+let publish_variables ~mode =
+  match mode with
+  | `real ->
+      [
+        ("DOCS_S3_BUCKET", "site-prod.octez.tezos.com");
+        ("DOCS_DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
+        ("VERSIONS_S3_PATH", "site-prod.octez.tezos.com/releases");
+        ("DOCS_URL", "https://octez.tezos.com");
+      ]
+  | `test ->
+      [
+        ("DOCS_S3_BUCKET", "release-page-test.nomadic-labs.com");
+        ("DOCS_DISTRIBUTION_ID", "E19JF46UG3Z747");
+        ("VERSIONS_S3_PATH", "release-page-test.nomadic-labs.com");
+        ("DOCS_URL", "https://release-page-test.nomadic-labs.com");
+      ]
+
 let job_publish =
+  Cacio.parameterize @@ fun kind ->
+  Cacio.parameterize @@ fun mode ->
+  (* [kind] is what is being published: the documentation built from master
+     (to docs/master/) or the documentation built from a release tag (to its
+     docs/vX.../ tree, and to the docs/ root if it is the latest stable
+     release). See scripts/ci/doc_publish.sh. *)
+  let build_target =
+    match (kind, mode) with
+    | `master, `real -> `prod_master
+    | `master, `test -> `staging_master
+    | `release, `real -> `prod_root
+    | `release, `test -> `staging_root
+  in
+  (* The _redirects file is only pushed to gitlab.io when publishing master
+     to production, as before the website became multi-version. *)
+  let push_redirects =
+    match (kind, mode) with `master, `real -> true | _ -> false
+  in
+  let description =
+    match (kind, mode) with
+    | `master, `real ->
+        "Publish the documentation built from master to \
+         octez.tezos.com/docs/master."
+    | `master, `test ->
+        "Publish the documentation built from master to the staging bucket \
+         (release-page-test.nomadic-labs.com/docs/master)."
+    | `release, `real ->
+        "Publish the documentation built from the release tag to \
+         octez.tezos.com/docs."
+    | `release, `test ->
+        "Publish the documentation built from the release tag to the staging \
+         bucket (release-page-test.nomadic-labs.com/docs)."
+  in
   CI.job
     "publish"
     ~__POS__
     ~image:Tezos_ci.Images.CI.test
     ~stage:Publish
-    ~description:"Publish the documentation to octez.com/docs."
-    ~needs:[(Artifacts, job_build_all `full)]
+    ~description
+    ~needs:[(Artifacts, job_build_all `full build_target)]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
-    ~environment:Gitlab_ci.Types.{name = "documentation"; action = Some Access}
+    ~environment:
+      (match mode with
+      | `real -> Gitlab_ci.Types.{name = "documentation"; action = Some Access}
+      | `test -> Gitlab_ci.Types.{name = "release-page"; action = Some Access})
+    ~variables:
+      (publish_variables ~mode
+      @ if push_redirects then [("PUSH_GITLAB_REDIRECTS", "true")] else [])
     ~script:
-      [
-        (* Assert that all variables scoped to the [documentation]
-           environment are actually injected. Without this guard,
-           [doc_publish.sh] skips early on non-master branches and an
-           empty value would be silently written into the SSH key files. *)
-        {|test -n "${CI_PK_GITLAB_DOC}" || { echo "CI_PK_GITLAB_DOC is empty"; exit 1; }|};
-        {|test -n "${CI_KH}" || { echo "CI_KH is empty"; exit 1; }|};
-        {|test -n "${AWS_ACCESS_KEY_ID}" || { echo "AWS_ACCESS_KEY_ID is empty"; exit 1; }|};
-        {|test -n "${AWS_SECRET_ACCESS_KEY}" || { echo "AWS_SECRET_ACCESS_KEY is empty"; exit 1; }|};
-        "eval $(opam env)";
-        ". $HOME/.venv/bin/activate";
-        {|echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519|};
-        {|echo "${CI_KH}" > ~/.ssh/known_hosts|};
-        "chmod 400 ~/.ssh/id_ed25519";
-        "./scripts/ci/doc_publish.sh";
-      ]
+      ((* Assert that all variables scoped to the environment are actually
+          injected, so that a mis-scoped variable fails loudly instead of
+          being silently written as an empty value. *)
+       [
+         {|test -n "${AWS_ACCESS_KEY_ID}" || { echo "AWS_ACCESS_KEY_ID is empty"; exit 1; }|};
+         {|test -n "${AWS_SECRET_ACCESS_KEY}" || { echo "AWS_SECRET_ACCESS_KEY is empty"; exit 1; }|};
+       ]
+      @ (if push_redirects then
+           [
+             {|test -n "${CI_PK_GITLAB_DOC}" || { echo "CI_PK_GITLAB_DOC is empty"; exit 1; }|};
+             {|test -n "${CI_KH}" || { echo "CI_KH is empty"; exit 1; }|};
+             {|echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519|};
+             {|echo "${CI_KH}" > ~/.ssh/known_hosts|};
+             "chmod 400 ~/.ssh/id_ed25519";
+           ]
+         else [])
+      @ [
+          "eval $(opam env)";
+          ("./scripts/ci/doc_publish.sh "
+          ^ match kind with `master -> "master" | `release -> "release");
+        ])
 
 let register () =
   Cacio.register_merge_request_jobs
     [
       (Immediate, job_rst_check);
       (Auto, job_install_python `debian_trixie `current_branch);
-      (Auto, job_build_all `lite);
+      (Auto, job_build_all `lite `prod_root);
       (Manual, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline
@@ -272,13 +368,21 @@ let register () =
       (Auto, job_install_python `ubuntu_22_04 `master);
       (Auto, job_install_python `ubuntu_24_04 `master);
       (Auto, job_install_python `debian_trixie `master);
-      (Auto, job_build_all `lite);
+      (Auto, job_build_all `lite `prod_root);
       (Auto, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline
     "update"
     ~description:
-      "Generate and push the documentation to octez.com/docs without being \
-       interrupted."
-    [(Auto, job_publish)] ;
+      "Generate and push the master documentation to octez.com/docs/master \
+       without being interrupted."
+    [(Auto, job_publish `master `real)] ;
+  CI.register_scheduled_pipeline
+    "staging"
+    ~description:
+      "Generate and push the master documentation to the staging bucket \
+       (release-page-test.nomadic-labs.com/docs), to test changes to the \
+       documentation website layout or publication scripts before they reach \
+       the production website."
+    [(Auto, job_publish `master `test)] ;
   ()
