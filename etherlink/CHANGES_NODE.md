@@ -8,6 +8,8 @@
 
 ### RPCs changes
 
+- Fix `eth_getBlockByNumber` returning transactions out of order. (!22616)
+
 ### Monitoring changes
 
 ### Command-line interface changes

@@ -913,7 +913,7 @@ DO UPDATE SET value = excluded.value
         ~name:__FUNCTION__
         ~table
       (* See {Note cast} *)
-      @@ {eos|SELECT index_, hash, from_, to_, zstd_decompress(CAST(object_fields AS BLOB)) FROM transactions WHERE block_number = ?|eos}
+      @@ {eos|SELECT index_, hash, from_, to_, zstd_decompress(CAST(object_fields AS BLOB)) FROM transactions WHERE block_number = ? ORDER BY index ASC|eos}
 
     let clear_after =
       (level ->. unit) ~name:__FUNCTION__ ~table
