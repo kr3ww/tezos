@@ -232,6 +232,10 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let mem peer map = Peer.Map.mem peer map.peer_to_conn
 
+    let remove_peer_from_topic peer peers_in_topic =
+      let peers_in_topic = Peer.Set.remove peer peers_in_topic in
+      if Peer.Set.is_empty peers_in_topic then None else Some peers_in_topic
+
     let add_peer peer ~direct ~outbound ~bootstrap map =
       if mem peer map then `already_known
       else
@@ -276,7 +280,7 @@ module Make (C : AUTOMATON_CONFIG) :
               (function
                 | None -> None
                 | Some peers_in_topic ->
-                    Some (Peer.Set.remove peer peers_in_topic))
+                    remove_peer_from_topic peer peers_in_topic)
               map.topic_to_peers
           in
           `unsubscribed {peer_to_conn; topic_to_peers}
@@ -297,7 +301,7 @@ module Make (C : AUTOMATON_CONFIG) :
                         (* Should never happen by invariant on type [t]. *)
                         None
                     | Some peers_in_topic ->
-                        Some (Peer.Set.remove peer peers_in_topic))
+                        remove_peer_from_topic peer peers_in_topic)
                   topic_to_peers)
               topics
               map.topic_to_peers
