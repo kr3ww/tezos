@@ -41,7 +41,8 @@ val topics_of_delegate :
 
 (** [topic_permutation commitment ~number_of_topics] is the per-slot permutation
     [pi] of the topic-index space, as a function [topic index -> topic index]
-    ([pi] ranks indices by [blake2b (commitment ‖ index)]). A bijection on
+    ([pi] ranks indices by [blake2b (row_root ‖ col_root ‖ index)] — i.e. by the
+    whole commitment, both roots). A bijection on
     [\[0, number_of_topics)] by construction, redrawn per slot. Out-of-range
     inputs map to themselves.
 

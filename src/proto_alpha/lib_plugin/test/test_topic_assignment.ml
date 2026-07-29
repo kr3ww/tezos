@@ -356,6 +356,17 @@ let mint_commitment seed =
     Alpha_context.Dal.Slot.Commitment.encoding
     (Stdlib.Bytes.make commitment_size (Char.chr (seed land 0xff)))
 
+(* A dummy commitment with independently-chosen [row]/[col] root bytes. The
+   commitment encoding is [row_root (32B) ‖ col_root (32B)] (see
+   {!Dal.Slot.Commitment.encoding}), so the first half is the row-root and the
+   second the col-root. Lets a test vary one root while holding the other fixed. *)
+let mint_commitment_rc ~row ~col =
+  let half = commitment_size / 2 in
+  let b = Stdlib.Bytes.make commitment_size '\000' in
+  Stdlib.Bytes.fill b 0 half (Char.chr (row land 0xff)) ;
+  Stdlib.Bytes.fill b half (commitment_size - half) (Char.chr (col land 0xff)) ;
+  Data_encoding.Binary.of_bytes_exn Alpha_context.Dal.Slot.Commitment.encoding b
+
 let perm_image commitment =
   let perm =
     Dal_committee_repr.topic_permutation
@@ -401,4 +412,34 @@ let () =
       (perm_image (mint_commitment 1))
       (perm_image (mint_commitment 2))
   then Test.fail "two distinct commitments produced the same permutation" ;
+  Lwt.return_unit
+
+(* pi is seeded by the *whole* commitment, both roots (design.md §4:
+   pi = H(commitment)) — not by the row-root alone. Regression test: two
+   commitments sharing a row_root but differing in col_root must still draw
+   different permutations. (This fails against a row_root-only seeding, which
+   would ignore col_root.) *)
+let () =
+  register_test
+    ~title:"topic_permutation depends on both roots"
+    ~additional_tags:["topic"; "permutation"; "unpredictability"]
+  @@ fun () ->
+  (* Same row_root, different col_root: col_root must matter. *)
+  if
+    Stdlib.List.equal
+      Int.equal
+      (perm_image (mint_commitment_rc ~row:0xaa ~col:0x01))
+      (perm_image (mint_commitment_rc ~row:0xaa ~col:0x02))
+  then
+    Test.fail
+      "commitments sharing row_root but differing in col_root produced the \
+       same permutation (col_root ignored)" ;
+  (* Same col_root, different row_root: row_root must matter too. *)
+  if
+    Stdlib.List.equal
+      Int.equal
+      (perm_image (mint_commitment_rc ~row:0x01 ~col:0xbb))
+      (perm_image (mint_commitment_rc ~row:0x02 ~col:0xbb))
+  then
+    Test.fail "commitments differing in row_root produced the same permutation" ;
   Lwt.return_unit

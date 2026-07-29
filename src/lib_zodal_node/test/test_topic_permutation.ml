@@ -35,6 +35,21 @@ let c1 = commitment 1
 
 let c2 = commitment 2
 
+(* The byte length of a Merkle root (both roots are equal-sized digests). *)
+let root_size =
+  Stdlib.Bytes.length (Cryptobox.Line_root.to_bytes Cryptobox.Line_root.zero)
+
+(* A line-root whose bytes are all [b]. *)
+let line_root_of_byte b =
+  match Cryptobox.Line_root.of_bytes_opt (Stdlib.Bytes.make root_size b) with
+  | Some r -> r
+  | None -> assert false
+
+(* A commitment with independently-chosen [row]/[col] root bytes, so a test can
+   vary one root while holding the other fixed. *)
+let commitment_rc ~row ~col =
+  {Cryptobox.row_root = line_root_of_byte row; col_root = line_root_of_byte col}
+
 (* The full image [pi(0); pi(1); ...; pi(number_of_topics - 1)]. *)
 let image commitment =
   let pi = Topic_permutation.permutation commitment ~number_of_topics in
@@ -66,6 +81,22 @@ let test_differs_per_commitment () =
     true
     (image c1 <> image c2)
 
+(* π is seeded by the whole commitment, both roots (design.md §4:
+   π = H(commitment)) — not by the row-root alone. Regression: two commitments
+   sharing a row_root but differing in col_root must draw different permutations
+   (and symmetrically for the row_root). *)
+let test_depends_on_both_roots () =
+  Alcotest.(check bool)
+    "col_root affects π (same row_root, different col_root)"
+    true
+    (image (commitment_rc ~row:'\xaa' ~col:'\x01')
+    <> image (commitment_rc ~row:'\xaa' ~col:'\x02')) ;
+  Alcotest.(check bool)
+    "row_root affects π (same col_root, different row_root)"
+    true
+    (image (commitment_rc ~row:'\x01' ~col:'\xbb')
+    <> image (commitment_rc ~row:'\x02' ~col:'\xbb'))
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -79,5 +110,9 @@ let () =
             "differs per commitment"
             `Quick
             test_differs_per_commitment;
+          Alcotest.test_case
+            "depends on both roots"
+            `Quick
+            test_depends_on_both_roots;
         ] );
     ]
