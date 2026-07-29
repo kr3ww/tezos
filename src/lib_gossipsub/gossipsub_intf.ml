@@ -963,6 +963,7 @@ module type AUTOMATON = sig
   module Introspection : sig
     type connection = {
       topics : Topic.Set.t;
+      subscribe_count : int;
       direct : bool;
       outbound : bool;
       bootstrap : bool;

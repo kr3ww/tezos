@@ -2717,12 +2717,61 @@ let test_subscribe_churn_disconnect_reclaims rng limits parameters =
       retained_topic_count ;
   unit
 
+(** Regression test: the per-peer topic cap must not be bypassable by cycling
+    Subscribe/Unsubscribe on the same topic.
+
+    Without Fix 2 (monotonic [subscribe_count]), the cap check only looks at
+    [Topic.Set.cardinal connection.topics], which resets to 0 on each
+    Unsubscribe.  A peer could therefore issue Subscribe(A)/Unsubscribe(A)
+    indefinitely and never hit the cap.  With the fix the monotonic counter
+    reaches [max_topics_per_peer] after that many accepted Subscribes, and any
+    further Subscribe on a topic not currently in the set is rejected. *)
+let test_subscribe_cap_bypass_prevented rng limits parameters =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:
+      "Gossipsub: Subscribe/Unsubscribe cycle cannot bypass \
+       max_topics_per_peer (regression)"
+    ~tags:["gossipsub"; "subscribe"; "unsubscribe"; "spam"; "regression"]
+  @@ fun () ->
+  let peer = 0 in
+  let topic = "A" in
+  let state =
+    GS.make rng limits parameters |> fun state ->
+    let state, _ =
+      GS.add_peer
+        {peer; direct = false; outbound = false; bootstrap = false}
+        state
+    in
+    state
+  in
+  let max_topics = limits.max_topics_per_peer in
+  (* Cycle Subscribe(A)/Unsubscribe(A) exactly [max_topics] times.
+     Each accepted Subscribe increments [subscribe_count]; Unsubscribe does not
+     decrement it.  All [max_topics] subscribes must be accepted. *)
+  let state =
+    Stdlib.List.init max_topics Fun.id
+    |> List.fold_left
+         (fun state _i ->
+           let state, sub_out = GS.handle_subscribe {topic; peer} state in
+           assert_output ~__LOC__ sub_out GS.Subscribed ;
+           let state, _unsub_out = GS.handle_unsubscribe {topic; peer} state in
+           state)
+         state
+  in
+  (* After [max_topics] cycles [subscribe_count = max_topics], so the next
+     Subscribe must be rejected even though [connection.topics] is now empty. *)
+  let _state, output = GS.handle_subscribe {topic; peer} state in
+  assert_output ~__LOC__ output GS.Subscribe_ignored_topic_limit_exceeded ;
+  unit
+
 let register ~message_handlings rng limits parameters =
   test_ignore_graft_from_unknown_topic rng limits parameters ;
   test_handle_received_subscriptions rng limits parameters ;
   test_subscribe_flood_is_capped rng limits parameters ;
   test_subscribe_unsubscribe_churn_reclaims_topics rng limits parameters ;
   test_subscribe_churn_disconnect_reclaims rng limits parameters ;
+  test_subscribe_cap_bypass_prevented rng limits parameters ;
   test_graft_rejected_when_topic_cap_reached rng limits parameters ;
   test_join_adds_peers_to_mesh rng limits parameters ;
   test_join_adds_fanout_to_mesh rng limits parameters ;
