@@ -222,9 +222,21 @@ let default_dal =
          [attestation_threshold_rows]% of the total committee stake AND its column
          attesters carry at least [attestation_threshold_cols]%, the two
          dimensions being accounted independently (stake-weighted sum,
-         availability-accounting.md — not a covered-line count). 80% at rate 1/2
-         clears the reconstruction floor by ~30pp and tolerates a Byzantine stake
-         minority beta <= 25% (window [rho+beta, f]). *)
+         availability-accounting.md — not a covered-line count).
+
+         Choosing the value (rate 1/2, so reconstruction floor rho = 1/2): a valid
+         threshold lives in the window [rho+beta, f] with f = 1-beta, non-empty
+         IFF beta <= (1-rho)/2 = 25%. That 25% is the condition for *some* T to
+         exist — NOT the tolerance at a given T. At T = 80% specifically: safety
+         (T >= rho+beta) holds for beta <= T-rho = 30%, liveness (T <= f = 1-beta)
+         for beta <= 1-T = 20%; the binding bound is liveness, beta <= 20%. There
+         T = f, the liveness edge (design §3), so there is no headroom for honest
+         dropout — every honest delegate must attest *both* dimensions for the
+         slot to clear. Lowering T toward rho+beta = 75% buys dropout /
+         higher-beta headroom at the cost of the 30pp safety margin over the
+         floor. (We sit in the grinding-robust deterministic corner T >= rho+beta,
+         which a grindable pi = H(commitment) forces until an L1 post-inclusion
+         beacon lands; availability-accounting.md.) *)
       attestation_threshold_rows = 80;
       attestation_threshold_cols = 80;
       cryptobox_parameters = default_cryptobox_parameters;
