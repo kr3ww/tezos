@@ -10581,6 +10581,59 @@ mod interpreter_tests {
         );
     }
 
+    /// Same for `CREATE_CONTRACT`, whose storage is the payload the origination
+    /// path takes: it must still be shared once the operations are extracted,
+    /// because that is what makes taking it back by value there a deep copy
+    /// (L2-1836). `strong_count` is what the origination sees, so it is
+    /// asserted alongside pointer identity.
+    #[test]
+    fn duplicated_outgoing_originations_share_their_storage() {
+        use crate::parser::test_helpers::{parse, parse_contract_script};
+
+        let arena = Arena::new();
+        let script = parse_contract_script(
+            "parameter unit;
+             storage address;
+             code { DROP ;
+                    PUSH bytes 0xaabbccdd ; PUSH mutez 0 ; NONE key_hash ;
+                    CREATE_CONTRACT { parameter unit ; storage bytes ;
+                                      code { CDR ; NIL operation ; PAIR } } ;
+                    NIL operation ; DUP 2 ; CONS ; SWAP ; CONS ;
+                    PAIR }",
+        )
+        .unwrap()
+        .split_script()
+        .unwrap()
+        .typecheck_script(&mut Gas::default(), true, true)
+        .unwrap();
+
+        let (ops, _storage) = script
+            .interpret(
+                &mut Ctx::default(),
+                &arena,
+                parse("Unit").unwrap(),
+                &Entrypoint::default(),
+                &parse("\"tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw\"").unwrap(),
+                crate::typechecker::AllowForgedLazyStorageId::No,
+            )
+            .unwrap();
+
+        let storages: Vec<Rc<TypedValue>> = ops
+            .map(|op| match op.operation {
+                Operation::CreateContract(cc) => cc.storage,
+                other => panic!("expected CreateContract, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(storages.len(), 2);
+        assert!(
+            Rc::ptr_eq(&storages[0], &storages[1]),
+            "the duplicated origination's storage was copied"
+        );
+        // The driver applies the first occurrence while the second is still
+        // pending, so an `unwrap_rc` there would clone rather than move.
+        assert!(Rc::strong_count(&storages[0]) >= 2);
+    }
+
     #[test]
     fn create_contract_in_parameter_validates_child_views() {
         // L2-1635: a CREATE_CONTRACT reached at runtime through a parameter

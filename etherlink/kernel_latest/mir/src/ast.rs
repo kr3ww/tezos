@@ -1826,7 +1826,11 @@ impl<'a> TypedValue<'a> {
     /// last reference, clones it otherwise. Prefer keeping the `Rc` when the
     /// value is only read or forwarded — the clone is a deep copy of every
     /// inline payload, and those are unbounded.
-    pub fn unwrap_rc(rc: Rc<Self>) -> Self {
+    ///
+    /// Deliberately crate-private: every consumer outside `mir` reached it with
+    /// a value it merely forwarded, which is exactly the copy this is not worth
+    /// paying (L2-1836). Expose a borrowing entry point instead.
+    pub(crate) fn unwrap_rc(rc: Rc<Self>) -> Self {
         Rc::try_unwrap(rc).unwrap_or_else(|rc| (*rc).clone())
     }
 

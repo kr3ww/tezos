@@ -1252,6 +1252,32 @@ pub fn dump_big_map_updates<'a>(
     Ok(())
 }
 
+/// `Rc`-in, `Rc`-out counterpart of [dump_big_map_updates], for a root the
+/// caller only shares rather than owns: returns `Some(rebuilt)` when the root
+/// held a big map, `None` when it held none — in which case the caller keeps
+/// its original `Rc` and nothing was copied.
+///
+/// Taking the root by value instead forces an [TypedValue::unwrap_rc] at the
+/// call site, which deep-copies whenever the root is still shared — and that
+/// copy is not gas-charged. An internal `CREATE_CONTRACT` storage is shared
+/// exactly so (L2-1836).
+pub fn dump_big_map_updates_shared<'a>(
+    storage: &mut (impl LazyStorage<'a> + ?Sized),
+    started_with_map_ids: &[BigMapId],
+    root: &Rc<TypedValue<'a>>,
+    temporary: bool,
+) -> Result<Option<Rc<TypedValue<'a>>>, LazyStorageError> {
+    // Same three passes as [dump_big_map_updates], in the same order and with
+    // the same visit order, so the ids allocated are identical: only how the
+    // rebuilt root is handed back differs. See that function for the policy.
+    let mut seen_source_ids: BTreeSet<BigMapId> = BTreeSet::new();
+    let (updated, deferred) =
+        dump_big_map_walk_shared(storage, root, temporary, &mut seen_source_ids)?;
+    remove_unreferenced_big_maps(storage, started_with_map_ids, &seen_source_ids)?;
+    apply_deferred_big_map_updates(storage, deferred)?;
+    Ok(updated)
+}
+
 /// Deferred first-occurrence in-place overlays from [dump_big_map_walk],
 /// applied once every walk sharing the lazy storage has run.
 pub type DeferredBigMapUpdates<'a> = Vec<(
@@ -1310,6 +1336,32 @@ pub fn dump_big_map_walk<'a>(
     // Return the deferred updates so a multi-walk caller applies them only
     // after every walk has copied from the pre-update source (L2-1761).
     Ok(deferred_in_place_updates)
+}
+
+/// [dump_big_map_walk] against a shared root: hands back the rebuilt root
+/// instead of writing it into the caller's slot. `None` means the root held no
+/// big map and was left untouched — see [dump_big_map_updates_shared].
+fn dump_big_map_walk_shared<'a>(
+    storage: &mut (impl LazyStorage<'a> + ?Sized),
+    root: &Rc<TypedValue<'a>>,
+    temporary: bool,
+    seen_source_ids: &mut BTreeSet<BigMapId>,
+) -> Result<(Option<Rc<TypedValue<'a>>>, DeferredBigMapUpdates<'a>), LazyStorageError> {
+    let mut deferred_in_place_updates: DeferredBigMapUpdates<'a> = Vec::new();
+    // [TypedValue::for_each_big_map_mut] is this same call followed by an
+    // `unwrap_rc` of the result into the caller's slot; going straight to the
+    // copy-on-write core is what keeps a shared root shared.
+    let updated =
+        root.update_big_maps(storage, &mut |storage, map: &mut BigMap<'a>| {
+            dump_one_big_map(
+                map,
+                storage,
+                temporary,
+                seen_source_ids,
+                &mut deferred_in_place_updates,
+            )
+        })?;
+    Ok((updated, deferred_in_place_updates))
 }
 
 /// Runs the mutable walk against a throwaway unmetered storage, for tests that
@@ -2591,6 +2643,57 @@ mod review_verification {
         let mut ids = vec![];
         root.view_big_map_ids(&mut ids);
         assert_eq!(ids, vec![BigMapId::from(30)]);
+    }
+
+    /// An internal `CREATE_CONTRACT`'s storage reaches the origination behind
+    /// its `Rc`, so the dump has to be enterable without taking it back by
+    /// value: [dump_big_map_updates_shared] must return `None` for a
+    /// big-map-free root and leave every payload under it shared. Reaching it
+    /// through [dump_big_map_updates] instead costs one `unwrap_rc`, which
+    /// deep-copies the payload unmetered (L2-1836).
+    #[test]
+    fn shared_dump_leaves_a_big_map_free_root_shared() {
+        let payload = Rc::new(TypedValue::Bytes(vec![0xcd; 64]));
+        let root = Rc::new(TypedValue::Pair(payload.clone(), Rc::new(TypedValue::Unit)));
+        let shared_before = Rc::strong_count(&payload);
+        let mut storage = InMemoryLazyStorage::new();
+
+        let dumped =
+            dump_big_map_updates_shared(&mut storage, &[], &root, false).unwrap();
+
+        assert!(dumped.is_none(), "a big-map-free root was rebuilt");
+        assert_eq!(
+            Rc::strong_count(&payload),
+            shared_before,
+            "the dump copied a shared payload"
+        );
+    }
+
+    /// And when there *is* a big map, the shared entry point must dump exactly
+    /// what the owning one dumps: same ids, same allocation order, same
+    /// rebuilt root. Only how the root is handed back differs.
+    #[test]
+    fn shared_dump_matches_the_owning_dump() {
+        let mut owned_storage = InMemoryLazyStorage::new();
+        let mut owned_root =
+            TypedValue::Pair(Rc::new(leaf_big_map(7)), Rc::new(TypedValue::Unit));
+        dump_big_map_updates(&mut owned_storage, &[], &mut owned_root, false).unwrap();
+
+        let mut shared_storage = InMemoryLazyStorage::new();
+        let shared_root = Rc::new(TypedValue::Pair(
+            Rc::new(leaf_big_map(7)),
+            Rc::new(TypedValue::Unit),
+        ));
+        let dumped =
+            dump_big_map_updates_shared(&mut shared_storage, &[], &shared_root, false)
+                .unwrap()
+                .expect("the root held a big map, so it was rebuilt");
+
+        assert_eq!(*dumped, owned_root);
+        let (mut shared_ids, mut owned_ids) = (vec![], vec![]);
+        dumped.view_big_map_ids(&mut shared_ids);
+        owned_root.view_big_map_ids(&mut owned_ids);
+        assert_eq!(shared_ids, owned_ids);
     }
 
     /// Same, for the `CREATE_CONTRACT` arm, which had no coverage at all: its
