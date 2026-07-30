@@ -660,6 +660,11 @@ module State = struct
               preimages_endpoint
               (Configuration.preimages_path config))
 
+  let reset_future_block_info_if_enabled ctxt =
+    match ctxt.session.future_block_info with
+    | Disabled | Awaiting_next_block_info -> ()
+    | Executing _ -> ctxt.session.future_block_info <- Awaiting_next_block_info
+
   let reset_to_level ctxt conn l2_level checkpoint =
     let open Lwt_result_syntax in
     let*! () = Evm_context_events.reset_at_level l2_level in
@@ -699,6 +704,7 @@ module State = struct
     ctxt.session.context <- context ;
     ctxt.session.kernel_change <- kernel_change ;
     ctxt.session.pending_sequencer_upgrade <- pending_sequencer_upgrade ;
+    reset_future_block_info_if_enabled ctxt ;
     return_unit
 
   let reset_to_finalized_level exit_error ctxt conn =
@@ -1135,11 +1141,6 @@ module State = struct
         in
         return applied_sequencer_upgrade
     | None -> return false
-
-  let reset_future_block_info_if_enabled ctxt =
-    match ctxt.session.future_block_info with
-    | Disabled | Awaiting_next_block_info -> ()
-    | Executing _ -> ctxt.session.future_block_info <- Awaiting_next_block_info
 
   let executing_ic_state ctxt conn ~timestamp =
     let open Lwt_result_syntax in

@@ -4652,6 +4652,148 @@ let test_observer_reorg_on_blueprint_stream =
 
   unit
 
+let test_observer_reorg_with_ic_executing =
+  register_all
+    ~__FILE__
+    ~time_between_blocks:Nothing
+    ~delayed_inbox_timeout:0
+    ~delayed_inbox_min_levels:1
+    ~da_fee:arb_da_fee_for_delayed_inbox
+    ~instant_confirmations:true
+    ~tags:
+      [
+        "evm";
+        "sequencer";
+        "delayed_inbox";
+        "timeout";
+        "flush";
+        "reorg";
+        "instant_confirmations";
+      ]
+    ~title:"Observer reorg resets IC state when future_block_info is Executing"
+    ~use_dal:Register_without_feature
+    ~kernels:[Latest]
+  @@
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        observer;
+        _;
+      }
+      _protocol
+    ->
+  (*
+     This test verifies that observer reorg handling correctly resets
+     the instant confirmations (IC) state. Without the fix,
+     [reset_to_level] would leave [future_block_info] as [Executing],
+     causing [apply_blueprint_store_unsafe] to raise [Unsync] during
+     the reorg replay.
+
+     1. Set up delayed inbox flush (same as blueprint stream reorg test).
+     2. Produce L2 blocks while the delayed inbox is pending.
+     3. Send a transaction to the observer so IC enters [Executing].
+     4. Finalize the flush level, triggering a reorg on the observer.
+     5. Verify the observer recovers and accepts new blocks.
+  *)
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+
+  (* Add a transaction to the delayed inbox. *)
+  let* raw_transfer =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:23_300
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let* _hash =
+    send_raw_transaction_to_delayed_inbox
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sc_rollup_address
+      raw_transfer
+  in
+  let* add_delayed_inbox_level = Client.level client in
+  let wait_for_add_delayed_inbox =
+    Evm_node.wait_for_processed_l1_level
+      ~level:add_delayed_inbox_level
+      sequencer
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* flushed_delayed_inbox_level = Client.level client in
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:flushed_delayed_inbox_level
+      sequencer
+  in
+  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
+  let wait_for_observer_reset = Evm_node.wait_for_reset observer in
+  (* A new block will make the {!add_delayed_inbox_level} final. *)
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = wait_for_add_delayed_inbox in
+
+  (* Produce L2 blocks. The sequencer is aware of the delayed inbox
+     item but refuses to include it. *)
+  let* () =
+    repeat 5 (fun _ ->
+        let*@ _ =
+          Rpc.produce_block ~with_delayed_transactions:false sequencer
+        in
+        unit)
+  in
+
+  (* Send a transaction to the observer to put IC into [Executing]
+     state. We use a different account than the delayed inbox
+     transaction. Do NOT produce a block afterward, so
+     [future_block_info] stays [Executing]. *)
+  let* raw_ic_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(3).address
+      ()
+  in
+  let wait_for_ic = Evm_node.wait_for_next_block_info observer in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx:raw_ic_tx observer in
+  let* _ = wait_for_ic in
+
+  (* Finalize the flush level. This triggers a reorg on the observer
+     while [future_block_info] is [Executing]. *)
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+
+  let* _ = wait_for_flush
+  and* _ = wait_for_processed_l1_level
+  and* () = wait_for_observer_reset in
+
+  let* () =
+    check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
+  in
+
+  (* Sequencer resumes block production. *)
+  let* () =
+    repeat 5 (fun _ ->
+        let*@ _ = Rpc.produce_block sequencer in
+        unit)
+  in
+  let*@ sequencer_head = Rpc.block_number sequencer in
+  (* Observer accepts the new blocks. *)
+  let* () =
+    Evm_node.wait_for_blueprint_applied observer (Int32.to_int sequencer_head)
+  in
+
+  unit
+
 let test_observer_reorg_on_blueprint_catchup =
   register_all
     ~__FILE__
@@ -17197,6 +17339,7 @@ let () =
   test_flushed_blueprint_reorg protocols ;
   test_multiple_flushed_blueprints protocols ;
   test_observer_reorg_on_blueprint_stream protocols ;
+  test_observer_reorg_with_ic_executing protocols ;
   test_observer_reorg_on_blueprint_catchup protocols ;
   test_flushed_blueprint_reorg_late protocols ;
   test_flushed_blueprint_reorg_done_late protocols ;
