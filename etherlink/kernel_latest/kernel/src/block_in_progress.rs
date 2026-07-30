@@ -554,12 +554,19 @@ impl BlockInProgress {
                 Ok(previous_header) => previous_header.next_protocol,
                 Err(_) => TARGET_TEZOS_PROTOCOL,
             };
-            let mut tezos_ops = self.cumulative_tezos_operation_receipts.list;
-            crate::apply::renumber_nonces(&mut tezos_ops).map_err(|e| {
+            let mut tezos_ops = self.cumulative_tezos_operation_receipts;
+            crate::apply::renumber_nonces(&mut tezos_ops.list).map_err(|e| {
                 anyhow::anyhow!(
                     "failed to assign block-wide internal-operation nonces: {e}"
                 )
             })?;
+            // Overwrite the receipts eagerly stored by the single transaction
+            // entrypoint with the final nonce renumbered ones.
+            block_storage::store_current_operations_receipts(
+                host,
+                &TEZ_SAFE_STORAGE_ROOT_PATH,
+                &tezos_ops,
+            )?;
             let tez_state_root =
                 crate::state_hash::tez_accounts_state_hash(host, &blueprint_hash)
                     .try_into()
@@ -570,7 +577,7 @@ impl BlockInProgress {
                 block_constants.michelson_runtime_block_constants.level,
                 self.timestamp,
                 self.tezos_parent_hash,
-                tezos_ops,
+                tezos_ops.list,
                 tez_state_root,
             )?;
             let new_header = TezBlockHeader {
