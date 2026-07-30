@@ -5,22 +5,24 @@
 
 set -eu
 
-# Detect drift between the [base_images_tag] pinned in [ci/base_images_version.sh]
+# Detect drift between the [base_images_tag] pinned in [ci/ci_version.sh]
 # and the commit the [master-ci-images] branch points to.
 #
-# The base images consumed by the CI are pinned, in [ci/base_images_version.sh],
+# The base images consumed by the CI are pinned, in [ci/ci_version.sh],
 # to a tag of the form [master-<short-sha>]. They are (re)built on the
 # [master-ci-images] branch. For the pinned images to keep being refreshed --
 # and thus not be erased by the registry retention policy -- that branch must
 # point at the very commit named by [base_images_tag].
 #
-# This job runs in [base_images.daily] on [master] (see [ci/bin/main.ml]),
-# where [ci/base_images_version.sh] in the checkout is authoritative: we read
-# the pinned tag straight from the working tree and only look up the
-# [master-ci-images] commit with [git ls-remote] (no fetch of branch content).
+# This job runs in [base_images.daily] (see [ci/lib_tezos_ci_jobs/base_images.ml]),
+# which runs on both [master] and the CI-images branch. Only on [master] is
+# [ci/ci_version.sh] in the checkout authoritative, so the script returns early
+# anywhere else; there, we read the pinned tag straight from the working tree
+# and only look up the [master-ci-images] commit with [git ls-remote] (no fetch
+# of branch content).
 
 ORIGIN="${ORIGIN:-origin}"
-VERSION_FILE="ci/base_images_version.sh"
+VERSION_FILE="ci/ci_version.sh"
 
 usage() {
   cat << EOT
@@ -60,9 +62,18 @@ shift
 [ "$#" -eq 0 ] ||
   die "unexpected extra argument(s): $*; expected only <ci-images-branch> (see --help)."
 
+# [base_images.daily] also runs on the CI-images branch, where VERSION_FILE is a
+# stale copy of master's and would compare against itself. Outside the CI
+# CI_COMMIT_REF_NAME is unset, and the check runs as asked.
+if [ -n "${CI_COMMIT_REF_NAME:-}" ] && [ "$CI_COMMIT_REF_NAME" != "master" ]; then
+  echo "Skipping: base_images_tag is authoritative only on 'master', and this"
+  echo "pipeline runs on '$CI_COMMIT_REF_NAME'."
+  exit 0
+fi
+
 # 1. The commit the pinned base images are built for: the <short-sha> in
-#    [base_images_tag=master-<short-sha>] in [ci/base_images_version.sh]. Read
-#    it straight from the checkout (this job runs on [master], where the file
+#    [base_images_tag=master-<short-sha>] in [ci/ci_version.sh]. Read
+#    it straight from the checkout (guarded above to [master], where the file
 #    is authoritative).
 [ -f "$VERSION_FILE" ] ||
   die "'$VERSION_FILE' not found; this job must run with the repository checked out."
