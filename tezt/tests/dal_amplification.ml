@@ -611,13 +611,45 @@ let check_slot_attested node protocol parameters ~attested_level ~lag_index
 
 let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
     dal_bootstrap =
+  (* Create 27 additional bootstrap-like accounts (bootstrap6 to
+     bootstrap32), each funded with the minimum amount of tez (10 tez)
+     needed to act as a manager-operation source, so that [many_sources]
+     below can hold 32 accounts in total (bootstrap1 to bootstrap32). *)
+  let* new_bootstrap_accounts =
+    Lwt_list.map_s
+      (fun i ->
+        Client.gen_and_show_keys ~alias:(Account.Bootstrap.alias i) client)
+      (List.init 5 (fun i -> i + 6))
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun (account : Account.key) ->
+        let* () =
+          Client.transfer
+            ~giver:Constant.bootstrap1.alias
+            ~receiver:account.alias
+            ~amount:(Tez.of_int 10)
+            ~burn_cap:Tez.one
+            client
+        in
+        bake_for client)
+      new_bootstrap_accounts
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun (account : Account.key) ->
+        let*! () = Client.reveal ~fee:Tez.one ~src:account.alias client in
+        unit)
+      new_bootstrap_accounts
+  in
+  let* () = bake_for client in
   let peer_id dal_node = Dal_node.read_identity dal_node in
 
   let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
   let number_of_slots = dal_parameters.number_of_slots in
   let attestation_lag = dal_parameters.attestation_lag in
 
-  let index = [0; 1; 2; 3] in
+  let index = [0; 1; 2; 3; 4; 5; 6; 7; 8; 9] in
   let peers = [Dal_node.listen_addr dal_bootstrap] in
 
   let producer =
@@ -707,7 +739,8 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
        Format.pp_print_int)
     published_levels ;
   let many_sources =
-    Constant.[bootstrap1; bootstrap2; bootstrap3; bootstrap4]
+    Constant.[bootstrap1; bootstrap2; bootstrap3; bootstrap4; bootstrap5]
+    @ new_bootstrap_accounts
   in
   let starting_time = ref [] in
   let end_time = ref [] in
