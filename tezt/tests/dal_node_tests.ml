@@ -3381,7 +3381,7 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   in
 
   Log.info "Testing ACL for public bind with --rpc-allow-rollup-dal" ;
-  let* dal_public_rollup_cli =
+  let* dal_public_rollup_cli, _public_event_promise =
     setup_node
       ~operator_profiles:[0]
       ~rpc_allow_rollup_dal_cli:true
@@ -3402,7 +3402,7 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   RPC_core.check_string_response ~code:403 resp ;
   let* () = Dal_node.terminate dal_public_rollup_cli in
   Log.info "Testing ACL for public bind with rpc-allow-rollup-dal in config" ;
-  let* dal_public_rollup_config =
+  let* dal_public_rollup_config, _public_event_promise =
     setup_node
       ~operator_profiles:[0]
       ~rpc_allow_rollup_dal_config:true
