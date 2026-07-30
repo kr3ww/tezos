@@ -1567,7 +1567,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                                     tt.destination_address,
                                 )));
                                 frames.push(TvImFrame::Visit(TypedValue::unwrap_rc(
-                                    tt.param.into(),
+                                    tt.param,
                                 )));
                             }
                             Operation::SetDelegate(sd) => {
@@ -1600,7 +1600,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                                     tag: em.tag,
                                 });
                                 frames.push(TvImFrame::Visit(TypedValue::unwrap_rc(
-                                    em.value.into(),
+                                    em.value,
                                 )));
                             }
                             Operation::CreateContract(cc) => {
@@ -1627,7 +1627,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                                     mutez_mich,
                                 });
                                 frames.push(TvImFrame::Visit(TypedValue::unwrap_rc(
-                                    cc.storage.into(),
+                                    cc.storage,
                                 )));
                             }
                         }
@@ -2382,7 +2382,7 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
             } = cur
             {
                 if let Ok(capture) = Rc::try_unwrap(capture) {
-                    push_rc(capture.into_arg_val().into(), stack);
+                    push_rc(capture.into_arg_val(), stack);
                 }
                 cur = Closure::unwrap_rc(inner);
             }
@@ -2418,13 +2418,9 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
             // value, originated storage) that may be deep; drain them. They are
             // `Rc`-shared, so only the last owner actually drains one.
             match &mut info.operation {
-                Operation::TransferTokens(tt) => {
-                    push_rc(take(&mut tt.param).into(), stack)
-                }
-                Operation::Emit(e) => push_rc(take(&mut e.value).into(), stack),
-                Operation::CreateContract(c) => {
-                    push_rc(take(&mut c.storage).into(), stack)
-                }
+                Operation::TransferTokens(tt) => push_rc(take(&mut tt.param), stack),
+                Operation::Emit(e) => push_rc(take(&mut e.value), stack),
+                Operation::CreateContract(c) => push_rc(take(&mut c.storage), stack),
                 Operation::SetDelegate(_) => {}
             }
         }
@@ -2435,15 +2431,15 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
             match &mut m.content {
                 big_map::BigMapContent::InMemory(map) => {
                     for (k, v) in rb_map_into_vec(take(map)) {
-                        push_rc(k.into(), stack);
-                        push_rc(v.into(), stack);
+                        push_rc(k, stack);
+                        push_rc(v, stack);
                     }
                 }
                 big_map::BigMapContent::FromId(from_id) => {
                     for (k, v) in rb_map_into_vec(take(&mut from_id.overlay)) {
-                        push_rc(k.into(), stack);
+                        push_rc(k, stack);
                         if let Some(v) = v {
-                            push_rc(v.into(), stack);
+                            push_rc(v, stack);
                         }
                     }
                 }
@@ -2490,10 +2486,10 @@ pub enum Instruction<'a> {
     Abs,
     IsNat,
     Loop(Vec<Self>),
-    /// `PUSH ty v`. The literal is wrapped in [`Rc`] so the hot path of the
+    /// `PUSH ty v`. The literal is shared as an [`RcTypedValue`] so the hot path of the
     /// interpreter is a refcount bump rather than a deep clone of the value
     /// (which can be expensive for big-num literals like `PUSH nat 10^18`).
-    Push(Rc<TypedValue<'a>>),
+    Push(RcTypedValue<'a>),
     Swap,
     Failwith(Type),
     Never,
@@ -2634,8 +2630,7 @@ fn extract_instr_children<'a>(node: &mut Instruction<'a>, stack: &mut Vec<DropNo
             // stays on the heap rather than recursing across the boundary one
             // native frame per level (L2-1672). Only owned when the `Rc` is not
             // shared.
-            let old = replace(rc, Rc::new(TypedValue::Unit));
-            if let Ok(tv) = Rc::try_unwrap(old) {
+            if let Ok(tv) = take(rc).try_unwrap() {
                 stack.push(DropNode::Value(tv));
             }
         }
@@ -3063,7 +3058,7 @@ mod test_untypers {
         let cost = Gas::default().milligas().unwrap() - gas.milligas().unwrap();
         let capture = Rc::new(AppliedCapture::new(
             Type::Int,
-            Rc::new(TypedValue::int(7)),
+            RcTypedValue::new(TypedValue::int(7)),
             arg_ty_mich,
             arg_val_mich,
             cost,
@@ -3171,16 +3166,16 @@ mod test_untypers {
 
         // Nested under containers, and beside a shared leaf — the shape the
         // fix exists for.
-        let shared = Rc::new(TypedValue::Bytes(vec![0xab; 32]));
+        let shared = RcTypedValue::new(TypedValue::Bytes(vec![0xab; 32]));
         assert_borrowed_owned_unparse_match(&TypedValue::new_pair_rc(
-            shared.clone().into(),
-            shared.clone().into(),
+            shared.clone(),
+            shared.clone(),
         ));
         assert_borrowed_owned_unparse_match(&TypedValue::new_pair(
             in_memory(vec![(TypedValue::nat(1u64), TypedValue::Unit)]),
             TypedValue::List(MichelsonList::from(vec![
                 RcTypedValue::new(from_id(vec![])),
-                shared.clone().into(),
+                shared.clone(),
             ])),
         ));
     }
@@ -3252,7 +3247,7 @@ mod test_untypers {
             TypedValue::Operation(Box::new(OperationInfo {
                 operation: Operation::Emit(Emit {
                     tag,
-                    value: Rc::new(TypedValue::Unit),
+                    value: RcTypedValue::new(TypedValue::Unit),
                     arg_ty: Or::Left(Type::Unit),
                 }),
                 counter: 0,
@@ -3310,7 +3305,7 @@ mod drop_safety {
             });
             let capture = Rc::new(AppliedCapture::new(
                 Type::Unit,
-                Rc::new(TypedValue::Unit),
+                RcTypedValue::new(TypedValue::Unit),
                 Micheline::Seq(&[]),
                 Micheline::Seq(&[]),
                 0,
@@ -3345,7 +3340,7 @@ mod drop_safety {
                 tv = TypedValue::Lambda(Closure::Apply {
                     capture: Rc::new(AppliedCapture::new(
                         Type::new_lambda(Type::Unit, Type::Unit),
-                        Rc::new(tv),
+                        RcTypedValue::new(tv),
                         Micheline::Seq(&[]),
                         Micheline::Seq(&[]),
                         0,
@@ -3375,7 +3370,7 @@ mod drop_safety {
                 tv = TypedValue::Lambda(Closure::Apply {
                     capture: Rc::new(AppliedCapture::new(
                         Type::new_lambda(Type::Unit, Type::Unit),
-                        Rc::new(tv),
+                        RcTypedValue::new(tv),
                         Micheline::Seq(&[]),
                         Micheline::Seq(&[]),
                         0,
@@ -3417,13 +3412,13 @@ mod drop_safety {
     #[test]
     fn drop_deep_push_constant() {
         // Dropping `PUSH <deep constant>` must drain the pushed value rather
-        // than recurse through its `Rc<TypedValue>` spine.
+        // than recurse through its `RcTypedValue` spine.
         on_kernel_stack(|| {
             let mut content = TypedValue::Unit;
             for _ in 0..DEPTH {
                 content = TypedValue::new_pair(TypedValue::Unit, content);
             }
-            let instr = Instruction::Push(Rc::new(content));
+            let instr = Instruction::Push(RcTypedValue::new(content));
             drop(instr);
         });
     }
@@ -3481,7 +3476,7 @@ mod drop_safety {
             let mut tv = TypedValue::Operation(Box::new(OperationInfo {
                 operation: Operation::Emit(Emit {
                     tag: None,
-                    value: Rc::new(deep_pair(DEPTH)),
+                    value: RcTypedValue::new(deep_pair(DEPTH)),
                     arg_ty: Or::Left(Type::Unit),
                 }),
                 counter: 0,
@@ -3516,7 +3511,7 @@ mod drop_safety {
         on_kernel_stack(|| {
             let capture = Rc::new(AppliedCapture::new(
                 Type::Unit,
-                Rc::new(TypedValue::Unit),
+                RcTypedValue::new(TypedValue::Unit),
                 Micheline::Seq(&[]),
                 Micheline::Seq(&[]),
                 0,

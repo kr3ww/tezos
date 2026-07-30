@@ -148,9 +148,7 @@ impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
 impl<'a> Drop for InterpretError<'a> {
     fn drop(&mut self) {
         if let InterpretError::FailedWith(_, v) = self {
-            if let Some(inner) = v.get_mut() {
-                crate::ast::drain_deep_typed_value(inner);
-            }
+            v.drain_if_unique();
         }
     }
 }
@@ -681,7 +679,7 @@ fn interpret<'a, 'b>(
     // they are dropped. `pop()` would hand the caller an inner sub-stack, so
     // take the bottom (the caller's own) explicitly. A leftover sub-stack may
     // hold a deep runtime-built value (e.g. a LOOP-built PAIR comb); draining
-    // it iteratively keeps the recursive `Rc<TypedValue>` destructor from
+    // it iteratively keeps the recursive `RcTypedValue` destructor from
     // overflowing the kernel's ~1 MiB Rust stack (L2-1446). On success there is
     // exactly one entry, so the drain loop is a no-op.
     let mut stacks = stacks.into_iter();
@@ -1072,7 +1070,7 @@ fn run_interp_driver<'a, 'b>(
             } => {
                 if let Some((k, v)) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    active_stack_mut(stacks)?.push(TypedValue::Pair(k.into(), v.into()));
+                    active_stack_mut(stacks)?.push(TypedValue::Pair(k, v));
                     frames.push(InterpFrame::IterMap { body, remaining });
                     frames.push(InterpFrame::NextInstr {
                         block: body,
@@ -1608,7 +1606,7 @@ fn interpret_step<'a, 'b>(
                         ctx.gas().consume(interpret_cost::PUSH)?;
                         ctx.gas().consume(interpret_cost::PAIR)?;
                         arg = RcTypedValue::new(V::new_pair_rc(
-                            capture.arg_val().clone().into(),
+                            capture.arg_val().clone(),
                             arg,
                         ));
                         closure = Closure::unwrap_rc(inner);
@@ -2931,7 +2929,7 @@ fn interpret_one<'a>(
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas().consume(interpret_cost::map_get(&key_rc, len)?)?;
                 let result = map.get(arena, &key_rc, *ctx.lazy_storage())?;
-                stack.push(V::new_option_rc(result.map(Into::into)));
+                stack.push(V::new_option_rc(result));
             }
         },
         I::GetN(n) => {
@@ -2975,7 +2973,7 @@ fn interpret_one<'a>(
                 let len = map.len_for_gas();
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas().consume(interpret_cost::map_update(&key, len)?)?;
-                map.update(key.into(), opt_new_val.map(Into::into));
+                map.update(key, opt_new_val);
             }
         },
         I::GetAndUpdate(overload) => match overload {
@@ -3005,8 +3003,8 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::map_get_and_update(&key, len)?)?;
                 let opt_old_val = map.get(arena, &key, *ctx.lazy_storage())?;
-                map.update(key.into(), opt_new_val.map(Into::into));
-                stack.push(V::new_option_rc(opt_old_val.map(Into::into)));
+                map.update(key, opt_new_val);
+                stack.push(V::new_option_rc(opt_old_val));
             }
         },
         I::Size(overload) => {
@@ -3104,7 +3102,7 @@ fn interpret_one<'a>(
             ctx.gas().consume(interpret_cost::TRANSFER_TOKENS)?;
             stack.push(V::new_operation(
                 Operation::TransferTokens(TransferTokens {
-                    param: param.into(),
+                    param,
                     amount: mutez_amount,
                     destination_address: contract_address,
                 }),
@@ -3226,7 +3224,7 @@ fn interpret_one<'a>(
             stack.push(V::Lambda(Closure::Apply {
                 capture: Rc::new(AppliedCapture::new(
                     arg_ty.clone(),
-                    arg_val.into(),
+                    arg_val,
                     arg_ty_micheline,
                     arg_val_micheline,
                     cached_unparse_cost,
@@ -3460,7 +3458,7 @@ fn interpret_one<'a>(
             stack.push(TypedValue::new_operation(
                 Operation::Emit(Emit {
                     tag: tag.clone(),
-                    value: emit_val.into(),
+                    value: emit_val,
                     arg_ty: arg_ty.clone(),
                 }),
                 counter,
@@ -3536,7 +3534,7 @@ fn interpret_one<'a>(
                 Operation::CreateContract(CreateContract {
                     delegate: opt_keyhash,
                     amount,
-                    storage: storage.into(),
+                    storage,
                     code: cs.clone(), // This clone is cheap since it is an Rc.
                     micheline_code: micheline,
                     address,
@@ -3762,8 +3760,8 @@ mod interpreter_tests {
             // only the interpretation itself is counted.
             let prog = [
                 Dup(None),
-                Push(Rc::new(V::Bool(true))),
-                Push(Rc::new(V::int(0))),
+                Push(RcTypedValue::new(V::Bool(true))),
+                Push(RcTypedValue::new(V::int(0))),
                 Update(overloads::Update::Set),
             ];
             let gas_before = ctx.gas().milligas().unwrap();
@@ -3911,7 +3909,7 @@ mod interpreter_tests {
     /// would charge a second `INTERPRET_RET` for a synthetic wrapper block.
     #[test]
     fn top_level_seq_matches_block_gas() {
-        let body = vec![Push(Rc::new(V::int(1))), Drop(None)];
+        let body = vec![Push(RcTypedValue::new(V::int(1))), Drop(None)];
 
         // Production shape: `Seq(body).interpret(..)`.
         let arena_a: &Arena<Micheline> = Box::leak(Box::default());
@@ -3970,7 +3968,7 @@ mod interpreter_tests {
 
     /// L2-1446: a deep runtime-built value (e.g. a `LOOP`/`PAIR`-built comb)
     /// left on a value stack at interpreter teardown must be flattened
-    /// iteratively, not recursed through the `Rc<TypedValue>` destructor. This
+    /// iteratively, not recursed through the `RcTypedValue` destructor. This
     /// exercises `drain_value_stack`, which the driver (for EXEC/View
     /// sub-stacks) and `ContractScript::interpret` (for the caller stack) call
     /// on their error paths. Runs on a 1 MiB worker thread matching the kernel
@@ -4013,15 +4011,15 @@ mod interpreter_tests {
                 for _ in 0..DEPTH {
                     deep = V::new_pair(V::int(0), deep);
                 }
-                let shared = Rc::new(deep);
+                let shared = RcTypedValue::new(deep);
                 // Two Rc::clone siblings (refcount=2) plus a shallow marker
                 // on top — matches the runtime shape of `PUSH ; LOOP { PAIR }
                 // ; DUP ; PUSH 1 ; FAILWITH`. FAILWITH pops the marker, the
                 // shared deep value stays on bottom twice.
                 let mut stack: IStack = Stack::new();
-                stack.push(Rc::clone(&shared));
+                stack.push(shared.clone());
                 stack.push(shared);
-                stack.push(Rc::new(V::int(42)));
+                stack.push(RcTypedValue::new(V::int(42)));
                 let outcome =
                     interpret(&[Failwith(Type::Int)], &mut Ctx::default(), &mut stack);
                 assert!(matches!(outcome, Err(InterpretError::FailedWith(..))));
@@ -5290,8 +5288,8 @@ mod interpreter_tests {
             code: vec![Drop(None), Unit].into(),
         }));
         stack.push(lambda);
-        let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
-        stack.push(Rc::clone(&operand)); // argument on top, shared with `operand`
+        let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
+        stack.push(operand.clone()); // argument on top, shared with `operand`
         let before = thread_allocated_bytes();
         interpret(&[Exec], &mut ctx, &mut stack).unwrap();
         let allocated = thread_allocated_bytes() - before;
@@ -5313,8 +5311,8 @@ mod interpreter_tests {
             entrypoint: Entrypoint::default(),
         });
         stack.push(address);
-        let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
-        stack.push(Rc::clone(&operand)); // input on top, shared with `operand`
+        let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
+        stack.push(operand.clone()); // input on top, shared with `operand`
         let before = thread_allocated_bytes();
         interpret(
             &[IView {
@@ -5375,8 +5373,8 @@ mod interpreter_tests {
             entrypoint: Entrypoint::default(),
         });
         stack.push(address);
-        let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
-        stack.push(Rc::clone(&operand)); // view input on top, shared with `operand`
+        let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
+        stack.push(operand.clone()); // view input on top, shared with `operand`
         let before = thread_allocated_bytes();
         interpret(
             &[IView {
@@ -5402,9 +5400,9 @@ mod interpreter_tests {
         const SIZE: usize = 16 * 1024 * 1024;
         let mut ctx = Ctx::default();
         let mut stack = IStack::new();
-        let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
+        let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
         stack.push(V::new_pair(V::Bytes(vec![]), V::Unit));
-        stack.push(Rc::clone(&operand)); // new field value on top, shared with `operand`
+        stack.push(operand.clone()); // new field value on top, shared with `operand`
         let before = thread_allocated_bytes();
         interpret(&[UpdateN(1)], &mut ctx, &mut stack).unwrap();
         let allocated = thread_allocated_bytes() - before;
@@ -5421,12 +5419,12 @@ mod interpreter_tests {
         const SIZE: usize = 16 * 1024 * 1024;
         // strings: the shared operand is the first (top) operand.
         {
-            let operand = Rc::new(V::String("0".repeat(SIZE)));
+            let operand = RcTypedValue::new(V::String("0".repeat(SIZE)));
             let mut ctx = Ctx::default();
             ctx.gas = Gas::new(1000); // below concat_string_pair(SIZE)
             let mut stack = IStack::new();
             stack.push(V::String(String::new())); // second operand (small)
-            stack.push(Rc::clone(&operand)); // first operand on top, shared
+            stack.push(operand.clone()); // first operand on top, shared
             let before = thread_allocated_bytes();
             let outcome = interpret(
                 &[Concat(overloads::Concat::TwoStrings)],
@@ -5444,11 +5442,11 @@ mod interpreter_tests {
         }
         // bytes: the shared operand is the second operand.
         {
-            let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
+            let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
             let mut ctx = Ctx::default();
             ctx.gas = Gas::new(1000); // below concat_bytes_pair(SIZE)
             let mut stack = IStack::new();
-            stack.push(Rc::clone(&operand)); // second operand, shared
+            stack.push(operand.clone()); // second operand, shared
             stack.push(V::Bytes(vec![])); // first operand on top (small)
             let before = thread_allocated_bytes();
             let outcome =
@@ -5513,7 +5511,7 @@ mod interpreter_tests {
     fn interpret_does_not_clone_the_returned_storage() {
         use Instruction as I;
         const SIZE: usize = 16 * 1024 * 1024;
-        let value = Rc::new(V::String("0".repeat(SIZE)));
+        let value = RcTypedValue::new(V::String("0".repeat(SIZE)));
         let contract: ContractScript = ContractScript {
             code: Seq(vec![I::Drop(None), I::Push(value.clone()), I::Nil, I::Pair]),
             parameter: Type::Unit,
@@ -5541,7 +5539,7 @@ mod interpreter_tests {
             .unwrap();
         let allocated = thread_allocated_bytes() - before;
         assert!(
-            storage.as_ptr() == Rc::as_ptr(&value),
+            storage.ptr_eq(&value),
             "finalization deep-copied the shared returned storage"
         );
         assert!(
@@ -5683,7 +5681,10 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::nat(10), V::nat(0)];
         let mut ctx = Ctx::default();
-        assert!(interpret_one(&Push(Rc::new(V::nat(0))), &mut ctx, &mut stack).is_ok());
+        assert!(
+            interpret_one(&Push(RcTypedValue::new(V::nat(0))), &mut ctx, &mut stack)
+                .is_ok()
+        );
         assert_eq!(stack, expected_stack);
     }
 
@@ -5694,9 +5695,9 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert!(interpret(
             &[Loop(vec![
-                Push(Rc::new(V::nat(1))),
+                Push(RcTypedValue::new(V::nat(1))),
                 Add(overloads::Add::NatNat),
-                Push(Rc::new(V::Bool(false)))
+                Push(RcTypedValue::new(V::Bool(false)))
             ])],
             &mut ctx,
             &mut stack,
@@ -5712,9 +5713,9 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert!(interpret(
             &[Loop(vec![
-                Push(Rc::new(V::nat(1))),
+                Push(RcTypedValue::new(V::nat(1))),
                 Add(overloads::Add::NatNat),
-                Push(Rc::new(V::Bool(false)))
+                Push(RcTypedValue::new(V::Bool(false)))
             ])],
             &mut ctx,
             &mut stack,
@@ -5730,7 +5731,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert!(interpret(
             &[Loop(vec![
-                Push(Rc::new(V::int(-1))),
+                Push(RcTypedValue::new(V::int(-1))),
                 Add(overloads::Add::IntInt),
                 Dup(None),
                 Gt
@@ -5761,7 +5762,7 @@ mod interpreter_tests {
             interpret(
                 &[LoopLeft(vec![
                     Drop(None),
-                    Push(Rc::new(V::new_or(Or::Right(V::int(1)))))
+                    Push(RcTypedValue::new(V::new_or(Or::Right(V::int(1)))))
                 ])],
                 &mut ctx,
                 &mut stack
@@ -6101,7 +6102,7 @@ mod interpreter_tests {
         let mut stack = Stack::new();
         assert_eq!(
             interpret(
-                &[Push(Rc::new(V::String("foo".to_owned())))],
+                &[Push(RcTypedValue::new(V::String("foo".to_owned())))],
                 &mut Ctx::default(),
                 &mut stack
             ),
@@ -6114,7 +6115,11 @@ mod interpreter_tests {
     fn push_unit_value() {
         let mut stack = Stack::new();
         assert_eq!(
-            interpret(&[Push(Rc::new(V::Unit))], &mut Ctx::default(), &mut stack),
+            interpret(
+                &[Push(RcTypedValue::new(V::Unit))],
+                &mut Ctx::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::Unit]);
@@ -6139,7 +6144,7 @@ mod interpreter_tests {
         let mut stack = Stack::new();
         let mut ctx = Ctx::default();
         assert!(interpret(
-            &[Push(Rc::new(V::new_pair(
+            &[Push(RcTypedValue::new(V::new_pair(
                 V::int(-5),
                 V::new_pair(V::nat(3), V::Bool(false))
             )))],
@@ -6167,7 +6172,7 @@ mod interpreter_tests {
         let mut stack = Stack::new();
         let mut ctx = Ctx::default();
         assert!(interpret(
-            &[Push(Rc::new(V::new_option(Some(V::int(-5)))))],
+            &[Push(RcTypedValue::new(V::new_option(Some(V::int(-5)))))],
             &mut ctx,
             &mut stack
         )
@@ -6187,7 +6192,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert!(interpret(
             &[
-                Push(Rc::new(V::new_pair(
+                Push(RcTypedValue::new(V::new_pair(
                     V::int(-5),
                     V::new_pair(V::nat(3), V::Bool(false))
                 ))),
@@ -6213,7 +6218,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert!(interpret(
             &[
-                Push(Rc::new(V::new_pair(
+                Push(RcTypedValue::new(V::new_pair(
                     V::new_pair(V::nat(3), V::Bool(false)),
                     V::int(-5),
                 ))),
@@ -6358,7 +6363,7 @@ mod interpreter_tests {
 
     #[test]
     fn if_none_1() {
-        let code = vec![IfNone(vec![Push(Rc::new(V::int(5)))], vec![])];
+        let code = vec![IfNone(vec![Push(RcTypedValue::new(V::int(5)))], vec![])];
         // with Some
         let mut stack = stk![V::new_option(Some(V::int(42)))];
         let mut ctx = Ctx::default();
@@ -6375,7 +6380,7 @@ mod interpreter_tests {
 
     #[test]
     fn if_none_2() {
-        let code = vec![IfNone(vec![Push(Rc::new(V::int(5)))], vec![])];
+        let code = vec![IfNone(vec![Push(RcTypedValue::new(V::int(5)))], vec![])];
         // with None
         let mut stack = stk![V::new_option(None)];
         let mut ctx = Ctx::default();
@@ -6395,7 +6400,7 @@ mod interpreter_tests {
     fn if_cons_cons() {
         let code = vec![IfCons(
             vec![Swap, Drop(None)],
-            vec![Push(Rc::new(V::int(0)))],
+            vec![Push(RcTypedValue::new(V::int(0)))],
         )];
         let mut stack = stk![V::List(vec![V::int(1), V::int(2)].into())];
         let mut ctx = Ctx::default();
@@ -6416,7 +6421,7 @@ mod interpreter_tests {
     fn if_cons_nil() {
         let code = vec![IfCons(
             vec![Swap, Drop(None)],
-            vec![Push(Rc::new(V::int(0)))],
+            vec![Push(RcTypedValue::new(V::int(0)))],
         )];
         let mut stack = stk![V::List(MichelsonList::new())];
         let mut ctx = Ctx::default();
@@ -6434,7 +6439,10 @@ mod interpreter_tests {
 
     #[test]
     fn if_left_left() {
-        let code = vec![IfLeft(vec![], vec![Drop(None), Push(Rc::new(V::int(0)))])];
+        let code = vec![IfLeft(
+            vec![],
+            vec![Drop(None), Push(RcTypedValue::new(V::int(0)))],
+        )];
         let mut stack = stk![V::new_or(or::Or::Left(V::int(1)))];
         let mut ctx = Ctx::default();
         assert_eq!(interpret(&code, &mut ctx, &mut stack), Ok(()));
@@ -6450,7 +6458,10 @@ mod interpreter_tests {
 
     #[test]
     fn if_left_right() {
-        let code = vec![IfLeft(vec![], vec![Drop(None), Push(Rc::new(V::int(0)))])];
+        let code = vec![IfLeft(
+            vec![],
+            vec![Drop(None), Push(RcTypedValue::new(V::int(0)))],
+        )];
         let mut stack = stk![V::new_or(or::Or::Right(V::Unit))];
         let mut ctx = Ctx::default();
         assert_eq!(interpret(&code, &mut ctx, &mut stack), Ok(()));
@@ -6568,7 +6579,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         assert_eq!(
             interpret(
-                &[Push(Rc::new(V::List(
+                &[Push(RcTypedValue::new(V::List(
                     vec![V::int(1), V::int(2), V::int(3),].into()
                 )))],
                 &mut ctx,
@@ -6625,7 +6636,11 @@ mod interpreter_tests {
             (V::int(2), V::String("bar".to_owned())),
         ]);
         assert_eq!(
-            interpret(&[Push(Rc::new(V::Map(map.clone())))], &mut ctx, &mut stack),
+            interpret(
+                &[Push(RcTypedValue::new(V::Map(map.clone())))],
+                &mut ctx,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::Map(map)]);
@@ -7751,9 +7766,9 @@ mod interpreter_tests {
     fn pack_shared_value_is_not_deep_copied() {
         const SIZE: usize = 16 * 1024 * 1024;
         // Two `Rc` siblings (refcount 2) — the runtime shape of `DUP ; PACK`.
-        let shared = Rc::new(V::Bytes(vec![0u8; SIZE]));
+        let shared = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
         let mut stack: IStack = Stack::new();
-        stack.push(Rc::clone(&shared));
+        stack.push(shared.clone());
         stack.push(shared);
         let mut ctx = Ctx::default();
         ctx.gas = Gas::new(1000); // far too little to serialize 16 MiB
@@ -7789,7 +7804,7 @@ mod interpreter_tests {
     #[test]
     fn transfer_tokens() {
         let tt = super::TransferTokens {
-            param: Rc::new(TypedValue::nat(42)),
+            param: RcTypedValue::new(TypedValue::nat(42)),
             destination_address: addr::Address::try_from(
                 "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw",
             )
@@ -8188,7 +8203,7 @@ mod interpreter_tests {
                     vec![
                         Dup(None),
                         Add(overloads::Add::NatNat),
-                        Push(Rc::new(TypedValue::Bool(false))),
+                        Push(RcTypedValue::new(TypedValue::Bool(false))),
                         Pair,
                         Exec,
                     ],
@@ -8217,7 +8232,7 @@ mod interpreter_tests {
                     vec![
                         Dup(None),
                         Add(overloads::Add::NatNat),
-                        Push(Rc::new(TypedValue::Bool(false))),
+                        Push(RcTypedValue::new(TypedValue::Bool(false))),
                         Pair,
                         Exec,
                     ],
@@ -8291,7 +8306,7 @@ mod interpreter_tests {
                     vec![
                         Dup(None),
                         Add(overloads::Add::NatNat),
-                        Push(Rc::new(TypedValue::Bool(false))),
+                        Push(RcTypedValue::new(TypedValue::Bool(false))),
                         Pair,
                         Exec,
                     ],
@@ -8327,7 +8342,7 @@ mod interpreter_tests {
                     vec![
                         Dup(None),
                         Add(overloads::Add::NatNat),
-                        Push(Rc::new(TypedValue::Bool(false))),
+                        Push(RcTypedValue::new(TypedValue::Bool(false))),
                         Pair,
                         Exec,
                     ],
@@ -8402,7 +8417,7 @@ mod interpreter_tests {
             V::Lambda(Closure::Apply {
                 capture: applied_capture,
                 ..
-            }) => assert!(Rc::as_ptr(applied_capture.arg_val()) == capture.as_ptr()),
+            }) => assert!(applied_capture.arg_val().ptr_eq(&capture)),
             value => panic!("expected applied closure, got {value:?}"),
         }
     }
@@ -8488,7 +8503,7 @@ mod interpreter_tests {
     // The capture-unparse cache is irrelevant to those tests (EXEC and `Rc`
     // sharing ignore it), so a trivial one is used; tests that exercise the
     // cache build it through `APPLY` via `cached_applied_drop_closure`.
-    fn applied_drop_closure(capture: Rc<TypedValue<'static>>) -> TypedValue<'static> {
+    fn applied_drop_closure(capture: RcTypedValue<'static>) -> TypedValue<'static> {
         TypedValue::Lambda(Closure::Apply {
             capture: Rc::new(AppliedCapture::new(
                 Type::Bytes,
@@ -8537,15 +8552,15 @@ mod interpreter_tests {
 
         // Cloning an applied closure -- exactly what `EXEC` does to a `DUP`'d
         // closure -- must share the capture allocation, not deep-copy it.
-        let capture = Rc::new(V::Bytes(vec![0; 1 << 16]));
+        let capture = RcTypedValue::new(V::Bytes(vec![0; 1 << 16]));
         let arg_val_of = |tv: &TypedValue<'static>| match tv {
             TypedValue::Lambda(Closure::Apply { capture, .. }) => {
-                Rc::clone(capture.arg_val())
+                capture.arg_val().clone()
             }
             value => panic!("expected applied closure, got {value:?}"),
         };
-        let closure = applied_drop_closure(Rc::clone(&capture));
-        assert!(Rc::ptr_eq(&arg_val_of(&closure.clone()), &capture));
+        let closure = applied_drop_closure(capture.clone());
+        assert!(arg_val_of(&closure.clone()).ptr_eq(&capture));
 
         // The closure takes `unit` and returns `unit` (`DROP ; UNIT`), so each
         // loop iteration `DUP`s it, pushes the `unit` argument, `EXEC`s the
@@ -8553,28 +8568,30 @@ mod interpreter_tests {
         // round.
         let mut body = Vec::new();
         for _ in 0..ITERATIONS {
-            body.extend([Dup(None), Push(Rc::new(V::Unit)), Exec, Drop(None)]);
+            body.extend([
+                Dup(None),
+                Push(RcTypedValue::new(V::Unit)),
+                Exec,
+                Drop(None),
+            ]);
         }
 
-        let run = |capture: Rc<TypedValue<'static>>| -> u32 {
+        let run = |capture: RcTypedValue<'static>| -> u32 {
             let mut ctx = Ctx::default();
-            let mut stack = stk![applied_drop_closure(Rc::clone(&capture))];
+            let mut stack = stk![applied_drop_closure(capture.clone())];
             let start_milligas = ctx.gas().milligas().unwrap();
             interpret(&body, &mut ctx, &mut stack).unwrap();
             // The surviving closure still points at the *original* capture
             // allocation: the loop never re-allocated it.
             assert_eq!(stack.len(), 1);
-            assert!(Rc::ptr_eq(
-                &arg_val_of(stack.get(0).unwrap().as_ref()),
-                &capture
-            ));
+            assert!(arg_val_of(stack.get(0).unwrap().as_ref()).ptr_eq(&capture));
             start_milligas - ctx.gas().milligas().unwrap()
         };
 
         // Flat `EXEC` gas is acceptable now precisely because the per-iteration
         // work is O(1): the same flat charge for a 1-byte and a 64-KiB capture.
         let large_gas = run(capture);
-        let small_gas = run(Rc::new(V::Bytes(vec![0; 1])));
+        let small_gas = run(RcTypedValue::new(V::Bytes(vec![0; 1])));
         assert_eq!(large_gas, small_gas);
         assert!(large_gas > 0);
     }
@@ -9428,7 +9445,7 @@ mod interpreter_tests {
             stk![TypedValue::new_operation(
                 Operation::Emit(super::Emit {
                     tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
-                    value: Rc::new(TypedValue::nat(20)),
+                    value: RcTypedValue::new(TypedValue::nat(20)),
                     arg_ty: Left(Type::Nat)
                 }),
                 100
@@ -9463,7 +9480,7 @@ mod interpreter_tests {
             stk![TypedValue::new_operation(
                 Operation::Emit(super::Emit {
                     tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
-                    value: Rc::new(TypedValue::nat(20)),
+                    value: RcTypedValue::new(TypedValue::nat(20)),
                     arg_ty: Or::Right(emit_type_mich)
                 }),
                 100
@@ -10612,7 +10629,7 @@ mod interpreter_tests {
             Operation::CreateContract(super::CreateContract {
                 delegate: None,
                 amount: 100,
-                storage: Rc::new(TypedValue::Unit),
+                storage: RcTypedValue::new(TypedValue::Unit),
                 code: Rc::new(cs.clone()),
                 micheline_code: &cs_mich,
                 address: ContractKt1Hash::try_from(expected_addr).unwrap(),
@@ -10684,7 +10701,7 @@ mod interpreter_tests {
             )
             .unwrap();
 
-        let params: Vec<Rc<TypedValue>> = ops
+        let params: Vec<RcTypedValue> = ops
             .map(|op| match op.operation {
                 Operation::TransferTokens(tt) => tt.param,
                 other => panic!("expected TransferTokens, got {other:?}"),
@@ -10692,7 +10709,7 @@ mod interpreter_tests {
             .collect();
         assert_eq!(params.len(), 2);
         assert!(
-            Rc::ptr_eq(&params[0], &params[1]),
+            params[0].ptr_eq(&params[1]),
             "the duplicated operation's parameter was copied"
         );
     }
