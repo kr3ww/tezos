@@ -3270,10 +3270,10 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
     @@ Dal_RPC.patch_p2p_peers_by_id ~peer_id:"not-a-peer-id" ~acl:"ban" ()
   in
   let check_not_acl_denied ~__LOC__ response =
-    if response.RPC_core.code = 403 then
+    if response.RPC_core.code = 401 then
       Test.fail
         ~__LOC__
-        "Expected RPC not to be ACL-denied, got 403 with body: %s"
+        "Expected RPC not to be ACL-denied, got 401 with body: %s"
         response.body
   in
   (* In sandbox, the dal_node only resolves its protocol plugin upon arrival
@@ -3361,11 +3361,11 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   in
   assert_not_unauthorized ~__LOC__ resp ;
   let* resp = post_slot ep_public in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* resp = patch_p2p_peer ep_public in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* resp = get_plugin_commitments_history_hash ep_public in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
 
   let* () = Dal_node.terminate dal_public in
 
@@ -3397,9 +3397,9 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
     Dal.RPC.Remote.call_raw ep_public_rollup_cli
     @@ Dal_RPC.patch_profiles [profile]
   in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* resp = patch_p2p_peer ep_public_rollup_cli in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* () = Dal_node.terminate dal_public_rollup_cli in
   Log.info "Testing ACL for public bind with rpc-allow-rollup-dal in config" ;
   let* dal_public_rollup_config, _public_event_promise =
@@ -3415,7 +3415,7 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   let* resp = get_plugin_commitments_history_hash ep_public_rollup_config in
   check_not_acl_denied ~__LOC__ resp ;
   let* resp = patch_p2p_peer ep_public_rollup_config in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* () = Dal_node.terminate dal_public_rollup_config in
 
   (* Loopback bind uses allow_all ACL: all endpoints are reachable, and
