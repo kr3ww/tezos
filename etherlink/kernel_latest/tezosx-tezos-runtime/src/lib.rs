@@ -1312,7 +1312,7 @@ impl RuntimeInterface for TezosRuntime {
                 &source_account,
                 &Narith(0u64.into()),
                 None,
-                mir::ast::RcTypedValue::new(typed_storage),
+                typed_storage,
                 &origin,
             )
             .map_err(|e| {

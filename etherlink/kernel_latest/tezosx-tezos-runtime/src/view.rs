@@ -393,7 +393,7 @@ where
         )
         .map_err(classify_tc_error)?;
 
-        let mut stk = mir::stk![TypedValue::new_pair(input, storage)];
+        let mut stk = mir::stk![TypedValue::new_pair_rc(input, storage)];
         for instr in code.as_ref() {
             instr
                 .interpret(&mut mir_ctx, &parser.arena, &mut stk)

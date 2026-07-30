@@ -9,9 +9,7 @@ use enshrined_contracts::charge_persisted_error;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
 use enshrined_contracts::CracError;
 use mir::ast::BinWriter;
-use mir::ast::{
-    AddressHash, Entrypoint, OperationInfo, RcTypedValue, TransferTokens, TypedValue,
-};
+use mir::ast::{AddressHash, Entrypoint, OperationInfo, RcTypedValue, TransferTokens};
 use mir::context::TypecheckingCtx;
 use mir::{
     ast::{big_map::BigMapId, IntoMicheline, Micheline},
@@ -2128,7 +2126,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1>(
     ctx: &mut TcCtx<'a, Host>,
     parser: &'a Parser<'a>,
     script: &Script,
-) -> Result<TypedValue<'a>, OriginationError> {
+) -> Result<RcTypedValue<'a>, OriginationError> {
     let script_size = script.code.len() + script.storage.len();
     if script_size > MICHELSON_MAXIMUM_SCRIPT_SIZE {
         return Err(OriginationError::ScriptTooLarge(format!(
@@ -2927,7 +2925,7 @@ where
                     source_account,
                     balance,
                     Some(&script.code),
-                    RcTypedValue::new(storage),
+                    storage,
                     &Origin::Native,
                 ),
                 Err(err) => Err(err),
@@ -9616,7 +9614,7 @@ mod tests {
                 AllowForgedLazyStorageId::No,
             )
             .expect("Storage has unexpected type");
-            match &big_map_id {
+            match big_map_id.as_ref() {
                 TypedValue::Int(id) => crate::mir_ctx::tests::assert_big_map_eq(
                     &mut ctx,
                     &parser.arena,
@@ -9939,7 +9937,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Storage has unexpected type");
-        match &big_map_id_originator {
+        match big_map_id_originator.as_ref() {
             TypedValue::Int(id) => crate::mir_ctx::tests::assert_big_map_eq(
                 &mut ctx,
                 &parser.arena,
@@ -9970,7 +9968,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Storage has unexpected type");
-        match &big_map_id_0 {
+        match big_map_id_0.as_ref() {
             TypedValue::Int(id) => crate::mir_ctx::tests::assert_big_map_eq(
                 &mut ctx,
                 &parser.arena,
@@ -10001,7 +9999,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Storage has unexpected type");
-        match &big_map_id_1 {
+        match big_map_id_1.as_ref() {
             TypedValue::Int(id) => crate::mir_ctx::tests::assert_big_map_eq(
                 &mut ctx,
                 &parser.arena,
@@ -10032,7 +10030,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Storage has unexpected type");
-        match &big_map_id_2 {
+        match big_map_id_2.as_ref() {
             TypedValue::Int(id) => crate::mir_ctx::tests::assert_big_map_eq(
                 &mut ctx,
                 &parser.arena,
@@ -10328,7 +10326,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Typecheck value should succeed");
-        assert_eq!(typed_storage, TypedValue::Bool(true));
+        assert_eq!(typed_storage, TypedValue::Bool(true).into());
 
         // We redeploy a second contract sender, that will send a different big_map
         // to the receiver contract ({Elt "a" 0x})
@@ -10399,7 +10397,7 @@ mod tests {
             AllowForgedLazyStorageId::No,
         )
         .expect("Typecheck value should succeed");
-        assert_eq!(typed_storage, TypedValue::Bool(false));
+        assert_eq!(typed_storage, TypedValue::Bool(false).into());
     }
 
     /// Build the gateway's generic %call argument for a plain value

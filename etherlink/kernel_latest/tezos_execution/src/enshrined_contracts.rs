@@ -215,6 +215,7 @@ fn typecheck_entrypoint_value<'a>(
     // Enshrined-contract parameters are externally supplied, so forged
     // lazy-storage ids must be rejected.
     typecheck_value(value, ctx, ty, AllowForgedLazyStorageId::No)
+        .map(unwrap_rc)
         .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
 }
 

@@ -1461,12 +1461,12 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         )??;
         // The value comes from the contract's own committed big_map, so it may
         // legitimately reference lazy-storage ids it owns.
-        Ok(Some(RcTypedValue::new(typecheck_value(
+        Ok(Some(typecheck_value(
             &value,
             self,
             value_type,
             AllowForgedLazyStorageId::Yes,
-        )?)))
+        )?))
     }
 
     fn big_map_mem(

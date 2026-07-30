@@ -62,11 +62,14 @@ fn check_error_expectation<'a>(
 /// Both `TypedValue`s are untyped and the untyped representations are compared to get the result.
 /// This is required to avoid the Eq trait of TypedValue. It is relevant primarily for
 /// paritaly-applied lambdas, as those are represented quite differently from Micheline internally.
-fn compare_typed_values(v1: TypedValue, v2: TypedValue) -> bool {
+fn compare_typed_values(v1: RcTypedValue, v2: RcTypedValue) -> bool {
     let arena = typed_arena::Arena::new();
     let mut gas = Gas::default();
-    v1.into_micheline_optimized_legacy(&arena, &mut gas)
-        == v2.into_micheline_optimized_legacy(&arena, &mut gas)
+    v1.unwrap_or_clone()
+        .into_micheline_optimized_legacy(&arena, &mut gas)
+        == v2
+            .unwrap_or_clone()
+            .into_micheline_optimized_legacy(&arena, &mut gas)
 }
 
 /// Compare two typed stacks by comparing types and values. Values are compared using
@@ -79,9 +82,7 @@ fn compare_typed_stacks(
 ) -> bool {
     t1 == t2
         && s1.len() == s2.len()
-        && std::iter::zip(s1, s2).all(|(v1, v2)| {
-            compare_typed_values(v1.unwrap_or_clone(), v2.unwrap_or_clone())
-        })
+        && std::iter::zip(s1, s2).all(|(v1, v2)| compare_typed_values(v1, v2))
 }
 
 fn unify_interpreter_error<'a>(
@@ -96,10 +97,9 @@ fn unify_interpreter_error<'a>(
             // typed of the failed value we get from the interpreter. The
             // expectation may reference a big_map from the test environment.
             match typecheck_value(value, ctx, typ, AllowForgedLazyStorageId::Yes) {
-                Ok(exp_typed_val) => compare_typed_values(
-                    exp_typed_val,
-                    failed_typed_value.clone().unwrap_or_clone(),
-                ),
+                Ok(exp_typed_val) => {
+                    compare_typed_values(exp_typed_val, failed_typed_value.clone())
+                }
                 Err(_) => false,
             }
         }
@@ -141,7 +141,7 @@ pub fn check_expectation<'a>(
     use TztTestError::*;
     match (expected, real) {
         (ExpectSuccess(stk_exp), Ok((res_type_stack, result_stack))) => {
-            let (exp_stk_types, exp_stk_values): (Vec<Type>, Vec<TypedValue>) =
+            let (exp_stk_types, exp_stk_values): (Vec<Type>, Vec<RcTypedValue>) =
                 stk_exp.into_iter().unzip();
 
             let expected_type_stack =

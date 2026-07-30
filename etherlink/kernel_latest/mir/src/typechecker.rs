@@ -681,7 +681,7 @@ impl<'a> Micheline<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         value_type: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<RcTypedValue<'a>, TcError> {
         let ty = parse_ty(ctx.gas(), value_type)?;
         typecheck_value(self, ctx, &ty, allow_forged_lazy_storage_id)
     }
@@ -1829,7 +1829,7 @@ struct LambdaScope<'a, 'b, 'c> {
 /// entrypoints read `value_results`.
 struct DriveOut<'a> {
     block_results: Vec<Instruction<'a>>,
-    value_results: Vec<TypedValue<'a>>,
+    value_results: Vec<RcTypedValue<'a>>,
 }
 
 /// Iterative driver: typechecks every nested block from one explicit
@@ -1856,7 +1856,7 @@ fn drive<'a, 'b>(
     // is an origination-wide constant, so a CREATE_CONTRACT in a lambda body
     // stays origination-validated. Resetting it would reopen L2-1635.
     let mut block_results: Vec<Vec<Instruction<'a>>> = vec![Vec::new()];
-    let mut value_results: Vec<TypedValue<'a>> = Vec::new();
+    let mut value_results: Vec<RcTypedValue<'a>> = Vec::new();
     while let Some(wframe) = frames.pop() {
         // Value frames are handled here and `continue`; instruction frames
         // fall through to the (unchanged) `match frame` below. `gas` is a
@@ -2719,7 +2719,7 @@ fn drive<'a, 'b>(
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack {
                         expected: "push parent",
                     }))?
-                    .push(Instruction::Push(RcTypedValue::new(value)));
+                    .push(Instruction::Push(value));
             }
             TcIFrame::AfterLambdaValue {
                 in_ty,
@@ -2763,7 +2763,7 @@ fn drive<'a, 'b>(
                         code,
                     }
                 };
-                value_results.push(TypedValue::Lambda(Closure::Lambda(lam)));
+                value_results.push(TypedValue::Lambda(Closure::Lambda(lam)).into());
             }
         }
     }
@@ -5029,7 +5029,7 @@ pub fn typecheck_value<'a, 'b>(
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<TypedValue<'a>, TcError> {
+) -> Result<RcTypedValue<'a>, TcError> {
     typecheck_value_with_views(
         v,
         ctx,
@@ -5048,7 +5048,7 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
     t: &Type,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<TypedValue<'a>, TcError> {
+) -> Result<RcTypedValue<'a>, TcError> {
     // Run the shared worklist driver from a single value frame. A value-level
     // lambda body is instructions; routing them through `drive` (rather than a
     // synchronous `typecheck_lambda`) keeps container-hidden lambdas off the
@@ -5077,7 +5077,7 @@ fn step_typecheck_value<'a, 'b>(
     frame: TvFrame<'a, 'b>,
     ctx: &mut impl TypecheckingCtx<'a>,
     frames: &mut FrameStack<'a, 'b>,
-    results: &mut Vec<TypedValue<'a>>,
+    results: &mut Vec<RcTypedValue<'a>>,
     scope: &mut LambdaScope<'a, 'b, '_>,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
@@ -5143,28 +5143,28 @@ fn step_typecheck_value<'a, 'b>(
             let l = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack { expected: "pair l" },
             ))?;
-            results.push(TV::new_pair(l, r));
+            results.push(TV::new_pair_rc(l, r).into());
             Ok(())
         }
         TvFrame::BuildLeft => {
             let v = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack { expected: "left" },
             ))?;
-            results.push(TV::new_or(crate::ast::Or::Left(v)));
+            results.push(TV::new_or_rc(crate::ast::Or::Left(v)).into());
             Ok(())
         }
         TvFrame::BuildRight => {
             let v = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack { expected: "right" },
             ))?;
-            results.push(TV::new_or(crate::ast::Or::Right(v)));
+            results.push(TV::new_or_rc(crate::ast::Or::Right(v)).into());
             Ok(())
         }
         TvFrame::BuildSome => {
             let v = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack { expected: "some" },
             ))?;
-            results.push(TV::new_option(Some(v)));
+            results.push(TV::new_option_rc(Some(v)).into());
             Ok(())
         }
         TvFrame::BuildContract { contract_ty } => {
@@ -5173,7 +5173,7 @@ fn step_typecheck_value<'a, 'b>(
                     expected: "contract addr",
                 },
             ))?;
-            let t_addr = match &mut addr {
+            let t_addr = match addr.make_mut() {
                 TV::Address(a) => std::mem::take(a),
                 _ => {
                     return Err(TcError::InternalError(
@@ -5190,7 +5190,8 @@ fn step_typecheck_value<'a, 'b>(
                     Entrypoint::default(),
                     &contract_ty,
                 )
-                .map(TypedValue::Contract)?,
+                .map(TypedValue::Contract)?
+                .into(),
             );
             Ok(())
         }
@@ -5204,7 +5205,7 @@ fn step_typecheck_value<'a, 'b>(
                     expected: "list elem",
                 },
             ))?;
-            acc.push(RcTypedValue::new(elem));
+            acc.push(elem);
             if let Some((next, rest)) = remaining.split_first() {
                 frames.push(TvFrame::ListAccum {
                     remaining: rest,
@@ -5213,7 +5214,7 @@ fn step_typecheck_value<'a, 'b>(
                 });
                 frames.push(TvFrame::Visit { v: next, t: elem_t });
             } else {
-                results.push(TV::List(MichelsonList::from(acc)));
+                results.push(TV::List(MichelsonList::from(acc)).into());
             }
             Ok(())
         }
@@ -5224,11 +5225,11 @@ fn step_typecheck_value<'a, 'b>(
             mut acc,
             prev,
         } => {
-            let elem = RcTypedValue::new(results.pop().ok_or(TcError::InternalError(
+            let elem = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack {
                     expected: "set elem",
                 },
-            ))?);
+            ))?;
             set_ordering_check(ctx, &set_ty, &prev, &elem)?;
             let next_prev = Some(elem.clone());
             acc.insert(elem);
@@ -5242,7 +5243,7 @@ fn step_typecheck_value<'a, 'b>(
                 });
                 frames.push(TvFrame::Visit { v: next, t: elem_t });
             } else {
-                results.push(TV::Set(acc.into_iter().collect()));
+                results.push(TV::Set(acc.into_iter().collect()).into());
             }
             Ok(())
         }
@@ -5257,11 +5258,11 @@ fn step_typecheck_value<'a, 'b>(
             stage,
         } => match stage {
             MapStage::AwaitingKey { v_expr } => {
-                let key = RcTypedValue::new(results.pop().ok_or(
-                    TcError::InternalError(TcInvariant::EmptyResultStack {
+                let key = results.pop().ok_or(TcError::InternalError(
+                    TcInvariant::EmptyResultStack {
                         expected: "map key",
-                    }),
-                )?);
+                    },
+                ))?;
                 frames.push(TvFrame::MapAccum {
                     remaining,
                     key_t,
@@ -5279,11 +5280,11 @@ fn step_typecheck_value<'a, 'b>(
                 Ok(())
             }
             MapStage::AwaitingValue { key } => {
-                let value = RcTypedValue::new(results.pop().ok_or(
-                    TcError::InternalError(TcInvariant::EmptyResultStack {
+                let value = results.pop().ok_or(TcError::InternalError(
+                    TcInvariant::EmptyResultStack {
                         expected: "map value",
-                    }),
-                )?);
+                    },
+                ))?;
                 map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
                 let next_prev = Some(key.clone());
                 let mut acc = acc;
@@ -5309,14 +5310,14 @@ fn step_typecheck_value<'a, 'b>(
                 } else {
                     match finalize {
                         MapFinalize::Map => {
-                            results.push(TV::Map(acc.into_iter().collect()));
+                            results.push(TV::Map(acc.into_iter().collect()).into());
                         }
                         MapFinalize::BigMapInMem { tk, tv } => {
-                            results.push(TV::BigMap(BigMap::new(
+                            results.push(RcTypedValue::new(TV::BigMap(BigMap::new(
                                 tk,
                                 tv,
                                 acc.into_iter().collect(),
-                            )));
+                            ))));
                         }
                     }
                 }
@@ -5336,11 +5337,11 @@ fn step_typecheck_value<'a, 'b>(
             stage,
         } => match stage {
             BigMapDiffStage::AwaitingKey { v_expr } => {
-                let key = RcTypedValue::new(results.pop().ok_or(
-                    TcError::InternalError(TcInvariant::EmptyResultStack {
+                let key = results.pop().ok_or(TcError::InternalError(
+                    TcInvariant::EmptyResultStack {
                         expected: "big_map key",
-                    }),
-                )?);
+                    },
+                ))?;
                 // Decide what to do with v_expr.
                 match v_expr {
                     V::App(Prim::Some, [inner], _) => {
@@ -5387,7 +5388,7 @@ fn step_typecheck_value<'a, 'b>(
                                 t: key_t,
                             });
                         } else {
-                            results.push(TV::BigMap(BigMap {
+                            results.push(RcTypedValue::new(TV::BigMap(BigMap {
                                 content: big_map::BigMapContent::FromId(
                                     big_map::BigMapFromId {
                                         id: big_map_id,
@@ -5396,7 +5397,7 @@ fn step_typecheck_value<'a, 'b>(
                                 ),
                                 key_type: tk_final,
                                 value_type: tv_final,
-                            }));
+                            })));
                         }
                     }
                     other => {
@@ -5409,11 +5410,11 @@ fn step_typecheck_value<'a, 'b>(
                 Ok(())
             }
             BigMapDiffStage::AwaitingValue { key } => {
-                let value = RcTypedValue::new(results.pop().ok_or(
-                    TcError::InternalError(TcInvariant::EmptyResultStack {
+                let value = results.pop().ok_or(TcError::InternalError(
+                    TcInvariant::EmptyResultStack {
                         expected: "big_map value",
-                    }),
-                )?);
+                    },
+                ))?;
                 map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
                 let next_prev = Some(key.clone());
                 let mut acc = acc;
@@ -5439,20 +5440,20 @@ fn step_typecheck_value<'a, 'b>(
                         t: key_t,
                     });
                 } else {
-                    results.push(TV::BigMap(BigMap {
+                    results.push(RcTypedValue::new(TV::BigMap(BigMap {
                         content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
                             id: big_map_id,
                             overlay: acc.into_iter().collect(),
                         }),
                         key_type: tk_final,
                         value_type: tv_final,
-                    }));
+                    })));
                 }
                 Ok(())
             }
         },
         TvFrame::BuildTicketExplicit { content_type } => {
-            let amount = results.pop().ok_or(TcError::InternalError(
+            let mut amount = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack {
                     expected: "ticket amount",
                 },
@@ -5467,7 +5468,7 @@ fn step_typecheck_value<'a, 'b>(
                     expected: "ticket ticketer",
                 },
             ))?;
-            let ticketer = match &mut ticketer {
+            let ticketer = match ticketer.make_mut() {
                 TV::Address(a) => std::mem::take(a),
                 _ => {
                     return Err(TcError::InternalError(
@@ -5477,8 +5478,7 @@ fn step_typecheck_value<'a, 'b>(
                     ))
                 }
             };
-            let mut amount = amount;
-            let amount = match &mut amount {
+            let amount = match amount.make_mut() {
                 TV::Nat(n) => std::mem::take(n),
                 _ => {
                     return Err(TcError::InternalError(
@@ -5488,25 +5488,25 @@ fn step_typecheck_value<'a, 'b>(
                     ))
                 }
             };
-            results.push(TV::new_ticket(Ticket {
+            results.push(RcTypedValue::new(TV::new_ticket(Ticket {
                 ticketer: ticketer.hash,
                 content_type: content_type.as_ref().clone(),
-                content: RcTypedValue::new(content),
+                content,
                 amount,
-            }));
+            })));
             Ok(())
         }
         TvFrame::BuildTicketLegacy { content_type } => {
-            let pair = results.pop().ok_or(TcError::InternalError(
+            let mut pair = results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack {
                     expected: "ticket legacy pair",
                 },
             ))?;
-            let mut pair = pair;
-            match &mut pair {
+            match pair.make_mut() {
                 TV::Pair(left, right) => {
-                    let (left, right) = (std::mem::take(left), std::mem::take(right));
-                    let address = match &mut left.unwrap_or_clone() {
+                    let (mut left, mut right) =
+                        (std::mem::take(left), std::mem::take(right));
+                    let address = match left.make_mut() {
                         TV::Address(a) => std::mem::take(a),
                         _ => {
                             return Err(TcError::InternalError(
@@ -5516,7 +5516,7 @@ fn step_typecheck_value<'a, 'b>(
                             ))
                         }
                     };
-                    let (content, amount) = match &mut right.unwrap_or_clone() {
+                    let (content, mut amount) = match right.make_mut() {
                         TV::Pair(c, a) => (std::mem::take(c), std::mem::take(a)),
                         _ => {
                             return Err(TcError::InternalError(
@@ -5524,7 +5524,7 @@ fn step_typecheck_value<'a, 'b>(
                             ))
                         }
                     };
-                    let amount = match &mut amount.unwrap_or_clone() {
+                    let amount = match amount.make_mut() {
                         TV::Nat(n) => std::mem::take(n),
                         _ => {
                             return Err(TcError::InternalError(
@@ -5532,12 +5532,12 @@ fn step_typecheck_value<'a, 'b>(
                             ))
                         }
                     };
-                    results.push(TV::new_ticket(Ticket {
+                    results.push(RcTypedValue::new(TV::new_ticket(Ticket {
                         ticketer: address.hash,
                         content_type,
                         content,
                         amount,
-                    }));
+                    })));
                     Ok(())
                 }
                 other => {
@@ -5559,7 +5559,7 @@ fn visit_value<'a, 'b>(
     t: Type,
     ctx: &mut impl TypecheckingCtx<'a>,
     frames: &mut FrameStack<'a, 'b>,
-    results: &mut Vec<TypedValue<'a>>,
+    results: &mut Vec<RcTypedValue<'a>>,
     scope: &mut LambdaScope<'a, 'b, '_>,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
@@ -5572,18 +5572,18 @@ fn visit_value<'a, 'b>(
     let invalid = || TcError::InvalidValueForType(format!("{v:?}"), t.clone());
 
     match (&t, v) {
-        (T::Nat, V::Int(n)) => results.push(TV::Nat(BigUint::try_from(n)?)),
-        (T::Int, V::Int(n)) => results.push(TV::Int(n.clone())),
-        (T::Bool, V::App(Prim::True, [], _)) => results.push(TV::Bool(true)),
-        (T::Bool, V::App(Prim::False, [], _)) => results.push(TV::Bool(false)),
+        (T::Nat, V::Int(n)) => results.push(TV::Nat(BigUint::try_from(n)?).into()),
+        (T::Int, V::Int(n)) => results.push(TV::Int(n.clone()).into()),
+        (T::Bool, V::App(Prim::True, [], _)) => results.push(TV::Bool(true).into()),
+        (T::Bool, V::App(Prim::False, [], _)) => results.push(TV::Bool(false).into()),
         (T::Mutez, V::Int(n)) if !n.is_negative() => {
-            results.push(TV::Mutez(i64::try_from(n)?))
+            results.push(TV::Mutez(i64::try_from(n)?).into())
         }
         (T::String, V::String(s)) => {
             ctx.gas().consume(gas::tc_cost::check_printable(s.len())?)?;
-            results.push(TV::String(s.clone()))
+            results.push(TV::String(s.clone()).into())
         }
-        (T::Unit, V::App(Prim::Unit, [], _)) => results.push(TV::Unit),
+        (T::Unit, V::App(Prim::Unit, [], _)) => results.push(TV::Unit.into()),
         (
             T::Pair(pt),
             V::App(Prim::Pair, [vl, rest @ ..], _) | V::Seq([vl, rest @ ..]),
@@ -5637,7 +5637,9 @@ fn visit_value<'a, 'b>(
                 t: ty.as_ref().clone(),
             });
         }
-        (T::Option(_), V::App(Prim::None, [], _)) => results.push(TV::new_option(None)),
+        (T::Option(_), V::App(Prim::None, [], _)) => {
+            results.push(TV::new_option(None).into())
+        }
         (T::List(ty), V::Seq(vs)) => {
             if let Some((first, rest)) = vs.split_first() {
                 let elem_t = ty.as_ref().clone();
@@ -5651,7 +5653,7 @@ fn visit_value<'a, 'b>(
                     t: elem_t,
                 });
             } else {
-                results.push(TV::List(MichelsonList::default()));
+                results.push(TV::List(MichelsonList::default()).into());
             }
         }
         (T::Set(ty), V::Seq(vs)) => {
@@ -5673,7 +5675,7 @@ fn visit_value<'a, 'b>(
                     t: elem_t,
                 });
             } else {
-                results.push(TV::Set(RedBlackTreeSet::new()));
+                results.push(TV::Set(RedBlackTreeSet::new()).into());
             }
         }
         (T::Map(m), V::Seq(vs)) => {
@@ -5736,14 +5738,14 @@ fn visit_value<'a, 'b>(
 
             match vs_opt {
                 None => {
-                    results.push(TV::BigMap(BigMap {
+                    results.push(RcTypedValue::new(TV::BigMap(BigMap {
                         content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
                             id: big_map_id,
                             overlay: RedBlackTreeMap::new(),
                         }),
                         key_type: tk_final,
                         value_type: tv_final,
-                    }));
+                    })));
                 }
                 Some(vs) => {
                     ctx.gas().consume(gas::tc_cost::construct_map(
@@ -5776,7 +5778,7 @@ fn visit_value<'a, 'b>(
                         });
                     } else {
                         // Empty diff: build with empty overlay.
-                        results.push(TV::BigMap(BigMap {
+                        results.push(RcTypedValue::new(TV::BigMap(BigMap {
                             content: big_map::BigMapContent::FromId(
                                 big_map::BigMapFromId {
                                     id: big_map_id,
@@ -5785,24 +5787,24 @@ fn visit_value<'a, 'b>(
                             ),
                             key_type: tk_final,
                             value_type: tv_final,
-                        }));
+                        })));
                     }
                 }
             }
         }
         (T::Address, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;
-            results.push(TV::Address(
+            results.push(RcTypedValue::new(TV::Address(
                 Address::from_base58_check(str)
                     .map_err(|e| TcError::ByteReprError(T::Address, e))?,
-            ));
+            )));
         }
         (T::Address, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_OPTIMIZED)?;
-            results.push(TV::Address(
+            results.push(RcTypedValue::new(TV::Address(
                 Address::from_bytes(bs)
                     .map_err(|e| TcError::ByteReprError(T::Address, e))?,
-            ));
+            )));
         }
         (T::Contract(ty), addr) => {
             frames.push(TvFrame::BuildContract {
@@ -5815,27 +5817,27 @@ fn visit_value<'a, 'b>(
         }
         (T::ChainId, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::CHAIN_ID_READABLE)?;
-            results.push(TV::ChainId(
+            results.push(RcTypedValue::new(TV::ChainId(
                 ChainId::from_base58_check(str)
                     .map_err(|x| TcError::ChainIdError(x.into()))?,
-            ));
+            )));
         }
         (T::ChainId, V::Bytes(bs)) => {
             use tezos_crypto_rs::hash::HashTrait;
             ctx.gas().consume(gas::tc_cost::CHAIN_ID_OPTIMIZED)?;
-            results.push(TV::ChainId(
+            results.push(RcTypedValue::new(TV::ChainId(
                 ChainId::try_from_bytes(bs)
                     .map_err(|x| TcError::ChainIdError(x.into()))?,
-            ));
+            )));
         }
-        (T::Bytes, V::Bytes(bs)) => results.push(TV::Bytes(bs.clone())),
+        (T::Bytes, V::Bytes(bs)) => results.push(TV::Bytes(bs.clone()).into()),
         (T::Key, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_READABLE)?;
             let key = PublicKey::from_b58check(str)
                 .map_err(|e| TcError::ByteReprError(T::Key, e.into()))?;
             key.check_validity()
                 .map_err(|e| TcError::ByteReprError(T::Key, e.into()))?;
-            results.push(TV::Key(key));
+            results.push(TV::Key(key).into());
         }
         (T::Key, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_OPTIMIZED)?;
@@ -5843,7 +5845,7 @@ fn visit_value<'a, 'b>(
                 .map_err(|e| TcError::ByteReprError(T::Key, e.into()))?;
             key.check_validity()
                 .map_err(|e| TcError::ByteReprError(T::Key, e.into()))?;
-            results.push(TV::Key(key));
+            results.push(TV::Key(key).into());
         }
         (T::Signature, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::SIGNATURE_READABLE)?;
@@ -5851,7 +5853,7 @@ fn visit_value<'a, 'b>(
                 .map_err(|e| TcError::ByteReprError(T::Signature, e.into()))?;
             sig.check_validity()
                 .map_err(|e| TcError::ByteReprError(T::Signature, e.into()))?;
-            results.push(TV::Signature(sig));
+            results.push(TV::Signature(sig).into());
         }
         (T::Signature, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::SIGNATURE_OPTIMIZED)?;
@@ -5859,19 +5861,19 @@ fn visit_value<'a, 'b>(
                 .map_err(|e| TcError::ByteReprError(T::Signature, e.into()))?;
             sig.check_validity()
                 .map_err(|e| TcError::ByteReprError(T::Signature, e.into()))?;
-            results.push(TV::Signature(sig));
+            results.push(TV::Signature(sig).into());
         }
         (T::KeyHash, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;
-            results.push(TV::KeyHash(
+            results.push(RcTypedValue::new(TV::KeyHash(
                 PublicKeyHash::from_b58check(str)
                     .map_err(|e| TcError::ByteReprError(T::KeyHash, e.into()))?,
-            ));
+            )));
         }
         (T::KeyHash, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_OPTIMIZED)?;
-            results.push(TV::KeyHash(PublicKeyHash::nom_read_exact(bs).map_err(
-                |err| {
+            results.push(RcTypedValue::new(TV::KeyHash(
+                PublicKeyHash::nom_read_exact(bs).map_err(|err| {
                     TcError::ByteReprError(
                         T::KeyHash,
                         ByteReprError::WrongFormat(format!(
@@ -5879,10 +5881,10 @@ fn visit_value<'a, 'b>(
                             convert_error(bs, err)
                         )),
                     )
-                },
-            )?));
+                })?,
+            )));
         }
-        (T::Timestamp, V::Int(n)) => results.push(TV::Timestamp(n.clone())),
+        (T::Timestamp, V::Int(n)) => results.push(TV::Timestamp(n.clone()).into()),
         (T::Timestamp, V::String(n)) => {
             ctx.gas()
                 .consume(gas::tc_cost::timestamp_decoding(n.len())?)?;
@@ -5899,9 +5901,11 @@ fn visit_value<'a, 'b>(
                 // second. Realign with Ptime so the same RFC3339 string
                 // decodes to the same epoch second on both sides.
                 let leap_offset = i64::from(dt.timestamp_subsec_nanos() >= 1_000_000_000);
-                results.push(TV::Timestamp(BigInt::from(dt.timestamp() + leap_offset)));
+                results.push(
+                    TV::Timestamp(BigInt::from(dt.timestamp() + leap_offset)).into(),
+                );
             } else if let Ok(z) = n.parse::<tezos_data_encoding::types::Zarith>() {
-                results.push(TV::Timestamp(z.0));
+                results.push(TV::Timestamp(z.0).into());
             } else {
                 return Err(invalid());
             }
@@ -6016,26 +6020,28 @@ fn visit_value<'a, 'b>(
         #[cfg(feature = "bls")]
         (T::Bls12381Fr, V::Int(i)) => {
             ctx.gas().consume(gas::tc_cost::BLS_FR)?;
-            results.push(TV::Bls12381Fr(bls::Fr::from_big_int(i)));
+            results.push(TV::Bls12381Fr(bls::Fr::from_big_int(i)).into());
         }
         #[cfg(feature = "bls")]
         (T::Bls12381Fr, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_FR)?;
-            results.push(TV::Bls12381Fr(bls::Fr::from_bytes(bs).ok_or_else(invalid)?));
+            results.push(
+                TV::Bls12381Fr(bls::Fr::from_bytes(bs).ok_or_else(invalid)?).into(),
+            );
         }
         #[cfg(feature = "bls")]
         (T::Bls12381G1, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_G1)?;
-            results.push(TV::new_bls12381_g1(
+            results.push(RcTypedValue::new(TV::new_bls12381_g1(
                 bls::G1::from_bytes(bs).ok_or_else(invalid)?,
-            ));
+            )));
         }
         #[cfg(feature = "bls")]
         (T::Bls12381G2, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_G2)?;
-            results.push(TV::new_bls12381_g2(
+            results.push(RcTypedValue::new(TV::new_bls12381_g2(
                 bls::G2::from_bytes(bs).ok_or_else(invalid)?,
-            ));
+            )));
         }
         (_, _) => return Err(invalid()),
     }
@@ -6050,7 +6056,7 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
     val_t: Type,
     finalize: MapFinalize,
     frames: &mut FrameStack<'a, 'b>,
-    results: &mut Vec<TypedValue<'a>>,
+    results: &mut Vec<RcTypedValue<'a>>,
 ) -> Result<(), TcError> {
     use TypedValue as TV;
 
@@ -6072,10 +6078,9 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
         });
     } else {
         match finalize {
-            MapFinalize::Map => results.push(TV::Map(RedBlackTreeMap::new())),
-            MapFinalize::BigMapInMem { tk, tv } => {
-                results.push(TV::BigMap(BigMap::new(tk, tv, RedBlackTreeMap::new())))
-            }
+            MapFinalize::Map => results.push(TV::Map(RedBlackTreeMap::new()).into()),
+            MapFinalize::BigMapInMem { tk, tv } => results
+                .push(TV::BigMap(BigMap::new(tk, tv, RedBlackTreeMap::new())).into()),
         }
     }
     Ok(())
@@ -6446,7 +6451,7 @@ mod typecheck_tests {
         let mut tv =
             typecheck_value(&v_node, &mut ctx, &parsed_ty, AllowForgedLazyStorageId::No)
                 .expect("deep pair value typechecks");
-        crate::ast::drain_deep_typed_value(&mut tv);
+        tv.drain_if_unique();
     }
 
     /// Typechecks `IF {} {}` on a stack carrying a 100k deep `pair` type,
@@ -7744,7 +7749,7 @@ mod typecheck_tests {
                 &Type::String,
                 AllowForgedLazyStorageId::No
             ),
-            Ok(TypedValue::String("foo".to_owned()))
+            Ok(TypedValue::String("foo".to_owned()).into())
         )
     }
 
@@ -10553,7 +10558,8 @@ mod typecheck_tests {
                 }),
                 key_type: Type::Int,
                 value_type: Type::Int
-            }))
+            })
+            .into())
         );
 
         // Only ID - non-existing big map
@@ -10605,7 +10611,8 @@ mod typecheck_tests {
                 ])),
                 key_type: Type::Int,
                 value_type: Type::Int
-            }))
+            })
+            .into())
         );
 
         // Only overlay - key type mismatch case
@@ -10654,7 +10661,8 @@ mod typecheck_tests {
                 }),
                 key_type: Type::Int,
                 value_type: Type::Int
-            }))
+            })
+            .into())
         );
 
         // ID and overlay - None case
@@ -10672,7 +10680,8 @@ mod typecheck_tests {
                 }),
                 key_type: Type::Int,
                 value_type: Type::Int
-            }))
+            })
+            .into())
         );
     }
 
@@ -12576,7 +12585,7 @@ mod typecheck_tests {
                 &Type::new_ticket(Type::Unit),
                 AllowForgedLazyStorageId::No
             ),
-            Ok(TypedValue::new_ticket(ticket))
+            Ok(TypedValue::new_ticket(ticket).into())
         );
     }
 
@@ -12592,7 +12601,8 @@ mod typecheck_tests {
             ),
             Ok(TypedValue::Contract(
                 addr::Address::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h").unwrap()
-            ))
+            )
+            .into())
         );
 
         assert_eq!(
@@ -12604,7 +12614,8 @@ mod typecheck_tests {
             ),
             Ok(TypedValue::Contract(
                 addr::Address::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h").unwrap()
-            ))
+            )
+            .into())
         );
 
         assert_eq!(
@@ -12842,7 +12853,7 @@ mod typecheck_tests {
     fn typecheck_nested_container_lambda<'a>(
         arena: &'a typed_arena::Arena<Micheline<'a>>,
         depth: usize,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<RcTypedValue<'a>, TcError> {
         let unit_ty = Micheline::App(Prim::unit, &[], NO_ANNS);
         let lambda_ty = Micheline::App(
             Prim::lambda,
@@ -12967,9 +12978,9 @@ mod typecheck_tests {
         let ty = Type::new_pair(Type::Unit, Type::new_lambda(Type::Unit, Type::Unit));
         let mut ctx = Ctx::default();
         ctx.gas = Gas::new(u32::MAX);
-        let tv = typecheck_value(&value, &mut ctx, &ty, AllowForgedLazyStorageId::No)
+        let mut tv = typecheck_value(&value, &mut ctx, &ty, AllowForgedLazyStorageId::No)
             .expect("container-hidden Lambda_rec value must typecheck");
-        match &tv {
+        match tv.as_ref() {
             TypedValue::Pair(_, r) => match &**r {
                 TypedValue::Lambda(Closure::Lambda(Lambda::LambdaRec { .. })) => {}
                 other => {
@@ -12978,7 +12989,7 @@ mod typecheck_tests {
             },
             other => panic!("expected a Pair value; got {other:?}"),
         }
-        drain_deep_typed_value(&mut { tv });
+        tv.drain_if_unique();
 
         // Negative case: `Lambda_rec { DROP }` leaves `[self]` (a lambda), which
         // cannot unify with `out_ty = unit` — the value-path arm must reject it,

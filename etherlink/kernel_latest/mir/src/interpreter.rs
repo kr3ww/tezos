@@ -301,7 +301,7 @@ impl<'a> ContractScript<'a> {
         let mut started_with_map_ids = vec![];
         storage.view_big_map_ids(&mut started_with_map_ids);
 
-        let tc_val = TypedValue::new_pair(wrapped_parameter, storage);
+        let tc_val = TypedValue::new_pair_rc(wrapped_parameter, storage);
         let mut stack = stk![tc_val];
         // The interpreter has already drained the restored caller stack
         // and the embedded `FailedWith` value on the error path (see
@@ -409,7 +409,7 @@ impl<'a> ContractScript<'a> {
         entrypoint: &Entrypoint,
         ctx: &mut impl CtxTrait<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<RcTypedValue<'a>, TcError> {
         let parsed_annotation = FieldAnnotation::from_string(entrypoint.to_string());
         if let Some((annotation_path, annotation_type)) =
             self.annotations.get(&parsed_annotation)
@@ -467,7 +467,7 @@ impl<'a> ContractScript<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<RcTypedValue<'a>, TcError> {
         self.typecheck_storage_with_views(
             ctx,
             storage,
@@ -484,7 +484,7 @@ impl<'a> ContractScript<'a> {
         storage: &Micheline<'a>,
         typecheck_views: TypecheckViews,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<RcTypedValue<'a>, TcError> {
         crate::typechecker::typecheck_value_with_views(
             storage,
             ctx,
@@ -1703,8 +1703,7 @@ fn interpret_step<'a, 'b>(
                 return Ok(StepResult::Done);
             }
 
-            let initial =
-                stk![TypedValue::new_pair_rc(input, RcTypedValue::new(storage))];
+            let initial = stk![TypedValue::new_pair_rc(input, storage)];
             Ok(StepResult::OpenView {
                 code,
                 initial,
@@ -3061,7 +3060,7 @@ fn interpret_one<'a>(
             pop_ref!(bytes, Bytes);
             ctx.gas()
                 .consume(interpret_cost::unpack(bytes.as_slice())?)?;
-            let mut try_unpack = || -> Option<TypedValue> {
+            let mut try_unpack = || -> Option<RcTypedValue> {
                 let mich = Micheline::decode_packed(arena, bytes, ctx.gas())
                     .ok()?
                     .ok()?;
@@ -3083,7 +3082,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::unpack_failed(bytes.len() - 1)?)?;
             }
-            stack.push(V::new_option(result));
+            stack.push(V::new_option_rc(result));
         }
         I::CheckSignature => {
             let key = pop!(V::Key);

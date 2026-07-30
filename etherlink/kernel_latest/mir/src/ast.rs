@@ -2972,7 +2972,7 @@ mod test_untypers {
             // big_map ids, so allow them when round-tripping.
             let typed_ =
                 typecheck_value(&untyped, &mut ctx, &typed.ty, AllowForgedLazyStorageId::Yes);
-            assert_eq!(typed_, Ok(typed.val))
+            assert_eq!(typed_, Ok(typed.val.into()))
         }
 
         #[test]
