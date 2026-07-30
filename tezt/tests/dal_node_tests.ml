@@ -3258,16 +3258,24 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   let post_slot endpoint =
     Dal.RPC.Remote.call_raw endpoint @@ Dal_RPC.post_slot ~slot_index:0 slot
   in
+  (* Path arguments below are syntactically valid but denote absent values:
+     resto parses path arguments before checking the ACL, so an unparseable
+     argument would yield 400 whatever the ACL says. ACL denial (401) is
+     decided before the handler runs, so the values need not exist. *)
+  let absent_cell_hash =
+    "dask11rpgu9HPkUKd6JhLKjFWfAnpdD9enYtfsgawLToNPC9hu5WjJf"
+  in
+  let absent_peer_id = "idrpUzezw7VJ4NU6phQYuxh88RiU1t" in
   let get_plugin_commitments_history_hash endpoint =
     Dal.RPC.Remote.call_raw endpoint
     @@ Dal_RPC.get_plugin_commitments_history_hash
          ~proto_hash
-         ~hash:"not-a-skip-list-cell-hash"
+         ~hash:absent_cell_hash
          ()
   in
   let patch_p2p_peer endpoint =
     Dal.RPC.Remote.call_raw endpoint
-    @@ Dal_RPC.patch_p2p_peers_by_id ~peer_id:"not-a-peer-id" ~acl:"ban" ()
+    @@ Dal_RPC.patch_p2p_peers_by_id ~peer_id:absent_peer_id ~acl:"ban" ()
   in
   let check_not_acl_denied ~__LOC__ response =
     if response.RPC_core.code = 401 then
@@ -3364,8 +3372,10 @@ let test_rpc_acl protocol parameters _cryptobox node client _key =
   RPC_core.check_string_response ~code:401 resp ;
   let* resp = patch_p2p_peer ep_public in
   RPC_core.check_string_response ~code:401 resp ;
+  (* [dal_secure] allows any GET below /plugin, so the commitments_history
+     lookup is readable even without the rollup-DAL flag. *)
   let* resp = get_plugin_commitments_history_hash ep_public in
-  RPC_core.check_string_response ~code:401 resp ;
+  check_not_acl_denied ~__LOC__ resp ;
 
   let* () = Dal_node.terminate dal_public in
 
