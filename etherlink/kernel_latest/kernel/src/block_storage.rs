@@ -6,6 +6,7 @@
 use crate::migration::allow_path_not_found;
 use primitive_types::{H256, U256};
 use revm_etherlink::storage::block::BLOCKS_STORED;
+use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::{
     block::EthBlock,
     transaction::{TransactionObject, TransactionReceipt},
@@ -14,6 +15,7 @@ use tezos_evm_logging::{log, Level::Info};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_u256_le, write_h256_be, write_u256_le};
+use tezos_tezlink::block::OperationsWithReceipts;
 
 use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, l2block::L2Block};
 use rlp::Encodable;
@@ -26,6 +28,8 @@ mod path {
         RefPath::assert_from(b"/blocks/current/transactions_objects");
     const CURRENT_BLOCK_TRANSACTIONS_RECEIPTS: RefPath =
         RefPath::assert_from(b"/blocks/current/transactions_receipts");
+    const CURRENT_BLOCK_OPERATIONS_RECEIPTS: RefPath =
+        RefPath::assert_from(b"/blocks/current/operations_receipts");
     const CURRENT_BLOCK_NUMBER_PATH: RefPath =
         RefPath::assert_from(b"/blocks/current/number");
     const CURRENT_BLOCK_HASH_PATH: RefPath =
@@ -56,6 +60,12 @@ mod path {
         root: &impl Path,
     ) -> Result<OwnedPath, PathError> {
         concat(root, &CURRENT_BLOCK_TRANSACTIONS_RECEIPTS)
+    }
+
+    pub fn current_block_operations_receipts(
+        root: &impl Path,
+    ) -> Result<OwnedPath, PathError> {
+        concat(root, &CURRENT_BLOCK_OPERATIONS_RECEIPTS)
     }
 
     pub fn block_indexes(root: &impl Path) -> Result<OwnedPath, PathError> {
@@ -204,6 +214,19 @@ pub fn store_current_transactions_receipts(
         .out()
         .to_vec();
     host.store_write_all(&path::current_block_transactions_receipts(root)?, &bytes)?;
+    Ok(())
+}
+
+/// Store the Michelson operation receipts of the block being built at
+/// `<root>/blocks/current/operations_receipts`, using the same encoding as
+/// the `operations` field of the assembled `TezBlock`.
+pub fn store_current_operations_receipts(
+    host: &mut impl StorageV1,
+    root: &impl Path,
+    operations: &OperationsWithReceipts,
+) -> Result<(), crate::Error> {
+    let bytes = operations.to_bytes()?;
+    host.store_write_all(&path::current_block_operations_receipts(root)?, &bytes)?;
     Ok(())
 }
 
