@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Micheline = Tezos_micheline.Micheline
+
 type error += Entrypoints_decode_error of string
 
 let () =
@@ -18,6 +20,51 @@ let () =
     Data_encoding.(obj1 (req "msg" string))
     (function Entrypoints_decode_error msg -> Some msg | _ -> None)
     (fun msg -> Entrypoints_decode_error msg)
+
+type error +=
+  | Run_script_view_decode_error of string
+  | Run_script_view_failed of string
+  | Run_script_view_host_error of string
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.dev.tezosx.run_script_view_decode_error"
+    ~title:"run_script_view result decode error"
+    ~description:
+      "Failed to decode the run_script_view result returned by the kernel."
+    ~pp:(fun ppf msg ->
+      Format.fprintf ppf "run_script_view decode error: %s" msg)
+    Data_encoding.(obj1 (req "msg" string))
+    (function Run_script_view_decode_error msg -> Some msg | _ -> None)
+    (fun msg -> Run_script_view_decode_error msg) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.dev.tezosx.run_script_view_failed"
+    ~title:"Michelson view simulation failed"
+    ~description:"The simulation of a Michelson view failed."
+    ~pp:(fun ppf msg ->
+      Format.fprintf ppf "Michelson view simulation failed: %s" msg)
+    Data_encoding.(obj1 (req "msg" string))
+    (function Run_script_view_failed msg -> Some msg | _ -> None)
+    (fun msg -> Run_script_view_failed msg) ;
+  register_error_kind
+    (* [`Temporary]: a storage/host failure is infrastructure, not a
+       deterministic script rejection, so a client retrying on transient
+       errors must be able to tell the two apart. *)
+    `Temporary
+    ~id:"evm_node.dev.tezosx.run_script_view_host_error"
+    ~title:"Michelson view simulation could not read the state"
+    ~description:
+      "A durable-storage failure prevented the simulation of a Michelson view."
+    ~pp:(fun ppf msg ->
+      Format.fprintf
+        ppf
+        "Michelson view simulation could not read the state: %s"
+        msg)
+    Data_encoding.(obj1 (req "msg" string))
+    (function Run_script_view_host_error msg -> Some msg | _ -> None)
+    (fun msg -> Run_script_view_host_error msg)
 
 (* Decode the entrypoints + synthetic-views result written by the
    kernel's tezosx_michelson_entrypoints entrypoint.
@@ -107,6 +154,183 @@ let decode_entrypoints_result bytes =
   | _ ->
       tzfail
         (Entrypoints_decode_error "Invalid RLP structure for entrypoints result")
+
+(* Kernel IPC for running an arbitrary Michelson script against the
+   current state without originating it. The input is an RLP list
+   mirroring the kernel's [decode_run_code_input]; the output is the
+   tagged result documented on [encode_run_code_result] in
+   [evm_node_entrypoint.rs]. Keep both sides in sync. *)
+module Run_code = struct
+  let int64_le i =
+    let b = Bytes.create 8 in
+    Bytes.set_int64_le b 0 i ;
+    b
+
+  let int32_le i =
+    let b = Bytes.create 4 in
+    Bytes.set_int32_le b 0 i ;
+    b
+
+  let option_item = function
+    | None -> Rlp.List []
+    | Some bytes -> Rlp.List [Rlp.Value bytes]
+
+  (* [now] and [level] are unbounded on the wire (L1 types them as
+     [Script_timestamp.t] and [Script_int.n num]) but the runtime carries
+     them as an i64 and a u32. Reject out-of-range values instead of
+     silently wrapping them. A negative [now] is rejected too: the
+     cross-runtime gateway stamps `X-Tezos-Timestamp` from it and the EVM
+     runtime parses that header as a u64. *)
+  let bounded name fits convert z =
+    let open Result_syntax in
+    if fits z then return (convert z)
+    else
+      tzfail
+        (Run_script_view_failed
+           (Format.asprintf "`%s` is out of range: %a" name Z.pp_print z))
+
+  let expr_bytes expr =
+    Data_encoding.Binary.to_bytes_exn
+      Tezlink_imports.Imported_context.Script.expr_encoding
+      expr
+
+  let contract_bytes c =
+    Data_encoding.Binary.to_bytes_exn Tezos_types.Contract.encoding c
+
+  let encode_input ~script ~storage ~input ~entrypoint ~chain_id ~self ~amount
+      ~sender ~payer ~balance ~gas ~now ~level =
+    let open Result_syntax in
+    let* gas_bytes =
+      Option.map_e
+        (bounded
+           "gas"
+           (fun z -> Z.fits_int64 z && Z.geq z Z.zero)
+           (fun z -> int64_le (Z.to_int64 z)))
+        gas
+    in
+    let* now_bytes =
+      Option.map_e
+        (bounded
+           "now"
+           (fun z -> Z.fits_int64 z && Z.geq z Z.zero)
+           (fun z -> int64_le (Z.to_int64 z)))
+        now
+    in
+    let* level_bytes =
+      Option.map_e
+        (bounded
+           "level"
+           (fun z -> Z.fits_int32_unsigned z && Z.geq z Z.zero)
+           (fun z -> int32_le (Z.to_int32_unsigned z)))
+        level
+    in
+    return
+    @@ Rlp.encode
+         (Rlp.List
+            [
+              Rlp.Value (expr_bytes script);
+              Rlp.Value (expr_bytes storage);
+              Rlp.Value (expr_bytes input);
+              Rlp.Value (Bytes.of_string entrypoint);
+              Rlp.Value (Chain_id.to_bytes chain_id);
+              Rlp.Value (contract_bytes self);
+              Rlp.Value (int64_le amount);
+              option_item (Option.map contract_bytes sender);
+              option_item
+                (Option.map
+                   (fun pkh ->
+                     contract_bytes (Tezos_types.Contract.of_implicit pkh))
+                   payer);
+              option_item (Option.map int64_le balance);
+              option_item gas_bytes;
+              option_item now_bytes;
+              option_item level_bytes;
+            ])
+
+  (* Error codes are defined next to the kernel entrypoint. *)
+  let decode_error = function
+    | Rlp.List [Rlp.Value code; Rlp.Value message] ->
+        let message = Bytes.to_string message in
+        if Bytes.length code <> 1 then
+          Result_syntax.tzfail
+            (Run_script_view_decode_error "Invalid error code width")
+        else if Bytes.get_uint8 code 0 = 4 then
+          Result_syntax.tzfail (Run_script_view_host_error message)
+        else Result_syntax.tzfail (Run_script_view_failed message)
+    | _ ->
+        Result_syntax.tzfail
+          (Run_script_view_decode_error "Invalid error payload shape")
+
+  (* Returns the script's resulting storage. *)
+  let decode_result bytes =
+    let open Lwt_result_syntax in
+    let*? rlp = Rlp.decode bytes in
+    let*? result =
+      Rlp.decode_result
+        (function
+          | Rlp.List [Rlp.Value storage] -> Result_syntax.return storage
+          | _ ->
+              Result_syntax.tzfail
+                (Run_script_view_decode_error "Invalid success payload shape"))
+        decode_error
+        rlp
+    in
+    (* [decode_error] always fails, so this branch is unreachable; keep
+       the match total rather than relying on that. *)
+    let*? storage =
+      match result with
+      | Ok storage -> Result_syntax.return storage
+      | Error () ->
+          Result_syntax.tzfail (Run_script_view_failed "The script failed")
+    in
+    match
+      Data_encoding.Binary.of_bytes_opt
+        Tezlink_imports.Imported_context.Script.expr_encoding
+        storage
+    with
+    | Some expr -> return expr
+    | None ->
+        tzfail
+          (Run_script_view_decode_error
+             "Failed to decode the resulting storage as Micheline")
+
+  (* [normalize_data] is documented as gas-free and independent of the
+     context's contents, and a protocol context is a functional value, so
+     the same one can back every call. Building it is not cheap —
+     [init_dummy_context] constructs a genesis block and generates
+     bootstrap keys — and this is a hot RPC, so force it once. *)
+  let dummy_context = lazy (Tezlink_mock.init_dummy_context ())
+
+  let normalize ~unparsing_mode ~output_type value =
+    let open Lwt_result_syntax in
+    match unparsing_mode with
+    | Tezlink_imports.Imported_protocol.Script_ir_unparser.Optimized_legacy ->
+        (* The kernel's native output form: normalizing to it is the
+           identity for every constructor, so skip the context entirely. *)
+        return value
+    | Readable | Optimized ->
+        let* ctxt = Lazy.force dummy_context in
+        let*? Tezlink_imports.Imported_protocol.Script_typed_ir.Ex_ty ty, ctxt =
+          Tezlink_imports.Imported_env.wrap_tzresult
+          @@ Tezlink_imports.Imported_protocol.Script_ir_translator.parse_ty
+               ctxt
+               ~legacy:true
+               ~allow_lazy_storage:true
+               ~allow_operation:false
+               ~allow_contract:true
+               ~allow_ticket:true
+               (Micheline.root output_type)
+        in
+        let normalized =
+          Tezlink_imports.Imported_protocol_plugin.RPC.Scripts.Normalize_data
+          .normalize_data
+            ~unparsing_mode
+            ty
+            ctxt
+            (Micheline.root value)
+        in
+        return (Micheline.strip_locations normalized)
+end
 
 let make (ctxt : Evm_ro_context.t) =
   (module struct
@@ -506,4 +730,154 @@ let make (ctxt : Evm_ro_context.t) =
                 in
                 return_some (unreachable, normalized)
               else return_some (unreachable, entries))
+
+    (* Mirrors L1's `run_script_view` handler: resolve the view's declared
+       types, synthesise the very same viewer script L1 builds
+       (`View_helpers.make_michelson_viewer_script`), run it, and read the
+       value back out of its storage. The only difference is where the
+       script runs — the kernel's `run_code` entrypoint rather than an
+       in-process `Script_interpreter.execute`. *)
+    let run_script_view chain block ~contract ~view ~input ~chain_id
+        ~unlimited_gas ~gas ~payer ~sender ~now ~level ~unparsing_mode =
+      let open Lwt_result_syntax in
+      let `Main = chain in
+      let module Imported = Tezlink_imports.Imported_protocol in
+      let module View_helpers =
+        Tezlink_imports.Imported_protocol_plugin.View_helpers
+      in
+      let proto e =
+        Result_syntax.tzfail (Tezlink_imports.Imported_env.wrap_tzerror e)
+      in
+      let*? contract_hash =
+        match contract with
+        | Tezlink_imports.Imported_context.Contract.Originated hash ->
+            Result_syntax.return hash
+        | Implicit _ ->
+            (* Unreachable through the RPC: the service types the
+               contract with [Contract.originated_encoding]. *)
+            Result_syntax.tzfail
+              (Run_script_view_failed
+                 "A view can only be called on an originated contract")
+      in
+      (* An enshrined contract has no on-chain code, but [get_script]
+         synthesises a stub carrying its synthetic views, so both kinds
+         resolve here. *)
+      let* script = get_script chain block contract in
+      let*? code =
+        match script with
+        | None -> proto View_helpers.Viewed_contract_has_no_script
+        | Some {code; _} -> (
+            match Data_encoding.force_decode code with
+            | Some code -> Result_syntax.return code
+            | None ->
+                Result_syntax.tzfail
+                  (Run_script_view_decode_error "Cannot decode the script code")
+            )
+      in
+      (* L1's `script_view_type`: parse the toplevel and look the view up
+         by name, under unlimited gas — the requested budget only applies
+         to the run itself. *)
+      let* proto_ctxt = Lazy.force Run_code.dummy_context in
+      let proto_ctxt =
+        Tezlink_imports.Imported_context.Gas.set_unlimited proto_ctxt
+      in
+      let* toplevel, _ctxt =
+        let*! res =
+          Imported.Script_ir_translator.parse_toplevel proto_ctxt code
+        in
+        Lwt.return (Tezlink_imports.Imported_env.wrap_tzresult res)
+      in
+      let*? view_name =
+        Tezlink_imports.Imported_env.wrap_tzresult
+          (Imported.Script_string.of_string view)
+      in
+      let*? input_ty, output_ty =
+        match
+          Imported.Script_map.get
+            view_name
+            toplevel.Imported.Script_ir_translator.views
+        with
+        | None -> proto (View_helpers.View_not_found (contract_hash, view))
+        | Some {Imported.Script_typed_ir.input_ty; output_ty; _} ->
+            Result_syntax.return (input_ty, output_ty)
+      in
+      let viewer =
+        View_helpers.make_michelson_viewer_script
+          contract
+          view
+          input
+          input_ty
+          output_ty
+      in
+      let*? viewer_code, viewer_storage =
+        match
+          ( Data_encoding.force_decode viewer.code,
+            Data_encoding.force_decode viewer.storage )
+        with
+        | Some code, Some storage -> Result_syntax.return (code, storage)
+        | _ ->
+            Result_syntax.tzfail
+              (Run_script_view_decode_error "Cannot decode the viewer script")
+      in
+      (* L1 caps `unlimited_gas` at the largest representable milligas; the
+         runtime's own per-operation cap is lower and the kernel clamps to
+         it, so [None] already expresses "as much as allowed". *)
+      let gas = if unlimited_gas then None else gas in
+      (* L1's viewer script runs with `self` = the viewed contract, and
+         for an ordinary view that is the only faithful value: `VIEW`
+         overwrites `SENDER` with it, so `sender` cannot be observed.
+         An enshrined contract has no on-chain code, and its synthetic
+         views are dispatched *before* that overwrite — they read the
+         viewer's `self` as the calling contract, which `staticcall_evm`
+         forwards to the EVM as `msg.sender`. There, and only there, the
+         caller's `sender` is the meaningful value. *)
+      let* on_chain_code = get_code chain block contract in
+      let self =
+        match (on_chain_code, sender) with
+        | ( None,
+            Some (Tezlink_imports.Imported_context.Contract.Originated _ as s) )
+          ->
+            s
+        | _ -> contract
+      in
+      let unit_parameter =
+        Micheline.strip_locations
+          (Micheline.Prim (0, Imported.Michelson_v1_primitives.D_Unit, [], []))
+      in
+      let*? input_bytes =
+        Run_code.encode_input
+          ~script:viewer_code
+          ~storage:viewer_storage
+          ~input:unit_parameter
+          ~entrypoint:"default"
+          ~chain_id
+          ~self
+          ~amount:0L
+          ~sender
+          ~payer
+          ~balance:None
+          ~gas
+          ~now
+          ~level
+      in
+      let* eth_block = shell_block_param_to_eth_block_param block in
+      let* state = Evm_ro_context.get_state ctxt ~block:eth_block () in
+      let* bytes =
+        Evm_ro_context.execute_entrypoint
+          ctxt
+          state
+          ~input_path:Durable_storage_path.Tezosx_run_code.input
+          ~input:input_bytes
+          ~output_path:Durable_storage_path.Tezosx_run_code.result
+          ~entrypoint:"tezosx_run_code"
+      in
+      let* storage = Run_code.decode_result bytes in
+      let*? value =
+        Tezlink_imports.Imported_env.wrap_tzresult
+          (View_helpers.extract_value_from_storage storage)
+      in
+      Run_code.normalize
+        ~unparsing_mode
+        ~output_type:(Micheline.strip_locations output_ty)
+        (Micheline.strip_locations value)
   end : Tezlink_backend_sig.S)

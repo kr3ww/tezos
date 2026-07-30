@@ -39,6 +39,23 @@
 - **Security fix:** `SLICE` no longer under-charges for the buffer it
   allocates on a large `string`/`bytes` (an OOM-crash vector); its gas
   cost is now floored by the allocation cost. (!22640)
+- Added the `run_script_view` RPC
+  (`POST /tezlink/chains/main/blocks/<block>/helpers/scripts/run_script_view`),
+  a port of the L1 helper of the same name: it simulates a call to a
+  Michelson view and returns the value it produces, normalized with the
+  requested `unparsing_mode`. `octez-client run view <view> on contract
+  <KT1>` now works against the Michelson runtime. Defaults and the
+  execution context (`SELF`, `SENDER`, `AMOUNT`, `BALANCE`, `SOURCE`)
+  match L1, as do the `viewedContractHasNoScript`, `viewNotFound` and
+  `viewerUnexpectedStorage` errors. Three differences from the L1 helper:
+  a view that fails reports the rejection value as text rather than as
+  L1's structured `script_rejected`; `other_contracts` and
+  `extra_big_maps`, which ask for fictitious contracts and big-maps to be
+  materialized before execution, are rejected rather than ignored; and
+  the gas budget is capped at this runtime's
+  `hard_gas_limit_per_operation` (660,000 gas), so `unlimited_gas` cannot
+  raise it and a larger explicit `gas` is clamped. (!22625)
+
 - **Security fix:** the two-operand overloads of `CONCAT` (string and
   bytes) no longer deep-clone a `DUP`-shared operand (an OOM-crash
   vector); the operands are now read borrowed. (!22594)

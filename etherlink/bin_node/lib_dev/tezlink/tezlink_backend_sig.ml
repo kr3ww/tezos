@@ -147,4 +147,42 @@ module type S = sig
     Tezos_types.Contract.t ->
     normalize_types:bool ->
     entrypoints_info option tzresult Lwt.t
+
+  (** [run_script_view _ block ~contract ~view ~input ...] simulates a
+      call to the Michelson view [view] of [contract] and returns the
+      value it produces, normalized with [unparsing_mode].
+
+      Mirrors the L1 [helpers/scripts/run_script_view] RPC, including
+      its defaults and error kinds:
+      - [gas] defaults to the per-operation hard gas limit, and
+        [unlimited_gas] raises it to the largest budget the runtime can
+        carry;
+      - [payer] is what [SOURCE] reports inside the view, defaulting to
+        the null implicit account;
+      - [sender] is inert for an ordinary view — [VIEW] overwrites
+        [SENDER] with the viewed contract, as on L1 — but it is the
+        calling contract for the enshrined synthetic views, where it
+        reaches the EVM as [msg.sender];
+      - [now] and [level] default to the block's own values;
+      - [SELF], [SENDER] and [BALANCE] describe [contract] and [AMOUNT]
+        is zero — the [VIEW] instruction sets them, not the caller.
+
+      [now] and [level] are the raw integers behind L1's
+      [Script_timestamp.t] and [Script_int.n num]. *)
+  val run_script_view :
+    [`Main] ->
+    block_param ->
+    contract:Tezos_types.Contract.t ->
+    view:string ->
+    input:Tezlink_imports.Imported_context.Script.expr ->
+    chain_id:Chain_id.t ->
+    unlimited_gas:bool ->
+    gas:Z.t option ->
+    payer:Tezos_types.Contract.implicit option ->
+    sender:Tezos_types.Contract.t option ->
+    now:Z.t option ->
+    level:Z.t option ->
+    unparsing_mode:
+      Tezlink_imports.Imported_protocol.Script_ir_unparser.unparsing_mode ->
+    Tezlink_imports.Imported_context.Script.expr tzresult Lwt.t
 end

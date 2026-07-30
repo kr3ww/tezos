@@ -322,4 +322,16 @@ let make (ctxt : Evm_ro_context.t) =
       match code with
       | None -> return_none
       | Some code -> Tezlink_mock.list_entrypoints code normalize_types
+
+    (* [run_script_view] is served by a dedicated kernel entrypoint
+       (`tezosx_run_script_view`) which only the Tezos X Michelson
+       runtime exposes; the Tezlink backend drives the kernel through the
+       inbox simulation instead and has no equivalent. See
+       [Tezos_backend.run_script_view]. *)
+    let run_script_view _chain _block ~contract:_ ~view:_ ~input:_ ~chain_id:_
+        ~unlimited_gas:_ ~gas:_ ~payer:_ ~sender:_ ~now:_ ~level:_
+        ~unparsing_mode:_ =
+      Error_monad.failwith
+        "run_script_view is not supported by this node; it requires the Tezos \
+         X Michelson runtime"
   end : Tezlink_backend_sig.S)
