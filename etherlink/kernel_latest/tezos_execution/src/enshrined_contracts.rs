@@ -171,28 +171,18 @@ pub fn is_enshrined(kt1: &ContractKt1Hash) -> bool {
     from_kt1(kt1).is_some()
 }
 
-/// Extract the inner [`TypedValue`] from an [`RcTypedValue`].
+/// Destructure a shared [`TypedValue`] by moving its payload(s) out.
 ///
-/// [`TypedValue`] wraps recursive positions (e.g. `Pair`, `Option`) in
-/// [`RcTypedValue`] to keep the enum sized. This helper moves the value out
-/// without copying when the reference count is 1 (the common case for freshly
-/// typechecked values), and falls back to cloning if the value is shared.
-fn unwrap_rc(rc: RcTypedValue<'_>) -> TypedValue<'_> {
-    rc.unwrap_or_clone()
-}
-
-/// Destructure an owned [`TypedValue`] by moving its payload(s) out.
-///
-/// [`TypedValue`] implements an iterative `Drop` (see `mir::ast`), so its
-/// payloads can no longer be moved out by pattern match (`E0509`). This binds
-/// the scrutinee to a temporary, matches it by `&mut`, and moves the payload(s)
-/// out with [`std::mem::take`], leaving the cheap `Default` placeholder behind
-/// for the temporary's drop. On a variant mismatch it evaluates `$err`, which
-/// is an early `return Err(..)` at every call site.
+/// The scrutinee is an [`RcTypedValue`]: the macro binds it to a temporary,
+/// takes it apart through [`RcTypedValue::make_mut`] (in place when unique,
+/// after a clone when shared), and moves the payload(s) out with
+/// [`std::mem::take`], leaving the cheap `Default` placeholder behind for the
+/// temporary's drop. On a variant mismatch it evaluates `$err`, which is an
+/// early `return Err(..)` at every call site.
 macro_rules! take_payload {
     ($scrut:expr, $($variant:ident)::+ ( $($field:ident),+ ), $err:expr $(,)?) => {{
         let mut tv = $scrut;
-        let $($variant)::+($($field),+) = &mut tv else { $err };
+        let $($variant)::+($($field),+) = tv.make_mut() else { $err };
         ($(::std::mem::take($field)),+)
     }};
 }
@@ -205,7 +195,7 @@ fn typecheck_entrypoint_value<'a>(
     entrypoint: &Entrypoint,
     value: &Micheline<'a>,
     ctx: &mut impl CtxTrait<'a>,
-) -> Result<TypedValue<'a>, TransferError> {
+) -> Result<RcTypedValue<'a>, TransferError> {
     let entrypoints = get_enshrined_contract_entrypoint(contract).ok_or_else(|| {
         TransferError::GatewayError("Failed to build entrypoint map".into())
     })?;
@@ -215,7 +205,6 @@ fn typecheck_entrypoint_value<'a>(
     // Enshrined-contract parameters are externally supplied, so forged
     // lazy-storage ids must be rejected.
     typecheck_value(value, ctx, ty, AllowForgedLazyStorageId::No)
-        .map(unwrap_rc)
         .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
 }
 
@@ -655,15 +644,14 @@ fn dispatch_callback<'a>(
 
 /// Extract an `Option<Address>` from a typechecked `option (contract bytes)` value.
 fn extract_callback(
-    typed: TypedValue<'_>,
+    mut typed: RcTypedValue<'_>,
     entrypoint_name: &str,
 ) -> Result<Option<Address>, TransferError> {
-    let mut typed = typed;
-    match &mut typed {
+    match typed.make_mut() {
         TypedValue::Option(Some(rc)) => {
             let rc = std::mem::take(rc);
             let addr = take_payload!(
-                unwrap_rc(rc),
+                rc,
                 TypedValue::Contract(addr),
                 return Err(TransferError::GatewayError(format!(
                     "{entrypoint_name}: expected contract in callback option"
@@ -803,7 +791,7 @@ pub(crate) fn drain_reentrant_crac_ops(
 /// Extract (destination, method_signature, abi_parameters, callback) from a typed
 /// Pair(String, Pair(String, Pair(Bytes, Option(Contract(Bytes))))) value.
 fn extract_call_params(
-    typed: TypedValue<'_>,
+    typed: RcTypedValue<'_>,
 ) -> Result<(String, String, Vec<u8>, Option<Address>), TransferError> {
     let (dest_rc, inner_rc) = take_payload!(
         typed,
@@ -814,41 +802,41 @@ fn extract_call_params(
         ))
     );
     let dest = take_payload!(
-        unwrap_rc(dest_rc),
+        dest_rc,
         TypedValue::String(dest),
         return Err(TransferError::GatewayError(
             "call: expected string for destination".into(),
         ))
     );
     let (sig_rc, inner2_rc) = take_payload!(
-        unwrap_rc(inner_rc),
+        inner_rc,
         TypedValue::Pair(sig_rc, inner2_rc),
         return Err(TransferError::GatewayError(
             "call: expected pair (method_sig, (abi_params, callback))".into(),
         ))
     );
     let method_sig = take_payload!(
-        unwrap_rc(sig_rc),
+        sig_rc,
         TypedValue::String(method_sig),
         return Err(TransferError::GatewayError(
             "call: expected string for method signature".into(),
         ))
     );
     let (params_rc, callback_rc) = take_payload!(
-        unwrap_rc(inner2_rc),
+        inner2_rc,
         TypedValue::Pair(params_rc, callback_rc),
         return Err(TransferError::GatewayError(
             "call: expected pair (abi_params, callback)".into(),
         ))
     );
     let abi_params = take_payload!(
-        unwrap_rc(params_rc),
+        params_rc,
         TypedValue::Bytes(abi_params),
         return Err(TransferError::GatewayError(
             "call: expected bytes for ABI parameters".into(),
         ))
     );
-    let callback = extract_callback(unwrap_rc(callback_rc), "call_evm")?;
+    let callback = extract_callback(callback_rc, "call_evm")?;
     Ok((dest, method_sig, abi_params, callback))
 }
 
@@ -857,7 +845,7 @@ fn extract_call_params(
 ///
 /// Method mapping: 0 = GET, 1 = POST. Other values default to POST.
 fn extract_http_call_request(
-    typed: TypedValue<'_>,
+    typed: RcTypedValue<'_>,
 ) -> Result<(http::Request<Vec<u8>>, Option<Address>), TransferError> {
     let (url_rc, inner_rc) = take_payload!(
         typed,
@@ -868,21 +856,21 @@ fn extract_http_call_request(
         ))
     );
     let url = take_payload!(
-        unwrap_rc(url_rc),
+        url_rc,
         TypedValue::String(url),
         return Err(TransferError::GatewayError(
             "http_call: expected string for URL".into(),
         ))
     );
     let (headers_rc, body_method_rc) = take_payload!(
-        unwrap_rc(inner_rc),
+        inner_rc,
         TypedValue::Pair(headers_rc, body_method_rc),
         return Err(TransferError::GatewayError(
             "http_call: expected pair (headers, (body, (method, callback)))".into(),
         ))
     );
     let headers_list = take_payload!(
-        unwrap_rc(headers_rc),
+        headers_rc,
         TypedValue::List(headers_list),
         return Err(TransferError::GatewayError(
             "http_call: expected list for headers".into(),
@@ -892,21 +880,21 @@ fn extract_http_call_request(
         .into_iter()
         .map(|item| {
             let (name_rc, val_rc) = take_payload!(
-                unwrap_rc(item),
+                item,
                 TypedValue::Pair(name_rc, val_rc),
                 return Err(TransferError::GatewayError(
                     "http_call: expected pair (name, value) in headers list".into(),
                 ))
             );
             let name = take_payload!(
-                unwrap_rc(name_rc),
+                name_rc,
                 TypedValue::String(name),
                 return Err(TransferError::GatewayError(
                     "http_call: expected string for header name".into(),
                 ))
             );
             let val = take_payload!(
-                unwrap_rc(val_rc),
+                val_rc,
                 TypedValue::String(val),
                 return Err(TransferError::GatewayError(
                     "http_call: expected string for header value".into(),
@@ -916,34 +904,34 @@ fn extract_http_call_request(
         })
         .collect::<Result<_, _>>()?;
     let (body_rc, method_callback_rc) = take_payload!(
-        unwrap_rc(body_method_rc),
+        body_method_rc,
         TypedValue::Pair(body_rc, method_callback_rc),
         return Err(TransferError::GatewayError(
             "http_call: expected pair (body, (method, callback))".into(),
         ))
     );
     let body = take_payload!(
-        unwrap_rc(body_rc),
+        body_rc,
         TypedValue::Bytes(body),
         return Err(TransferError::GatewayError(
             "http_call: expected bytes for body".into(),
         ))
     );
     let (method_rc, callback_rc) = take_payload!(
-        unwrap_rc(method_callback_rc),
+        method_callback_rc,
         TypedValue::Pair(method_rc, callback_rc),
         return Err(TransferError::GatewayError(
             "http_call: expected pair (method, callback)".into(),
         ))
     );
     let method = take_payload!(
-        unwrap_rc(method_rc),
+        method_rc,
         TypedValue::Nat(method),
         return Err(TransferError::GatewayError(
             "http_call: expected nat for method".into(),
         ))
     );
-    let callback = extract_callback(unwrap_rc(callback_rc), "call")?;
+    let callback = extract_callback(callback_rc, "call")?;
     let request = build_http_request(&url, &headers, &body, method)?;
     Ok((request, callback))
 }
@@ -1312,7 +1300,7 @@ fn tezosx_resolve_source_alias_readonly(
 /// Extract (evm_contract, address_bytes, value) from a typed
 /// Pair(String, Pair(Bytes, Int)) value.
 fn extract_erc20_address_uint256_params(
-    typed: TypedValue<'_>,
+    typed: RcTypedValue<'_>,
 ) -> Result<(String, Vec<u8>, BigInt), TransferError> {
     let (contract_rc, inner_rc) = take_payload!(
         typed,
@@ -1322,28 +1310,28 @@ fn extract_erc20_address_uint256_params(
         ))
     );
     let evm_contract = take_payload!(
-        unwrap_rc(contract_rc),
+        contract_rc,
         TypedValue::String(evm_contract),
         return Err(TransferError::GatewayError(
             "ERC-20: expected string for EVM contract address".into(),
         ))
     );
     let (addr_rc, amount_rc) = take_payload!(
-        unwrap_rc(inner_rc),
+        inner_rc,
         TypedValue::Pair(addr_rc, amount_rc),
         return Err(TransferError::GatewayError(
             "ERC-20: expected pair (address, amount)".into(),
         ))
     );
     let addr_bytes = take_payload!(
-        unwrap_rc(addr_rc),
+        addr_rc,
         TypedValue::Bytes(addr_bytes),
         return Err(TransferError::GatewayError(
             "ERC-20: expected bytes for EVM address".into(),
         ))
     );
     let amount = take_payload!(
-        unwrap_rc(amount_rc),
+        amount_rc,
         TypedValue::Int(amount),
         return Err(TransferError::GatewayError(
             "ERC-20: expected int for token amount".into(),
@@ -1590,7 +1578,7 @@ fn derive_alias_for_view<'a, Host, R>(
     source_runtime: RuntimeId,
     target_runtime: RuntimeId,
     basis: Vec<u8>,
-) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
+) -> Result<RcTypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
     Host: StorageV1,
     R: tezosx_interfaces::Registry,
@@ -1626,7 +1614,8 @@ where
     Ok(TypedValue::new_option(Some(TypedValue::new_pair(
         TypedValue::Nat(resolution_nat.into()),
         TypedValue::String(derived),
-    ))))
+    )))
+    .into())
 }
 
 /// Kernel-side logic for the `originOf` synthetic Michelson view on the
@@ -1649,7 +1638,7 @@ pub fn dispatch_origin_of_get<'a, Host, R>(
     registry: &R,
     addr_str: &str,
     source_runtime_nat: &num_bigint::BigUint,
-) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
+) -> Result<RcTypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
     Host: StorageV1,
     R: tezosx_interfaces::Registry,
@@ -1685,7 +1674,7 @@ pub fn dispatch_resolve_address_get<'a, Host, R>(
     addr_str: &str,
     source_runtime_nat: &num_bigint::BigUint,
     target_runtime_nat: &num_bigint::BigUint,
-) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
+) -> Result<RcTypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
     Host: StorageV1,
     R: tezosx_interfaces::Registry,
@@ -1709,12 +1698,13 @@ where
             .address_from_string(addr_str, source_runtime)
             .is_ok();
         if !valid {
-            return Ok(TypedValue::new_option(None));
+            return Ok(TypedValue::new_option(None).into());
         }
         return Ok(TypedValue::new_option(Some(TypedValue::new_pair(
             TypedValue::Nat(RESOLUTION_RECORDED_NAT.into()),
             TypedValue::String(addr_str.to_owned()),
-        ))));
+        )))
+        .into());
     }
 
     // ── Origin lookup (back-stop included inside classify_origin_for_view) ──
@@ -1732,7 +1722,7 @@ where
     let result = match classification {
         Classification::Unknown => {
             // Unknown — cannot translate.
-            TypedValue::new_option(None)
+            TypedValue::new_option(None).into()
         }
         Classification::Alias(info) if info.runtime == target_runtime => {
             // Direct recorded lookup — target address is already in the record.
@@ -1744,6 +1734,7 @@ where
                 TypedValue::Nat(RESOLUTION_RECORDED_NAT.into()),
                 TypedValue::String(native_str),
             )))
+            .into()
         }
         Classification::Native => {
             let basis: Vec<u8> = if source_runtime == RuntimeId::Ethereum {
@@ -1827,9 +1818,9 @@ fn make_invalid_runtime_id_error<'a>(
 fn encode_origin_of<'a>(
     classification: Classification,
     source_runtime: RuntimeId,
-) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>> {
+) -> Result<RcTypedValue<'a>, mir::interpreter::InterpretError<'a>> {
     use mir::ast::or::Or;
-    Ok(match classification {
+    Ok(RcTypedValue::new(match classification {
         Classification::Unknown => {
             // Unknown → Left Unit
             TypedValue::new_or(Or::Left(TypedValue::Unit))
@@ -1850,7 +1841,7 @@ fn encode_origin_of<'a>(
                 TypedValue::new_pair(home_nat, native_str),
             ))))
         }
-    })
+    }))
 }
 
 /// HTTP `429 TOO_MANY_REQUESTS` is the cross-runtime out-of-gas
@@ -2728,7 +2719,7 @@ pub(crate) mod tests {
     fn typecheck_call<'a>(
         value: &Micheline<'a>,
         host: &mut MockKernelHost,
-    ) -> Result<TypedValue<'a>, TransferError> {
+    ) -> Result<RcTypedValue<'a>, TransferError> {
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
             CracId::new(1, 0),
@@ -4890,21 +4881,21 @@ pub(crate) mod tests {
     fn test_extract_callback_some() {
         let addr = make_test_address();
         let typed = TypedValue::new_option(Some(TypedValue::Contract(addr.clone())));
-        let result = extract_callback(typed, "test").unwrap();
+        let result = extract_callback(typed.into(), "test").unwrap();
         assert_eq!(result, Some(addr));
     }
 
     #[test]
     fn test_extract_callback_none() {
         let typed = TypedValue::Option(None);
-        let result = extract_callback(typed, "test").unwrap();
+        let result = extract_callback(typed.into(), "test").unwrap();
         assert_eq!(result, None);
     }
 
     #[test]
     fn test_extract_callback_wrong_type() {
         let typed = TypedValue::String("not an option".into());
-        let result = extract_callback(typed, "test");
+        let result = extract_callback(typed.into(), "test");
         assert!(result.is_err());
     }
 

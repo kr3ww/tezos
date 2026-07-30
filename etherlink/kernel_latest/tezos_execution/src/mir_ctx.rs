@@ -728,7 +728,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             addr_str,
             source_runtime_nat,
         );
-        Some(result.map(|v| Some(RcTypedValue::new(v))))
+        Some(result.map(Some))
     }
 
     /// Body of the `resolveAddress` arm of
@@ -781,7 +781,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             source_runtime_nat,
             target_runtime_nat,
         );
-        Some(result.map(|v| Some(RcTypedValue::new(v))))
+        Some(result.map(Some))
     }
 
     /// Body of the `staticcall_evm` arm of
