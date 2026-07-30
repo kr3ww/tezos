@@ -57,7 +57,7 @@ pub enum InterpretError<'a> {
     NegativeMutez,
     /// Interpreter reached a `FAILWITH` instruction.
     #[error("failed with: {1:?} of type {0:?}")]
-    FailedWith(Type, Rc<TypedValue<'a>>),
+    FailedWith(Type, RcTypedValue<'a>),
     /// Encountered an argument outside of the bounds defined in the documentation. We keep the message prompted by the octez implementaiton.
     #[error("Overflow")]
     Overflow,
@@ -148,7 +148,7 @@ impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
 impl<'a> Drop for InterpretError<'a> {
     fn drop(&mut self) {
         if let InterpretError::FailedWith(_, v) = self {
-            if let Some(inner) = Rc::get_mut(v) {
+            if let Some(inner) = v.get_mut() {
                 crate::ast::drain_deep_typed_value(inner);
             }
         }
@@ -287,7 +287,7 @@ impl<'a> ContractScript<'a> {
         // typechecked with forged ids allowed.
         parameter_allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<
-        (impl Iterator<Item = OperationInfo<'a>>, Rc<TypedValue<'a>>),
+        (impl Iterator<Item = OperationInfo<'a>>, RcTypedValue<'a>),
         ContractInterpretError<'a>,
     > {
         let wrapped_parameter = self.wrap_parameter(
@@ -387,7 +387,7 @@ impl<'a> ContractScript<'a> {
 
         let mut ops = Vec::with_capacity(vec.len());
         for op in vec {
-            let mut op = TypedValue::unwrap_rc(op);
+            let mut op = TypedValue::unwrap_rc(op.into());
             match &mut op {
                 V::Operation(op) => ops.push(*std::mem::take(op)),
                 _ => {
@@ -537,7 +537,7 @@ enum InterpFrame<'a, 'b> {
         idx: usize,
     },
     AfterDip {
-        protected: crate::stack::Stack<Rc<TypedValue<'a>>>,
+        protected: crate::stack::Stack<RcTypedValue<'a>>,
         opt_height: Option<u16>,
     },
     LoopBody {
@@ -591,7 +591,7 @@ enum StepResult<'a, 'b> {
     OpenBlock(CodeRef<'a, 'b>),
     OpenDip {
         body: CodeRef<'a, 'b>,
-        protected: crate::stack::Stack<Rc<TypedValue<'a>>>,
+        protected: crate::stack::Stack<RcTypedValue<'a>>,
         opt_height: Option<u16>,
     },
     OpenLoop(CodeRef<'a, 'b>),
@@ -737,37 +737,35 @@ fn restore_pending_view_context<'a>(
 
 /// Drain every value left on a value stack iteratively before it is dropped,
 /// so a deep runtime-built value (e.g. a `LOOP`-built `PAIR` comb) does not
-/// overflow the kernel's ~1 MiB Rust stack via the recursive `Rc<TypedValue>`
+/// overflow the kernel's ~1 MiB Rust stack via the recursive `RcTypedValue`
 /// destructor. Uniquely-owned values are flattened with
 /// [`crate::ast::drain_deep_typed_value`]; shared values are left to their
 /// other owners -- only their `Rc` refcount is decremented, which does not
 /// recurse. L2-1446.
 fn drain_value_stack(stack: &mut IStack<'_>) {
-    while let Some(rc) = stack.pop() {
-        if let Ok(mut v) = Rc::try_unwrap(rc) {
-            crate::ast::drain_deep_typed_value(&mut v);
-        }
+    while let Some(mut rc) = stack.pop() {
+        rc.drain_if_unique();
     }
 }
 
 /// In-place sibling of [`drain_value_stack`] for value stacks that the
 /// caller still observes after the drain runs. Walks the stack twice:
 ///
-/// 1. First pass: every `Rc<TypedValue>` that is *aliased* on the same
+/// 1. First pass: every `RcTypedValue` that is *aliased* on the same
 ///    stack (e.g. via `DUP` on a runtime-built deep value, leaving two
 ///    `Rc::clone` siblings of the same inner tree at refcount ≥ 2) is
-///    replaced in place by a shallow `Rc<TypedValue::Unit>` sentinel.
+///    replaced in place by a shallow `Unit` sentinel.
 ///    Each replacement decrements the original `Rc`'s strong count; once
 ///    only one alias remains on the stack the surviving slot becomes
 ///    uniquely-owned.
-/// 2. Second pass: every now-uniquely-owned `Rc<TypedValue>` is drained
+/// 2. Second pass: every now-uniquely-owned `RcTypedValue` is drained
 ///    in place via [`crate::ast::drain_deep_typed_value`], flattening the
 ///    deep composite spine while preserving the variant tag.
 ///
 /// Atomic variants (`Int`, `Nat`, `Unit`, …) survive both passes
 /// untouched — `drain_deep_typed_value` is a no-op on them, and they are
 /// never aliased deeply enough to trigger the sentinel replacement (the
-/// recursive `Rc<TypedValue>` destructor only overflows on deep
+/// recursive `RcTypedValue` destructor only overflows on deep
 /// composites). The first-pass sentinel replacement loses the original
 /// value at *aliased* slots; this is the documented in-place-drain
 /// contract for error-path teardown: callers on the Err path must not
@@ -783,8 +781,8 @@ fn drain_value_stack_in_place(stack: &mut IStack<'_>) {
     // this layer without a recursive walk.
     for i in 0..stack.len() {
         if let Ok(rc) = stack.get_mut(i) {
-            if Rc::strong_count(rc) > 1 {
-                *rc = Rc::new(TypedValue::Unit);
+            if rc.strong_count() > 1 {
+                *rc = RcTypedValue::default();
             }
         }
     }
@@ -793,37 +791,39 @@ fn drain_value_stack_in_place(stack: &mut IStack<'_>) {
     // own Drop will handle). Drain the composite spine.
     for i in 0..stack.len() {
         if let Ok(rc) = stack.get_mut(i) {
-            if let Some(v) = Rc::get_mut(rc) {
-                crate::ast::drain_deep_typed_value(v);
-            }
+            rc.drain_if_unique();
         }
     }
 }
 
-/// Drain every `Rc<TypedValue>` still held by the control-flow worklist before
+/// Drain every `RcTypedValue` still held by the control-flow worklist before
 /// the frames are dropped, mirroring [`drain_value_stack`]. On the error-unwind
 /// path a frame may carry a deep runtime-built value -- a `DIP`-protected comb,
 /// or the not-yet-consumed elements / accumulator of an `ITER`/`MAP` over a
-/// deep collection -- whose recursive `Rc<TypedValue>` destructor would
+/// deep collection -- whose recursive `RcTypedValue` destructor would
 /// overflow the kernel's ~1 MiB Rust stack. Control-only frames (`NextInstr`,
 /// `LoopBody`, `AfterExec`, `AfterView`, ...) hold no values and are skipped.
 /// L2-1446.
 fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
-    let mut pending: Vec<Rc<TypedValue<'_>>> = Vec::new();
+    let mut pending: Vec<RcTypedValue<'_>> = Vec::new();
     for frame in frames {
         match frame {
             InterpFrame::AfterDip { protected, .. } => pending.extend(protected),
-            InterpFrame::IterList { remaining, .. } => pending.extend(remaining),
-            InterpFrame::IterSet { remaining, .. } => pending.extend(remaining),
+            InterpFrame::IterList { remaining, .. } => {
+                pending.extend(remaining.map(Into::into))
+            }
+            InterpFrame::IterSet { remaining, .. } => {
+                pending.extend(remaining.map(Into::into))
+            }
             InterpFrame::IterMap { remaining, .. } => {
                 for (k, v) in remaining {
-                    pending.push(k);
-                    pending.push(v);
+                    pending.push(k.into());
+                    pending.push(v.into());
                 }
             }
             InterpFrame::MapListAccum { remaining, acc, .. } => {
-                pending.extend(remaining);
-                pending.extend(acc);
+                pending.extend(remaining.map(Into::into));
+                pending.extend(acc.into_iter().map(Into::into));
             }
             InterpFrame::MapMapAccum {
                 remaining,
@@ -832,14 +832,14 @@ fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
                 ..
             } => {
                 for (k, v) in remaining {
-                    pending.push(k);
-                    pending.push(v);
+                    pending.push(k.into());
+                    pending.push(v.into());
                 }
                 for (k, v) in crate::ast::rb_map_into_vec(acc) {
-                    pending.push(k);
-                    pending.push(v);
+                    pending.push(k.into());
+                    pending.push(v.into());
                 }
-                pending.extend(current_key);
+                pending.extend(current_key.map(Into::into));
             }
             InterpFrame::NextInstr { .. }
             | InterpFrame::LoopBody { .. }
@@ -849,10 +849,8 @@ fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
             | InterpFrame::AfterView { .. } => {}
         }
     }
-    for rc in pending {
-        if let Ok(mut v) = Rc::try_unwrap(rc) {
-            crate::ast::drain_deep_typed_value(&mut v);
-        }
+    for mut rc in pending {
+        rc.drain_if_unique();
     }
 }
 
@@ -870,7 +868,7 @@ fn active_stack_mut<'a, 'c>(
 /// Pop a value off a sub stack, turning an empty stack into the structured
 /// `EmptyValueStackPop` invariant (the recursive interpreter relied on
 /// typechecking having ensured the value was present).
-fn pop_value<'a>(stk: &mut IStack<'a>) -> Result<Rc<TypedValue<'a>>, InterpretError<'a>> {
+fn pop_value<'a>(stk: &mut IStack<'a>) -> Result<RcTypedValue<'a>, InterpretError<'a>> {
     stk.pop().ok_or(InterpretError::InternalError(
         InterpretInvariant::EmptyValueStackPop,
     ))
@@ -1078,7 +1076,7 @@ fn run_interp_driver<'a, 'b>(
             } => {
                 if let Some((k, v)) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    active_stack_mut(stacks)?.push(TypedValue::Pair(k, v));
+                    active_stack_mut(stacks)?.push(TypedValue::Pair(k.into(), v.into()));
                     frames.push(InterpFrame::IterMap { body, remaining });
                     frames.push(InterpFrame::NextInstr {
                         block: body,
@@ -1094,7 +1092,7 @@ fn run_interp_driver<'a, 'b>(
                 // The body just finished; its result is on top of the stack.
                 let stk = active_stack_mut(stacks)?;
                 let result = pop_value(stk)?;
-                acc.push(result);
+                acc.push(result.into());
                 if let Some(elem) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     stk.push(elem);
@@ -1129,10 +1127,10 @@ fn run_interp_driver<'a, 'b>(
                 let prev_key = current_key.ok_or(InterpretError::InternalError(
                     InterpretInvariant::UnreachableState,
                 ))?;
-                acc.insert_mut(prev_key, new_val);
+                acc.insert_mut(prev_key, new_val.into());
                 if let Some((k, v)) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    stk.push(TypedValue::Pair(k.clone(), v));
+                    stk.push(TypedValue::Pair(k.clone().into(), v.into()));
                     frames.push(InterpFrame::MapMapAccum {
                         body,
                         remaining,
@@ -1444,7 +1442,7 @@ fn interpret_step<'a, 'b>(
         }
         I::IfCons(when_cons, when_nil) => {
             ctx.gas().consume(interpret_cost::IF_CONS)?;
-            let lst = match Rc::make_mut(stack.get_mut(0)?) {
+            let lst = match stack.get_mut(0)?.make_mut() {
                 V::List(lst) => lst,
                 _ => {
                     return Err(InterpretError::InternalError(
@@ -1554,7 +1552,7 @@ fn interpret_step<'a, 'b>(
                 let mut iter = crate::ast::rb_map_into_vec(map).into_iter();
                 if let Some((k, v)) = iter.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    stack.push(TypedValue::Pair(k.clone(), v));
+                    stack.push(TypedValue::Pair(k.clone().into(), v.into()));
                     Ok(StepResult::OpenMapMap {
                         body,
                         iter,
@@ -1613,7 +1611,10 @@ fn interpret_step<'a, 'b>(
                         // re-push), only the gas is brought in line.
                         ctx.gas().consume(interpret_cost::PUSH)?;
                         ctx.gas().consume(interpret_cost::PAIR)?;
-                        arg = Rc::new(V::new_pair_rc(Rc::clone(capture.arg_val()), arg));
+                        arg = RcTypedValue::new(V::new_pair_rc(
+                            capture.arg_val().clone().into(),
+                            arg,
+                        ));
                         closure = Closure::unwrap_rc(inner);
                     }
                 }
@@ -1706,7 +1707,8 @@ fn interpret_step<'a, 'b>(
                 return Ok(StepResult::Done);
             }
 
-            let initial = stk![TypedValue::new_pair_rc(input, Rc::new(storage))];
+            let initial =
+                stk![TypedValue::new_pair_rc(input, RcTypedValue::new(storage))];
             Ok(StepResult::OpenView {
                 code,
                 initial,
@@ -1751,7 +1753,7 @@ fn interpret_one<'a>(
     use Instruction as I;
     use TypedValue as V;
 
-    // Two macros: `pop_rc!` keeps the `Rc<TypedValue>`, `pop!` calls
+    // Two macros: `pop_rc!` keeps the `RcTypedValue`, `pop!` calls
     // `unwrap_rc` on it. Prefer `pop_rc!` for read-only / forwarding
     // access (no risk of deep-cloning a shared collection); use `pop!`
     // only when the value is consumed by value.
@@ -1819,7 +1821,7 @@ fn interpret_one<'a>(
 
     // `pop_ref!(x, Foo)` pops the stack and binds `x` as a borrow into
     // `V::Foo`'s payload, without cloning. Expands to two `let`s so the
-    // intermediate `Rc<TypedValue>` lives in the caller's scope and `x`
+    // intermediate `RcTypedValue` lives in the caller's scope and `x`
     // stays a valid reference.
     macro_rules! pop_ref {
         ($var:ident, $ctor:tt) => {
@@ -1840,7 +1842,7 @@ fn interpret_one<'a>(
     macro_rules! top_mut {
         ($p:path) => {{
             let top_rc = stack.get_mut(0)?;
-            match Rc::make_mut(top_rc) {
+            match top_rc.make_mut() {
                 #[allow(unused_parens)]
                 $p(i) => i,
                 _ => {
@@ -2695,7 +2697,7 @@ fn interpret_one<'a>(
             let mut cur = pop_rc!();
             let total = *n as usize;
             stack.reserve(total);
-            let mut lefts: Vec<Rc<TypedValue<'a>>> =
+            let mut lefts: Vec<RcTypedValue<'a>> =
                 Vec::with_capacity(total.saturating_sub(1));
             for _ in 0..(n - 1) {
                 let next = match cur.as_ref() {
@@ -2751,7 +2753,7 @@ fn interpret_one<'a>(
             let mut lst = pop!(V::List);
             // NB: this is slightly better than lists on average, but needs to
             // be benchmarked.
-            lst.cons(elt);
+            lst.cons(elt.into());
             stack.push(V::List(lst));
         }
         I::Concat(overload) => match overload {
@@ -2924,7 +2926,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::map_get(&key_rc, map.size())?)?;
                 let result = map.get(&*key_rc);
-                stack.push(V::new_option_rc(result.cloned()));
+                stack.push(V::new_option_rc(result.cloned().map(Into::into)));
             }
             overloads::Get::BigMap => {
                 let key_rc = pop_rc!();
@@ -2933,7 +2935,7 @@ fn interpret_one<'a>(
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas().consume(interpret_cost::map_get(&key_rc, len)?)?;
                 let result = map.get(arena, &key_rc, *ctx.lazy_storage())?;
-                stack.push(V::new_option_rc(result));
+                stack.push(V::new_option_rc(result.map(Into::into)));
             }
         },
         I::GetN(n) => {
@@ -2950,7 +2952,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::set_update(&key_rc, set.size())?)?;
                 if new_present {
-                    set.insert_mut(key_rc);
+                    set.insert_mut(key_rc.into());
                 } else {
                     set.remove_mut(&*key_rc);
                 }
@@ -2966,7 +2968,7 @@ fn interpret_one<'a>(
                         map.remove_mut(&*key_rc);
                     }
                     Some(val) => {
-                        map.insert_mut(key_rc, val);
+                        map.insert_mut(key_rc.into(), val.into());
                     }
                 }
             }
@@ -2977,7 +2979,7 @@ fn interpret_one<'a>(
                 let len = map.len_for_gas();
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas().consume(interpret_cost::map_update(&key, len)?)?;
-                map.update(key, opt_new_val);
+                map.update(key.into(), opt_new_val.map(Into::into));
             }
         },
         I::GetAndUpdate(overload) => match overload {
@@ -2993,10 +2995,10 @@ fn interpret_one<'a>(
                         map.remove_mut(&*key_rc);
                     }
                     Some(val) => {
-                        map.insert_mut(key_rc, val);
+                        map.insert_mut(key_rc.into(), val.into());
                     }
                 }
-                stack.push(V::new_option_rc(opt_old_val));
+                stack.push(V::new_option_rc(opt_old_val.map(Into::into)));
             }
             overloads::GetAndUpdate::BigMap => {
                 let key = pop_rc!();
@@ -3007,8 +3009,8 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::map_get_and_update(&key, len)?)?;
                 let opt_old_val = map.get(arena, &key, *ctx.lazy_storage())?;
-                map.update(key, opt_new_val);
-                stack.push(V::new_option_rc(opt_old_val));
+                map.update(key.into(), opt_new_val.map(Into::into));
+                stack.push(V::new_option_rc(opt_old_val.map(Into::into)));
             }
         },
         I::Size(overload) => {
@@ -3106,7 +3108,7 @@ fn interpret_one<'a>(
             ctx.gas().consume(interpret_cost::TRANSFER_TOKENS)?;
             stack.push(V::new_operation(
                 Operation::TransferTokens(TransferTokens {
-                    param,
+                    param: param.into(),
                     amount: mutez_amount,
                     destination_address: contract_address,
                 }),
@@ -3228,7 +3230,7 @@ fn interpret_one<'a>(
             stack.push(V::Lambda(Closure::Apply {
                 capture: Rc::new(AppliedCapture::new(
                     arg_ty.clone(),
-                    arg_val,
+                    arg_val.into(),
                     arg_ty_micheline,
                     arg_val_micheline,
                     cached_unparse_cost,
@@ -3462,7 +3464,7 @@ fn interpret_one<'a>(
             stack.push(TypedValue::new_operation(
                 Operation::Emit(Emit {
                     tag: tag.clone(),
-                    value: emit_val,
+                    value: emit_val.into(),
                     arg_ty: arg_ty.clone(),
                 }),
                 counter,
@@ -3538,7 +3540,7 @@ fn interpret_one<'a>(
                 Operation::CreateContract(CreateContract {
                     delegate: opt_keyhash,
                     amount,
-                    storage,
+                    storage: storage.into(),
                     code: cs.clone(), // This clone is cheap since it is an Rc.
                     micheline_code: micheline,
                     address,
@@ -3573,14 +3575,14 @@ pub fn compute_contract_address(
 
 fn get_nth_field_slot_mut<'a, 'b>(
     mut m: u16,
-    mut slot: &'a mut Rc<TypedValue<'b>>,
-) -> Result<&'a mut Rc<TypedValue<'b>>, InterpretError<'b>> {
+    mut slot: &'a mut RcTypedValue<'b>,
+) -> Result<&'a mut RcTypedValue<'b>, InterpretError<'b>> {
     use TypedValue as V;
     loop {
         if m == 0 {
             return Ok(slot);
         }
-        match Rc::make_mut(slot) {
+        match slot.make_mut() {
             V::Pair(l, r) => {
                 if m == 1 {
                     return Ok(l);
@@ -3615,8 +3617,8 @@ fn get_nth_field_slot_mut<'a, 'b>(
 /// hence `m -= 2`.
 fn get_nth_field_rc<'b>(
     mut m: u16,
-    mut val: &Rc<TypedValue<'b>>,
-) -> Result<Rc<TypedValue<'b>>, InterpretError<'b>> {
+    mut val: &RcTypedValue<'b>,
+) -> Result<RcTypedValue<'b>, InterpretError<'b>> {
     use TypedValue as V;
     loop {
         match (m, &**val) {
@@ -4056,9 +4058,9 @@ mod interpreter_tests {
         // physically impossible (it would never terminate / would OOM), so
         // a passing assertion proves the walk was actually cut short.
         const K: usize = 64;
-        let mut node = Rc::new(V::int(0));
+        let mut node = RcTypedValue::new(V::int(0));
         for _ in 0..K {
-            node = Rc::new(V::new_pair_rc(Rc::clone(&node), Rc::clone(&node)));
+            node = RcTypedValue::new(V::new_pair_rc(node.clone(), node.clone()));
         }
         // O(1) clones of the shared DAG root (two refcount bumps each).
         let value = (*node).clone();
@@ -4067,7 +4069,7 @@ mod interpreter_tests {
         // through the full `ContractInterpretError` Display chain.
         let cie = ContractInterpretError::from(InterpretError::FailedWith(
             Type::Int,
-            Rc::new(value.clone()),
+            RcTypedValue::new(value.clone()),
         ));
         let rendered = display_bounded(&cie, CAP);
         assert!(
@@ -4086,7 +4088,7 @@ mod interpreter_tests {
         );
 
         // Debug sink (view path `classify_interpret_error` default arm).
-        let err = InterpretError::FailedWith(Type::Int, Rc::new(value));
+        let err = InterpretError::FailedWith(Type::Int, RcTypedValue::new(value));
         let rendered_dbg = debug_bounded(&err, CAP);
         assert!(
             rendered_dbg.len() <= CAP + TRUNCATION_SUFFIX.len(),
@@ -5338,8 +5340,8 @@ mod interpreter_tests {
         const SIZE: usize = 16 * 1024 * 1024;
         let mut ctx = Ctx::default();
         let mut stack = IStack::new();
-        let operand = Rc::new(V::Bytes(vec![0u8; SIZE]));
-        stack.push(V::new_option_rc(Some(Rc::clone(&operand)))); // option holding a leaf shared with `operand`
+        let operand = RcTypedValue::new(V::Bytes(vec![0u8; SIZE]));
+        stack.push(V::new_option_rc(Some(operand.clone()))); // option holding a leaf shared with `operand`
         let before = thread_allocated_bytes();
         interpret(&[Map(overloads::Map::Option, vec![])], &mut ctx, &mut stack).unwrap();
         let allocated = thread_allocated_bytes() - before;
@@ -5539,7 +5541,7 @@ mod interpreter_tests {
             .unwrap();
         let allocated = thread_allocated_bytes() - before;
         assert!(
-            std::rc::Rc::ptr_eq(&storage, &value),
+            storage.as_ptr() == Rc::as_ptr(&value),
             "finalization deep-copied the shared returned storage"
         );
         assert!(
@@ -6087,7 +6089,10 @@ mod interpreter_tests {
                 &mut Ctx::default(),
                 &mut stk![V::nat(20)]
             ),
-            Err(InterpretError::FailedWith(Type::Nat, Rc::new(V::nat(20))))
+            Err(InterpretError::FailedWith(
+                Type::Nat,
+                RcTypedValue::new(V::nat(20))
+            ))
         );
     }
 

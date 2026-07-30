@@ -9,7 +9,9 @@ use enshrined_contracts::charge_persisted_error;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
 use enshrined_contracts::CracError;
 use mir::ast::BinWriter;
-use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
+use mir::ast::{
+    AddressHash, Entrypoint, OperationInfo, RcTypedValue, TransferTokens, TypedValue,
+};
 use mir::context::TypecheckingCtx;
 use mir::{
     ast::{big_map::BigMapId, IntoMicheline, Micheline},
@@ -1143,7 +1145,7 @@ where
                             // a `DUP`ed operation hold the same payload, so
                             // `unwrap_rc` here would deep-copy it, unmetered
                             // and before anything charges for it (L2-1836).
-                            storage,
+                            storage.into(),
                             &Origin::Native,
                         );
                         match receipt {
@@ -2190,7 +2192,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1>(
 /// anything (L2-1836).
 fn handle_storage_with_big_maps<'a, Host: StorageV1>(
     ctx: &mut TcCtx<'a, Host>,
-    storage: Rc<TypedValue<'a>>,
+    storage: RcTypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
     let parser = Parser::new();
 
@@ -2234,7 +2236,7 @@ pub fn originate_contract<'a, Host>(
     sender_account: &impl TezosAccount,
     initial_balance: &Narith,
     script_code: Option<&[u8]>,
-    script_storage: Rc<TypedValue<'a>>,
+    script_storage: RcTypedValue<'a>,
     origin: &Origin,
 ) -> Result<OriginationSuccess, OriginationError>
 where
@@ -2926,7 +2928,7 @@ where
                     source_account,
                     balance,
                     Some(&script.code),
-                    Rc::new(storage),
+                    Rc::new(storage).into(),
                     &Origin::Native,
                 ),
                 Err(err) => Err(err),
