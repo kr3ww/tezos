@@ -10080,8 +10080,8 @@ mod tests {
             .expect("big_map allocation should succeed");
         ctx.big_map_update(
             &victim_id,
-            TypedValue::nat(0),
-            Some(TypedValue::String("genesis-42".into())),
+            TypedValue::nat(0).into(),
+            Some(TypedValue::String("genesis-42".into()).into()),
         )
         .expect("big_map update should succeed");
 
@@ -10189,8 +10189,8 @@ mod tests {
             .expect("big_map allocation should succeed");
         ctx.big_map_update(
             &victim_id,
-            TypedValue::nat(0),
-            Some(TypedValue::String("genesis-42".into())),
+            TypedValue::nat(0).into(),
+            Some(TypedValue::String("genesis-42".into()).into()),
         )
         .expect("big_map update should succeed");
         let victim_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)

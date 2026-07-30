@@ -200,7 +200,7 @@ impl<'a> BigMap<'a> {
     pub fn get(
         &self,
         arena: &'a Arena<Micheline<'a>>,
-        key: &TypedValue,
+        key: &RcTypedValue,
         storage: &mut (impl LazyStorage<'a> + ?Sized),
     ) -> Result<Option<RcTypedValue<'a>>, LazyStorageError> {
         Ok(match &self.content {
@@ -211,9 +211,7 @@ impl<'a> BigMap<'a> {
                     // always used, even if it is `None` (and `get` returned
                     // `Some(None)`) which means removal.
                     Some(change) => change.clone(),
-                    None => storage
-                        .big_map_get(arena, id, key, &self.value_type)?
-                        .map(RcTypedValue::new),
+                    None => storage.big_map_get(arena, id, key, &self.value_type)?,
                 }
             }
         })
@@ -222,7 +220,7 @@ impl<'a> BigMap<'a> {
     /// Michelson's `MEM`.
     pub fn mem(
         &self,
-        key: &TypedValue,
+        key: &RcTypedValue,
         storage: &mut (impl LazyStorage<'a> + ?Sized),
     ) -> Result<bool, LazyStorageError> {
         Ok(match &self.content {
@@ -348,9 +346,9 @@ pub trait LazyStorage<'a> {
         &mut self,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
         value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError>;
+    ) -> Result<Option<RcTypedValue<'a>>, LazyStorageError>;
 
     /// Check whether a value is present under the given key of the given big
     /// map.
@@ -360,7 +358,7 @@ pub trait LazyStorage<'a> {
     fn big_map_mem(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
     ) -> Result<bool, LazyStorageError>;
 
     /// Add or remove a value in big map, accepts `Option` as value like in
@@ -371,16 +369,16 @@ pub trait LazyStorage<'a> {
     fn big_map_update_ref(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue<'a>,
-        value: Option<&TypedValue<'a>>,
+        key: &RcTypedValue<'a>,
+        value: Option<&RcTypedValue<'a>>,
     ) -> Result<(), LazyStorageError>;
 
     /// Owned-value convenience wrapper over [LazyStorage::big_map_update_ref].
     fn big_map_update(
         &mut self,
         id: &BigMapId,
-        key: TypedValue<'a>,
-        value: Option<TypedValue<'a>>,
+        key: RcTypedValue<'a>,
+        value: Option<RcTypedValue<'a>>,
     ) -> Result<(), LazyStorageError> {
         self.big_map_update_ref(id, &key, value.as_ref())
     }
@@ -441,7 +439,7 @@ pub trait LazyStorageBulkUpdate<'a>: LazyStorage<'a> {
         &mut self,
         id: &BigMapId,
         entries_iter: impl IntoIterator<
-            Item = (&'b TypedValue<'a>, Option<&'b TypedValue<'a>>),
+            Item = (&'b RcTypedValue<'a>, Option<&'b RcTypedValue<'a>>),
         >,
     ) -> Result<(), LazyStorageError>
     where
@@ -571,17 +569,17 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         &mut self,
         _arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
         _value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
+    ) -> Result<Option<RcTypedValue<'a>>, LazyStorageError> {
         let info = self.access_big_map(id)?;
-        Ok(info.map.get(key).map(|v| (**v).clone()))
+        Ok(info.map.get(key).cloned())
     }
 
     fn big_map_mem(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
     ) -> Result<bool, LazyStorageError> {
         let info = self.access_big_map(id)?;
         Ok(info.map.contains_key(key))
@@ -590,8 +588,8 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
     fn big_map_update_ref(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue<'a>,
-        value: Option<&TypedValue<'a>>,
+        key: &RcTypedValue<'a>,
+        value: Option<&RcTypedValue<'a>>,
     ) -> Result<(), LazyStorageError> {
         let info = self.access_big_map_mut(id)?;
         match value {
@@ -599,10 +597,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
                 info.map.remove_mut(key);
             }
             Some(value) => {
-                info.map.insert_mut(
-                    RcTypedValue::new(key.clone()),
-                    RcTypedValue::new(value.clone()),
-                );
+                info.map.insert_mut(key.clone(), value.clone());
             }
         }
         Ok(())
@@ -685,6 +680,7 @@ mod test_big_map_operations {
         key: TypedValue,
         expected_val: Option<TypedValue<'a>>,
     ) {
+        let key = RcTypedValue::new(key);
         assert_eq!(
             map.get(arena, &key, storage).unwrap(),
             expected_val.clone().map(RcTypedValue::new)
@@ -722,13 +718,25 @@ mod test_big_map_operations {
         let storage = &mut InMemoryLazyStorage::new();
         let map_id = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)))
+            .big_map_update(
+                &map_id,
+                TypedValue::int(1).into(),
+                Some(TypedValue::int(1).into()),
+            )
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(2), Some(TypedValue::int(2)))
+            .big_map_update(
+                &map_id,
+                TypedValue::int(2).into(),
+                Some(TypedValue::int(2).into()),
+            )
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id,
@@ -1347,12 +1355,7 @@ pub fn apply_deferred_big_map_updates<'a>(
     deferred: DeferredBigMapUpdates<'a>,
 ) -> Result<(), LazyStorageError> {
     for (id, overlay) in deferred {
-        storage.big_map_bulk_update(
-            &id,
-            overlay
-                .iter()
-                .map(|(k, v)| (&**k, v.as_ref().map(|x| &**x))),
-        )?;
+        storage.big_map_bulk_update(&id, overlay.iter().map(|(k, v)| (k, v.as_ref())))?;
     }
     Ok(())
 }
@@ -1460,9 +1463,7 @@ fn dump_one_big_map<'a>(
                 let overlay = mem::take(&mut m.overlay);
                 storage.big_map_bulk_update(
                     &new_id,
-                    overlay
-                        .iter()
-                        .map(|(k, v)| (&**k, v.as_ref().map(|x| &**x))),
+                    overlay.iter().map(|(k, v)| (k, v.as_ref())),
                 )?;
                 m.id = new_id;
             } else {
@@ -1484,9 +1485,7 @@ fn dump_one_big_map<'a>(
             let in_memory = mem::take(m);
             storage.big_map_bulk_update(
                 &id,
-                in_memory
-                    .iter()
-                    .map(|(key, value)| (&**key, Some(&**value))),
+                in_memory.iter().map(|(key, value)| (key, Some(value))),
             )?;
             map.content = BigMapContent::FromId(BigMapFromId {
                 id,
@@ -1600,10 +1599,18 @@ mod test_big_map_to_storage_update {
         let storage = &mut InMemoryLazyStorage::new();
         let map_id = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)))
+            .big_map_update(
+                &map_id,
+                TypedValue::int(1).into(),
+                Some(TypedValue::int(1).into()),
+            )
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id,
@@ -1725,11 +1732,19 @@ mod test_big_map_to_storage_update {
         let storage = &mut InMemoryLazyStorage::new();
         let map_id1 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id1, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id1,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id2, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id2,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id1.clone(),
@@ -2407,16 +2422,16 @@ mod review_verification {
             &mut self,
             arena: &'a Arena<Micheline<'a>>,
             id: &BigMapId,
-            key: &TypedValue,
+            key: &RcTypedValue,
             value_type: &Type,
-        ) -> Result<std::option::Option<TypedValue<'a>>, LazyStorageError> {
+        ) -> Result<std::option::Option<RcTypedValue<'a>>, LazyStorageError> {
             self.inner.big_map_get(arena, id, key, value_type)
         }
 
         fn big_map_mem(
             &mut self,
             id: &BigMapId,
-            key: &TypedValue,
+            key: &RcTypedValue,
         ) -> Result<bool, LazyStorageError> {
             self.inner.big_map_mem(id, key)
         }
@@ -2424,8 +2439,8 @@ mod review_verification {
         fn big_map_update_ref(
             &mut self,
             id: &BigMapId,
-            key: &TypedValue<'a>,
-            value: std::option::Option<&TypedValue<'a>>,
+            key: &RcTypedValue<'a>,
+            value: std::option::Option<&RcTypedValue<'a>>,
         ) -> Result<(), LazyStorageError> {
             self.inner.big_map_update_ref(id, key, value)
         }

@@ -21,7 +21,8 @@ use mir::typechecker::{
 use mir::{
     ast::{
         big_map::{BigMapId, LazyStorage, LazyStorageError},
-        AddressHash, IntoMicheline, Micheline, PublicKeyHash, Type, TypedValue,
+        AddressHash, IntoMicheline, Micheline, PublicKeyHash, RcTypedValue, Type,
+        TypedValue,
     },
     context::{AddressRegistryError, CtxTrait, TypecheckingCtx},
     gas::{interpret_cost, Gas, OutOfGas},
@@ -1194,11 +1195,14 @@ fn read_big_map_value_metered(
 /// Computes the hash of a big_map key (TypedValue), used for storage path
 /// See [hash_micheline_expr] for details on the hashing format.
 fn hash_key(
-    key: TypedValue<'_>,
+    key: &RcTypedValue<'_>,
     gas: &mut Gas,
 ) -> Result<ScriptExprHash, LazyStorageError> {
     let parser = Parser::new();
-    let key_micheline = key.into_micheline_optimized_legacy(&parser.arena, gas)?;
+    let key_micheline = key
+        .as_ref()
+        .clone()
+        .into_micheline_optimized_legacy(&parser.arena, gas)?;
     hash_micheline_expr(&key_micheline, gas)
 }
 
@@ -1438,10 +1442,10 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         &mut self,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
         value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        let value_path = value_path(id, &hash_key(key.clone(), self.gas())?)?;
+    ) -> Result<Option<RcTypedValue<'a>>, LazyStorageError> {
+        let value_path = value_path(id, &hash_key(key, self.gas())?)?;
         let Some(encoded_value) =
             read_big_map_value_metered(self.operation_gas, self.host, &value_path)?
         else {
@@ -1455,20 +1459,20 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         )??;
         // The value comes from the contract's own committed big_map, so it may
         // legitimately reference lazy-storage ids it owns.
-        Ok(Some(typecheck_value(
+        Ok(Some(RcTypedValue::new(typecheck_value(
             &value,
             self,
             value_type,
             AllowForgedLazyStorageId::Yes,
-        )?))
+        )?)))
     }
 
     fn big_map_mem(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue,
+        key: &RcTypedValue,
     ) -> Result<bool, LazyStorageError> {
-        let key_hashed = hash_key(key.clone(), self.gas())?;
+        let key_hashed = hash_key(key, self.gas())?;
         let path = value_path(id, &key_hashed)?;
         // Mirrors L1's carbonated `Big_map.Contents.mem`.
         consume_storage_read_milligas(self.operation_gas, 1, 0)?;
@@ -1478,8 +1482,8 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
     fn big_map_update_ref(
         &mut self,
         id: &BigMapId,
-        key: &TypedValue<'a>,
-        value: Option<&TypedValue<'a>>,
+        key: &RcTypedValue<'a>,
+        value: Option<&RcTypedValue<'a>>,
     ) -> Result<(), LazyStorageError> {
         let parser = Parser::new();
         let micheline_expr = key.clone_into_micheline_optimized_legacy(
@@ -1771,10 +1775,10 @@ pub mod tests {
 
         for (key, value) in &content {
             let stored_value = ctx
-                .big_map_get(arena, id, key, &value_type)
+                .big_map_get(arena, id, &RcTypedValue::new(key.clone()), &value_type)
                 .expect("Failed to read value from storage")
                 .expect("Key should be present in storage");
-            assert_eq!(&stored_value, value);
+            assert_eq!(stored_value.as_ref(), value);
         }
     }
 
@@ -1848,22 +1852,22 @@ pub mod tests {
         storage
             .big_map_update(
                 &map_id,
-                TypedValue::int(1),
-                Some(TypedValue::String("a".into())),
+                TypedValue::int(1).into(),
+                Some(TypedValue::String("a".into()).into()),
             )
             .unwrap();
         storage
             .big_map_update(
                 &map_id,
-                TypedValue::int(2),
-                Some(TypedValue::String("b".into())),
+                TypedValue::int(2).into(),
+                Some(TypedValue::String("b".into()).into()),
             )
             .unwrap();
         storage
             .big_map_update(
                 &map_id,
-                TypedValue::int(3),
-                Some(TypedValue::String("c".into())),
+                TypedValue::int(3).into(),
+                Some(TypedValue::String("c".into()).into()),
             )
             .unwrap();
 
@@ -1875,13 +1879,13 @@ pub mod tests {
         );
 
         storage
-            .big_map_update(&map_id, TypedValue::int(2), None)
+            .big_map_update(&map_id, TypedValue::int(2).into(), None)
             .unwrap();
         storage
             .big_map_update(
                 &map_id,
-                TypedValue::int(3),
-                Some(TypedValue::String("gamma".into())),
+                TypedValue::int(3).into(),
+                Some(TypedValue::String("gamma".into()).into()),
             )
             .unwrap();
 
@@ -1975,8 +1979,8 @@ pub mod tests {
         storage
             .big_map_update(
                 &map_id,
-                TypedValue::int(1),
-                Some(TypedValue::String("a".into())),
+                TypedValue::int(1).into(),
+                Some(TypedValue::String("a".into()).into()),
             )
             .unwrap();
 
@@ -1999,7 +2003,7 @@ pub mod tests {
 
         // 3. Remove the only key.
         storage
-            .big_map_update(&map_id, TypedValue::int(1), None)
+            .big_map_update(&map_id, TypedValue::int(1).into(), None)
             .unwrap();
 
         // 4. The big_map is now empty, so its total_bytes counter MUST be 0.
@@ -2024,7 +2028,7 @@ pub mod tests {
         let key = TypedValue::int(0);
         let value = TypedValue::int(0);
         storage
-            .big_map_update(&map_id, key.clone(), Some(value.clone()))
+            .big_map_update(&map_id, key.clone().into(), Some(value.clone().into()))
             .unwrap();
 
         // Ensure that the big_map is existing
@@ -2038,12 +2042,14 @@ pub mod tests {
 
         // Ensure that the big_map has been removed
         let removed_keys = BigMapKeys {
-            keys: vec![hash_key(key, storage.gas()).unwrap()],
+            keys: vec![hash_key(&key.into(), storage.gas()).unwrap()],
         };
         assert_big_map_removed(&storage, &map_id, &removed_keys);
 
         // Verify that the big_map_mem function returns the expected result
-        assert!(!storage.big_map_mem(&map_id, &TypedValue::int(0)).unwrap());
+        assert!(!storage
+            .big_map_mem(&map_id, &TypedValue::int(0).into())
+            .unwrap());
     }
 
     #[test]
@@ -2056,11 +2062,19 @@ pub mod tests {
         let arena = Arena::new();
         let map_id1 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id1, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id1,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id2, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id2,
+                TypedValue::int(0).into(),
+                Some(TypedValue::int(0).into()),
+            )
             .unwrap();
         let content_diff = BigMapContent::FromId(BigMapFromId {
             id: map_id1.clone(),
@@ -2079,7 +2093,9 @@ pub mod tests {
             (TypedValue::int(1), TypedValue::int(1)),
         ]);
 
-        assert!(!storage.big_map_mem(&map_id2, &TypedValue::int(0)).unwrap());
+        assert!(!storage
+            .big_map_mem(&map_id2, &TypedValue::int(0).into())
+            .unwrap());
 
         assert_big_map_eq(
             &mut storage,
@@ -2116,7 +2132,7 @@ pub mod tests {
         ]);
         for (key, value) in &s_content {
             storage
-                .big_map_update(&s, key.clone(), Some(value.clone()))
+                .big_map_update(&s, key.clone().into(), Some(value.clone().into()))
                 .unwrap();
         }
 
@@ -2203,8 +2219,8 @@ pub mod tests {
         storage
             .big_map_update(
                 &p,
-                TypedValue::int(1),
-                Some(TypedValue::String("old".into())),
+                TypedValue::int(1).into(),
+                Some(TypedValue::String("old".into()).into()),
             )
             .unwrap();
 
@@ -2231,9 +2247,9 @@ pub mod tests {
         assert!(seen_in_storage.contains(&p));
         assert_eq!(
             storage
-                .big_map_get(&arena, &p, &TypedValue::int(1), &Type::String)
+                .big_map_get(&arena, &p, &TypedValue::int(1).into(), &Type::String)
                 .unwrap(),
-            Some(TypedValue::String("old".into())),
+            Some(TypedValue::String("old".into()).into()),
             "the storage walk must NOT flush P's overlay yet",
         );
 
@@ -2267,16 +2283,21 @@ pub mod tests {
 
         assert_eq!(
             storage
-                .big_map_get(&arena, &operation_id, &TypedValue::int(1), &Type::String)
+                .big_map_get(
+                    &arena,
+                    &operation_id,
+                    &TypedValue::int(1).into(),
+                    &Type::String
+                )
                 .unwrap(),
-            Some(TypedValue::String("old".into())),
+            Some(TypedValue::String("old".into()).into()),
             "operation copy must observe P's pre-update content, as on L1",
         );
         assert_eq!(
             storage
-                .big_map_get(&arena, &p, &TypedValue::int(1), &Type::String)
+                .big_map_get(&arena, &p, &TypedValue::int(1).into(), &Type::String)
                 .unwrap(),
-            Some(TypedValue::String("new".into())),
+            Some(TypedValue::String("new".into()).into()),
             "the storage update is applied last, after the operation copy",
         );
     }
@@ -2316,7 +2337,11 @@ pub mod tests {
 
         let p = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&p, TypedValue::int(1), Some(TypedValue::int(1)))
+            .big_map_update(
+                &p,
+                TypedValue::int(1).into(),
+                Some(TypedValue::int(1).into()),
+            )
             .unwrap();
         storage.big_map_diff.clear();
         let _ = storage.interpret_context.take_big_map_diff_order();
@@ -2377,8 +2402,8 @@ pub mod tests {
         storage
             .big_map_update(
                 &s,
-                TypedValue::int(1),
-                Some(TypedValue::String("one".into())),
+                TypedValue::int(1).into(),
+                Some(TypedValue::String("one".into()).into()),
             )
             .unwrap();
 
@@ -2522,8 +2547,12 @@ pub mod tests {
         make_default_ctx!(ctx, &mut host);
         let id = ctx.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         for k in 0i64..=5 {
-            ctx.big_map_update(&id, TypedValue::int(k), Some(TypedValue::int(k * 10)))
-                .unwrap();
+            ctx.big_map_update(
+                &id,
+                TypedValue::int(k).into(),
+                Some(TypedValue::int(k * 10).into()),
+            )
+            .unwrap();
         }
 
         let converted = convert_big_map_diff(
@@ -2544,7 +2573,10 @@ pub mod tests {
 
         let mut gas = Gas::default();
         let key_hash = |k: i64, gas: &mut Gas| {
-            hash_key(TypedValue::int(k), gas).unwrap().as_ref().to_vec()
+            hash_key(&TypedValue::int(k).into(), gas)
+                .unwrap()
+                .as_ref()
+                .to_vec()
         };
         let mut expected: Vec<Vec<u8>> =
             (0i64..=5).map(|k| key_hash(k, &mut gas)).collect();
@@ -2684,7 +2716,7 @@ pub mod tests {
         let value_size = encoded_size(&value);
         let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(value))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(value.into()))
             .unwrap();
 
         assert_eq!(
@@ -2701,7 +2733,7 @@ pub mod tests {
         let small = TypedValue::String("hi".into());
         let small_size = encoded_size(&small);
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(small))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(small.into()))
             .unwrap();
 
         let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
@@ -2709,7 +2741,7 @@ pub mod tests {
         let big = TypedValue::String("hello, world".into());
         let big_size = encoded_size(&big);
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(big))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(big.into()))
             .unwrap();
 
         assert_eq!(
@@ -2726,7 +2758,7 @@ pub mod tests {
         let big = TypedValue::String("hello, world".into());
         let big_size = encoded_size(&big);
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(big))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(big.into()))
             .unwrap();
 
         let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
@@ -2734,7 +2766,7 @@ pub mod tests {
         let small = TypedValue::String("hi".into());
         let small_size = encoded_size(&small);
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(small))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(small.into()))
             .unwrap();
 
         assert_eq!(
@@ -2751,12 +2783,13 @@ pub mod tests {
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
 
-        ctx.big_map_update(&id, TypedValue::int(1), Some(value))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(value.into()))
             .unwrap();
 
         let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
 
-        ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
+        ctx.big_map_update(&id, TypedValue::int(1).into(), None)
+            .unwrap();
 
         assert_eq!(
             total_bytes(ctx.host, &id).unwrap(),
@@ -2771,7 +2804,8 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
 
-        ctx.big_map_update(&id, TypedValue::int(42), None).unwrap();
+        ctx.big_map_update(&id, TypedValue::int(42).into(), None)
+            .unwrap();
 
         assert_eq!(total_bytes(ctx.host, &id).unwrap(), old_total_bytes);
     }
@@ -2783,14 +2817,14 @@ pub mod tests {
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
             &src,
-            TypedValue::int(1),
-            Some(TypedValue::String("a".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("a".into()).into()),
         )
         .unwrap();
         ctx.big_map_update(
             &src,
-            TypedValue::int(2),
-            Some(TypedValue::String("bb".into())),
+            TypedValue::int(2).into(),
+            Some(TypedValue::String("bb".into()).into()),
         )
         .unwrap();
         let src_total = total_bytes(ctx.host, &src).unwrap();
@@ -2809,8 +2843,8 @@ pub mod tests {
             for i in 0..entries {
                 ctx.big_map_update(
                     &src,
-                    TypedValue::int(i as i64),
-                    Some(TypedValue::String(value.into())),
+                    TypedValue::int(i as i64).into(),
+                    Some(TypedValue::String(value.into()).into()),
                 )
                 .unwrap();
             }
@@ -2841,8 +2875,8 @@ pub mod tests {
             for i in 0..entries {
                 ctx.big_map_update(
                     &id,
-                    TypedValue::int(i as i64),
-                    Some(TypedValue::String("v".into())),
+                    TypedValue::int(i as i64).into(),
+                    Some(TypedValue::String("v".into()).into()),
                 )
                 .unwrap();
             }
@@ -2869,11 +2903,12 @@ pub mod tests {
 
         ctx.big_map_update(
             &id,
-            TypedValue::int(1),
-            Some(TypedValue::String("hello".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hello".into()).into()),
         )
         .unwrap();
-        ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
+        ctx.big_map_update(&id, TypedValue::int(1).into(), None)
+            .unwrap();
 
         assert_eq!(total_bytes(ctx.host, &id).unwrap(), 0u64.into());
     }
@@ -2893,8 +2928,12 @@ pub mod tests {
         let mut expected = num_bigint::BigInt::from(0u64);
         for (i, v) in values.iter().enumerate() {
             let size = encoded_size(v);
-            ctx.big_map_update(&id, TypedValue::int(i as i64), Some(v.clone()))
-                .unwrap();
+            ctx.big_map_update(
+                &id,
+                TypedValue::int(i as i64).into(),
+                Some(v.clone().into()),
+            )
+            .unwrap();
             expected += BYTES_SIZE_FOR_BIG_MAP_KEY + size;
         }
 
@@ -2908,8 +2947,8 @@ pub mod tests {
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
             &src,
-            TypedValue::int(1),
-            Some(TypedValue::String("a".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("a".into()).into()),
         )
         .unwrap();
         let dest = ctx.big_map_copy(&src, false).unwrap();
@@ -2917,11 +2956,12 @@ pub mod tests {
 
         ctx.big_map_update(
             &src,
-            TypedValue::int(2),
-            Some(TypedValue::String("bigger value".into())),
+            TypedValue::int(2).into(),
+            Some(TypedValue::String("bigger value".into()).into()),
         )
         .unwrap();
-        ctx.big_map_update(&src, TypedValue::int(1), None).unwrap();
+        ctx.big_map_update(&src, TypedValue::int(1).into(), None)
+            .unwrap();
 
         assert_eq!(total_bytes(ctx.host, &dest).unwrap(), dest_total_after_copy);
     }
@@ -2938,7 +2978,7 @@ pub mod tests {
             (3, TypedValue::String("zzz".into())),
         ];
         for (k, v) in inserts.iter() {
-            ctx.big_map_update(&src, TypedValue::int(*k), Some(v.clone()))
+            ctx.big_map_update(&src, TypedValue::int(*k).into(), Some(v.clone().into()))
                 .unwrap();
         }
         let src_total_after_inserts = total_bytes(ctx.host, &src).unwrap();
@@ -2947,8 +2987,8 @@ pub mod tests {
 
         ctx.big_map_update(
             &src,
-            TypedValue::int(1),
-            Some(TypedValue::String("xx".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("xx".into()).into()),
         )
         .unwrap();
         let extra = encoded_size(&TypedValue::String("xx".into()))
@@ -2960,8 +3000,8 @@ pub mod tests {
 
         ctx.big_map_update(
             &dest,
-            TypedValue::int(4),
-            Some(TypedValue::String("wwww".into())),
+            TypedValue::int(4).into(),
+            Some(TypedValue::String("wwww".into()).into()),
         )
         .unwrap();
         let added =
@@ -2986,17 +3026,18 @@ pub mod tests {
 
         ctx.big_map_update(
             &id,
-            TypedValue::int(1),
-            Some(TypedValue::String("hello, world".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hello, world".into()).into()),
         )
         .unwrap();
         ctx.big_map_update(
             &id,
-            TypedValue::int(1),
-            Some(TypedValue::String("hi".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hi".into()).into()),
         )
         .unwrap();
-        ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
+        ctx.big_map_update(&id, TypedValue::int(1).into(), None)
+            .unwrap();
 
         assert_eq!(total_bytes(ctx.host, &id).unwrap(), 0u64.into());
     }
@@ -3008,8 +3049,8 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
             &id,
-            TypedValue::int(1),
-            Some(TypedValue::String("hello".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hello".into()).into()),
         )
         .unwrap();
         let path = total_bytes_path(&id).unwrap();
@@ -3032,8 +3073,12 @@ pub mod tests {
         ];
         let mut expected_sum: u64 = 0;
         for (i, v) in entries.iter().enumerate() {
-            ctx.big_map_update(&id, TypedValue::int(i as i64), Some(v.clone()))
-                .unwrap();
+            ctx.big_map_update(
+                &id,
+                TypedValue::int(i as i64).into(),
+                Some(v.clone().into()),
+            )
+            .unwrap();
             expected_sum += BYTES_SIZE_FOR_BIG_MAP_KEY + encoded_size(v);
         }
 
@@ -3056,7 +3101,7 @@ pub mod tests {
         let new_value = TypedValue::String("dddd".into());
         let new_size = encoded_size(&new_value);
         let old_size = encoded_size(&entries[0]);
-        ctx.big_map_update(&id, TypedValue::int(0), Some(new_value))
+        ctx.big_map_update(&id, TypedValue::int(0).into(), Some(new_value.into()))
             .unwrap();
         assert_eq!(
             total_bytes(ctx.host, &id).unwrap(),
@@ -3072,14 +3117,14 @@ pub mod tests {
         let temp2 = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         ctx.big_map_update(
             &temp1,
-            TypedValue::int(1),
-            Some(TypedValue::String("hello".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hello".into()).into()),
         )
         .unwrap();
         ctx.big_map_update(
             &temp2,
-            TypedValue::int(2),
-            Some(TypedValue::String("world".into())),
+            TypedValue::int(2).into(),
+            Some(TypedValue::String("world".into()).into()),
         )
         .unwrap();
         let path1 = total_bytes_path(&temp1).unwrap();
@@ -3283,7 +3328,7 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
-        ctx.big_map_update(&id, TypedValue::int(1), Some(value))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(value.into()))
             .unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff,
@@ -3300,14 +3345,14 @@ pub mod tests {
         let big = TypedValue::String("hello, world".into());
         let small_size = encoded_size(&small);
         let big_size: BigInt = encoded_size(&big).into();
-        ctx.big_map_update(&id, TypedValue::int(1), Some(small))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(small.into()))
             .unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff,
             (BYTES_SIZE_FOR_EMPTY + BYTES_SIZE_FOR_BIG_MAP_KEY + small_size).into()
         );
         ctx.interpret_context.lazy_storage_size_diff = 0.into();
-        ctx.big_map_update(&id, TypedValue::int(1), Some(big))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(big.into()))
             .unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff,
@@ -3322,10 +3367,11 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
-        ctx.big_map_update(&id, TypedValue::int(1), Some(value))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(value.into()))
             .unwrap();
         ctx.interpret_context.lazy_storage_size_diff = 0.into();
-        ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
+        ctx.big_map_update(&id, TypedValue::int(1).into(), None)
+            .unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff,
             Zarith(BigInt::from(
@@ -3343,9 +3389,9 @@ pub mod tests {
         let v2 = TypedValue::String("bb".into());
         let v1_size = encoded_size(&v1);
         let v2_size = encoded_size(&v2);
-        ctx.big_map_update(&src, TypedValue::int(1), Some(v1))
+        ctx.big_map_update(&src, TypedValue::int(1).into(), Some(v1.into()))
             .unwrap();
-        ctx.big_map_update(&src, TypedValue::int(2), Some(v2))
+        ctx.big_map_update(&src, TypedValue::int(2).into(), Some(v2.into()))
             .unwrap();
         let src_total = (2 * BYTES_SIZE_FOR_BIG_MAP_KEY + v1_size + v2_size) as i64;
         ctx.interpret_context.lazy_storage_size_diff = 0.into();
@@ -3367,9 +3413,9 @@ pub mod tests {
         let v2 = TypedValue::String("bb".into());
         let v1_size = encoded_size(&v1);
         let v2_size = encoded_size(&v2);
-        ctx.big_map_update(&temp_src, TypedValue::int(1), Some(v1))
+        ctx.big_map_update(&temp_src, TypedValue::int(1).into(), Some(v1.into()))
             .unwrap();
-        ctx.big_map_update(&temp_src, TypedValue::int(2), Some(v2))
+        ctx.big_map_update(&temp_src, TypedValue::int(2).into(), Some(v2.into()))
             .unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff,
@@ -3410,7 +3456,7 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
-        ctx.big_map_update(&id, TypedValue::int(1), Some(value))
+        ctx.big_map_update(&id, TypedValue::int(1).into(), Some(value.into()))
             .unwrap();
         ctx.interpret_context.lazy_storage_size_diff = 0.into();
         ctx.big_map_remove(&id).unwrap();
@@ -3430,8 +3476,8 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         ctx.big_map_update(
             &id,
-            TypedValue::int(1),
-            Some(TypedValue::String("hi".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("hi".into()).into()),
         )
         .unwrap();
         assert_eq!(
@@ -3447,8 +3493,8 @@ pub mod tests {
         let perm = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
             &perm,
-            TypedValue::int(1),
-            Some(TypedValue::String("perm".into())),
+            TypedValue::int(1).into(),
+            Some(TypedValue::String("perm".into()).into()),
         )
         .unwrap();
         let _ = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();

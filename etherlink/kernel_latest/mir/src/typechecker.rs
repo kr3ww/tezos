@@ -10531,7 +10531,11 @@ mod typecheck_tests {
         let storage = &mut ctx.big_map_storage;
         let id0 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&id0, TypedValue::int(5), Some(TypedValue::int(5)))
+            .big_map_update(
+                &id0,
+                TypedValue::int(5).into(),
+                Some(TypedValue::int(5).into()),
+            )
             .unwrap();
 
         // Only ID - ok case

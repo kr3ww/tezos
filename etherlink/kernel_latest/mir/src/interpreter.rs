@@ -6691,8 +6691,8 @@ mod interpreter_tests {
         ctx.big_map_storage
             .big_map_update(
                 &big_map_id,
-                TypedValue::int(1),
-                Some(TypedValue::String("foo".to_owned())),
+                TypedValue::int(1).into(),
+                Some(TypedValue::String("foo".to_owned()).into()),
             )
             .unwrap();
         let content = big_map::BigMapContent::FromId(big_map::BigMapFromId {
@@ -6876,12 +6876,12 @@ mod interpreter_tests {
             .unwrap();
         let entries = [
             (
-                TypedValue::int(1),
-                Some(TypedValue::String("foo".to_owned())),
+                RcTypedValue::new(TypedValue::int(1)),
+                Some(RcTypedValue::new(TypedValue::String("foo".to_owned()))),
             ),
             (
-                TypedValue::int(2),
-                Some(TypedValue::String("bar".to_owned())),
+                RcTypedValue::new(TypedValue::int(2)),
+                Some(RcTypedValue::new(TypedValue::String("bar".to_owned()))),
             ),
         ];
         ctx.big_map_storage
@@ -7333,7 +7333,10 @@ mod interpreter_tests {
                 .big_map_storage
                 .big_map_new(&Type::Int, &Type::String, false)
                 .unwrap();
-            let content: Vec<_> = content.into_iter().collect();
+            let content: Vec<_> = content
+                .into_iter()
+                .map(|(k, v)| (RcTypedValue::new(k), v.map(RcTypedValue::new)))
+                .collect();
             ctx.big_map_storage
                 .big_map_bulk_update(&id, content.iter().map(|(k, v)| (k, v.as_ref())))
                 .unwrap();
@@ -7420,7 +7423,10 @@ mod interpreter_tests {
                 .big_map_storage
                 .big_map_new(&Type::Int, &Type::String, false)
                 .unwrap();
-            let content: Vec<_> = content.into_iter().collect();
+            let content: Vec<_> = content
+                .into_iter()
+                .map(|(k, v)| (RcTypedValue::new(k), v.map(RcTypedValue::new)))
+                .collect();
             ctx.big_map_storage
                 .big_map_bulk_update(&id, content.iter().map(|(k, v)| (k, v.as_ref())))
                 .unwrap();
