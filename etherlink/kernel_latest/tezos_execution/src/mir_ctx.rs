@@ -523,13 +523,13 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
         &mut self,
         kt1: &ContractKt1Hash,
         name: &str,
-        input: &TypedValue<'a>,
+        input: &RcTypedValue<'a>,
         return_type: &Type,
         // Reserved for future synthetic views that need to
         // materialize Micheline values; the EVM bridge's output is
         // a plain byte vector so the arena is unused here.
         _arena: &'a typed_arena::Arena<Micheline<'a>>,
-    ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
+    ) -> Option<Result<Option<RcTypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
     {
         let contract = crate::enshrined_contracts::from_kt1(kt1)?;
         // Gate on [`enshrined_synthetic_views`] so the off-chain
@@ -690,9 +690,9 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
     /// FAILWITH semantics, causing the operation to revert with that value.
     fn dispatch_origin_of_view(
         &mut self,
-        input: &TypedValue<'a>,
+        input: &RcTypedValue<'a>,
         return_type: &Type,
-    ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
+    ) -> Option<Result<Option<RcTypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
     {
         // Return-type guard: `or unit (or nat (pair nat string))`.
         if !matches!(
@@ -710,7 +710,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             return Some(Ok(None));
         }
         // Input shape: `pair string nat`.
-        let (addr_str, source_runtime_nat) = match input {
+        let (addr_str, source_runtime_nat) = match input.as_ref() {
             TypedValue::Pair(a, b) => match (a.as_ref(), b.as_ref()) {
                 (TypedValue::String(a), TypedValue::Nat(b)) => (a.as_str(), b),
                 _ => return Some(Ok(None)),
@@ -728,7 +728,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             addr_str,
             source_runtime_nat,
         );
-        Some(result.map(Some))
+        Some(result.map(|v| Some(RcTypedValue::new(v))))
     }
 
     /// Body of the `resolveAddress` arm of
@@ -742,9 +742,9 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
     /// derivation path is taken.
     fn dispatch_resolve_address_view(
         &mut self,
-        input: &TypedValue<'a>,
+        input: &RcTypedValue<'a>,
         return_type: &Type,
-    ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
+    ) -> Option<Result<Option<RcTypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
     {
         // Return-type guard: `option (pair nat string)`.
         if !matches!(
@@ -757,7 +757,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             return Some(Ok(None));
         }
         // Input shape: `pair string (pair nat nat)`.
-        let (addr_str, source_runtime_nat, target_runtime_nat) = match input {
+        let (addr_str, source_runtime_nat, target_runtime_nat) = match input.as_ref() {
             TypedValue::Pair(a, b) => match (a.as_ref(), b.as_ref()) {
                 (TypedValue::String(a), TypedValue::Pair(s, t)) => {
                     match (s.as_ref(), t.as_ref()) {
@@ -781,7 +781,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             source_runtime_nat,
             target_runtime_nat,
         );
-        Some(result.map(Some))
+        Some(result.map(|v| Some(RcTypedValue::new(v))))
     }
 
     /// Body of the `staticcall_evm` arm of
@@ -796,14 +796,14 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
     /// regardless of any durable alias record.
     fn dispatch_staticcall_evm_view(
         &mut self,
-        input: &TypedValue<'a>,
+        input: &RcTypedValue<'a>,
         return_type: &Type,
-    ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
+    ) -> Option<Result<Option<RcTypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
     {
         if !matches!(return_type, Type::Bytes) {
             return Some(Ok(None));
         }
-        let (destination, calldata) = match input {
+        let (destination, calldata) = match input.as_ref() {
             TypedValue::Pair(d, c) => match (d.as_ref(), c.as_ref()) {
                 (TypedValue::String(d), TypedValue::Bytes(c)) => {
                     (d.as_str(), c.as_slice())
@@ -858,7 +858,9 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             }
         }
         match result {
-            Ok(Some(bytes)) => Some(Ok(Some(TypedValue::Bytes(bytes)))),
+            Ok(Some(bytes)) => {
+                Some(Ok(Some(RcTypedValue::new(TypedValue::Bytes(bytes)))))
+            }
             Ok(None) => Some(Ok(None)),
             Err(e) => Some(Err(e)),
         }
@@ -3284,7 +3286,7 @@ pub mod tests {
                 let result = ctx.try_dispatch_enshrined_view(
                     &kt1,
                     name,
-                    &TypedValue::Unit,
+                    &TypedValue::Unit.into(),
                     // `Type::Unit` (not `Type::Bytes`) makes the
                     // `staticcall_evm` body short-circuit to
                     // `Some(Ok(None))`, avoiding any gas charge or

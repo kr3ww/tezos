@@ -865,7 +865,15 @@ pub fn run_tzt_test<'a>(
         test.other_contracts.clone(),
     );
 
-    ctx.storage = test.storages.unwrap_or_default();
+    ctx.storage = test
+        .storages
+        .map(|storages| {
+            storages
+                .into_iter()
+                .map(|(addr, (ty, value))| (addr, (ty, value.into())))
+                .collect()
+        })
+        .unwrap_or_default();
 
     ctx.views = test.views.unwrap_or_default();
 

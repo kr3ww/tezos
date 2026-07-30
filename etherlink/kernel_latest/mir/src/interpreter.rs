@@ -1640,7 +1640,7 @@ fn interpret_step<'a, 'b>(
             if let Some(result) =
                 ctx.try_dispatch_enshrined_view(&kt1, name, &input, return_type, arena)
             {
-                stack.push(V::new_option(result?));
+                stack.push(V::new_option_rc(result?));
                 return Ok(StepResult::Done);
             }
 
@@ -4319,7 +4319,8 @@ mod interpreter_tests {
                     kt1.clone(),
                     HashMap::from([("v".to_string(), view)]),
                 )]);
-                ctx.storage = HashMap::from([(kt1.clone(), (Type::Unit, V::Unit))]);
+                ctx.storage =
+                    HashMap::from([(kt1.clone(), (Type::Unit, V::Unit.into()))]);
 
                 let address = V::Address(addr::Address {
                     hash: kt1,
@@ -5369,7 +5370,8 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         let mut stack = IStack::new();
         ctx.views.insert(kt1.clone(), kt1_views);
-        ctx.storage.insert(kt1.clone(), (Type::Unit, V::Unit));
+        ctx.storage
+            .insert(kt1.clone(), (Type::Unit, V::Unit.into()));
         let address = V::Address(addr::Address {
             hash: kt1,
             entrypoint: Entrypoint::default(),
@@ -9223,7 +9225,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         ctx.views =
             HashMap::from([(kt1.clone(), HashMap::from([("v".to_string(), view)]))]);
-        ctx.storage = HashMap::from([(kt1.clone(), (Type::Unit, V::Unit))]);
+        ctx.storage = HashMap::from([(kt1.clone(), (Type::Unit, V::Unit.into()))]);
 
         let address = V::Address(addr::Address {
             hash: kt1,

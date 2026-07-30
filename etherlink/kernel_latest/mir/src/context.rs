@@ -10,7 +10,7 @@ use crate::ast::micheline::IntoMicheline;
 use crate::ast::michelson_address::AddressHash;
 use crate::ast::Entrypoints;
 use crate::ast::{Micheline, View};
-use crate::ast::{Type, TypedValue};
+use crate::ast::{RcTypedValue, Type};
 use crate::gas::{Gas, OutOfGas};
 use crate::typechecker::MichelineView;
 use num_bigint::{BigInt, BigUint};
@@ -220,10 +220,10 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         &mut self,
         _kt1: &ContractKt1Hash,
         _name: &str,
-        _input: &TypedValue<'a>,
+        _input: &RcTypedValue<'a>,
         _return_type: &Type,
         _arena: &'a Arena<Micheline<'a>>,
-    ) -> Option<Result<Option<TypedValue<'a>>, crate::interpreter::InterpretError<'a>>>
+    ) -> Option<Result<Option<RcTypedValue<'a>>, crate::interpreter::InterpretError<'a>>>
     {
         None
     }
@@ -285,7 +285,7 @@ pub struct Ctx<'a> {
     pub views: HashMap<AddressHash, HashMap<String, View<'a>>>,
     /// A map of contract addresses to their storage. It only
     /// needs to work with smart contract, defaulting to [None] otherwise.
-    pub storage: HashMap<AddressHash, (Type, TypedValue<'a>)>,
+    pub storage: HashMap<AddressHash, (Type, RcTypedValue<'a>)>,
     /// A map of public key hashes (i.e. effectively implicit account
     /// addresses) to their corresponding voting powers. If a given key hash
     /// is absent, its voting power is assumed to be `0`. See also
@@ -525,6 +525,7 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         let mich_storage_ty =
             storage_ty.into_micheline_optimized_legacy(arena, &mut self.gas)?;
         let mich_storage = storage
+            .as_ref()
             .clone()
             .into_micheline_optimized_legacy(arena, &mut self.gas)?;
         let view_balance = self.balances.get(contract).cloned().unwrap_or(0);
