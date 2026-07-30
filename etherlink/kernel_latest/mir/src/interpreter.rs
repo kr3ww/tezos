@@ -3240,7 +3240,7 @@ fn interpret_one<'a>(
             stack.push(TypedValue::KeyHash(key.pk_hash()))
         }
         I::Ticket(content_type) => {
-            let content = pop!();
+            let content = pop_rc!();
             let amount = pop!(V::Nat);
             ctx.gas().consume(interpret_cost::TICKET)?;
             if amount.is_zero() {
@@ -8130,7 +8130,7 @@ mod interpreter_tests {
             ticketer: ctx.self_address.clone(),
             amount: 100u32.into(),
             content_type: Type::Unit,
-            content: V::Unit,
+            content: V::Unit.into(),
         });
 
         let start_milligas = ctx.gas().milligas().unwrap();
@@ -8154,7 +8154,7 @@ mod interpreter_tests {
             ticketer: ctx.self_address.clone(),
             amount: 100u32.into(),
             content_type: Type::Unit,
-            content: V::Unit,
+            content: V::Unit.into(),
         };
         let ticket_val = V::new_ticket(ticket.clone());
         let mut stack = stk![ticket_val.clone()];
@@ -8679,7 +8679,7 @@ mod interpreter_tests {
             ticketer: ctx.self_address.clone(),
             amount: 100u32.into(),
             content_type: Type::Unit,
-            content: V::Unit,
+            content: V::Unit.into(),
         };
         let ticket_val = V::new_ticket(ticket.clone());
         let mut stack = stk![V::new_pair(V::nat(20), V::nat(80)), ticket_val.clone(),];
@@ -8739,7 +8739,7 @@ mod interpreter_tests {
             ticketer: ctx.self_address.clone(),
             amount: 100u32.into(),
             content_type: Type::Nat,
-            content: V::nat(10),
+            content: V::nat(10).into(),
         };
         let ticket_left = V::new_ticket(ticket.clone());
         let ticket_right_ = Ticket {
@@ -8772,12 +8772,12 @@ mod interpreter_tests {
             ticketer: ctx.self_address.clone(),
             amount: 100u32.into(),
             content_type: Type::Nat,
-            content: V::nat(10),
+            content: V::nat(10).into(),
         };
         let ticket_left = V::new_ticket(ticket.clone());
         let ticket_right = V::new_ticket(Ticket {
             amount: 20u32.into(),
-            content: V::nat(20),
+            content: V::nat(20).into(),
             ..ticket
         });
         let mut stack = stk![V::new_pair(ticket_left, ticket_right),];
@@ -8792,7 +8792,7 @@ mod interpreter_tests {
                 .unwrap(),
             amount: 100u32.into(),
             content_type: Type::Nat,
-            content: V::nat(10),
+            content: V::nat(10).into(),
         };
         let ticket_left = V::new_ticket(ticket.clone());
         let ticket_right = V::new_ticket(Ticket {

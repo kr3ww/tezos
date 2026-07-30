@@ -540,7 +540,7 @@ mod tests {
                 Ticket {
                     amount: 10u32.into(),
                     content_type: Type::Int,
-                    content: TypedValue::int(20),
+                    content: TypedValue::int(20).into(),
                     ticketer: ctx.self_address
                 }
             )))],
@@ -561,7 +561,7 @@ mod tests {
             ticketer: ticketer_address_hash,
             amount: 100u32.into(),
             content_type: Type::Int,
-            content: TypedValue::int(20),
+            content: TypedValue::int(20).into(),
         };
         run_e2e_test(
             &Arena::new(),
@@ -591,7 +591,7 @@ mod tests {
             ticketer: ctx.self_address,
             amount: 100u32.into(),
             content_type: Type::Int,
-            content: TypedValue::int(20),
+            content: TypedValue::int(20).into(),
         };
         run_e2e_test(
             &Arena::new(),
@@ -630,7 +630,7 @@ mod tests {
             ticketer: ctx.self_address,
             amount: 100u32.into(),
             content_type: Type::Int,
-            content: TypedValue::int(20),
+            content: TypedValue::int(20).into(),
         };
         run_e2e_test(
             &Arena::new(),

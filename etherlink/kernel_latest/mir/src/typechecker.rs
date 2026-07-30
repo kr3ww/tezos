@@ -5514,7 +5514,7 @@ fn step_typecheck_value<'a, 'b>(
             results.push(TV::new_ticket(Ticket {
                 ticketer: ticketer.hash,
                 content_type: content_type.as_ref().clone(),
-                content,
+                content: RcTypedValue::new(content),
                 amount,
             }));
             Ok(())
@@ -5558,7 +5558,7 @@ fn step_typecheck_value<'a, 'b>(
                     results.push(TV::new_ticket(Ticket {
                         ticketer: address.hash,
                         content_type,
-                        content: content.unwrap_or_clone(),
+                        content,
                         amount,
                     }));
                     Ok(())
@@ -12584,7 +12584,7 @@ mod typecheck_tests {
             ticketer: AddressHash::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h")
                 .unwrap(),
             content_type: Type::Unit,
-            content: TypedValue::Unit,
+            content: TypedValue::Unit.into(),
             amount: 5u32.into(),
         };
         assert_eq!(

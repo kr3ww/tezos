@@ -59,7 +59,7 @@ pub struct Ticket<'a> {
     /// Type of the payload.
     pub content_type: Type,
     /// Ticket payload.
-    pub content: TypedValue<'a>,
+    pub content: RcTypedValue<'a>,
     /// Ticket amount.
     pub amount: BigUint,
 }
@@ -71,7 +71,7 @@ impl Default for Ticket<'_> {
         Ticket {
             ticketer: AddressHash::default(),
             content_type: Type::Unit,
-            content: TypedValue::Unit,
+            content: RcTypedValue::default(),
             amount: BigUint::default(),
         }
     }
@@ -2041,7 +2041,7 @@ pub(crate) fn unwrap_ticket(t: Ticket) -> TypedValue {
             hash: t.ticketer,
             entrypoint: Entrypoint::default(),
         }),
-        TV::new_pair(t.content, TV::Nat(t.amount)),
+        TV::new_pair_rc(t.content, RcTypedValue::new(TV::Nat(t.amount))),
     )
 }
 
@@ -2376,7 +2376,7 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
         TV::Ticket(t) => {
             // Move the ticket payload out so it is drained via the worklist
             // rather than recursing through the default `TypedValue` destructor.
-            stack.push(DropNode::Value(replace(&mut t.content, TV::Unit)));
+            push_rc(take(&mut t.content), stack);
         }
         TV::Operation(info) => {
             // Operations carry `TypedValue` payloads (transfer parameter, emit
@@ -2782,7 +2782,7 @@ pub mod test_strategies {
                               V::new_ticket(Ticket {
                                   ticketer: AddressHash::from_base58_check("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap(),
                                   content_type,
-                                  content,
+                                  content: content.into(),
                                   amount: amount.into(),
                               }
                               ))
@@ -3366,7 +3366,7 @@ mod drop_safety {
                 )
                 .unwrap(),
                 content_type: Type::Unit,
-                content,
+                content: content.into(),
                 amount: 1u32.into(),
             };
             let mut tv = TypedValue::new_ticket(ticket);
