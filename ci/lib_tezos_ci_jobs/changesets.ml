@@ -48,15 +48,40 @@ let etherlink_paths_used_by_octez_tezt =
     "etherlink/lib_wasm_runtime_callbacks/**/*";
   ]
 
-(** Same as {!changeset_octez}, but restricted to what the global Tezt suite
-    can actually exercise.
+(** Products outside of [script-inputs/octez-source-content] that the global
+    Tezt suite nonetheless exercises: [tezt/tests/teztale_test.ml] and the
+    Teztale [--version] tests, [tezt/tests/injector_test.ml], and the
+    libraries linked into the Etherlink binaries tested by
+    [tezt/tests/binaries.ml].
 
-    Gating the Tezt jobs on {!changeset_octez} makes an Etherlink-only merge
-    request start the whole [tezt] job (34 parallel jobs), each of which boots
-    a runner, downloads the build artifacts, and then has Manifezt select no
+    Without these, a merge request that only touches one of them starts no
+    Tezt job at all, even though Manifezt selects tests for it. Derived with
+    the same recipe as {!etherlink_paths_used_by_octez_tezt}. *)
+let other_paths_used_by_octez_tezt =
+  [
+    "teztale/**/*";
+    "contrib/octez_injector_server/**/*";
+    "websocket/**/*";
+    "efunc-core/**/*";
+  ]
+
+(** What the global Tezt suite can actually exercise, i.e. what the Tezt jobs
+    are gated on instead of {!changeset_octez}.
+
+    Gating them on {!changeset_octez} makes an Etherlink-only merge request
+    start the whole [tezt] job (34 parallel jobs), each of which boots a
+    runner, downloads the build artifacts, and then has Manifezt select no
     test at all. Measured on a sample of merge request pipelines, that is
-    ~1.4 runner-hours burnt per pipeline on ~79% of them. *)
+    ~1.4 runner-hours burnt per pipeline on ~79% of them. Conversely,
+    {!changeset_octez} misses products that do have Tezt tests, so that this
+    changeset is not a subset of it. *)
 let changeset_octez_tezt =
   Changeset.(
     octez_source_content
-    @ make (List.append etherlink_paths_used_by_octez_tezt test_data))
+    @ make
+        (List.concat
+           [
+             etherlink_paths_used_by_octez_tezt;
+             other_paths_used_by_octez_tezt;
+             test_data;
+           ]))
