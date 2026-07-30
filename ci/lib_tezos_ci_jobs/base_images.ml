@@ -598,8 +598,7 @@ let job_alpine_ci_merge =
    issue #8367): the refresh pipeline would otherwise rebuild the wrong commit's
    images while the pinned ones are erased by the registry retention policy.
    Registered only in [base_images.refresh], which is already gated to
-   [master-ci-images], so it needs no per-job branch rule. Not gated by a
-   changeset, since the drift can be introduced by any merge. *)
+   [master-ci-images], so it needs no per-job branch rule. *)
 let job_check_master_ci_images_sync =
   CI.job
     ~__POS__
