@@ -4886,8 +4886,8 @@ enum TvFrame<'a, 'b> {
         remaining: &'b [Micheline<'a>],
         elem_t: Type,
         set_ty: Type,
-        acc: BTreeSet<TypedValue<'a>>,
-        prev: Option<TypedValue<'a>>,
+        acc: BTreeSet<RcTypedValue<'a>>,
+        prev: Option<RcTypedValue<'a>>,
     },
     /// Map or in-memory big map iteration.
     MapAccum {
@@ -4896,8 +4896,8 @@ enum TvFrame<'a, 'b> {
         val_t: Type,
         map_ty: Type,
         finalize: MapFinalize,
-        acc: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
-        prev_key: Option<TypedValue<'a>>,
+        acc: BTreeMap<RcTypedValue<'a>, RcTypedValue<'a>>,
+        prev_key: Option<RcTypedValue<'a>>,
         stage: MapStage<'a, 'b>,
     },
     /// Big map from id with a diff overlay.
@@ -4909,8 +4909,8 @@ enum TvFrame<'a, 'b> {
         big_map_id: BigMapId,
         tk_final: Type,
         tv_final: Type,
-        acc: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
-        prev_key: Option<TypedValue<'a>>,
+        acc: BTreeMap<RcTypedValue<'a>, Option<RcTypedValue<'a>>>,
+        prev_key: Option<RcTypedValue<'a>>,
         stage: BigMapDiffStage<'a, 'b>,
     },
     /// Ticket from the explicit four argument form: pop ticketer, content,
@@ -4930,12 +4930,12 @@ enum MapFinalize {
 
 enum MapStage<'a, 'b> {
     AwaitingKey { v_expr: &'b Micheline<'a> },
-    AwaitingValue { key: TypedValue<'a> },
+    AwaitingValue { key: RcTypedValue<'a> },
 }
 
 enum BigMapDiffStage<'a, 'b> {
     AwaitingKey { v_expr: &'b Micheline<'a> },
-    AwaitingValue { key: TypedValue<'a> },
+    AwaitingValue { key: RcTypedValue<'a> },
 }
 
 /// Check `set` ordering between `prev` and `next`. Returns `Err` on a
@@ -4943,8 +4943,8 @@ enum BigMapDiffStage<'a, 'b> {
 fn set_ordering_check<'a>(
     ctx: &mut impl TypecheckingCtx<'a>,
     set_ty: &Type,
-    prev: &Option<TypedValue<'a>>,
-    next: &TypedValue<'a>,
+    prev: &Option<RcTypedValue<'a>>,
+    next: &RcTypedValue<'a>,
 ) -> Result<(), TcError> {
     if let Some(prev) = prev {
         gas::interpret_cost::compare(ctx.gas(), prev, next)?;
@@ -4964,8 +4964,8 @@ fn set_ordering_check<'a>(
 fn map_key_ordering_check<'a>(
     ctx: &mut impl TypecheckingCtx<'a>,
     map_ty: &Type,
-    prev_key: &Option<TypedValue<'a>>,
-    next_key: &TypedValue<'a>,
+    prev_key: &Option<RcTypedValue<'a>>,
+    next_key: &RcTypedValue<'a>,
 ) -> Result<(), TcError> {
     if let Some(prev) = prev_key {
         gas::interpret_cost::compare(ctx.gas(), prev, next_key)?;
@@ -5224,11 +5224,11 @@ fn step_typecheck_value<'a, 'b>(
             mut acc,
             prev,
         } => {
-            let elem = results.pop().ok_or(TcError::InternalError(
+            let elem = RcTypedValue::new(results.pop().ok_or(TcError::InternalError(
                 TcInvariant::EmptyResultStack {
                     expected: "set elem",
                 },
-            ))?;
+            ))?);
             set_ordering_check(ctx, &set_ty, &prev, &elem)?;
             let next_prev = Some(elem.clone());
             acc.insert(elem);
@@ -5242,7 +5242,7 @@ fn step_typecheck_value<'a, 'b>(
                 });
                 frames.push(TvFrame::Visit { v: next, t: elem_t });
             } else {
-                results.push(TV::Set(acc.into_iter().map(RcTypedValue::new).collect()));
+                results.push(TV::Set(acc.into_iter().collect()));
             }
             Ok(())
         }
@@ -5257,11 +5257,11 @@ fn step_typecheck_value<'a, 'b>(
             stage,
         } => match stage {
             MapStage::AwaitingKey { v_expr } => {
-                let key = results.pop().ok_or(TcError::InternalError(
-                    TcInvariant::EmptyResultStack {
+                let key = RcTypedValue::new(results.pop().ok_or(
+                    TcError::InternalError(TcInvariant::EmptyResultStack {
                         expected: "map key",
-                    },
-                ))?;
+                    }),
+                )?);
                 frames.push(TvFrame::MapAccum {
                     remaining,
                     key_t,
@@ -5279,11 +5279,11 @@ fn step_typecheck_value<'a, 'b>(
                 Ok(())
             }
             MapStage::AwaitingValue { key } => {
-                let value = results.pop().ok_or(TcError::InternalError(
-                    TcInvariant::EmptyResultStack {
+                let value = RcTypedValue::new(results.pop().ok_or(
+                    TcError::InternalError(TcInvariant::EmptyResultStack {
                         expected: "map value",
-                    },
-                ))?;
+                    }),
+                )?);
                 map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
                 let next_prev = Some(key.clone());
                 let mut acc = acc;
@@ -5309,23 +5309,13 @@ fn step_typecheck_value<'a, 'b>(
                 } else {
                     match finalize {
                         MapFinalize::Map => {
-                            results.push(TV::Map(
-                                acc.into_iter()
-                                    .map(|(k, v)| {
-                                        (RcTypedValue::new(k), RcTypedValue::new(v))
-                                    })
-                                    .collect(),
-                            ));
+                            results.push(TV::Map(acc.into_iter().collect()));
                         }
                         MapFinalize::BigMapInMem { tk, tv } => {
                             results.push(TV::BigMap(BigMap::new(
                                 tk,
                                 tv,
-                                acc.into_iter()
-                                    .map(|(k, v)| {
-                                        (RcTypedValue::new(k), RcTypedValue::new(v))
-                                    })
-                                    .collect(),
+                                acc.into_iter().collect(),
                             )));
                         }
                     }
@@ -5346,11 +5336,11 @@ fn step_typecheck_value<'a, 'b>(
             stage,
         } => match stage {
             BigMapDiffStage::AwaitingKey { v_expr } => {
-                let key = results.pop().ok_or(TcError::InternalError(
-                    TcInvariant::EmptyResultStack {
+                let key = RcTypedValue::new(results.pop().ok_or(
+                    TcError::InternalError(TcInvariant::EmptyResultStack {
                         expected: "big_map key",
-                    },
-                ))?;
+                    }),
+                )?);
                 // Decide what to do with v_expr.
                 match v_expr {
                     V::App(Prim::Some, [inner], _) => {
@@ -5401,15 +5391,7 @@ fn step_typecheck_value<'a, 'b>(
                                 content: big_map::BigMapContent::FromId(
                                     big_map::BigMapFromId {
                                         id: big_map_id,
-                                        overlay: acc
-                                            .into_iter()
-                                            .map(|(k, v)| {
-                                                (
-                                                    RcTypedValue::new(k),
-                                                    v.map(RcTypedValue::new),
-                                                )
-                                            })
-                                            .collect(),
+                                        overlay: acc.into_iter().collect(),
                                     },
                                 ),
                                 key_type: tk_final,
@@ -5427,11 +5409,11 @@ fn step_typecheck_value<'a, 'b>(
                 Ok(())
             }
             BigMapDiffStage::AwaitingValue { key } => {
-                let value = results.pop().ok_or(TcError::InternalError(
-                    TcInvariant::EmptyResultStack {
+                let value = RcTypedValue::new(results.pop().ok_or(
+                    TcError::InternalError(TcInvariant::EmptyResultStack {
                         expected: "big_map value",
-                    },
-                ))?;
+                    }),
+                )?);
                 map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
                 let next_prev = Some(key.clone());
                 let mut acc = acc;
@@ -5460,12 +5442,7 @@ fn step_typecheck_value<'a, 'b>(
                     results.push(TV::BigMap(BigMap {
                         content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
                             id: big_map_id,
-                            overlay: acc
-                                .into_iter()
-                                .map(|(k, v)| {
-                                    (RcTypedValue::new(k), v.map(RcTypedValue::new))
-                                })
-                                .collect(),
+                            overlay: acc.into_iter().collect(),
                         }),
                         key_type: tk_final,
                         value_type: tv_final,
