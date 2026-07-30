@@ -387,7 +387,7 @@ impl<'a> ContractScript<'a> {
 
         let mut ops = Vec::with_capacity(vec.len());
         for op in vec {
-            let mut op = TypedValue::unwrap_rc(op.into());
+            let mut op = TypedValue::unwrap_rc(op);
             match &mut op {
                 V::Operation(op) => ops.push(*std::mem::take(op)),
                 _ => {
@@ -548,27 +548,27 @@ enum InterpFrame<'a, 'b> {
     },
     IterList {
         body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+        remaining: std::vec::IntoIter<RcTypedValue<'a>>,
     },
     IterSet {
         body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+        remaining: std::vec::IntoIter<RcTypedValue<'a>>,
     },
     IterMap {
         body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>)>,
+        remaining: std::vec::IntoIter<(RcTypedValue<'a>, RcTypedValue<'a>)>,
     },
     MapListAccum {
         body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
-        acc: Vec<Rc<TypedValue<'a>>>,
+        remaining: std::vec::IntoIter<RcTypedValue<'a>>,
+        acc: Vec<RcTypedValue<'a>>,
     },
     MapOptionAfter,
     MapMapAccum {
         body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>)>,
-        acc: RedBlackTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
-        current_key: Option<Rc<TypedValue<'a>>>,
+        remaining: std::vec::IntoIter<(RcTypedValue<'a>, RcTypedValue<'a>)>,
+        acc: RedBlackTreeMap<RcTypedValue<'a>, RcTypedValue<'a>>,
+        current_key: Option<RcTypedValue<'a>>,
     },
     /// EXEC body just finished on the top sub stack; pop sub stack,
     /// take its single result, push to the new top stack.
@@ -598,25 +598,25 @@ enum StepResult<'a, 'b> {
     OpenLoopLeft(CodeRef<'a, 'b>),
     OpenIterList {
         body: CodeRef<'a, 'b>,
-        iter: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+        iter: std::vec::IntoIter<RcTypedValue<'a>>,
     },
     OpenIterSet {
         body: CodeRef<'a, 'b>,
-        iter: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+        iter: std::vec::IntoIter<RcTypedValue<'a>>,
     },
     OpenIterMap {
         body: CodeRef<'a, 'b>,
-        iter: std::vec::IntoIter<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>)>,
+        iter: std::vec::IntoIter<(RcTypedValue<'a>, RcTypedValue<'a>)>,
     },
     OpenMapList {
         body: CodeRef<'a, 'b>,
-        iter: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+        iter: std::vec::IntoIter<RcTypedValue<'a>>,
     },
     OpenMapOption(CodeRef<'a, 'b>),
     OpenMapMap {
         body: CodeRef<'a, 'b>,
-        iter: std::vec::IntoIter<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>)>,
-        first_key: Rc<TypedValue<'a>>,
+        iter: std::vec::IntoIter<(RcTypedValue<'a>, RcTypedValue<'a>)>,
+        first_key: RcTypedValue<'a>,
     },
     /// EXEC: enter a lambda body on a fresh sub stack containing args.
     OpenExec {
@@ -809,21 +809,17 @@ fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
     for frame in frames {
         match frame {
             InterpFrame::AfterDip { protected, .. } => pending.extend(protected),
-            InterpFrame::IterList { remaining, .. } => {
-                pending.extend(remaining.map(Into::into))
-            }
-            InterpFrame::IterSet { remaining, .. } => {
-                pending.extend(remaining.map(Into::into))
-            }
+            InterpFrame::IterList { remaining, .. } => pending.extend(remaining),
+            InterpFrame::IterSet { remaining, .. } => pending.extend(remaining),
             InterpFrame::IterMap { remaining, .. } => {
                 for (k, v) in remaining {
-                    pending.push(k.into());
-                    pending.push(v.into());
+                    pending.push(k);
+                    pending.push(v);
                 }
             }
             InterpFrame::MapListAccum { remaining, acc, .. } => {
-                pending.extend(remaining.map(Into::into));
-                pending.extend(acc.into_iter().map(Into::into));
+                pending.extend(remaining);
+                pending.extend(acc);
             }
             InterpFrame::MapMapAccum {
                 remaining,
@@ -832,14 +828,14 @@ fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
                 ..
             } => {
                 for (k, v) in remaining {
-                    pending.push(k.into());
-                    pending.push(v.into());
+                    pending.push(k);
+                    pending.push(v);
                 }
                 for (k, v) in crate::ast::rb_map_into_vec(acc) {
-                    pending.push(k.into());
-                    pending.push(v.into());
+                    pending.push(k);
+                    pending.push(v);
                 }
-                pending.extend(current_key.map(Into::into));
+                pending.extend(current_key);
             }
             InterpFrame::NextInstr { .. }
             | InterpFrame::LoopBody { .. }
@@ -1092,7 +1088,7 @@ fn run_interp_driver<'a, 'b>(
                 // The body just finished; its result is on top of the stack.
                 let stk = active_stack_mut(stacks)?;
                 let result = pop_value(stk)?;
-                acc.push(result.into());
+                acc.push(result);
                 if let Some(elem) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     stk.push(elem);
@@ -1127,10 +1123,10 @@ fn run_interp_driver<'a, 'b>(
                 let prev_key = current_key.ok_or(InterpretError::InternalError(
                     InterpretInvariant::UnreachableState,
                 ))?;
-                acc.insert_mut(prev_key, new_val.into());
+                acc.insert_mut(prev_key, new_val);
                 if let Some((k, v)) = remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    stk.push(TypedValue::Pair(k.clone().into(), v.into()));
+                    stk.push(TypedValue::Pair(k.clone(), v));
                     frames.push(InterpFrame::MapMapAccum {
                         body,
                         remaining,
@@ -1552,7 +1548,7 @@ fn interpret_step<'a, 'b>(
                 let mut iter = crate::ast::rb_map_into_vec(map).into_iter();
                 if let Some((k, v)) = iter.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
-                    stack.push(TypedValue::Pair(k.clone().into(), v.into()));
+                    stack.push(TypedValue::Pair(k.clone(), v));
                     Ok(StepResult::OpenMapMap {
                         body,
                         iter,
@@ -2753,7 +2749,7 @@ fn interpret_one<'a>(
             let mut lst = pop!(V::List);
             // NB: this is slightly better than lists on average, but needs to
             // be benchmarked.
-            lst.cons(elt.into());
+            lst.cons(elt);
             stack.push(V::List(lst));
         }
         I::Concat(overload) => match overload {
@@ -2926,7 +2922,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::map_get(&key_rc, map.size())?)?;
                 let result = map.get(&*key_rc);
-                stack.push(V::new_option_rc(result.cloned().map(Into::into)));
+                stack.push(V::new_option_rc(result.cloned()));
             }
             overloads::Get::BigMap => {
                 let key_rc = pop_rc!();
@@ -2952,7 +2948,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::set_update(&key_rc, set.size())?)?;
                 if new_present {
-                    set.insert_mut(key_rc.into());
+                    set.insert_mut(key_rc);
                 } else {
                     set.remove_mut(&*key_rc);
                 }
@@ -2968,7 +2964,7 @@ fn interpret_one<'a>(
                         map.remove_mut(&*key_rc);
                     }
                     Some(val) => {
-                        map.insert_mut(key_rc.into(), val.into());
+                        map.insert_mut(key_rc, val);
                     }
                 }
             }
@@ -2995,10 +2991,10 @@ fn interpret_one<'a>(
                         map.remove_mut(&*key_rc);
                     }
                     Some(val) => {
-                        map.insert_mut(key_rc.into(), val.into());
+                        map.insert_mut(key_rc, val);
                     }
                 }
-                stack.push(V::new_option_rc(opt_old_val.map(Into::into)));
+                stack.push(V::new_option_rc(opt_old_val));
             }
             overloads::GetAndUpdate::BigMap => {
                 let key = pop_rc!();
@@ -3685,20 +3681,20 @@ mod interpreter_tests {
         super::interpret_one(i, ctx, temp, stack)
     }
 
-    fn rc_set<'a, I>(values: I) -> RedBlackTreeSet<Rc<TypedValue<'a>>>
+    fn rc_set<'a, I>(values: I) -> RedBlackTreeSet<RcTypedValue<'a>>
     where
         I: IntoIterator<Item = TypedValue<'a>>,
     {
-        values.into_iter().map(Rc::new).collect()
+        values.into_iter().map(RcTypedValue::new).collect()
     }
 
-    fn rc_map<'a, I>(values: I) -> RedBlackTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>
+    fn rc_map<'a, I>(values: I) -> RedBlackTreeMap<RcTypedValue<'a>, RcTypedValue<'a>>
     where
         I: IntoIterator<Item = (TypedValue<'a>, TypedValue<'a>)>,
     {
         values
             .into_iter()
-            .map(|(key, value)| (Rc::new(key), Rc::new(value)))
+            .map(|(key, value)| (RcTypedValue::new(key), RcTypedValue::new(value)))
             .collect()
     }
 
@@ -4176,7 +4172,7 @@ mod interpreter_tests {
     /// Companion to [`drain_deep_value_stack_does_not_overflow`] for the
     /// control-flow worklist: every `InterpFrame` variant that owns runtime
     /// values is given a deep one, then `drain_value_frames` must flatten them
-    /// all without the recursive `Rc<TypedValue>` destructor overflowing the
+    /// all without the recursive `RcTypedValue` destructor overflowing the
     /// ~1 MiB worker stack. This is the value carried on the error-unwind path
     /// by a `DIP`-protected comb or an in-flight `ITER`/`MAP` (L2-1446).
     #[test]
@@ -4190,7 +4186,7 @@ mod interpreter_tests {
                     for _ in 0..DEPTH {
                         d = V::new_pair(V::int(0), d);
                     }
-                    Rc::new(d)
+                    RcTypedValue::new(d)
                 };
                 let empty: &[Instruction] = &[];
                 let body = || empty;
@@ -4209,7 +4205,8 @@ mod interpreter_tests {
                     },
                     InterpFrame::IterMap {
                         body: body(),
-                        remaining: vec![(Rc::new(V::int(0)), deep())].into_iter(),
+                        remaining: vec![(RcTypedValue::new(V::int(0)), deep())]
+                            .into_iter(),
                     },
                     InterpFrame::MapListAccum {
                         body: body(),
@@ -4218,8 +4215,11 @@ mod interpreter_tests {
                     },
                     InterpFrame::MapMapAccum {
                         body: body(),
-                        remaining: vec![(Rc::new(V::int(0)), deep())].into_iter(),
-                        acc: [(Rc::new(V::int(0)), deep())].into_iter().collect(),
+                        remaining: vec![(RcTypedValue::new(V::int(0)), deep())]
+                            .into_iter(),
+                        acc: [(RcTypedValue::new(V::int(0)), deep())]
+                            .into_iter()
+                            .collect(),
                         current_key: Some(deep()),
                     },
                 ];
@@ -8384,10 +8384,10 @@ mod interpreter_tests {
             micheline_code: Micheline::Seq(&[]),
             code: vec![Drop(None), Unit].into(),
         });
-        let capture = Rc::new(V::Bytes(vec![0; 4096]));
+        let capture = RcTypedValue::new(V::Bytes(vec![0; 4096]));
         let mut stack = IStack::new();
         stack.push(V::Lambda(lambda));
-        stack.push(Rc::clone(&capture));
+        stack.push(capture.clone());
 
         interpret_one(
             &Apply {
@@ -8402,7 +8402,7 @@ mod interpreter_tests {
             V::Lambda(Closure::Apply {
                 capture: applied_capture,
                 ..
-            }) => assert!(Rc::ptr_eq(applied_capture.arg_val(), &capture)),
+            }) => assert!(Rc::as_ptr(applied_capture.arg_val()) == capture.as_ptr()),
             value => panic!("expected applied closure, got {value:?}"),
         }
     }

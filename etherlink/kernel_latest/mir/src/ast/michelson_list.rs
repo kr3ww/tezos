@@ -4,6 +4,8 @@
 
 //! Representation for typed Michelson `list 'a` values.
 
+use crate::ast::{RcTypedValue, TypedValue};
+
 /// A representation of a Michelson list.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct MichelsonList<T>(Vec<T>);
@@ -85,7 +87,7 @@ impl<T> ExactSizeIterator for Iter<'_, T> {}
 /// Iterating from the tail is free: the backing `Vec` is already stored
 /// tail-first, so [Iter] is a `Rev` over it. Lets a caller that must queue the
 /// elements onto a LIFO worklist push them back-to-front without collecting
-/// them first (see [`crate::ast::TypedValue::update_big_maps`]).
+/// them first (see [`TypedValue::update_big_maps`]).
 impl<T> DoubleEndedIterator for Iter<'_, T> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back()
@@ -116,11 +118,11 @@ impl<T> From<Vec<T>> for MichelsonList<T> {
     }
 }
 
-/// Construct a `MichelsonList<Rc<T>>` from `Vec<T>`. O(n).
-impl<T> From<Vec<T>> for MichelsonList<std::rc::Rc<T>> {
-    fn from(mut value: Vec<T>) -> Self {
+/// Construct a `MichelsonList<RcTypedValue>` from `Vec<TypedValue>`. O(n).
+impl<'a> From<Vec<TypedValue<'a>>> for MichelsonList<RcTypedValue<'a>> {
+    fn from(mut value: Vec<TypedValue<'a>>) -> Self {
         value.reverse();
-        MichelsonList(value.into_iter().map(std::rc::Rc::new).collect())
+        MichelsonList(value.into_iter().map(RcTypedValue::new).collect())
     }
 }
 
@@ -139,9 +141,10 @@ impl<T> FromIterator<T> for MichelsonList<T> {
     }
 }
 
-/// Construct a `MichelsonList<Rc<T>>` from an iterator. O(n).
-impl<T> FromIterator<T> for MichelsonList<std::rc::Rc<T>> {
-    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+/// Construct a `MichelsonList<RcTypedValue>` from an iterator over
+/// `TypedValue`. O(n).
+impl<'a> FromIterator<TypedValue<'a>> for MichelsonList<RcTypedValue<'a>> {
+    fn from_iter<I: IntoIterator<Item = TypedValue<'a>>>(iter: I) -> Self {
         MichelsonList::from(Vec::from_iter(iter))
     }
 }
