@@ -7032,6 +7032,290 @@ let test_crac_id_log_in_debug_trace ~runtime () =
     ~evm_nac:crac_caller_address
     ~tx_hash:receipt.transactionHash
 
+(** [run_script_view] RPC — the Michelson-runtime port of L1's
+    [helpers/scripts/run_script_view], driven through
+    [octez-client run view ... on contract ...] exactly like
+    [tezt/tests/client_run_view.ml] drives the L1 one.
+
+    Uses [view_toplevel_lib.tz], the same script the L1 view tests use:
+    - [add : nat -> nat] returns [input + storage];
+    - [id : nat -> pair nat nat] returns the raw [(input, storage)] pair;
+    - [step_constants : unit -> ...] reflects [AMOUNT], [BALANCE],
+      [SELF_ADDRESS], [SENDER] and [SOURCE], which is what pins the
+      view's execution context to L1's;
+    - [test_failwith] always fails;
+    - [fib] is recursive, so it is the natural gas-limit probe. *)
+let test_run_script_view () =
+  Setup.register_sandbox_test
+    ~uses_client:true
+    ~title:"run_script_view RPC on the Michelson runtime"
+    ~tags:["rpc"; "run_script_view"; "view"; "michelson"; "tezosx"]
+    ~with_runtimes:[Tezos]
+  @@ fun sandbox ->
+  let source = Constant.bootstrap5 in
+  let payer = Constant.bootstrap4 in
+  let init_balance = 1_000_000 in
+  let* kt1 =
+    sandbox_originate_michelson_contract
+      ~source
+      ~script_name:["opcodes"; "view_toplevel_lib"]
+      ~init_storage_data:"5"
+      ~init_balance
+      sandbox
+  in
+  let* client = tezlink_client sandbox in
+  (* The client pretty-prints Micheline across several lines; collapse
+     whitespace so the expectations below stay readable. *)
+  let normalize_ws s =
+    String.split_on_char ' ' (String.map (function '\n' -> ' ' | c -> c) s)
+    |> List.filter (fun chunk -> chunk <> "")
+    |> String.concat " "
+  in
+  let run_view ?unparsing_mode ?input ?payer ?gas ?unlimited_gas view =
+    let* result =
+      Client.run_view
+        ?unparsing_mode
+        ?input
+        ?payer
+        ?gas
+        ?unlimited_gas
+        ~view
+        ~contract:kt1
+        client
+    in
+    return (normalize_ws (String.trim result))
+  in
+  let check_equal ~what got expected =
+    Check.(
+      (got = expected)
+        string
+        ~error_msg:(sf "%s: expected %%R but got %%L" what))
+  in
+
+  (* `add` computes `input + storage`. *)
+  let* result = run_view ~input:"10" "add" in
+  check_equal ~what:"view add" result "15" ;
+
+  (* `id` has an empty body, so it returns the view's initial stack
+     element: the `(input, storage)` pair. *)
+  let* result = run_view ~input:"7" "id" in
+  check_equal ~what:"view id" result "(Pair 7 5)" ;
+
+  (* The view's execution context, as L1 defines it for
+     `run_script_view`: AMOUNT is zero, BALANCE is the viewed
+     contract's, SELF_ADDRESS and SENDER are both the viewed contract
+     (the VIEW instruction sets them), and SOURCE is `--payer`.
+     Result shape: Pair (Pair amount balance) (Pair (Pair self sender) source). *)
+  let* result =
+    run_view ~input:"Unit" ~payer:payer.Account.public_key_hash "step_constants"
+  in
+  (* Right-comb pairs are printed linearized, so
+     `Pair (Pair amount balance) (Pair (Pair self sender) source)`
+     comes back as `Pair (Pair amount balance) (Pair self sender) source`. *)
+  let expected =
+    sf
+      {|(Pair (Pair 0 %d) (Pair "%s" "%s") "%s")|}
+      init_balance
+      kt1
+      kt1
+      payer.Account.public_key_hash
+  in
+  check_equal ~what:"view step_constants" result expected ;
+
+  (* `--payer` defaults to the null implicit account, like L1. *)
+  let* result = run_view ~input:"Unit" "step_constants" in
+  let expected =
+    sf
+      {|(Pair (Pair 0 %d) (Pair "%s" "%s") "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU")|}
+      init_balance
+      kt1
+      kt1
+  in
+  check_equal ~what:"view step_constants with default payer" result expected ;
+
+  (* The kernel only ever emits the optimized-legacy representation, so
+     this asserts the node really re-normalizes the result: in
+     `Optimized` mode the addresses come back as byte sequences (and the
+     comb pairs stay nested, unlike the `Readable` rendering above). *)
+  let* optimized =
+    run_view ~unparsing_mode:Client.Optimized ~input:"Unit" "step_constants"
+  in
+  Check.(
+    optimized
+    =~ rex
+         "^\\(Pair \\(Pair 0 1000000\\) \\(Pair \\(Pair 0x[0-9a-f]+ \
+          0x[0-9a-f]+\\) 0x[0-9a-f]+\\)\\)$")
+    ~error_msg:"Expected Optimized unparsing to emit raw addresses, got %L" ;
+
+  (* Error parity with L1: unknown view, contract with no script, and a
+     view that fails. Each message is the L1 one, so clients matching on
+     them keep working. *)
+  let failing ?input ?gas view ~contract ~msg =
+    Process.check_error
+      ~exit_code:1
+      ~msg
+      (Client.spawn_run_view ?input ?gas ~view ~contract client)
+  in
+  let* () =
+    failing
+      "unknown"
+      ~contract:kt1
+      ~input:"10"
+      ~msg:(rex "The contract ([^ ]+) does not have a view named `unknown`.")
+  in
+  let* () =
+    failing
+      "add"
+      ~contract:"KT1Lc9a9E7vqt6XYtkUbrErDGLQ55HztXV5N"
+      ~input:"10"
+      ~msg:(rex "A view was called on a contract with no script.")
+  in
+  (* A view that FAILWITHs surfaces as a node-level error carrying the
+     rejection value. Match on that value — the view's
+     `(input, storage)` pair — to prove it reaches the caller. *)
+  let* () =
+    failing
+      "test_failwith"
+      ~contract:kt1
+      ~input:"10"
+      ~msg:(rex "Nat\\(10\\), Nat\\(5\\)")
+  in
+
+  (* `--gas` is honoured: the recursive `fib` view overruns a
+     deliberately small budget. Note that unlike L1, `--unlimited-gas`
+     does not lift the ceiling any further here — the runtime's gas
+     counter is u32-backed, so the per-operation cap is already the
+     largest budget it can carry, and that cap is also the default. *)
+  let* () =
+    failing
+      "fib"
+      ~contract:kt1
+      ~input:"10"
+      ~gas:1000
+      ~msg:(rex "evm_node.dev.tezosx.run_script_view_failed")
+  in
+  let* result = run_view ~input:"10" ~unlimited_gas:true "fib" in
+  check_equal ~what:"view fib with unlimited gas" result "55" ;
+
+  unit
+
+(** [run_script_view] on an *enshrined* contract's synthetic view.
+
+    The gateway's `staticcall_evm` is dispatched by
+    [try_dispatch_enshrined_view] before `VIEW` overwrites the execution
+    context, so unlike an ordinary script view it reads the calling
+    address straight off `self_address` and forwards it to the EVM as
+    `msg.sender`. That makes the RPC's `source` field observable here —
+    the one place it is not inert — so this asserts it differentially:
+    the same call with and without `--source` must report different
+    senders, and each must be the deterministic alias of the address
+    asked for. Without the fix both answer with the gateway's own alias. *)
+let test_run_script_view_enshrined_sender () =
+  Setup.register_sandbox_test
+    ~uses_client:true
+    ~title:"run_script_view honours source for an enshrined synthetic view"
+    ~tags:["rpc"; "run_script_view"; "staticcall_evm"; "view"; "tezosx"]
+    ~with_runtimes:[Tezos]
+  @@ fun sandbox ->
+  (* Same 9-byte runtime as the nested-view test: CALLER / MSTORE /
+     RETURN, i.e. `msg.sender` left-padded into a 32-byte word. *)
+  let init_code = "600980600b6000396000f33360005260206000f3" in
+  let evm_sender = Eth_account.bootstrap_accounts.(0) in
+  let* evm_contract_address =
+    deploy_evm_contract
+      ~sequencer:sandbox
+      ~sender:evm_sender
+      ~nonce:0
+      ~init_code
+      ()
+  in
+  (* An unrelated KT1, used only as the caller identity to pass as
+     `--source`. *)
+  let* caller_kt1 =
+    sandbox_originate_michelson_contract
+      ~source:Constant.bootstrap5
+      ~script_name:["opcodes"; "view_toplevel_lib"]
+      ~init_storage_data:"0"
+      sandbox
+  in
+  let* client = tezlink_client sandbox in
+  (* `staticcall_evm : (pair string bytes) -> bytes` — the EVM target
+     and the calldata. The contract ignores the calldata. *)
+  let input = sf {|(Pair "%s" 0xa87d942c)|} evm_contract_address in
+  let run ?payer ?source () =
+    Client.run_view
+      ?payer
+      ?source
+      ~view:"staticcall_evm"
+      ~contract:gateway_address
+      ~input
+      client
+  in
+  (* EVM `MSTORE` of a 20-byte address left-pads it with 12 zero bytes. *)
+  let expected_for address =
+    sf
+      "0x%s%s"
+      (String.make 24 '0')
+      Test_helpers.(remove_0x (evm_alias_of_tezos_address address))
+  in
+  let* default_sender = run () in
+  Check.(
+    (String.trim default_sender = expected_for gateway_address)
+      string
+      ~error_msg:"Expected the gateway's own alias as msg.sender: %R, got %L") ;
+  let* explicit_sender = run ~source:caller_kt1 () in
+  Check.(
+    (String.trim explicit_sender = expected_for caller_kt1)
+      string
+      ~error_msg:"Expected --source's alias as msg.sender: %R, got %L") ;
+  Check.(
+    (String.trim explicit_sender <> String.trim default_sender)
+      string
+      ~error_msg:"--source made no difference to msg.sender (%L)") ;
+  unit
+
+(** [run_script_view] rejects the two L1 fields the Michelson runtime
+    cannot honour, rather than silently computing against a different
+    state than the caller asked for. *)
+let test_run_script_view_unsupported_fields () =
+  Setup.register_sandbox_test
+    ~uses_client:true
+    ~title:"run_script_view rejects other_contracts and extra_big_maps"
+    ~tags:["rpc"; "run_script_view"; "view"; "michelson"; "tezosx"]
+    ~with_runtimes:[Tezos]
+  @@ fun sandbox ->
+  let source = Constant.bootstrap5 in
+  let* kt1 =
+    sandbox_originate_michelson_contract
+      ~source
+      ~script_name:["opcodes"; "view_toplevel_lib"]
+      ~init_storage_data:"5"
+      sandbox
+  in
+  let* client = tezlink_client sandbox in
+  let* () =
+    Process.check_error
+      ~exit_code:1
+        (* The client does not link the EVM node's error registry, so it
+         renders the raw error id and payload. *)
+      ~msg:(rex {|"field": "other_contracts"|})
+      (Client.spawn_run_view
+         ~view:"add"
+         ~contract:kt1
+         ~input:"10"
+         ~other_contracts:(sf {|{Contract "%s" nat}|} kt1)
+         client)
+  in
+  Process.check_error
+    ~exit_code:1
+    ~msg:(rex {|"field": "extra_big_maps"|})
+    (Client.spawn_run_view
+       ~view:"add"
+       ~contract:kt1
+       ~input:"10"
+       ~extra_big_maps:{|{Big_map 0 nat nat {}}|}
+       client)
+
 let () =
   test_native_branch_valid_applied () ;
   test_native_branch_valid_delayed_applied [Alpha] ;
@@ -7121,4 +7405,7 @@ let () =
   test_meta_block_rpcs ~runtime:Tezos () ;
   test_meta_block_rpcs_without_michelson_runtime () ;
   test_michelson_address_registry () ;
-  test_michelson_address_registry_view_lambda ()
+  test_michelson_address_registry_view_lambda () ;
+  test_run_script_view () ;
+  test_run_script_view_unsupported_fields () ;
+  test_run_script_view_enshrined_sender ()
