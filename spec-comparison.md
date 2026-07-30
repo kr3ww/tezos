@@ -28,7 +28,20 @@ roots — see the A2 entry below).
 
 ## A. Line assignment
 
-### A1 — DISCREPANCY (parameter default): `dal_topic_coverage` `k` = 8 (design) vs 4 (code) — property-level
+### A1 — ✅ RESOLVED (docs refreshed): `dal_topic_coverage` `k` = 8 (design) vs 4 (code) — property-level
+
+> **Fixed (align docs to code; value kept at 4 per maintainer decision).** `step-9a`
+> no longer asserts a "default 8": it states the shipped default is **`k = 4`** and
+> reframes **`k = 8` as a suggested stronger value** (the Mainnet simulation's `k`),
+> with the per-line detection numbers (`β⁴ ≈ 0.39%` vs `β⁸ ≈ 0.0015%` at `β = ¼`).
+> **No false *security* statement was involved** — the availability-soundness window
+> `[ρ+β, f]` (β ≤ 25%, T = 80%) is independent of `k`'s magnitude: it needs coverage
+> to equal `k` *exactly* (Option B delivers that for any `k`), and `stake_sum` keeps
+> `k` out of the tally. `k` tunes only fault detection (`β^k`) and dissemination
+> redundancy, both stated by k-general formulas that remain correct at `k = 4`. The
+> only literally-false statements were the two "default 8" lines, now corrected. The
+> `k = 8`-anchored examples in `availability-*`/`design.md` are explicitly
+> conditioned "at `k = 8`", so they stay valid (left as-is). Original analysis below.
 
 - **Design:** `step-9a` §2.1 (line 78) and §3 (line 210) and the summary table
   (line 331) all state **default `k = 8`**. `availability-predicate`/`-accounting`
@@ -226,7 +239,7 @@ it "the legacy single threshold, whereas ZODA [uses rows/cols]". So it is
 
 | # | Area | Type | Design says | Code does | Property-level? |
 |---|---|---|---|---|---|
-| A1 | line asgn | param default | `k` default **8** | `k = 4` (shownet) | yes — whale bar, `β^k` margin |
+| A1 ✅ | line asgn | param default (**docs fixed**) | `k` default **8** | `k = 4` (shownet); docs now say "4, 8 suggested" | yes — whale bar, `β^k` margin (no security claim false) |
 | A2 ✅ | line asgn | impl divergence (**fixed**) | `π = H(commitment)` (both roots) | now `π = H(row_root ‖ col_root)` — matches | yes — per-publication unpredictability |
 | A3 | line asgn | stale doc | `step-9b`: `nb_topics` a constant TODO; `T_A` at same level | derived from geometry; `T_A` at committee level | no (code ahead) |
 | A4 | line asgn | naming | `delegate_to_topics_for_levels`; `assign_topics` drives | `delegate_to_stake_for_levels`; rebalance drives | no |

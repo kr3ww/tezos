@@ -75,8 +75,8 @@ sizes are apportioned (they still equal `≈ k·frac·m`, matching the old ceil 
 delegates): with fewer than `k` delegates, `k` distinct owners per topic is
 impossible, so every topic is owned by all `v` delegates (coverage `v`). This is
 what the stateless cap produced when `v < k`, and it keeps small committees
-(shownet / the tezt sandbox: 5 bootstraps, default `k = 8`) from degenerating to
-an empty assignment. It is a no-op at Mainnet scale (`v ≫ k`).
+(a few-baker sandbox with fewer than `k` positive-stake delegates) from
+degenerating to an empty assignment. It is a no-op at Mainnet scale (`v ≫ k`).
 
 ### 2.2 The rebalance — keep / greedy / min-cost flow
 Each delegate ranks indices by `blake2b(delegate ‖ index)` (lowest = most
@@ -207,7 +207,14 @@ converted to `Signature.Public_key_hash.t` only at the RPC boundary.
 - **Constants** — `number_of_topics` is *derived*
   (`= number_of_rows / lines_per_topic`, from the cryptobox geometry), not a
   standalone constant; `lines_per_topic` (bucket size `B`, default 1) and
-  `dal_topic_coverage` (`k`, default 8) are the parameters.
+  `dal_topic_coverage` (`k`) are the parameters. The shipped default is
+  **`k = 4`** — a shownet bandwidth trade-off (per-line fault-detection margin
+  `β^k ≈ 0.39 %` at `β = ¼`); **`k = 8` is a suggested stronger value**
+  (`β^k ≈ 0.0015 %`) and is what the Mainnet simulation (§2.3) uses. `k`'s
+  *magnitude* tunes fault detection (design.md §4) and dissemination redundancy;
+  it does **not** enter the availability tally, whose soundness needs only that
+  coverage equal `k` *exactly* — which Option B delivers for any `k`
+  ([availability-accounting.md](availability-accounting.md)).
 - **Storage** — `Storage.Dal_committee_assignment`: per-cycle
   `Cycle.Indexed_context.Make_map`, value `(Implicit_account_repr.t * int list)
   list`.
