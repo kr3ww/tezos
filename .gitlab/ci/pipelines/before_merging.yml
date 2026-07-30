@@ -5998,7 +5998,11 @@ tezt:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6089,7 +6093,11 @@ tezt-extra:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6179,7 +6187,11 @@ tezt-flaky:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6271,7 +6283,11 @@ tezt-riscv-slow:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6361,7 +6377,11 @@ tezt-slow:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6452,7 +6472,11 @@ tezt-static-binaries:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -6543,7 +6567,11 @@ tezt-time-sensitive:
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
