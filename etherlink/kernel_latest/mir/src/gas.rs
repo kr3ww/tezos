@@ -384,7 +384,7 @@ pub mod interpret_cost {
     use thiserror::Error;
 
     use super::{AsGasCost, BigIntByteSize, CompareError, CostOverflow, Gas, OutOfGas};
-    use crate::ast::{Micheline, Or, Ticket, TypedValue};
+    use crate::ast::{Micheline, Or, RcTypedValue, Ticket, TypedValue};
 
     pub const DIP: u32 = 10;
     // Re-benchmarked on the MIR interpreter (`cost_N_IDrop`).
@@ -891,8 +891,8 @@ pub mod interpret_cost {
 
     pub fn compare(
         gas: &mut Gas,
-        v1: &TypedValue,
-        v2: &TypedValue,
+        v1: &RcTypedValue,
+        v2: &RcTypedValue,
     ) -> Result<(), CompareError> {
         use TypedValue as V;
         let cmp_bytes = |s1: u64, s2: u64| -> Result<u32, CompareError> {
@@ -915,9 +915,9 @@ pub mod interpret_cost {
         // explicit-stack (not recursive) to avoid overflowing the kernel's
         // ~1 MiB Rust stack on deep `pair`/`option`/`or` values. See L2-1449,
         // L2-1654.
-        let mut stack: Vec<(&TypedValue, &TypedValue)> = vec![(v1, v2)];
+        let mut stack: Vec<(&RcTypedValue, &RcTypedValue)> = vec![(v1, v2)];
         while let Some((v1, v2)) = stack.pop() {
-            let node: u32 = match (v1, v2) {
+            let node: u32 = match (v1.as_ref(), v2.as_ref()) {
                 (V::Nat(l), V::Nat(r)) => cmp_bytes(l.byte_size(), r.byte_size())?,
                 (V::Nat(_), _) => return Err(CompareError::Incomparable),
 
@@ -944,15 +944,15 @@ pub mod interpret_cost {
                 (V::Unit, _) => return Err(CompareError::Incomparable),
 
                 (V::Pair(l1, l2), V::Pair(r1, r2)) => {
-                    stack.push((l1.as_ref(), r1.as_ref()));
-                    stack.push((l2.as_ref(), r2.as_ref()));
+                    stack.push((l1, r1));
+                    stack.push((l2, r2));
                     CMP_NODE
                 }
                 (V::Pair(..), _) => return Err(CompareError::Incomparable),
 
                 (V::Option(l), V::Option(r)) => {
                     if let (Some(l), Some(r)) = (l, r) {
-                        stack.push((l.as_ref(), r.as_ref()));
+                        stack.push((l, r));
                     }
                     CMP_NODE
                 }
@@ -981,7 +981,7 @@ pub mod interpret_cost {
                 (V::Or(l), V::Or(r)) => {
                     match (l, r) {
                         (Or::Left(x), Or::Left(y)) | (Or::Right(x), Or::Right(y)) => {
-                            stack.push((x.as_ref(), y.as_ref()))
+                            stack.push((x, y))
                         }
                         (Or::Left(_), Or::Right(_)) | (Or::Right(_), Or::Left(_)) => {}
                     }
@@ -1066,12 +1066,12 @@ pub mod interpret_cost {
     /// collection lookup models. Mirrors the protocol's
     /// `Gas_comparable_input_size.size_of_comparable_value`, walked
     /// iteratively.
-    fn comparable_size(k: &TypedValue) -> Result<u64, CostOverflow> {
+    fn comparable_size(k: &RcTypedValue) -> Result<u64, CostOverflow> {
         use TypedValue as V;
         let mut total = Checked::from(0u64);
-        let mut stack: Vec<&TypedValue> = vec![k];
+        let mut stack: Vec<&RcTypedValue> = vec![k];
         while let Some(v) = stack.pop() {
-            let sz: u64 = match v {
+            let sz: u64 = match v.as_ref() {
                 // integer leaves floor, as the protocol's
                 // Gas_comparable_input_size.integer (Z.numbits / 8)
                 V::Nat(n) => n.bits() / 8,
@@ -1083,19 +1083,19 @@ pub mod interpret_cost {
                 V::String(s) => s.len() as u64,
                 V::Bytes(b) => b.len() as u64,
                 V::Pair(l, r) => {
-                    stack.push(l.as_ref());
-                    stack.push(r.as_ref());
+                    stack.push(l);
+                    stack.push(r);
                     1
                 }
                 V::Option(o) => {
                     if let Some(x) = o {
-                        stack.push(x.as_ref());
+                        stack.push(x);
                     }
                     1
                 }
                 V::Or(or) => {
                     match or {
-                        Or::Left(x) | Or::Right(x) => stack.push(x.as_ref()),
+                        Or::Left(x) | Or::Right(x) => stack.push(x),
                     }
                     1
                 }
@@ -1123,7 +1123,7 @@ pub mod interpret_cost {
 
     /// `comparable_size(key) * log2(size + 1)`, the variable of every
     /// benchmarked collection lookup model.
-    fn lookup_var(k: &TypedValue, size: usize) -> Result<Checked<u64>, CompareError> {
+    fn lookup_var(k: &RcTypedValue, size: usize) -> Result<Checked<u64>, CompareError> {
         let s1 = comparable_size(k)?;
         // the protocol's log2 is 1 + numbits, i.e. ilog2 + 2
         let log = (Checked::from(size as u64) + 1)
@@ -1134,7 +1134,7 @@ pub mod interpret_cost {
     }
 
     // corresponds to cost_N_IMap_mem in the Tezos protocol
-    pub fn map_mem(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
+    pub fn map_mem(k: &RcTypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
         Ok(((w >> 4) + (w >> 5) + (w >> 8) + (w >> 9) + 40).as_gas_cost()?)
     }
@@ -1142,31 +1142,31 @@ pub mod interpret_cost {
     // Single model for GET and MEM, as the protocol's map_get = map_mem
     // alias; the dedicated cost_N_IMap_get fit is the same minus its
     // w >> 9 term.
-    pub fn map_get(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
+    pub fn map_get(k: &RcTypedValue, map_size: usize) -> Result<u32, CompareError> {
         map_mem(k, map_size)
     }
 
     // corresponds to cost_N_ISet_mem in the Tezos protocol
-    pub fn set_mem(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
+    pub fn set_mem(k: &RcTypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
         Ok(((w >> 3) + (w >> 4) + (w >> 5) + (w >> 6) + 40).as_gas_cost()?)
     }
 
     // corresponds to cost_N_IMap_update in the Tezos protocol
-    pub fn map_update(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
+    pub fn map_update(k: &RcTypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
         Ok(((w * 4) + (w >> 2) + 55).as_gas_cost()?)
     }
 
     // corresponds to cost_N_ISet_update in the Tezos protocol
-    pub fn set_update(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
+    pub fn set_update(k: &RcTypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
         Ok(((w * 3) + (w >> 1) + (w >> 2) + 60).as_gas_cost()?)
     }
 
     // corresponds to cost_N_IMap_get_and_update in the Tezos protocol
     pub fn map_get_and_update(
-        k: &TypedValue,
+        k: &RcTypedValue,
         map_size: usize,
     ) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
@@ -1556,7 +1556,7 @@ mod test {
     /// total without recursing.
     #[test]
     fn compare_cost_deep_pair_does_not_overflow() {
-        use crate::ast::TypedValue as V;
+        use crate::ast::{RcTypedValue, TypedValue as V};
         const DEPTH: usize = 100_000;
         std::thread::Builder::new()
             .stack_size(1024 * 1024)
@@ -1568,8 +1568,8 @@ mod test {
                     }
                     v
                 };
-                let a = deep();
-                let b = deep();
+                let a = RcTypedValue::new(deep());
+                let b = RcTypedValue::new(deep());
                 let mut cost_gas = Gas::default();
                 interpret_cost::compare(&mut cost_gas, &a, &b).expect("comparable");
                 let cost =
@@ -1602,7 +1602,7 @@ mod test {
         }
         let mut gas = Gas::new(10_000);
         assert_eq!(
-            interpret_cost::compare(&mut gas, shared.as_ref(), shared.as_ref()),
+            interpret_cost::compare(&mut gas, &shared, &shared),
             Err(CompareError::OutOfGas(OutOfGas))
         );
     }

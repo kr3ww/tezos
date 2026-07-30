@@ -6513,7 +6513,7 @@ mod interpreter_tests {
             ($expr:tt, $res:tt) => {
                 let mut stack: IStack<'_> = stk!$expr;
                 let mut cost_gas = Gas::default();
-                interpret_cost::compare(&mut cost_gas, stack.get(0).unwrap().as_ref(), stack.get(1).unwrap().as_ref())
+                interpret_cost::compare(&mut cost_gas, stack.get(0).unwrap(), stack.get(1).unwrap())
                     .unwrap();
                 let expected_cost = (Gas::default().milligas().unwrap()
                     - cost_gas.milligas().unwrap())
@@ -6673,7 +6673,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get(&V::int(1), 2).unwrap()
+                - interpret_cost::map_get(&V::int(1).into(), 2).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -6721,7 +6721,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get(&TypedValue::int(1), 1).unwrap()
+                - interpret_cost::map_get(&TypedValue::int(1).into(), 1).unwrap()
         );
     }
 
@@ -6741,7 +6741,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get(&V::int(100500), 2).unwrap()
+                - interpret_cost::map_get(&V::int(100500).into(), 2).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -6862,7 +6862,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_mem(&TypedValue::int(1), 2).unwrap()
+                - interpret_cost::map_mem(&TypedValue::int(1).into(), 2).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -6908,7 +6908,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_mem(&TypedValue::int(1), 0).unwrap()
+                - interpret_cost::map_mem(&TypedValue::int(1).into(), 0).unwrap()
         );
     }
 
@@ -6940,7 +6940,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::set_mem(&TypedValue::int(1), 2).unwrap()
+                - interpret_cost::set_mem(&TypedValue::int(1).into(), 2).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7020,7 +7020,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::set_update(&TypedValue::int(1), 0).unwrap()
+                - interpret_cost::set_update(&TypedValue::int(1).into(), 0).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7042,7 +7042,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::set_update(&TypedValue::int(1), 1).unwrap()
+                - interpret_cost::set_update(&TypedValue::int(1).into(), 1).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7064,7 +7064,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::set_update(&TypedValue::int(1), 1).unwrap()
+                - interpret_cost::set_update(&TypedValue::int(1).into(), 1).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7085,7 +7085,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::set_update(&TypedValue::int(1), 0).unwrap()
+                - interpret_cost::set_update(&TypedValue::int(1).into(), 0).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7110,7 +7110,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_update(&V::int(1), 0).unwrap()
+                - interpret_cost::map_update(&V::int(1).into(), 0).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7135,7 +7135,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_update(&V::int(1), 1).unwrap()
+                - interpret_cost::map_update(&V::int(1).into(), 1).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7153,7 +7153,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_update(&V::int(1), 1).unwrap()
+                - interpret_cost::map_update(&V::int(1).into(), 1).unwrap()
                 - interpret_cost::INTERPRET_RET
         );
     }
@@ -7258,7 +7258,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get_and_update(&V::int(1), 0).unwrap()
+                - interpret_cost::map_get_and_update(&V::int(1).into(), 0).unwrap()
         );
     }
 
@@ -7289,7 +7289,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get_and_update(&V::int(1), 1).unwrap()
+                - interpret_cost::map_get_and_update(&V::int(1).into(), 1).unwrap()
         );
     }
 
@@ -7316,7 +7316,7 @@ mod interpreter_tests {
         assert_eq!(
             ctx.gas().milligas().unwrap(),
             Gas::default().milligas().unwrap()
-                - interpret_cost::map_get_and_update(&V::int(1), 1).unwrap()
+                - interpret_cost::map_get_and_update(&V::int(1).into(), 1).unwrap()
         );
     }
 
