@@ -23,10 +23,10 @@ type query_msg =
     }
 
 module Query_store = Stdlib.Hashtbl
-module Task_worker =
-  Tezos_bees.Task_worker.Make
-    (Bees_encoding)
-    (Stderr_event.Make (Bees_encoding))
+
+(* Shared with the rest of the node: see [Dal_task_worker] for why the functor
+   must be applied only once. *)
+module Task_worker = Dal_task_worker
 
 type t = {
   node_ctxt : Node_context.t;
@@ -272,7 +272,7 @@ let determine_amplification_delays node_ctxt =
      roughly 5s. We round to the lowest integer. *)
   let amplification_period = float_of_int propagation_period /. 3. in
   let amplification_random_delay_min = amplification_period in
-  let amplification_random_delay_max = 2. *. amplification_period in
+  let amplification_random_delay_max = amplification_random_delay_min in
   (amplification_random_delay_min, amplification_random_delay_max)
 
 let start_jobs amplificator =

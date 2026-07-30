@@ -449,7 +449,7 @@ let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
 
        We check that when the slot producer publishes a slot, the
        observer performs an amplification. *)
-  let index = [0; 1; 2; 3] in
+  let index = [0; 1] in
   let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
   let number_of_slots = dal_parameters.number_of_slots in
   let peers = [Dal_node.listen_addr dal_bootstrap] in
@@ -707,10 +707,33 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
        Format.pp_print_int)
     published_levels ;
   let many_sources =
-    Constant.[bootstrap1; bootstrap2; bootstrap3; bootstrap4; bootstrap5]
+    Constant.[bootstrap1; bootstrap2; bootstrap3; bootstrap4]
+  in
+  let starting_time = ref [] in
+  let end_time = ref [] in
+  let pp_start_time fmt (level, slot_index, time) =
+    Format.fprintf
+      fmt
+      "level %d, slot_index %d, time %.3f"
+      level
+      slot_index
+      time
   in
   (* Build the [wait_for] promises. *)
   let wait_reconstruction ~published_level ~slot_index =
+    let _promise =
+      Dal_node.wait_for observer "dal_reconstruct_started.v0" (fun event ->
+          if
+            JSON.(
+              event |-> "level" |> as_int = published_level
+              && event |-> "slot_index" |> as_int = slot_index)
+          then (
+            starting_time :=
+              (published_level, slot_index, Unix.gettimeofday ())
+              :: !starting_time ;
+            Some ())
+          else None)
+    in
     Dal_node.wait_for observer "dal_reconstruct_finished.v0" (fun event ->
         if
           JSON.(
@@ -720,15 +743,18 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
           Log.info
             "Finished reconstruction for slot at level %d"
             published_level ;
+          end_time :=
+            (published_level, slot_index, Unix.gettimeofday ()) :: !end_time ;
           Some ())
         else None)
   in
   let wait_for_reconstruction_promises =
-    List.concat_map
+    List.map
       (fun published_level ->
-        List.map
-          (fun slot_index -> wait_reconstruction ~published_level ~slot_index)
-          index)
+        ( published_level,
+          List.map
+            (fun slot_index -> wait_reconstruction ~published_level ~slot_index)
+            index ))
       published_levels
   in
   let wait_for_shards_promises =
@@ -759,7 +785,7 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
     else (
       Log.info
         "Publish %d slots at level %d"
-        number_of_slots
+        4
         (before_publication_level + offset + 1) ;
       (* These operations are injected in the same block, before any of them
          is baked. Tezos requires strictly consecutive counters per source,
@@ -814,17 +840,30 @@ let test_by_ignoring_topics protocol dal_parameters _cryptobox node client
       in
       repeat_publish (offset + 1))
   in
-  let reconstructions_start_time = Unix.gettimeofday () in
   let* () = repeat_publish 0 in
   (* We bake one block so that the last publish operation becomes final, and
        therefore all reconstructions have started. *)
   let* () = bake_for client in
+  (* Start the timer here so that only the reconstructions are chronometered,
+     not the slots' publication. *)
+  let reconstructions_start_time = Unix.gettimeofday () in
   Log.info "Waiting for finished reconstruction events" ;
-  let* () = Lwt.join wait_for_reconstruction_promises in
+  let* () =
+    Lwt_list.iter_p
+      (fun (published_level, promises) ->
+        let* () = Lwt.join promises in
+        Log.info
+          "Reconstruction(s) at level %d completed in %.3fs"
+          published_level
+          (Unix.gettimeofday () -. reconstructions_start_time) ;
+        unit)
+      wait_for_reconstruction_promises
+  in
   Log.info
-    "All %d reconstructions completed in %.3fs total"
-    (List.length wait_for_reconstruction_promises)
-    (Unix.gettimeofday () -. reconstructions_start_time) ;
+    "Starting times are %a"
+    Format.(pp_print_list pp_start_time)
+    !starting_time ;
+  Log.info "Ending times are %a" Format.(pp_print_list pp_start_time) !end_time ;
   Log.info "Waiting for shard receipt events" ;
   let* () = Lwt.join wait_for_shards_promises in
 

@@ -715,7 +715,7 @@ module Make_s
     let open Lwt_syntax in
     let max_batch_size = shell.parameters.limits.operations_batch_size in
     let sub_batch_size =
-      max 1 (max_batch_size / Task_worker.number_of_domains)
+      max 1 (max_batch_size / Task_worker.number_of_domains ())
     in
     let* list_r = create_batches state shell.pending sub_batch_size in
     let validated, pending, leftover =

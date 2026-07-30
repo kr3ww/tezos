@@ -22,9 +22,26 @@ module Make
     | Request_error of 'a
     | Any of exn
 
-  (* Exposes the number of domains that is currently used to execute parallel
-   computations. *)
-  val number_of_domains : int
+  (** [number_of_domains ()] is the number of domains the shared pool uses to
+      execute parallel computations. Callers may use it to size the work they
+      hand to the pool. It reflects {!set_desired_domains}, so it is a function
+      rather than a constant. *)
+  val number_of_domains : unit -> int
+
+  (** [set_desired_domains n] sets the size of the process-wide shared pool.
+
+      The pool is shared by every component of the process, so this is a
+      process-global setting: raising or lowering it affects all of them, not
+      just the caller.
+
+      Must be called during start-up, before any task is submitted. Once the
+      pool has been launched its size is fixed: it cannot be changed without
+      leaking the running domains, because replacing the pool never shuts the
+      previous instance down.
+
+      @raise Invalid_argument if [n < 1], or if the pool has already been
+      started. *)
+  val set_desired_domains : int -> unit
 
   (** [launch_task_and_wait name func ?on_completion arg] create a request named
     [name] and executing [func args], and push it to a [worker] queue. [worker]

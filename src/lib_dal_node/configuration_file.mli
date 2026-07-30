@@ -104,6 +104,13 @@ type t = {
       (** Per-bind-address ACL overrides for the RPC server. When a configured
           entry matches the bind address, its ACL replaces the default
           [dal_secure] (public) / [allow_all] (loopback) policy. *)
+  task_worker_domains : int option;
+      (** Number of domains the shared task worker pool uses for CPU-bound work
+          (shard reconstruction and message validation). [None] lets the pool
+          size itself from the machine's core count.
+
+          This is a process-wide setting, applied once at start-up: it cannot be
+          changed while the node runs. *)
 }
 
 (** [default] is the default configuration. *)

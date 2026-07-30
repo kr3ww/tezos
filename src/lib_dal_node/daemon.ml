@@ -512,6 +512,19 @@ let run ?(disable_shard_validation = false) ?(ignore_l1_history_check = false)
     return (configuration_override loaded)
   in
   let*! () = Event.emit_configuration_loaded () in
+  (* Size the shared task worker pool before anything can submit a task to it:
+     the pool is created lazily on first use and its size is fixed from then on,
+     so [set_desired_domains] must run here, ahead of amplification and message
+     validation. *)
+  let*? () =
+    match config.task_worker_domains with
+    | None -> Ok ()
+    | Some domains -> (
+        match Dal_task_worker.set_desired_domains domains with
+        | () -> Ok ()
+        | exception Invalid_argument msg ->
+            Error [Errors.Invalid_task_worker_domains msg])
+  in
   let cctxt = Rpc_context.make endpoint in
   let* network_name = L1_helpers.infer_dal_network_name cctxt in
   let version = Tezos_version_value.Bin_version.octez_version_string in

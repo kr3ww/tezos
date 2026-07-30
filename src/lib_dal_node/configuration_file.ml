@@ -153,6 +153,7 @@ type t = {
   publish_slots_regularly : publish_slots_regularly option;
   profiling : Tezos_profiler.Profiler.profiling_config option;
   rpc_acl_policy : Tezos_rpc_http_server.RPC_server.Acl.policy;
+  task_worker_domains : int option;
 }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".tezos-dal-node"
@@ -235,6 +236,9 @@ let default =
     publish_slots_regularly = None;
     profiling = None;
     rpc_acl_policy = Tezos_rpc_http_server.RPC_server.Acl.empty_policy;
+    (* [None] means "let the task worker pick", i.e. a fraction of the
+       machine's core count. A fixed default would be wrong on some machines. *)
+    task_worker_domains = None;
   }
 
 let uri_encoding : Uri.t Data_encoding.t =
@@ -284,6 +288,7 @@ let encoding : t Data_encoding.t =
            publish_slots_regularly;
            profiling;
            rpc_acl_policy;
+           task_worker_domains;
          }
        ->
       ( ( ( data_dir,
@@ -309,7 +314,8 @@ let encoding : t Data_encoding.t =
           batching_configuration,
           publish_slots_regularly,
           profiling,
-          rpc_acl_policy ) ))
+          rpc_acl_policy,
+          task_worker_domains ) ))
     (fun ( ( ( data_dir,
                rpc_addr,
                listen_addr,
@@ -333,7 +339,8 @@ let encoding : t Data_encoding.t =
              batching_configuration,
              publish_slots_regularly,
              profiling,
-             rpc_acl_policy ) )
+             rpc_acl_policy,
+             task_worker_domains ) )
        ->
       {
         data_dir;
@@ -362,6 +369,7 @@ let encoding : t Data_encoding.t =
         publish_slots_regularly;
         profiling;
         rpc_acl_policy;
+        task_worker_domains;
       })
     (merge_objs
        (merge_objs
@@ -475,7 +483,7 @@ let encoding : t Data_encoding.t =
                    ~description:"Disable amplification"
                    bool
                    default.disable_amplification))))
-       (obj5
+       (obj6
           (dft
              "banned_addrs"
              ~description:
@@ -505,7 +513,16 @@ let encoding : t Data_encoding.t =
                 matches the configured rpc-addr, its ACL replaces the default \
                 dal_secure (public) / allow_all (loopback) policy."
              Tezos_rpc_http_server.RPC_server.Acl.policy_encoding
-             default.rpc_acl_policy)))
+             default.rpc_acl_policy)
+          (opt
+             "task_worker_domains"
+             ~description:
+               "Number of domains the shared task worker pool uses for \
+                CPU-bound work (shard reconstruction and message validation). \
+                Omitted means the pool sizes itself from the machine's core \
+                count. This is a process-wide setting and cannot be changed \
+                while the node runs."
+             int31)))
 
 type error += DAL_node_unable_to_write_configuration_file of string
 

@@ -62,6 +62,7 @@
   tezos_bees
   bees_backends
   tezos_crypto_dal
+  tezos_base
   lwt.unix
   eio_main
   lwt_eio)

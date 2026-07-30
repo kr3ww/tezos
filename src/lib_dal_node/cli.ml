@@ -70,7 +70,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
     ?service_namespace ?telemetry_env ?experimental_features
     ?fetch_trusted_setup ?(verbose = false) ?(ignore_l1_config_peers = false)
     ?(disable_amplification = false) ?(banned_addrs = [])
-    ?batching_configuration ?publish_slots_regularly configuration =
+    ?batching_configuration ?publish_slots_regularly ?task_worker_domains
+    configuration =
   let profile =
     match profile with
     | None -> configuration.Configuration_file.profile
@@ -128,6 +129,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
         ~none:configuration.publish_slots_regularly
         ~some:Option.some
         publish_slots_regularly;
+    task_worker_domains =
+      Option.either task_worker_domains configuration.task_worker_domains;
   }
 
 let profile ?attesters ?operators ?observers ?(bootstrap = false) () =
@@ -298,6 +301,23 @@ module Term = struct
       "expected-pow"
 
   let expected_pow = arg_to_cmdliner expected_pow_arg
+
+  let task_worker_domains_arg =
+    make_arg
+      ~doc:
+        "Number of domains used by the shared task worker pool for CPU-bound \
+         work (shard reconstruction and message validation). Defaults to a \
+         fraction of the machine's core count. Applied once at start-up."
+      ~parse:(fun s ->
+        match int_of_string_opt s with
+        | Some n when n > 0 -> Ok n
+        | Some _ -> Error "expected a strictly positive integer"
+        | None -> Error "expected an integer")
+      ~placeholder:"INT"
+      ~pp:Format.pp_print_int
+      "task-worker-domains"
+
+  let task_worker_domains = arg_to_cmdliner task_worker_domains_arg
 
   let net_addr_arg =
     let default_addr, default_port = Configuration_file.default.listen_addr in
@@ -820,6 +840,7 @@ module Run = struct
        ignore_topics
        batching_configuration
        publish_slots_regularly
+       task_worker_domains
        ignore_l1_history_check ->
     let open Lwt_result_syntax in
     let data_dir =
@@ -856,6 +877,7 @@ module Run = struct
         ?banned_addrs
         ?batching_configuration
         ?publish_slots_regularly
+        ?task_worker_domains
     in
     let* () =
       if env_disable_shard_validation && not disable_shard_validation then
@@ -931,7 +953,7 @@ module Run = struct
        $ fetch_trusted_setup $ disable_shard_validation $ verbose
        $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
        $ ignore_topics $ batching_configuration $ publish_slots_regularly
-       $ ignore_l1_history_check))
+       $ task_worker_domains $ ignore_l1_history_check))
 
   let cmd = Cmdliner.Cmd.v info term
 end
@@ -971,7 +993,8 @@ module Config = struct
        ignore_l1_config_peers
        disable_amplification
        banned_addrs
-       batching_configuration ->
+       batching_configuration
+       task_worker_domains ->
     let open Lwt_result_syntax in
     let data_dir =
       Option.value ~default:Configuration_file.default.data_dir data_dir
@@ -1004,6 +1027,7 @@ module Config = struct
         ~disable_amplification
         ?banned_addrs
         ?batching_configuration
+        ?task_worker_domains
     in
     action ~config_file ~configuration_override
 
@@ -1018,7 +1042,7 @@ module Config = struct
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
        $ verbose $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ batching_configuration))
+       $ batching_configuration $ task_worker_domains))
 
   let print_trace ~error_trace =
     Format.eprintf "Failure: %a" Error_monad.pp_print_trace error_trace ;
@@ -1400,7 +1424,8 @@ module Action = struct
       ?(disable_shard_validation = false) ?(verbose = false)
       ?(ignore_l1_config_peers = false) ?(disable_amplification = false)
       ?banned_addrs ?ignore_topics ?batching_configuration
-      ?publish_slots_regularly ?(ignore_l1_history_check = false) () =
+      ?publish_slots_regularly ?task_worker_domains
+      ?(ignore_l1_history_check = false) () =
     Run.action
       data_dir
       config_file
@@ -1430,6 +1455,7 @@ module Action = struct
       ignore_topics
       batching_configuration
       publish_slots_regularly
+      task_worker_domains
       ignore_l1_history_check
 
   let mk_config_action action =
@@ -1457,6 +1483,7 @@ module Action = struct
        ?(disable_amplification = false)
        ?banned_addrs
        ?batching_configuration
+       ?task_worker_domains
        () ->
     action
       data_dir
@@ -1483,6 +1510,7 @@ module Action = struct
       disable_amplification
       banned_addrs
       batching_configuration
+      task_worker_domains
 
   let config_init = mk_config_action Config.Init.action
 

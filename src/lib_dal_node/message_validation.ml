@@ -23,10 +23,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Task_worker =
-  Tezos_bees.Task_worker.Make
-    (Bees_encoding)
-    (Stderr_event.Make (Bees_encoding))
+(* Shared with the rest of the node: see [Dal_task_worker] for why the functor
+   must be applied only once. *)
+module Task_worker = Dal_task_worker
 
 module Profiler =
   (val Tezos_profiler.Profiler.wrap Gossipsub.Profiler.gossipsub_profiler)
@@ -527,7 +526,7 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
                   :: ({level; slot_index}, second_half)
                   :: remaining_to_treat))
     in
-    let domains = Task_worker.number_of_domains in
+    let domains = Task_worker.number_of_domains () in
     let s = Unix.gettimeofday () in
     (* Split the batches into [domains] sub-batches to feed each bee workers.
        The load's distribution is likely to be slightly unbalanced. *)

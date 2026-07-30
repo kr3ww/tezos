@@ -86,11 +86,20 @@ struct
   let default_max_domains =
     max (min (Domain.recommended_domain_count () / 2) 8) 1
 
-  let number_of_domains = default_max_domains
-
   let desired_domains = ref default_max_domains
 
   let current_domains = ref default_max_domains
+
+  (* [number_of_domains] must read [desired_domains] rather than
+     [default_max_domains]: callers use it to size the work they hand to the
+     pool (see [Message_validation] and [Prevalidator]), so a value that stopped
+     matching the pool after [set_desired_domains] would silently mis-shard
+     their batches. *)
+  let number_of_domains () = !desired_domains
+
+  (* Set once the pool has actually been launched. [set_desired_domains] uses it
+     to refuse a too-late call instead of being silently ignored. *)
+  let pool_started = Atomic.make false
 
   let init ~env ~switch = Hive.set_default (Hive.create ~env ~switch)
   [@@warning "-32"]
@@ -140,6 +149,7 @@ struct
     with
     | Ok (Ok w) ->
         current_domains := domains ;
+        Atomic.set pool_started true ;
         if domains <> !desired_domains then
           Hive.async_lwt (fun () ->
               Events.(emit worker_launch_degraded (!desired_domains, domains))) ;
@@ -183,6 +193,24 @@ struct
       multiple domains. *)
   let get_worker () = get_worker_domains !desired_domains
 
+  let set_desired_domains n =
+    if n < 1 then
+      invalid_arg
+        (Printf.sprintf
+           "Task_worker.set_desired_domains: expected a positive count, got %d"
+           n) ;
+    if Atomic.get pool_started then
+      (* Changing the count now would be either useless or harmful: [get_worker]
+         forces the existing pool without comparing domain counts, so the new
+         value would simply be ignored; and rebuilding the pool here would leak
+         the running domains, since the previous instance is never shut down
+         (its worker fibers stay parked on the hive switch until the process
+         exits). Refuse loudly rather than do either silently. *)
+      invalid_arg
+        "Task_worker.set_desired_domains: the shared pool is already started; \
+         this must be called during start-up, before any task is submitted."
+    else desired_domains := n
+
   let shutdown () =
     with_worker_state (fun () ->
         try
@@ -193,10 +221,12 @@ struct
               Hive.async_lwt (fun () -> Events.(emit shutdown_exit ())))
             (fun () ->
               Worker.shutdown_eio w ;
-              worker := make_worker ())
+              worker := make_worker () ;
+              Atomic.set pool_started false)
         with _ ->
           (* If forcing fails or wasn't built yet, just reset the lazy. *)
-          worker := make_worker ())
+          worker := make_worker () ;
+          Atomic.set pool_started false)
 
   let launch_task_and_wait_domains name on_request ?on_completion param domains
       =

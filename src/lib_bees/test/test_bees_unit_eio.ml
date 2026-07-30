@@ -337,7 +337,7 @@ let test_worker_contention () =
   let open Result_syntax in
   (* Scenario: hammer the shared task worker from many fibers at once to ensure
      contention doesn't break task execution or worker liveness. *)
-  let parallel_fibers = min 16 (max 4 (Task_worker.number_of_domains * 2)) in
+  let parallel_fibers = min 16 (max 4 (Task_worker.number_of_domains () * 2)) in
   let run_job payload =
     Task_worker.launch_task_and_wait
       "contention"
@@ -383,7 +383,7 @@ let test_worker_launch_race () =
     Alcotest.failf "task worker failure: %s" msg
   in
   let env = get_env () in
-  let concurrent_domains = max 4 (Task_worker.number_of_domains * 4) in
+  let concurrent_domains = max 4 (Task_worker.number_of_domains () * 4) in
   let requests_per_domain = 6 in
   let iterations = 5 in
   let run_job () =

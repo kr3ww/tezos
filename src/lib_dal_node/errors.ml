@@ -48,6 +48,7 @@ type error +=
       to_status : Types.header_status;
     }
   | Missing_configuration_file of {file : string}
+  | Invalid_task_worker_domains of string
 
 let () =
   register_error_kind
@@ -243,7 +244,21 @@ let () =
       Format.fprintf ppf "Configuration file %s is missing" file)
     Data_encoding.(obj1 (req "file" Data_encoding.string))
     (function Missing_configuration_file {file} -> Some file | _ -> None)
-    (fun file -> Missing_configuration_file {file})
+    (fun file -> Missing_configuration_file {file}) ;
+  register_error_kind
+    `Permanent
+    ~id:"dal.node.invalid_task_worker_domains"
+    ~title:"invalid task worker domain count"
+    ~description:
+      "The configured number of task worker domains could not be applied."
+    ~pp:(fun ppf msg ->
+      Format.fprintf
+        ppf
+        "Cannot apply the configured task_worker_domains: %s"
+        msg)
+    Data_encoding.(obj1 (req "reason" Data_encoding.string))
+    (function Invalid_task_worker_domains msg -> Some msg | _ -> None)
+    (fun msg -> Invalid_task_worker_domains msg)
 
 (** This part defines and handles more elaborate errors for the DAL node. *)
 

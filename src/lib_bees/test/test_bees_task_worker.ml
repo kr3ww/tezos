@@ -55,7 +55,7 @@ let tests_sleep =
       true
       (elapsed
        -. duration *. float_of_int n
-          /. float_of_int Task_worker.number_of_domains
+          /. float_of_int (Task_worker.number_of_domains ())
       <= acceptation_threshold) ;
     Lwt.return_ok ()
   in

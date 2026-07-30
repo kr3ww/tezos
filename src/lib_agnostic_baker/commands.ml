@@ -480,6 +480,10 @@ module Dal = struct
             ?disable_amplification:(Some disable_amplification)
             ?banned_addrs
             ?batching_configuration
+              (* The baker does not expose this DAL option on its own
+                 command line; it stays settable through the DAL node's
+                 configuration file. *)
+            ?task_worker_domains:None
             ())
     in
     let config_init =

@@ -121,6 +121,9 @@ module Term : sig
 
   val publish_slots_regularly_arg :
     Configuration_file.publish_slots_regularly arg
+
+  (** Number of domains the shared task worker pool uses for CPU-bound work. *)
+  val task_worker_domains_arg : int arg
 end
 
 (** {2 Command-line subcommands} *)
@@ -157,6 +160,7 @@ module Action : sig
     ?ignore_topics:Signature.public_key_hash list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
     ?publish_slots_regularly:Configuration_file.publish_slots_regularly ->
+    ?task_worker_domains:int ->
     ?ignore_l1_history_check:bool ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
@@ -186,6 +190,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?task_worker_domains:int ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
@@ -214,6 +219,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?task_worker_domains:int ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
@@ -242,6 +248,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?task_worker_domains:int ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
