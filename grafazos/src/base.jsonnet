@@ -20,6 +20,7 @@
 
 local grafonnet = import 'github.com/grafana/grafonnet/gen/grafonnet-latest/main.libsonnet';
 local variableQuery = grafonnet.dashboard.variable.query;
+local variableDatasource = grafonnet.dashboard.variable.datasource;
 local panel = grafonnet.panel;
 local stat = panel.stat;
 local table = panel.table;
@@ -38,6 +39,9 @@ local logs = panel.logs;
 
   logs_label: std.extVar('logs_label'),
 
+  // Datasource selection option (default: false, keeps backward compatibility)
+  enable_datasource_selection: std.extVar('datasource_selection') == 'true',
+
   slot_index_instance_query: '{' + std.extVar('node_instance_label') + '="$node_instance", slot_index=~"$slot_index"}',
 
   pkh_instance_query: '{' + std.extVar('node_instance_label') + '="$node_instance", pkh=~"$pkh"}',
@@ -50,7 +54,8 @@ local logs = panel.logs;
   prometheus(q, legendFormat='', namespace=self.namespace):
     local withLegendFormat = if legendFormat != ''
     then query.prometheus.withLegendFormat(legendFormat) else {};
-    grafonnet.query.prometheus.new('Prometheus', namespace + '_' + q + self.node_instance_query)
+    local datasource = if self.enable_datasource_selection then '$prometheus_datasource' else 'Prometheus';
+    grafonnet.query.prometheus.new(datasource, namespace + '_' + q + self.node_instance_query)
     + withLegendFormat,
 
   // Stat panel helpers
@@ -186,23 +191,51 @@ local logs = panel.logs;
 
   // Variables
   nodeInstance:
-    variableQuery.new(
-      name='node_instance',
-      query='label_values(octez_version,' + std.extVar('node_instance_label') + ')',
-    )
-    + variableQuery.generalOptions.withLabel('Node Instance')
-    + variableQuery.refresh.onLoad()
-    + variableQuery.withDatasource('prometheus', 'Prometheus'),
+    local datasource = if self.enable_datasource_selection then '$prometheus_datasource' else 'Prometheus';
+    local query = if self.enable_datasource_selection then
+      'label_values(octez_version{' + std.extVar('node_instance_label') + '=~".+"}, ' + std.extVar('node_instance_label') + ')'
+    else
+      'label_values(octez_version,' + std.extVar('node_instance_label') + ')';
+    local regex = '';
+    local base_var = variableQuery.new(
+                       name='node_instance',
+                       query=query,
+                     )
+                     + variableQuery.generalOptions.withLabel('Node Instance')
+                     + variableQuery.refresh.onLoad()
+                     + variableQuery.withDatasource('prometheus', datasource);
+    local with_regex = if self.enable_datasource_selection then
+      base_var + variableQuery.withRegex(regex)
+    else
+      base_var;
+    if self.enable_datasource_selection then
+      with_regex { refresh: 'on variable change' }
+    else
+      with_regex,
 
   // To be removed once the DAL-node expose octez-version metric
   nodeInstanceDal:
-    variableQuery.new(
-      name='node_instance',
-      query='label_values(dal_node_new_layer1_head,' + std.extVar('node_instance_label') + ')',
-    )
-    + variableQuery.generalOptions.withLabel('Node Instance')
-    + variableQuery.refresh.onLoad()
-    + variableQuery.withDatasource('prometheus', 'Prometheus'),
+    local datasource = if self.enable_datasource_selection then '$prometheus_datasource' else 'Prometheus';
+    local query = if self.enable_datasource_selection then
+      'label_values(dal_node_new_layer1_head{' + std.extVar('node_instance_label') + '=~".+"}, ' + std.extVar('node_instance_label') + ')'
+    else
+      'label_values(dal_node_new_layer1_head,' + std.extVar('node_instance_label') + ')';
+    local regex = '';
+    local base_var = variableQuery.new(
+                       name='node_instance',
+                       query=query,
+                     )
+                     + variableQuery.generalOptions.withLabel('Node Instance')
+                     + variableQuery.refresh.onLoad()
+                     + variableQuery.withDatasource('prometheus', datasource);
+    local with_regex = if self.enable_datasource_selection then
+      base_var + variableQuery.withRegex(regex)
+    else
+      base_var;
+    if self.enable_datasource_selection then
+      with_regex { refresh: 'on variable change' }
+    else
+      with_regex,
 
   slotIndex:
     variableQuery.new(
@@ -239,5 +272,28 @@ local logs = panel.logs;
     + variableQuery.selectionOptions.withMulti(true)
     + variableQuery.refresh.onLoad()
     + variableQuery.withDatasource('prometheus', 'Prometheus'),
+
+  // Datasource variable for Prometheus datasources
+  prometheusDatasource:
+    variableDatasource.new(
+      name='prometheus_datasource',
+      type='prometheus',
+    )
+    + variableDatasource.generalOptions.withLabel('Prometheus Datasource')
+    + variableDatasource.generalOptions.withDescription('Select a Prometheus datasource to query'),
+
+  // Helper function to get the standard variables based on configuration
+  standardVariables:
+    if self.enable_datasource_selection then
+      [self.prometheusDatasource, self.nodeInstance]
+    else
+      [self.nodeInstance],
+
+  // Helper function for DAL dashboards that use nodeInstanceDal
+  standardVariablesDAL:
+    if self.enable_datasource_selection then
+      [self.prometheusDatasource, self.nodeInstanceDal, self.slotIndex, self.pkh, self.peer]
+    else
+      [self.nodeInstanceDal, self.slotIndex, self.pkh, self.peer],
 
 }
