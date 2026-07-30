@@ -1,4 +1,4 @@
-all: basic logs full compact dal-basic profiling tezt_cloud-layer1
+all: basic logs full compact dal-basic profiling tezt_cloud-layer1 evm-nodes
 
 NODE_INSTANCE_LABEL ?= instance
 LOGS_LABEL ?= job
@@ -43,3 +43,5 @@ dal-basic: dal/dal-basic.jsonnet
 profiling: octez-profiling.jsonnet
 
 tezt_cloud-layer1: tezt_cloud-layer1.jsonnet
+
+evm-nodes: evm/octez-evm-nodes.jsonnet
