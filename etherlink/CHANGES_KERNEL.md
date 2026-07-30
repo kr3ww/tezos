@@ -32,6 +32,14 @@
   before it allocates. Together with the copy-on-write walk above, such a
   contract now fails with a bounded out-of-gas error instead of aborting the
   kernel (!22603).
+- Michelson runtime: new `tezosx_run_code` node entrypoint. It runs an
+  arbitrary Michelson script against the current state without originating
+  it — script, storage, parameter and the step constants (`self`, `sender`,
+  `payer`, `amount`, `balance`, `now`, `level`, `chain_id`) are all inputs.
+  This is the primitive the EVM node builds the `run_script_view` RPC on,
+  by synthesizing the same viewer script L1 does, and the one `run_code` /
+  `trace_code` / the TZIP-4 `run_view` will use. Read-only: emitted
+  operations are discarded and nothing is committed. (!22625)
 - Michelson runtime: `CONCAT` now rejects a result larger than the maximum
   allocatable size with a bounded `Overflow` error, instead of aborting the
   kernel with a capacity-overflow panic (!22534).

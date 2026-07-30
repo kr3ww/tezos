@@ -1838,6 +1838,229 @@ pub fn get_enshrined_contract_views(
     }
 }
 
+/// Render a MIR error (or value) into a [`RunCodeError::Execution`]
+/// message under the same byte cap the rest of the runtime applies.
+///
+/// A Michelson value is tiny in memory but can expand exponentially when
+/// printed: `DUP; PAIR` builds a shared-pointer DAG for `O(K)` gas whose
+/// unfolded render is `2^K` nodes (see [`mir::bounded_fmt`]).
+/// `InterpretError::FailedWith` carries such a value live, and `TcError`
+/// embeds a `Type`, so *every* sink that stringifies one must go through
+/// the cap — the string is built in full before any per-byte gas charge
+/// could observe it. This backs an unauthenticated, free RPC, so an
+/// uncapped render here is a cheaper OOM than the on-chain vector
+/// [`mir::bounded_fmt`] was written to close.
+///
+/// Mirrors [`bounded_tc_error`] and the cross-runtime view path
+/// (`tezosx-tezos-runtime/src/view.rs`).
+fn bounded_render<T: std::fmt::Debug + ?Sized>(value: &T) -> String {
+    mir::bounded_fmt::debug_bounded(
+        value,
+        mir::bounded_fmt::MAX_INTERPRET_ERROR_RENDER_BYTES,
+    )
+}
+
+/// Inputs of [`run_code`]: run an arbitrary Michelson script against the
+/// current state, without originating it.
+///
+/// This is the general primitive the L1 plugin gets for free by having
+/// `Script_interpreter.execute` in-process. It backs the node-side
+/// `run_script_view` (which synthesises L1's viewer script and runs it
+/// here) and is shaped to also carry `run_code` / `trace_code` /
+/// TZIP-4 `run_view` later.
+pub struct RunCodeParams {
+    /// Micheline-encoded toplevel script (`parameter` / `storage` / `code`).
+    pub script: Vec<u8>,
+    /// Micheline-encoded initial storage.
+    pub storage: Vec<u8>,
+    /// Micheline-encoded parameter.
+    pub input: Vec<u8>,
+    /// Entrypoint to call.
+    pub entrypoint: Entrypoint,
+    /// Value of `SELF_ADDRESS`, and the account whose balance backs
+    /// `BALANCE` when [`balance`](Self::balance) is absent.
+    pub self_address: ContractKt1Hash,
+    /// Value of `SENDER`. Defaults to `self_address`.
+    pub sender: Option<AddressHash>,
+    /// Value of `SOURCE`. Defaults to the null implicit account.
+    pub payer: Option<mir::ast::PublicKeyHash>,
+    /// Value of `AMOUNT`, in mutez.
+    pub amount: u64,
+    /// Value of `BALANCE`, in mutez. Defaults to `self_address`'s.
+    pub balance: Option<u64>,
+    /// Gas budget, in milligas.
+    pub milligas: u64,
+    pub chain_id: tezos_crypto_rs::hash::ChainId,
+    pub level: tezos_tezlink::enc_wrappers::BlockNumber,
+    pub now: tezos_smart_rollup::types::Timestamp,
+}
+
+/// Output of [`run_code`].
+pub struct RunCodeOutput {
+    /// The resulting storage, Micheline-encoded in the optimized-legacy
+    /// representation.
+    pub storage: Vec<u8>,
+}
+
+/// Why a [`run_code`] call did not produce a result.
+#[derive(Debug, thiserror::Error)]
+pub enum RunCodeError {
+    /// The script, storage or parameter is ill-typed, or execution
+    /// failed (`FAILWITH`, out of gas, ...). A user-level error.
+    #[error("{0}")]
+    Execution(String),
+    /// Durable-storage failure. Infrastructure, not a script failure.
+    #[error("{0}")]
+    Host(String),
+}
+
+/// Run a Michelson script against the current state without originating
+/// it, and return its resulting storage.
+///
+/// Nothing is committed: the node runs this against a throw-away state
+/// snapshot, and any operations the script emits are discarded — this
+/// primitive answers "what would the storage become", not "apply it".
+pub fn run_code<Host: StorageV1, R: Registry>(
+    host: &mut Host,
+    registry: &R,
+    journal: &mut TezosXJournal,
+    params: &RunCodeParams,
+) -> Result<RunCodeOutput, RunCodeError> {
+    // Declared first so it outlives every `Micheline` borrowed from its
+    // arena, including the ones held by `ctx` below.
+    let parser = Parser::new();
+    let arena = &parser.arena;
+
+    let host_err = |e: tezos_storage::error::Error| RunCodeError::Host(e.to_string());
+    let exec_err = |e: &(dyn std::fmt::Debug)| RunCodeError::Execution(bounded_render(e));
+
+    let account = context::originated_from_kt1(&params.self_address).map_err(host_err)?;
+
+    let mut operation_gas = TezlinkOperationGas::start_milligas(params.milligas)
+        .map_err(|e| RunCodeError::Execution(e.to_string()))?;
+
+    let balance = match params.balance {
+        Some(balance) => balance,
+        None => account
+            .balance(host)
+            .map_err(host_err)?
+            .0
+            .try_into()
+            .map_err(|_| {
+                RunCodeError::Execution("Contract balance overflows u64".to_string())
+            })?,
+    };
+    let balance: i64 = balance
+        .try_into()
+        .map_err(|_| RunCodeError::Execution("Balance overflows i64".to_string()))?;
+    let amount: i64 = params
+        .amount
+        .try_into()
+        .map_err(|_| RunCodeError::Execution("Amount overflows i64".to_string()))?;
+
+    let payer_pkh =
+        params
+            .payer
+            .clone()
+            .unwrap_or_else(|| match AddressHash::default() {
+                AddressHash::Implicit(pkh) => pkh,
+                other => unreachable!("default AddressHash is implicit, got {other:?}"),
+            });
+    let payer_account =
+        context::implicit_from_public_key_hash(&payer_pkh).map_err(host_err)?;
+
+    let self_address = AddressHash::Kt1(params.self_address.clone());
+    let sender = params
+        .sender
+        .clone()
+        .unwrap_or_else(|| self_address.clone());
+    let contract_account = account_storage::TezosOriginatedAccount {
+        path: account.path().clone(),
+        kt1: account.kt1().clone(),
+    };
+
+    let mut next_temporary_id = BigMapId { value: (-1).into() };
+    let mut counter = 0u128;
+
+    let mut tc_ctx = TcCtx {
+        host,
+        operation_gas: &mut operation_gas,
+        big_map_diff: BTreeMap::new(),
+        interpret_context: InterpretContext::new(),
+        next_temporary_id: &mut next_temporary_id,
+    };
+    let mut operation_ctx = OperationCtx {
+        source: &payer_account,
+        counter: &mut counter,
+        applied_counters: BTreeSet::new(),
+        level: &params.level,
+        now: &params.now,
+        chain_id: &params.chain_id,
+        source_public_key: &[],
+        crac_chain_depth: 0,
+        crac_origin: None,
+        delegated_storage_cost: 0,
+    };
+    let mut ctx = Ctx {
+        tc_ctx: &mut tc_ctx,
+        exec_ctx: ExecCtx {
+            sender,
+            amount,
+            self_address,
+            balance,
+            contract_account,
+        },
+        operation_ctx: &mut operation_ctx,
+        journal,
+        registry,
+        address_registry_diff: Vec::new(),
+    };
+
+    let decode = |bytes: &[u8], what: &'static str, gas: &mut Gas| {
+        Micheline::decode_raw(arena, bytes, gas)
+            .map_err(|_: OutOfGas| {
+                RunCodeError::Execution(format!("Gas exhausted decoding the {what}"))
+            })?
+            .map_err(|e| RunCodeError::Execution(bounded_render(&e)))
+    };
+    let script_micheline = decode(&params.script, "script", ctx.gas())?;
+    let storage_micheline = decode(&params.storage, "storage", ctx.gas())?;
+    let parameter = decode(&params.input, "parameter", ctx.gas())?;
+
+    let script = script_micheline
+        .split_script()
+        .map_err(|e| exec_err(&e))?
+        // `typecheck_views: false` matches the runtime re-typecheck path;
+        // embedded child-script views are validated at origination.
+        .typecheck_script(ctx.gas(), true, false)
+        .map_err(|e| exec_err(&e))?;
+
+    // The parameter comes from an untrusted caller, so forged big-map ids
+    // are rejected exactly as an external call would reject them.
+    let (_operations, storage) = script
+        .interpret(
+            &mut ctx,
+            arena,
+            parameter,
+            &params.entrypoint,
+            &storage_micheline,
+            AllowForgedLazyStorageId::No,
+        )
+        .map_err(|e| exec_err(&e))?;
+
+    let gas = ctx.gas();
+    // `interpret` hands the storage back behind an `Rc`; unparsing takes
+    // it by value.
+    let storage = TypedValue::unwrap_rc(storage)
+        .into_micheline_optimized_legacy(arena, gas)
+        .map_err(|_: OutOfGas| RunCodeError::Execution("Gas exhausted".to_string()))?
+        .encode(gas)
+        .map_err(|_: OutOfGas| RunCodeError::Execution("Gas exhausted".to_string()))?
+        .map_err(|e| RunCodeError::Execution(bounded_render(&e)))?;
+
+    Ok(RunCodeOutput { storage })
+}
+
 // Handles manager transfer operations.
 #[allow(clippy::too_many_arguments)]
 fn transfer_external<'a, Host>(

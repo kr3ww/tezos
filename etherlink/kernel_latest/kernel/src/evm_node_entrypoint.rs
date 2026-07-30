@@ -33,8 +33,9 @@ use tezos_crypto_rs::hash::OperationHash;
 use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::{
     rlp_helpers::{
-        append_option_canonical, decode_field, decode_field_bool, decode_tx_hash, next,
-        FromRlpBytes,
+        append_option_canonical, check_list, decode_field, decode_field_bool,
+        decode_field_u64_le, decode_option_canonical, decode_option_u64_le,
+        decode_tx_hash, next, FromRlpBytes,
     },
     transaction::TransactionHash,
 };
@@ -59,6 +60,11 @@ pub(crate) const TEZOSX_ENTRYPOINTS_INPUT_KEY: Key =
     Key::from_static(b"/tezosx_entrypoints/input");
 pub(crate) const TEZOSX_ENTRYPOINTS_RESULT_KEY: Key =
     Key::from_static(b"/tezosx_entrypoints/result");
+
+pub(crate) const TEZOSX_RUN_CODE_INPUT_KEY: Key =
+    Key::from_static(b"/tezosx_run_code/input");
+pub(crate) const TEZOSX_RUN_CODE_RESULT_KEY: Key =
+    Key::from_static(b"/tezosx_run_code/result");
 
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
@@ -548,6 +554,287 @@ where
         &input,
         &TEZOSX_ENTRYPOINTS_RESULT_KEY,
     );
+}
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn tezosx_run_code() {
+    let mut sdk_host = unsafe { RollupHost::new() };
+    tezosx_run_code_fn(&mut sdk_host);
+}
+
+/// Error codes carried by a failed `run_code` result. The node maps them
+/// back onto its own error kinds.
+const RUN_CODE_ERR_EXECUTION: u8 = 2;
+/// Durable-storage / host failure: transient infrastructure, not a
+/// deterministic Michelson-level failure. Kept distinct so a client
+/// retrying on infra errors does not treat it as a script rejection.
+const RUN_CODE_ERR_HOST: u8 = 4;
+
+/// Decoded form of the `run_code` RLP input.
+#[cfg_attr(test, derive(Debug))]
+struct RunCodeInput {
+    script: Vec<u8>,
+    storage: Vec<u8>,
+    input: Vec<u8>,
+    entrypoint: String,
+    chain_id: tezos_crypto_rs::hash::ChainId,
+    self_address: tezos_crypto_rs::hash::ContractKt1Hash,
+    sender: Option<mir::ast::AddressHash>,
+    payer: Option<mir::ast::PublicKeyHash>,
+    amount: u64,
+    balance: Option<u64>,
+    /// Gas limit in *gas units* (as on L1), not milligas.
+    gas: Option<u64>,
+    now: Option<i64>,
+    level: Option<u32>,
+}
+
+/// Decode the `run_code` RLP input.
+///
+/// A 13-element list: `script`, `storage`, `input`, `entrypoint`,
+/// `chain_id`, `self` (binary `Contract`, must be a KT1), `amount`
+/// (u64 LE), then the canonical options `sender`, `payer`, `balance`,
+/// `gas`, `now`, `level`.
+fn decode_run_code_input(payload: &[u8]) -> Result<RunCodeInput, String> {
+    let rlp = Rlp::new(payload);
+    check_list(&rlp, 13).map_err(|err| format!("{err:?}"))?;
+    let mut it = rlp.iter();
+    let field = |it: &mut rlp::RlpIterator<'_, '_>, name: &'static str| {
+        next(it).and_then(|f| decode_field::<Vec<u8>>(&f, name))
+    };
+    let opt = |it: &mut rlp::RlpIterator<'_, '_>, name: &'static str| {
+        next(it).and_then(|f| decode_option_canonical(&f, name, decode_field::<Vec<u8>>))
+    };
+    let err = |name: &str, e: rlp::DecoderError| format!("invalid `{name}`: {e:?}");
+
+    let script = field(&mut it, "script").map_err(|e| err("script", e))?;
+    let storage = field(&mut it, "storage").map_err(|e| err("storage", e))?;
+    let input = field(&mut it, "input").map_err(|e| err("input", e))?;
+    let entrypoint = String::from_utf8(
+        field(&mut it, "entrypoint").map_err(|e| err("entrypoint", e))?,
+    )
+    .map_err(|e| format!("`entrypoint` is not valid UTF-8: {e}"))?;
+
+    let chain_id_bytes: [u8; 4] = field(&mut it, "chain_id")
+        .map_err(|e| err("chain_id", e))?
+        .try_into()
+        .map_err(|_| "`chain_id` must be 4 bytes".to_string())?;
+    let chain_id = tezos_crypto_rs::hash::ChainId::from(chain_id_bytes);
+
+    let self_bytes = field(&mut it, "self").map_err(|e| err("self", e))?;
+    let self_address = match mir::ast::AddressHash::try_from(self_bytes.as_slice()) {
+        Ok(mir::ast::AddressHash::Kt1(kt1)) => kt1,
+        Ok(other) => return Err(format!("`self` must be a KT1, got {other:?}")),
+        Err(e) => return Err(format!("invalid `self`: {e:?}")),
+    };
+
+    let amount = next(&mut it)
+        .and_then(|f| decode_field_u64_le(&f, "amount"))
+        .map_err(|e| err("amount", e))?;
+
+    let sender = match opt(&mut it, "sender").map_err(|e| err("sender", e))? {
+        None => None,
+        Some(bytes) => match mir::ast::AddressHash::try_from(bytes.as_slice()) {
+            Ok(address) => Some(address),
+            Err(e) => return Err(format!("invalid `sender`: {e:?}")),
+        },
+    };
+    let payer = match opt(&mut it, "payer").map_err(|e| err("payer", e))? {
+        None => None,
+        Some(bytes) => match mir::ast::AddressHash::try_from(bytes.as_slice()) {
+            Ok(mir::ast::AddressHash::Implicit(pkh)) => Some(pkh),
+            Ok(other) => return Err(format!("`payer` must be implicit, got {other:?}")),
+            Err(e) => return Err(format!("invalid `payer`: {e:?}")),
+        },
+    };
+    let balance = next(&mut it)
+        .and_then(|f| decode_option_u64_le(&f, "balance"))
+        .map_err(|e| err("balance", e))?;
+    let gas = next(&mut it)
+        .and_then(|f| decode_option_u64_le(&f, "gas"))
+        .map_err(|e| err("gas", e))?;
+    let now = match opt(&mut it, "now").map_err(|e| err("now", e))? {
+        None => None,
+        Some(bytes) => {
+            let bytes: [u8; 8] = bytes
+                .try_into()
+                .map_err(|_| "`now` must be 8 bytes".to_string())?;
+            Some(i64::from_le_bytes(bytes))
+        }
+    };
+    let level = match opt(&mut it, "level").map_err(|e| err("level", e))? {
+        None => None,
+        Some(bytes) => {
+            let bytes: [u8; 4] = bytes
+                .try_into()
+                .map_err(|_| "`level` must be 4 bytes".to_string())?;
+            Some(u32::from_le_bytes(bytes))
+        }
+    };
+
+    Ok(RunCodeInput {
+        script,
+        storage,
+        input,
+        entrypoint,
+        chain_id,
+        self_address,
+        amount,
+        sender,
+        payer,
+        balance,
+        gas,
+        now,
+        level,
+    })
+}
+
+/// Serialize a `run_code` outcome, in the same tagged shape as
+/// [`encode_run_script_view_result`]: `List [tag; payload]`, tag `1`
+/// (Ok) carrying `List [storage_bytes]`, tag `2` (Error) carrying
+/// `List [[error_code]; message_bytes]`.
+fn encode_run_code_result(
+    result: Result<tezos_execution::RunCodeOutput, (u8, String)>,
+) -> Vec<u8> {
+    let mut stream = RlpStream::new_list(2);
+    match result {
+        Ok(output) => {
+            stream.append(&vec![1u8]);
+            stream.begin_list(1);
+            stream.append(&output.storage);
+        }
+        Err((code, message)) => {
+            stream.append(&vec![2u8]);
+            stream.begin_list(2);
+            stream.append(&vec![code]);
+            stream.append(&message.into_bytes());
+        }
+    }
+    stream.out().to_vec()
+}
+
+/// Run an arbitrary Michelson script against the current state without
+/// originating it — the general primitive the node builds
+/// `run_script_view` (and later `run_code` / `trace_code`) on top of.
+///
+/// Read-only: the node runs it against a throw-away state snapshot and
+/// the script's emitted operations are discarded.
+#[allow(dead_code)]
+pub fn tezosx_run_code_fn<Host>(host: &mut Host)
+where
+    Host: StorageV1 + CoreStorage,
+{
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let mut base = match crate::storage::load_base_keyspace(&mut host) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Error loading the `/base` keyspace: {:?}", err);
+            return;
+        }
+    };
+    let payload = match base.get(&TEZOSX_RUN_CODE_INPUT_KEY) {
+        Some(bytes) => bytes,
+        None => {
+            log!(Error, "Tezos X run_code input not found");
+            return;
+        }
+    };
+    let result = run_code_from_input(&mut host, &base, &payload);
+    if let Err(err) =
+        base.set(&TEZOSX_RUN_CODE_RESULT_KEY, encode_run_code_result(result))
+    {
+        log!(Error, "Error writing Tezos X run_code result: {:?}", err);
+    }
+}
+
+/// Decode the input, build the block environment, and run the script.
+fn run_code_from_input<Host, R>(
+    host: &mut KernelHost<R, Host>,
+    base: &impl KeySpace,
+    payload: &[u8],
+) -> Result<tezos_execution::RunCodeOutput, (u8, String)>
+where
+    R: StorageV1,
+    Host: std::borrow::BorrowMut<R> + std::borrow::Borrow<R>,
+{
+    use tezos_execution::{RunCodeError, RunCodeParams, TezlinkOperationGas};
+
+    let execution_err = |msg: String| (RUN_CODE_ERR_EXECUTION, msg);
+    let input = decode_run_code_input(payload).map_err(execution_err)?;
+
+    let chain_config = fetch_tezosx_configuration(host, base);
+    let blueprint_header = read_current_blueprint_header(base).map_err(|err| {
+        execution_err(format!("cannot read the blueprint header: {err:?}"))
+    })?;
+
+    let now = tezos_smart_rollup::types::Timestamp::from(
+        input
+            .now
+            .unwrap_or_else(|| blueprint_header.timestamp.as_u64() as i64),
+    );
+    let level = tezos_tezlink::enc_wrappers::BlockNumber {
+        block_number: input
+            .level
+            .unwrap_or_else(|| blueprint_header.number.low_u32()),
+    };
+    let milligas = match input.gas {
+        None => TezlinkOperationGas::MAX_LIMIT,
+        Some(gas) => gas.saturating_mul(1000).min(TezlinkOperationGas::MAX_LIMIT),
+    };
+    let entrypoint = mir::ast::Entrypoint::try_from(input.entrypoint.as_str())
+        .map_err(|e| execution_err(format!("invalid `entrypoint`: {e:?}")))?;
+
+    let params = RunCodeParams {
+        script: input.script,
+        storage: input.storage,
+        input: input.input,
+        entrypoint,
+        self_address: input.self_address,
+        sender: input.sender,
+        payer: input.payer,
+        amount: input.amount,
+        balance: input.balance,
+        milligas,
+        chain_id: input.chain_id,
+        level,
+        now,
+    };
+
+    let registry = chain_config.init_registry();
+    let block_in_progress = bip_from_blueprint(
+        &*host,
+        &chain_config,
+        blueprint_header.number,
+        H256::zero(),
+        H256::zero(),
+        Blueprint {
+            transactions: vec![],
+            timestamp: blueprint_header.timestamp,
+        },
+    );
+    let block_constants = chain_config
+        .constants(host, &block_in_progress, U256::zero(), H160::zero())
+        .map_err(|err| execution_err(format!("cannot build block constants: {err:?}")))?;
+    let crac_id = tezosx_journal::CracId::new(0, 0);
+    let operation_hash = tezosx_journal::TezosXJournal::synthetic_operation_hash(
+        &crac_id,
+        chain_config.get_evm_chain_id().low_u64(),
+        block_in_progress.number.low_u64(),
+    );
+    let mut journal = tezosx_journal::TezosXJournal::new(
+        crac_id,
+        operation_hash,
+        block_constants.evm_runtime_block_constants.clone(),
+    );
+
+    tezos_execution::run_code(host, &registry, &mut journal, &params).map_err(|err| {
+        let code = match err {
+            RunCodeError::Execution(_) => RUN_CODE_ERR_EXECUTION,
+            RunCodeError::Host(_) => RUN_CODE_ERR_HOST,
+        };
+        (code, err.to_string())
+    })
 }
 
 /// Query the entrypoints and synthetic views of a contract and write
@@ -1049,6 +1336,172 @@ mod tests {
         assert!(entries.contains_key("approve"));
         // ERC-20 wrapper has no synthetic views.
         assert!(views.is_empty(), "ERC-20 wrapper has no synthetic views");
+    }
+
+    /// The node builds this input with OCaml's `Rlp` module
+    /// (`Run_code.encode_input` in `tezos_backend.ml`); the shapes below
+    /// mirror it field for field. A drift on either side turns every
+    /// `run_code` call into a decode error, so pin the encoding here.
+    mod run_code_input {
+        use super::super::decode_run_code_input;
+        use mir::ast::ByteReprTrait;
+        use rlp::RlpStream;
+
+        const KT1: &str = "KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye";
+        const KT1_SENDER: &str = "KT1Lc9a9E7vqt6XYtkUbrErDGLQ55HztXV5N";
+        const TZ1: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
+
+        fn contract_bytes(b58: &str) -> Vec<u8> {
+            mir::ast::AddressHash::try_from(b58)
+                .expect("valid address")
+                .to_bytes_vec()
+        }
+
+        fn none() -> Vec<u8> {
+            RlpStream::new_list(0).out().to_vec()
+        }
+
+        fn some(payload: &[u8]) -> Vec<u8> {
+            let mut s = RlpStream::new_list(1);
+            s.append(&payload.to_vec());
+            s.out().to_vec()
+        }
+
+        /// The six required fields, then `amount`; options are appended
+        /// by the caller.
+        fn head(self_b58: &str, payer: Option<&str>) -> RlpStream {
+            let mut s = RlpStream::new_list(13);
+            s.append(&vec![0x02u8]); // script
+            s.append(&vec![0x03u8]); // storage
+            s.append(&vec![0x00u8, 0x07]); // parameter: Micheline `int 7`
+            s.append(&b"default".to_vec());
+            s.append(&vec![0xf3u8, 0xd4, 0x8b, 0x2a]);
+            s.append(&contract_bytes(self_b58));
+            s.append(&7u64.to_le_bytes().to_vec()); // amount
+            let _ = payer;
+            s
+        }
+
+        #[test]
+        fn decodes_every_field() {
+            let mut s = head(KT1, None);
+            s.append_raw(&some(&contract_bytes(KT1_SENDER)), 1);
+            s.append_raw(&some(&contract_bytes(TZ1)), 1);
+            s.append_raw(&some(&99u64.to_le_bytes()), 1);
+            s.append_raw(&some(&1234u64.to_le_bytes()), 1);
+            s.append_raw(&some(&(-5i64).to_le_bytes()), 1);
+            s.append_raw(&some(&42u32.to_le_bytes()), 1);
+            let decoded = decode_run_code_input(&s.out()).expect("decodes");
+            assert_eq!(decoded.script, vec![0x02]);
+            assert_eq!(decoded.storage, vec![0x03]);
+            assert_eq!(decoded.input, vec![0x00, 0x07]);
+            assert_eq!(decoded.entrypoint, "default");
+            assert_eq!(decoded.chain_id.as_ref(), &[0xf3, 0xd4, 0x8b, 0x2a]);
+            assert_eq!(decoded.self_address.to_string(), KT1);
+            assert_eq!(decoded.amount, 7);
+            assert_eq!(
+                decoded.sender,
+                Some(mir::ast::AddressHash::try_from(KT1_SENDER).expect("valid"))
+            );
+            assert_eq!(
+                decoded.payer.map(|pkh| pkh.to_string()),
+                Some(TZ1.to_string())
+            );
+            assert_eq!(decoded.balance, Some(99));
+            assert_eq!(decoded.gas, Some(1234));
+            assert_eq!(decoded.now, Some(-5));
+            assert_eq!(decoded.level, Some(42));
+        }
+
+        /// Absent options must decode to `None`, not to a zero value:
+        /// `now`/`level` fall back to the block's own values, and a `0`
+        /// there would silently run at the epoch / level 0. `balance`
+        /// falls back to the contract's real balance.
+        #[test]
+        fn decodes_absent_options_as_none() {
+            let mut s = head(KT1, None);
+            for _ in 0..6 {
+                s.append_raw(&none(), 1);
+            }
+            let decoded = decode_run_code_input(&s.out()).expect("decodes");
+            assert!(decoded.sender.is_none());
+            assert!(decoded.payer.is_none());
+            assert_eq!(decoded.balance, None);
+            assert_eq!(decoded.gas, None);
+            assert_eq!(decoded.now, None);
+            assert_eq!(decoded.level, None);
+        }
+
+        #[test]
+        fn rejects_implicit_self() {
+            let mut s = head(TZ1, None);
+            for _ in 0..6 {
+                s.append_raw(&none(), 1);
+            }
+            let err = decode_run_code_input(&s.out())
+                .expect_err("an implicit account cannot be `self`");
+            assert!(err.contains("must be a KT1"), "unexpected error: {err}");
+        }
+
+        #[test]
+        fn rejects_originated_payer() {
+            let mut s = head(KT1, None);
+            s.append_raw(&none(), 1);
+            s.append_raw(&some(&contract_bytes(KT1)), 1);
+            for _ in 0..4 {
+                s.append_raw(&none(), 1);
+            }
+            let err =
+                decode_run_code_input(&s.out()).expect_err("payer must be implicit");
+            assert!(err.contains("must be implicit"), "unexpected error: {err}");
+        }
+
+        #[test]
+        fn rejects_wrong_arity() {
+            let mut s = RlpStream::new_list(2);
+            s.append(&vec![0x02u8]);
+            s.append(&vec![0x03u8]);
+            decode_run_code_input(&s.out())
+                .expect_err("a truncated input must not decode");
+        }
+    }
+
+    /// The node decodes this with `Rlp.decode_result`, which keys on a
+    /// one-byte tag (1 = Ok, 2 = Error). Pin both shapes.
+    mod run_code_result {
+        use super::super::{encode_run_code_result, RUN_CODE_ERR_HOST};
+        use tezos_execution::RunCodeOutput;
+
+        #[test]
+        fn encodes_success() {
+            let encoded = encode_run_code_result(Ok(RunCodeOutput {
+                storage: vec![0x00, 0x0c],
+            }));
+            let rlp = rlp::Rlp::new(&encoded);
+            assert_eq!(rlp.item_count().expect("list"), 2);
+            let tag: Vec<u8> = rlp.at(0).expect("tag").as_val().expect("tag val");
+            assert_eq!(tag, vec![1u8]);
+            let payload = rlp.at(1).expect("payload");
+            assert_eq!(payload.item_count().expect("payload list"), 1);
+            let storage: Vec<u8> = payload.at(0).expect("storage").as_val().expect("val");
+            assert_eq!(storage, vec![0x00, 0x0c]);
+        }
+
+        #[test]
+        fn encodes_error_with_its_code() {
+            let encoded = encode_run_code_result(Err((
+                RUN_CODE_ERR_HOST,
+                "storage unreadable".to_string(),
+            )));
+            let rlp = rlp::Rlp::new(&encoded);
+            let tag: Vec<u8> = rlp.at(0).expect("tag").as_val().expect("tag val");
+            assert_eq!(tag, vec![2u8]);
+            let payload = rlp.at(1).expect("payload");
+            let code: Vec<u8> = payload.at(0).expect("code").as_val().expect("val");
+            let message: Vec<u8> = payload.at(1).expect("message").as_val().expect("val");
+            assert_eq!(code, vec![RUN_CODE_ERR_HOST]);
+            assert_eq!(message, b"storage unreadable".to_vec());
+        }
     }
 
     #[test]
