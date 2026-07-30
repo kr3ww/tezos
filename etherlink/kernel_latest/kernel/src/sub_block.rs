@@ -15,7 +15,7 @@ use crate::{
     block_storage,
     chains::{
         TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig,
-        TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH,
     },
     configuration::{fetch_configuration, fetch_tezosx_configuration},
     error::{Error, StorageError},
@@ -275,7 +275,7 @@ where
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
                 tezos_parent_hash: crate::block_storage::read_current_hash(
                     &safe_host,
-                    &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
+                    &TEZ_SAFE_STORAGE_ROOT_PATH,
                 )
                 .unwrap_or_else(|_| {
                     H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
@@ -309,6 +309,13 @@ where
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
+            if config.is_tezos_runtime_enabled(block_in_progress.number) {
+                block_storage::store_current_operations_receipts(
+                    &mut safe_host,
+                    &TEZ_SAFE_STORAGE_ROOT_PATH,
+                    &block_in_progress.cumulative_tezos_operation_receipts,
+                )?;
+            }
             Ok(())
         }
     }
