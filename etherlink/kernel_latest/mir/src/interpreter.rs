@@ -2745,11 +2745,9 @@ fn interpret_one<'a>(
         I::Cons => {
             ctx.gas().consume(interpret_cost::CONS)?;
             let elt = pop_rc!();
-            let mut lst = pop!(V::List);
             // NB: this is slightly better than lists on average, but needs to
             // be benchmarked.
-            lst.cons(elt);
-            stack.push(V::List(lst));
+            top_mut!(V::List).cons(elt);
         }
         I::Concat(overload) => match overload {
             overloads::Concat::TwoStrings => {
