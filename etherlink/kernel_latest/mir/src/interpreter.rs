@@ -1890,22 +1890,22 @@ fn interpret_one<'a>(
             }
             #[cfg(feature = "bls")]
             overloads::Add::Bls12381Fr => {
-                let o1 = pop!(V::Bls12381Fr);
-                let o2 = pop!(V::Bls12381Fr);
+                pop_ref!(o1, Bls12381Fr);
+                pop_ref!(o2, Bls12381Fr);
                 ctx.gas().consume(interpret_cost::ADD_BLS_FR)?;
                 stack.push(V::Bls12381Fr(o1 + o2));
             }
             #[cfg(feature = "bls")]
             overloads::Add::Bls12381G1 => {
-                let o1 = pop!(V::Bls12381G1);
-                let o2 = pop!(V::Bls12381G1);
+                pop_ref!(o1, Bls12381G1);
+                pop_ref!(o2, Bls12381G1);
                 ctx.gas().consume(interpret_cost::ADD_BLS_G1)?;
                 stack.push(V::new_bls12381_g1(o1.as_ref() + o2.as_ref()));
             }
             #[cfg(feature = "bls")]
             overloads::Add::Bls12381G2 => {
-                let o1 = pop!(V::Bls12381G2);
-                let o2 = pop!(V::Bls12381G2);
+                pop_ref!(o1, Bls12381G2);
+                pop_ref!(o2, Bls12381G2);
                 ctx.gas().consume(interpret_cost::ADD_BLS_G2)?;
                 stack.push(V::new_bls12381_g2(o1.as_ref() + o2.as_ref()));
             }
@@ -2012,22 +2012,22 @@ fn interpret_one<'a>(
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381G1Bls12381Fr => {
                 ctx.gas().consume(interpret_cost::MUL_BLS_G1)?;
-                let x1 = pop!(V::Bls12381G1);
-                let x2 = pop!(V::Bls12381Fr);
+                pop_ref!(x1, Bls12381G1);
+                pop_ref!(x2, Bls12381Fr);
                 stack.push(V::new_bls12381_g1(x1.as_ref() * x2));
             }
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381G2Bls12381Fr => {
                 ctx.gas().consume(interpret_cost::MUL_BLS_G2)?;
-                let x1 = pop!(V::Bls12381G2);
-                let x2 = pop!(V::Bls12381Fr);
+                pop_ref!(x1, Bls12381G2);
+                pop_ref!(x2, Bls12381Fr);
                 stack.push(V::new_bls12381_g2(x1.as_ref() * x2));
             }
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381FrBls12381Fr => {
                 ctx.gas().consume(interpret_cost::MUL_BLS_FR)?;
-                let x1 = pop!(V::Bls12381Fr);
-                let x2 = pop!(V::Bls12381Fr);
+                pop_ref!(x1, Bls12381Fr);
+                pop_ref!(x2, Bls12381Fr);
                 stack.push(V::Bls12381Fr(x1 * x2));
             }
             #[cfg(feature = "bls")]
@@ -2036,7 +2036,7 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&nat)?)?;
                 let x1 = bls::Fr::from_big_int(&nat.into());
-                let x2 = pop!(V::Bls12381Fr);
+                pop_ref!(x2, Bls12381Fr);
                 stack.push(V::Bls12381Fr(x1 * x2));
             }
             #[cfg(feature = "bls")]
@@ -2045,12 +2045,12 @@ fn interpret_one<'a>(
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&int)?)?;
                 let x1 = bls::Fr::from_big_int(&int);
-                let x2 = pop!(V::Bls12381Fr);
+                pop_ref!(x2, Bls12381Fr);
                 stack.push(V::Bls12381Fr(x1 * x2));
             }
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381FrNat => {
-                let x1 = pop!(V::Bls12381Fr);
+                pop_ref!(x1, Bls12381Fr);
                 let nat = pop!(V::Nat);
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&nat)?)?;
@@ -2059,7 +2059,7 @@ fn interpret_one<'a>(
             }
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381FrInt => {
-                let x1 = pop!(V::Bls12381Fr);
+                pop_ref!(x1, Bls12381Fr);
                 let int = pop!(V::Int);
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&int)?)?;
