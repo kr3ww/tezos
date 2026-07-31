@@ -20,7 +20,6 @@ use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::read_logs_verbosity;
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
@@ -30,7 +29,7 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{
     keyspace, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
     store_bin, store_read_slice, write_u256_le, write_u64_le,
@@ -85,26 +84,6 @@ impl StorageVersion {
 }
 
 pub const STORAGE_VERSION: StorageVersion = StorageVersion::V63;
-
-// The name of the `/base` keyspace now lives next to the handle that loads it.
-use tezos_evm_runtime::runtime_keyspaces::BASE_KEYSPACE_NAME;
-
-/// Load the `/base` keyspace and apply the log verbosity it records.
-///
-/// Single-owner rule: exactly one live `/base` handle per phase
-/// (configuration fetch, stage one, block production). Load it at the top of
-/// the phase, thread it down as `&impl KeySpace` (or `&mut` for writers), and
-/// let it drop at the end; helpers must never re-load. A failure therefore
-/// signals a programming error, never a normal runtime condition.
-pub fn load_base_keyspace<L: KeySpaceLoader>(
-    loader: &mut L,
-) -> Result<L::KeySpace, StorageError> {
-    let base = loader
-        .load_or_create(BASE_KEYSPACE_NAME)
-        .map_err(StorageError::KeySpaceLoad)?;
-    tezos_evm_logging::set_global_verbosity(read_logs_verbosity(&base));
-    Ok(base)
-}
 
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
 
@@ -1128,10 +1107,11 @@ pub fn read_delayed_transaction_bridge(base: &impl KeySpace) -> Option<ContractK
 mod tests {
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::{RuntimeKeyspaces, BASE_KEYSPACE_NAME};
     use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
-    use tezos_smart_rollup_keyspace::KeySpace;
+    use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
     use tezosx_journal::{CracId, TezosXJournal};
 
     use crate::storage::DAL_SLOTS_KEY;
@@ -1230,7 +1210,7 @@ mod tests {
         )
         .unwrap();
 
-        let base = super::load_base_keyspace(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         assert_eq!(super::read_admin(&base), Some(kt1.clone()));
         assert_eq!(super::read_kernel_governance(&base), Some(kt1.clone()));
         assert_eq!(
@@ -1263,7 +1243,7 @@ mod tests {
     #[test]
     fn base_keyspace_readers_on_empty_base_return_absent() {
         let mut host = MockKernelHost::default();
-        let base = super::load_base_keyspace(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         assert_eq!(super::read_admin(&base), None);
         assert_eq!(super::read_kernel_governance(&base), None);
@@ -1290,7 +1270,7 @@ mod tests {
         use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         super::store_l1_level(&mut base, 99).unwrap();
         assert_eq!(super::read_l1_level(&base).unwrap(), 99);
@@ -1321,7 +1301,7 @@ mod tests {
     #[test]
     fn base_keyspace_dal_writers_resolve_to_absolute_paths() {
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         let enable_dal_path = RefPath::assert_from(b"/base/feature_flags/enable_dal");
         let dal_slots_path = RefPath::assert_from(b"/base/dal_slots");
@@ -1368,7 +1348,7 @@ mod tests {
         )
         .unwrap();
 
-        let base = super::load_base_keyspace(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         assert_eq!(super::delayed_inbox_timeout(&base).unwrap(), 3600);
         assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 120);
         assert!(super::enable_tezos_runtime(&base));
@@ -1382,7 +1362,7 @@ mod tests {
     fn base_keyspace_config_readers_on_empty_base_use_defaults() {
         let mut host = MockKernelHost::default();
 
-        let base = super::load_base_keyspace(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         assert_eq!(super::delayed_inbox_timeout(&base).unwrap(), 43200);
         assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 720);
         assert!(!super::enable_tezos_runtime(&base));
@@ -1394,7 +1374,7 @@ mod tests {
     #[test]
     fn clear_events_consumes_keep_flag_through_keyspace() {
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let keep_path = RefPath::assert_from(b"/base/keep_rollup_events");
 
         // Flag set at its historical absolute path: clear_events keeps the
@@ -1414,7 +1394,7 @@ mod tests {
     #[test]
     fn base_keyspace_version_writers_resolve_to_absolute_paths() {
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         // On a fresh base, versioning is not yet initialised.
         assert!(!base.contains(&super::STORAGE_VERSION_KEY));
@@ -1450,7 +1430,7 @@ mod tests {
         use tezos_ethereum::rlp_helpers::VersionedEncoding;
 
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         // The simulation result is RLP-encoded with a leading version byte
         // (`VersionedEncoding`). The keyspace writer must store exactly those
@@ -1479,24 +1459,23 @@ mod tests {
     fn init_storage_versioning_reconciles_version_into_base() {
         // Fresh storage bootstraps to the current version.
         {
-            let mut host = MockKernelHost::default();
-            let mut base = super::load_base_keyspace(&mut host).unwrap();
-            crate::init_storage_versioning(&mut host, &mut base).unwrap();
+            let mut rk = RuntimeKeyspaces::default();
+            crate::init_storage_versioning(&mut rk).unwrap();
             assert_eq!(
-                super::read_storage_version(&base).unwrap(),
+                super::read_storage_version(rk.base()).unwrap(),
                 super::STORAGE_VERSION
             );
         }
 
         // A version already under `/base` is left untouched.
         {
-            let mut host = MockKernelHost::default();
-            let mut base = super::load_base_keyspace(&mut host).unwrap();
-            base.set(&super::STORAGE_VERSION_KEY, 46u64.to_le_bytes())
+            let mut rk = RuntimeKeyspaces::default();
+            rk.base_mut()
+                .set(&super::STORAGE_VERSION_KEY, 46u64.to_le_bytes())
                 .unwrap();
-            crate::init_storage_versioning(&mut host, &mut base).unwrap();
+            crate::init_storage_versioning(&mut rk).unwrap();
             assert_eq!(
-                base.get(&super::STORAGE_VERSION_KEY).unwrap(),
+                rk.base().get(&super::STORAGE_VERSION_KEY).unwrap(),
                 46u64.to_le_bytes()
             );
         }
@@ -1505,23 +1484,24 @@ mod tests {
         // into `/base` (not bumped to the current version) and the legacy path
         // is cleared.
         {
-            let mut host = MockKernelHost::default();
-            let mut base = super::load_base_keyspace(&mut host).unwrap();
-            host.store_write_all(
-                &super::LEGACY_STORAGE_VERSION_PATH,
-                &46u64.to_le_bytes(),
-            )
-            .unwrap();
-            crate::init_storage_versioning(&mut host, &mut base).unwrap();
+            let mut rk = RuntimeKeyspaces::default();
+            rk.host_mut()
+                .store_write_all(
+                    &super::LEGACY_STORAGE_VERSION_PATH,
+                    &46u64.to_le_bytes(),
+                )
+                .unwrap();
+            crate::init_storage_versioning(&mut rk).unwrap();
             assert_eq!(
-                base.get(&super::STORAGE_VERSION_KEY).unwrap(),
+                rk.base().get(&super::STORAGE_VERSION_KEY).unwrap(),
                 46u64.to_le_bytes()
             );
             assert_eq!(
-                host.store_read_all(&STORAGE_VERSION_PATH).unwrap(),
+                rk.host().store_read_all(&STORAGE_VERSION_PATH).unwrap(),
                 46u64.to_le_bytes()
             );
-            assert!(host
+            assert!(rk
+                .host()
                 .store_read_all(&super::LEGACY_STORAGE_VERSION_PATH)
                 .is_err());
         }
@@ -1550,14 +1530,14 @@ mod tests {
     #[test]
     fn http_trace_flag_default_off() {
         let mut host = MockKernelHost::default();
-        let base = super::load_base_keyspace(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         assert!(!super::is_http_trace_enabled(&base));
     }
 
     #[test]
     fn http_trace_flag_on_once_written() {
         let mut host = MockKernelHost::default();
-        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         base.set(&super::HTTP_TRACE_ENABLED_KEY, [1u8]).unwrap();
         assert!(super::is_http_trace_enabled(&base));
     }

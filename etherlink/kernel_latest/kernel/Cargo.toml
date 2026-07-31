@@ -80,6 +80,7 @@ mir.workspace = true
 typed-arena.workspace = true
 
 [dev-dependencies]
+tezos-evm-runtime = { workspace = true, features = ["testing"] }
 tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 proptest.workspace = true
