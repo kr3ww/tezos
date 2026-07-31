@@ -3085,12 +3085,12 @@ fn interpret_one<'a>(
             stack.push(V::new_option_rc(result));
         }
         I::CheckSignature => {
-            let key = pop!(V::Key);
-            let sig = pop!(V::Signature);
+            pop_ref!(key, Key);
+            pop_ref!(sig, Signature);
             pop_ref!(msg, Bytes);
             ctx.gas()
-                .consume(interpret_cost::check_signature(&key, msg)?)?;
-            stack.push(V::Bool(key.verify_signature(&sig, msg).unwrap_or(false)));
+                .consume(interpret_cost::check_signature(key, msg)?)?;
+            stack.push(V::Bool(key.verify_signature(sig, msg).unwrap_or(false)));
         }
         I::TransferTokens => {
             // Forwarded into the operation as-is: `pop_rc!` keeps the
@@ -3235,7 +3235,7 @@ fn interpret_one<'a>(
         }
         I::HashKey => {
             ctx.gas().consume(interpret_cost::HASH_KEY)?;
-            let key = pop!(V::Key);
+            pop_ref!(key, Key);
             stack.push(TypedValue::KeyHash(key.pk_hash()))
         }
         I::Ticket(content_type) => {
@@ -3433,20 +3433,20 @@ fn interpret_one<'a>(
         }
         I::IndexAddress => {
             ctx.gas().consume(interpret_cost::INDEX_ADDRESS)?;
-            let addr = pop!(V::Address);
+            pop_ref!(addr, Address);
             let index = ctx.index_address(&addr.hash)?;
             stack.push(TypedValue::Nat(index));
         }
         I::GetAddressIndex => {
             ctx.gas().consume(interpret_cost::GET_ADDRESS_INDEX)?;
-            let addr = pop!(V::Address);
+            pop_ref!(addr, Address);
             let result = ctx.get_address_index(&addr.hash)?;
             stack.push(TypedValue::new_option(result.map(TypedValue::Nat)));
         }
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
-            let keyhash = pop!(V::KeyHash);
-            stack.push(TypedValue::Nat(ctx.voting_power(&keyhash)))
+            pop_ref!(keyhash, KeyHash);
+            stack.push(TypedValue::Nat(ctx.voting_power(keyhash)))
         }
         I::TotalVotingPower => {
             ctx.gas().consume(interpret_cost::TOTAL_VOTING_POWER)?;
