@@ -22,5 +22,7 @@ tracing = { workspace = true, optional = true }
 
 [features]
 default = []
+# Test-only handles, for the tests of the crates depending on this one.
+testing = []
 dummy-store-get-hash = []
 tracing = ["dep:tracing", "tezos-evm-logging/tracing"]
