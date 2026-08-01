@@ -14,8 +14,12 @@ use tezos_evm_logging::set_global_verbosity;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
 
+#[cfg(any(test, feature = "testing"))]
+use crate::runtime::MockKernelHost;
 use crate::runtime::{read_logs_verbosity, KernelHost};
 use crate::safe_storage::SafeStorage;
+#[cfg(any(test, feature = "testing"))]
+use tezos_smart_rollup_mock::MockHost;
 
 /// Name of the `/base` keyspace, holding kernel configuration and
 /// node-interaction values that do not belong to any world state.
@@ -83,5 +87,15 @@ where
         let base = host.load_or_create(BASE_KEYSPACE_NAME)?;
         set_global_verbosity(read_logs_verbosity(&base));
         Ok(Self { host, base })
+    }
+}
+
+/// Handle over a fresh mock host, for the tests.
+#[cfg(any(test, feature = "testing"))]
+impl Default
+    for RuntimeKeyspaces<MockKernelHost, <MockKernelHost as KeySpaceLoader>::KeySpace>
+{
+    fn default() -> Self {
+        Self::init(MockHost::default()).expect("failed to init the runtime keyspaces")
     }
 }
