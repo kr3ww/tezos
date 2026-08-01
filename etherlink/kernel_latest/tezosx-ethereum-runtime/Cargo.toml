@@ -27,6 +27,7 @@ tezos-evm-runtime.workspace = true
 tezos-smart-rollup-host.workspace = true
 
 [dev-dependencies]
+tezos-evm-runtime = { workspace = true, features = ["testing"] }
 tezos_ethereum = { workspace = true, features = ["testing"] }
 tezos_crypto_rs.workspace = true
 

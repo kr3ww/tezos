@@ -16,7 +16,7 @@ revm.workspace = true
 serde.workspace = true
 primitive-types.workspace = true # TODO: temporary, should be dropped once [evm_execution] is deprecated.
 tezos_ethereum.workspace = true
-tezos-evm-runtime.workspace = true
+tezos-evm-runtime = { workspace = true, features = ["testing"] }
 tezos-smart-rollup-host.workspace = true
 tezos-smart-rollup-core.workspace = true
 

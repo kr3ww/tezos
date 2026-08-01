@@ -15,7 +15,7 @@ revm-etherlink.workspace = true
 tezosx-journal.workspace = true
 revm.workspace = true
 tezos_ethereum = { workspace = true, features = ["evaluation"] }
-tezos-evm-runtime.workspace = true
+tezos-evm-runtime = { workspace = true, features = ["testing"] }
 tezos-smart-rollup-host.workspace = true
 tezos-smart-rollup-core.workspace = true
 serde.workspace = true

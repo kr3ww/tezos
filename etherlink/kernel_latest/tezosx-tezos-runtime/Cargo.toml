@@ -33,6 +33,7 @@ mir.workspace = true
 tezos-storage.workspace = true
 
 [dev-dependencies]
+tezos-evm-runtime = { workspace = true, features = ["testing"] }
 
 [features]
 testing = ["tezosx-interfaces/testing"]
