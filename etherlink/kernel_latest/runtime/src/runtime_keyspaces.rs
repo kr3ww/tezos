@@ -90,6 +90,14 @@ where
     }
 }
 
+/// The `/base` keyspace a [`MockKernelHost`] mints, for the tests.
+#[cfg(any(test, feature = "testing"))]
+pub type MockKeySpace = <MockKernelHost as KeySpaceLoader>::KeySpace;
+
+/// The handle a [`MockKernelHost`] mints, for the tests.
+#[cfg(any(test, feature = "testing"))]
+pub type MockRuntimeKeyspaces = RuntimeKeyspaces<MockKernelHost, MockKeySpace>;
+
 /// Handle over a fresh mock host, for the tests.
 #[cfg(any(test, feature = "testing"))]
 impl Default
