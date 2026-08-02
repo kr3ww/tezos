@@ -214,6 +214,20 @@ let observer_reorg_cannot_find_state =
     ~pp1:Z.pp_print
     ("level", Data_encoding.n)
 
+let observer_reorg_rejected_finalized =
+  declare_2
+    ~section
+    ~name:"evm_context_observer_reorg_rejected_finalized"
+    ~level:Warning
+    ~msg:
+      "refused to reorganize blueprint at level {level} because it is at or \
+       below the L1-finalized level {finalized}; possible sequencer \
+       equivocation"
+    ~pp1:Z.pp_print
+    ~pp2:Z.pp_print
+    ("level", Data_encoding.n)
+    ("finalized", Data_encoding.n)
+
 let get_block_failed =
   declare_2
     ~section
@@ -332,6 +346,11 @@ let observer_reorg_cannot_find_divergence Ethereum_types.(Qty level) =
 
 let observer_reorg_cannot_find_state Ethereum_types.(Qty level) =
   emit observer_reorg_cannot_find_state level
+
+let observer_reorg_rejected_finalized
+    ~blueprint_level:Ethereum_types.(Qty level)
+    ~finalized_level:Ethereum_types.(Qty finalized) =
+  emit observer_reorg_rejected_finalized (level, finalized)
 
 let get_block_failed n err = emit get_block_failed (n, err)
 

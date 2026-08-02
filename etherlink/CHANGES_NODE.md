@@ -14,6 +14,11 @@
 
 ### Execution changes
 
+- Refuse observer reorganizations whose target level is at or below the
+  L1-finalized level, closing a path where a sequencer could revert
+  preconfirmed (not-yet-finalized) blocks on observers by signing a second
+  blueprint for the same level. (!21966)
+
 ### Storage changes
 
 ### Documentation changes

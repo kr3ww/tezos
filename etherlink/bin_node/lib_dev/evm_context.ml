@@ -2931,95 +2931,111 @@ module State = struct
     let blueprint_number =
       blueprint_with_events.Blueprint_types.blueprint.number
     in
-    let*! () = Evm_context_events.observer_potential_reorg blueprint_number in
-    (* We check in the local storage if we already saw a blueprint
+    let (Qty bp_level) = blueprint_number in
+    let (Qty finalized_level) = ctxt.session.finalized_number in
+    if Z.leq bp_level finalized_level then
+      (* Step 1: the blueprint targets a level at or below the L1-finalized
+         boundary. The L1 settlement layer admits at most one blueprint per
+         level, so any second blueprint here is evidence of equivocation —
+         not a legitimate reorganization. Recursion in this function descends
+         one level at a time, so this gate also bounds the backward walk: a
+         divergence point can never be discovered below the finalized level. *)
+      let*! () =
+        Evm_context_events.observer_reorg_rejected_finalized
+          ~blueprint_level:blueprint_number
+          ~finalized_level:ctxt.session.finalized_number
+      in
+      return_none
+    else
+      let*! () = Evm_context_events.observer_potential_reorg blueprint_number in
+      (* We check in the local storage if we already saw a blueprint
        for this number, and whether it's the same or not.
 
        If it's not the same blueprint, it might be the sign of a
        reorganization.
     *)
-    let* is_it_the_same_blueprint =
-      let+ blueprint_in_store =
-        Evm_store.Blueprints.find_with_events conn blueprint_number
+      let* is_it_the_same_blueprint =
+        let+ blueprint_in_store =
+          Evm_store.Blueprints.find_with_events conn blueprint_number
+        in
+        match blueprint_in_store with
+        | None ->
+            (* The blueprint has been removed from the store, we cannot check it. *)
+            false
+        | Some blueprint_in_store ->
+            Blueprint_types.with_events_equal
+              blueprint_in_store
+              blueprint_with_events
       in
-      match blueprint_in_store with
-      | None ->
-          (* The blueprint has been removed from the store, we cannot check it. *)
-          false
-      | Some blueprint_in_store ->
-          Blueprint_types.with_events_equal
-            blueprint_in_store
-            blueprint_with_events
-    in
-    if is_it_the_same_blueprint then
-      (* The endpoint simply republished an old blueprint. *)
-      let*! () =
-        Evm_context_events.observer_reorg_old_blueprint blueprint_number
-      in
-      return_none
-    else
-      (* As we have a different blueprint we want to check if it was signed
+      if is_it_the_same_blueprint then
+        (* The endpoint simply republished an old blueprint. *)
+        let*! () =
+          Evm_context_events.observer_reorg_old_blueprint blueprint_number
+        in
+        return_none
+      else
+        (* As we have a different blueprint we want to check if it was signed
          by the sequencer, otherwise it is meaningless.
 
          We also decode the blueprint to retrieve the parent hash to see
          if we agree with it.
       *)
-      let* sequencer =
-        Durable_storage.read Sequencer_key ctxt.session.evm_state
-      in
-      let*? blueprint_parent_hash =
-        Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
-          sequencer
-          blueprint_with_events.blueprint.payload
-      in
-      match blueprint_parent_hash with
-      | Some blueprint_parent_hash -> (
-          (* If the blueprint parent hash is not equal to whatever block hash
+        let* sequencer =
+          Durable_storage.read Sequencer_key ctxt.session.evm_state
+        in
+        let*? blueprint_parent_hash =
+          Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
+            sequencer
+            blueprint_with_events.blueprint.payload
+        in
+        match blueprint_parent_hash with
+        | Some blueprint_parent_hash -> (
+            (* If the blueprint parent hash is not equal to whatever block hash
              we have for its predecessor, that means this is not the first
              block of the reorganization and we traverse backward the blueprints
              until we find the blueprint.
           *)
-          let (Qty pred_number) = Ethereum_types.Qty.pred blueprint_number in
-          let* local_parent_block_hash =
-            Evm_store.Blocks.find_hash_of_number conn (Qty pred_number)
-          in
-          match local_parent_block_hash with
-          | None ->
-              let*! () =
-                Evm_context_events.observer_reorg_cannot_find_divergence
-                  blueprint_number
-              in
-              return_none
-          | Some local_parent_block_hash ->
-              if local_parent_block_hash <> blueprint_parent_hash then
-                (* Reorganization started on an older block, we
-                   traverse the chain backward. *)
-                let* blueprint_pred =
-                  Evm_services.get_blueprint_with_events
-                    ~keep_alive:true
-                    ~timeout:ctxt.configuration.rpc_timeout
-                    ~evm_node_endpoint
-                    (Qty pred_number)
+            let (Qty pred_number) = Ethereum_types.Qty.pred blueprint_number in
+            let* local_parent_block_hash =
+              Evm_store.Blocks.find_hash_of_number conn (Qty pred_number)
+            in
+            match local_parent_block_hash with
+            | None ->
+                let*! () =
+                  Evm_context_events.observer_reorg_cannot_find_divergence
+                    blueprint_number
                 in
-                potential_observer_reorg
-                  ~evm_node_endpoint
-                  conn
-                  ctxt
-                  blueprint_pred
-              else
-                (* We agree with the blueprint predecessor but not the blueprint,
+                return_none
+            | Some local_parent_block_hash ->
+                if local_parent_block_hash <> blueprint_parent_hash then
+                  (* Reorganization started on an older block, we
+                   traverse the chain backward. *)
+                  let* blueprint_pred =
+                    Evm_services.get_blueprint_with_events
+                      ~keep_alive:true
+                      ~timeout:ctxt.configuration.rpc_timeout
+                      ~evm_node_endpoint
+                      (Qty pred_number)
+                  in
+                  potential_observer_reorg
+                    ~evm_node_endpoint
+                    conn
+                    ctxt
+                    blueprint_pred
+                else
+                  (* We agree with the blueprint predecessor but not the blueprint,
                    this is the divergence point. *)
-                observer_apply_reorg
-                  ctxt
-                  conn
-                  blueprint_with_events
-                  (Qty pred_number))
-      | None ->
-          let*! () =
-            Evm_context_events.observer_reorg_cannot_decode_blueprint
-              blueprint_number
-          in
-          return_none
+                  observer_apply_reorg
+                    ctxt
+                    conn
+                    blueprint_with_events
+                    (Qty pred_number))
+        | None ->
+            let*! () =
+              Evm_context_events.observer_reorg_cannot_decode_blueprint
+                blueprint_number
+            in
+            return_none
 end
 
 module Worker = Octez_telemetry.Worker.MakeSingle (Name) (Request) (Types)

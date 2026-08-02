@@ -761,6 +761,20 @@ evm_context_observer_reorg_old_blueprint:
          Decimal representation of a positive big number */
       string
   
+evm_context_observer_reorg_rejected_finalized:
+  description: refused to reorganize blueprint at level {level} because it is at or below the L1-finalized level {finalized}; possible sequencer equivocation
+  level: warning
+  section: evm_node.dev.evm_context
+  json format:
+    { /* evm_context_observer_reorg_rejected_finalized version 0 */
+      "evm_context_observer_reorg_rejected_finalized.v0":
+        { "level": $positive_bignum,
+          "finalized": $positive_bignum } }
+    $positive_bignum:
+      /* Positive big number
+         Decimal representation of a positive big number */
+      string
+  
 evm_context_processed_l1_level:
   description: processed L1 level {level}. Last finalized blueprint is: {finalized_blueprint}
   level: info
