@@ -723,6 +723,188 @@ module Dal_node = struct
   end
 end
 
+(* The post-quantum (ZODA) DAL node, wrapped for tezt-cloud. Faithful sibling of
+   {!Dal_node} above; the ZODA node took over the [octez-dal-node] binary name
+   (see {!Constant.octez_zodal_node}). Its differences from the KZG wrapper are
+   all consequences of the ZODA node's current surface
+   ([tezt/lib_tezos/zodal_node.ml], see [dal-pq-notes/cloud-dal-zodal-port.md]):
+
+   - Roles are CLI flags on [run] ([~attesters] / [~operators] / [~observers] /
+     [~bootstrap]), set at creation time, rather than a separate [init_config]
+     with profiles.
+   - The node has no metrics server yet, so there is {e no} Prometheus scrape
+     source here (unlike {!Dal_node.Agent}); observability is the scenario's
+     pushed metrics plus the service-manager liveness gauge below.
+     TODO(cloud-dal-zodal-port Stage 3a): add [--metrics-addr] to the node and a
+     Prometheus source + process-exporter alerts here.
+   - It binds RPC/P2P to localhost, which is enough for the sandbox-only MVP
+     ([as_rpc_endpoint] / [point] are then reachable without runner-aware
+     resolution). TODO(Stage 5): remote agents need a [0.0.0.0] bind plus a
+     runner-aware RPC endpoint / [--public-addr], deferred with public-net
+     support. *)
+module Zodal_node = struct
+  include Tezt_tezos.Zodal_node
+
+  module Agent = struct
+    let create_from_endpoint ?(group = "DAL") ?net_port
+        ?(path = Uses.path Constant.octez_zodal_node) ~name ?rpc_port ?peers
+        ?publish_slots_regularly ?attesters ?operators ?observers ?bootstrap
+        ~l1_node_endpoint cloud agent =
+      let* path = Agent.copy agent ~source:path in
+      let binary_name = Filename.basename path in
+      let* () =
+        Cloud.register_binary cloud ~agents:[agent] ~group ~name:binary_name ()
+      in
+      let runner = Agent.runner agent in
+      let rpc_port =
+        match rpc_port with
+        | None -> Agent.next_available_port agent
+        | Some rpc_port -> rpc_port
+      in
+      let net_port =
+        match net_port with
+        | None -> Agent.next_available_port agent
+        | Some port -> port
+      in
+      let rpc_addr = Format.asprintf "%s:%d" Constant.default_host rpc_port in
+      let net_addr = Format.asprintf "%s:%d" Constant.default_host net_port in
+      let node =
+        create_from_endpoint
+          ~name
+          ~path
+          ?runner
+          ~rpc_addr
+          ~net_addr
+          ?peers
+          ?publish_slots_regularly
+          ?attesters
+          ?operators
+          ?observers
+          ?bootstrap
+          ~l1_node_endpoint
+          ()
+      in
+      let node_name = Zodal_node.name node in
+      let executable = Zodal_node.path node in
+      let metric_name = "service_manager_process_alive" in
+      let receiver = service_manager_receiver (Cloud.notifier cloud) in
+      let on_alive_callback ~alive =
+        Cloud.push_metric
+          cloud
+          ~help:(Format.asprintf "'Process %s is alive'" node_name)
+          ~typ:`Gauge
+          ~name:metric_name
+          ~labels:
+            [
+              ("agent", Agent.name agent);
+              ("name", node_name);
+              ("executable", executable);
+              ("kind", "alive");
+            ]
+          (if alive then 1.0 else 0.0)
+      in
+      let* () =
+        let alert =
+          Alerts.service_manager_process_down
+            ~agent:(Agent.name agent)
+            executable
+            receiver
+            metric_name
+            name
+        in
+        Cloud.add_alert cloud ~alert
+      in
+      let on_shutdown =
+        match Agent.artifacts_dir agent with
+        | Some destination_root ->
+            (if Tezt_cloud_cli.retrieve_daily_logs then
+               [
+                 (fun () ->
+                   Agent_kind.Logs.scp_logs
+                     ~destination_root
+                     ~daemon_name:name
+                     agent);
+               ]
+             else [])
+            @
+            if Tezt_cloud_cli.retrieve_ppx_profiling_traces then
+              [
+                (fun () ->
+                  Agent_kind.Logs.scp_profiling
+                    ~destination_root
+                    ~daemon_name:name
+                    agent);
+              ]
+            else []
+        | None -> []
+      in
+      Cloud.service_register
+        ~name
+        ~executable
+        ~on_alive_callback
+        ~on_shutdown
+        agent ;
+      Lwt.return node
+
+    let create ?net_port ?path ~name ?peers ?publish_slots_regularly ?attesters
+        ?operators ?observers ?bootstrap ~node cloud agent =
+      let l1_node_endpoint =
+        Node.as_rpc_endpoint ~local:(Node.runner node = Agent.runner agent) node
+      in
+      create_from_endpoint
+        ?net_port
+        ?path
+        ~name
+        ?peers
+        ?publish_slots_regularly
+        ?attesters
+        ?operators
+        ?observers
+        ?bootstrap
+        ~l1_node_endpoint
+        cloud
+        agent
+
+    let run ?prometheus ?otel ?(memtrace = false) ?wait_ready ?event_level
+        ~ppx_profiling_verbosity ~ppx_profiling_backends dal_node =
+      let service_name = Zodal_node.name dal_node in
+      let memtrace_output_filename =
+        Format.asprintf "%s/%s-trace.ctf" Path.tmp_dir service_name
+      in
+      let env =
+        Env.initialize_env
+          ~memtrace
+          ~memtrace_output_filename
+            (* The ZODA node has no shard-validation / regular-publication env
+               gates and no ignore-topics knob, so these are always off. *)
+          ~disable_shard_validation:false
+          ~allow_publication_regularly:false
+          ~prometheus
+          ~otel_endpoint:otel
+          ~service_name
+          ~ignore_pkhs:None
+          ~ppx_profiling_verbosity
+          ~ppx_profiling_backends
+      in
+      let* () = run ?wait_ready ~env ?event_level dal_node in
+      (* Update the state in the service manager. *)
+      let () =
+        match Zodal_node.pid dal_node with
+        | None ->
+            Log.error
+              "Cannot update service state %s: no pid. Is the program running ?"
+              service_name
+        | Some pid -> Cloud.notify_service_start ~name:service_name ~pid
+      in
+      Lwt.return_unit
+
+    let terminate ?timeout dal_node =
+      let name = Zodal_node.name dal_node in
+      Cloud.notify_service_stop ~name ;
+      terminate ?timeout dal_node
+  end
+end
+
 module Floodgate = struct
   include Tezt_etherlink.Floodgate
 
