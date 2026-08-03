@@ -201,53 +201,88 @@ type consensus_filter = {
   branch : Block_hash.t;
 }
 
-(** From a pool of operations [operation_pool], the function filters
-    out the attestations that are different from the [current_level],
-    the [current_round] or the optional [current_block_payload_hash],
-    as well as preattestations. *)
+(** Retains, out of [operation_set], the consensus operations relevant to the
+    block being built: the attestations matching [attestation_filter], and the
+    preattestations matching [preattestation_filter] — all of them dropped when
+    it is [None], i.e. when the block carries no prequorum. Aggregates are
+    filtered like the individual operations they stand for. Non-consensus
+    operations are preserved. *)
 let filter_with_relevant_consensus_ops ~(attestation_filter : consensus_filter)
     ~(preattestation_filter : consensus_filter option) operation_set =
+  (* [matches filter ~branch ~level ~round ~payload_hash] holds when a
+     consensus operation branched on [branch] and voting for ([level], [round],
+     [payload_hash]) is the one [filter] describes. *)
+  let matches (filter : consensus_filter) ~branch ~level ~round ~payload_hash =
+    let {
+      level = level';
+      round = round';
+      payload_hash = payload_hash';
+      branch = branch';
+    } =
+      filter
+    in
+    Compare.Int32.(Raw_level.to_int32 level = level')
+    && Round.(round = round')
+    && Block_payload_hash.(payload_hash = payload_hash')
+    && Block_hash.(branch = branch')
+  in
+  let attestation_is_relevant = matches attestation_filter in
+  (* Preattestations are only relevant to a block that carries a prequorum,
+     which is what [preattestation_filter] describes; drop them all
+     otherwise. *)
+  let preattestation_is_relevant ~branch ~level ~round ~payload_hash =
+    match preattestation_filter with
+    | None -> false
+    | Some filter -> matches filter ~branch ~level ~round ~payload_hash
+  in
+  (* Aggregates vote for a single ([level], [round], [payload_hash]) on behalf
+     of their whole committee, and inherit the branch of the operations they
+     aggregate, so they are filtered exactly like the individual operations
+     they stand for. *)
+  let aggregate_is_relevant is_relevant ~branch
+      ({level; round; block_payload_hash} : consensus_aggregate_content) =
+    is_relevant ~branch ~level ~round ~payload_hash:block_payload_hash
+  in
   Operation_set.filter
     (fun {shell = {branch}; protocol_data} ->
-      match (protocol_data, preattestation_filter) with
-      (* 1a. Remove preattestations. *)
-      | Operation_data {contents = Single (Preattestation _); _}, None -> false
-      (* 1b. Filter preattestations. *)
-      | ( Operation_data
-            {
-              contents =
-                Single (Preattestation {level; round; block_payload_hash; _});
-              _;
-            },
-          Some
-            {
-              level = level';
-              round = round';
-              payload_hash = block_payload_hash';
-              branch = branch';
-            } ) ->
-          Compare.Int32.(Raw_level.to_int32 level = level')
-          && Round.(round = round')
-          && Block_payload_hash.(block_payload_hash = block_payload_hash')
-          && Block_hash.(branch = branch')
+      let (Operation_data protocol_data) = protocol_data in
+      match protocol_data.contents with
+      (* 1. Filter preattestations. *)
+      | Single (Preattestation {level; round; block_payload_hash; _}) ->
+          preattestation_is_relevant
+            ~branch
+            ~level
+            ~round
+            ~payload_hash:block_payload_hash
+      | Single (Preattestations_aggregate {consensus_content; _}) ->
+          aggregate_is_relevant
+            preattestation_is_relevant
+            ~branch
+            consensus_content
+      | Single (Xmss_preattestations_aggregate {consensus_content; _}) ->
+          aggregate_is_relevant
+            preattestation_is_relevant
+            ~branch
+            consensus_content
       (* 2. Filter attestations. *)
-      | ( Operation_data
-            {
-              contents =
-                Single
-                  (Attestation
-                     {
-                       consensus_content = {level; round; block_payload_hash; _};
-                       dal_content = _;
-                     });
-              _;
-            },
-          _ ) ->
-          Compare.Int32.(Raw_level.to_int32 level = attestation_filter.level)
-          && Round.(round = attestation_filter.round)
-          && Block_payload_hash.(
-               block_payload_hash = attestation_filter.payload_hash
-               && Block_hash.(branch = attestation_filter.branch))
+      | Single
+          (Attestation
+             {consensus_content = {level; round; block_payload_hash; _}; _}) ->
+          attestation_is_relevant
+            ~branch
+            ~level
+            ~round
+            ~payload_hash:block_payload_hash
+      | Single (Attestations_aggregate {consensus_content; _}) ->
+          aggregate_is_relevant
+            attestation_is_relevant
+            ~branch
+            consensus_content
+      | Single (Xmss_attestations_aggregate {consensus_content; _}) ->
+          aggregate_is_relevant
+            attestation_is_relevant
+            ~branch
+            consensus_content
       (* 3. Preserve all non-consensus operations. *)
       | _ -> true)
     operation_set
@@ -335,12 +370,24 @@ let extract_operations_of_list_list = function
                 (packed_op :: preattestations, attestations)
             | Single (Preattestations_aggregate _) ->
                 (packed_op :: preattestations, attestations)
+            | Single (Xmss_preattestations_aggregate _) ->
+                (packed_op :: preattestations, attestations)
             | Single (Attestation _) ->
                 (preattestations, packed_op :: attestations)
             | Single (Attestations_aggregate _) ->
                 (preattestations, packed_op :: attestations)
+            | Single (Xmss_attestations_aggregate _) ->
+                (preattestations, packed_op :: attestations)
             | _ ->
-                (* unreachable *)
+                (* Unreachable: the consensus pass admits no other kind.
+                   Beware that this is a silent drop: a consensus kind missing
+                   from the cases above disappears from the extracted
+                   (pre)quorum. For a block's attestations that loses the very
+                   predecessor quorum a fresh proposal on top of it reuses
+                   (see [State_transitions.propose_block_action]), which is
+                   unrecoverable once the mempool no longer holds the
+                   individual votes. Any new consensus kind must be added
+                   here. *)
                 (preattestations, attestations))
           ([], [])
           consensus
