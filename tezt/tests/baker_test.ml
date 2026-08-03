@@ -2111,7 +2111,7 @@ let test_reproposal_at_abaab_activation_level =
   (* Check abaab activation_level
      Activation of last tz4 at beginning of cycle 2: level 9 *)
   let* ctxt =
-    Client.RPC.call client @@ RPC.get_chain_block_context_raw ~value_path:[] ()
+    Node.RPC.call node @@ RPC.get_chain_block_context_raw ~value_path:[] ()
   in
   let activation_level =
     JSON.(ctxt |-> "all_bakers_attest_first_level" |-> "level" |> as_int)
@@ -2124,13 +2124,14 @@ let test_reproposal_at_abaab_activation_level =
   let* _baker =
     Agnostic_baker.init
       ~delegates:[Constant.bootstrap5.public_key_hash]
+      ~event_level:`Info
       node
       client
   in
   let* _ = Client.bake_for_and_wait ~keys ~count:2 client in
   let base_level = activation_level - 1 in
   let* current_level =
-    Client.RPC.call client @@ RPC.get_chain_block_helper_current_level ()
+    Node.RPC.call node @@ RPC.get_chain_block_helper_current_level ()
   in
   assert (base_level = current_level.level) ;
   (* BLS consensus keys are now activated. We feed the node with just enough
@@ -2145,7 +2146,7 @@ let test_reproposal_at_abaab_activation_level =
       client
   in
   Log.info
-    "Injecting consensus for bootstrap1 at level %d round %d@."
+    "Injecting consensus operations for bootstrap1 at level %d round %d@."
     base_level
     round ;
   let* () =
@@ -2316,7 +2317,7 @@ let test_reproposal_at_abaab_activation_level =
       client
   in
   (* Check tz4 ratio *)
-  let* ratio = Client.RPC.call client @@ RPC.get_tz4_baker_number_ratio () in
+  let* ratio = Node.RPC.call node @@ RPC.get_tz4_baker_number_ratio () in
   assert (String.equal (JSON.as_string ratio) "66.66%") ;
   unit
 
