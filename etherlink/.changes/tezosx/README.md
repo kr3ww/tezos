@@ -97,3 +97,28 @@ fragments. Review and commit the result:
 ```bash
 git add -A etherlink && git diff --cached etherlink
 ```
+
+### Entries already documented on a production branch
+
+Production versions live on their own branch, the latest being `tezosx-athena`,
+and each keeps its own changelog. A change that shipped there is documented
+there, so documenting it again in this changelog would duplicate it.
+
+Pass the branch to leave those entries out:
+
+```bash
+git fetch origin tezosx-athena
+etherlink/scripts/tezosx_changelog.sh preview --released-in tezosx-athena
+etherlink/scripts/tezosx_changelog.sh release --released-in tezosx-athena <version> <kernel-commit-hash>
+```
+
+A merge request counts as already documented on that branch when the branch's
+changelog references it — in any shape, `(!123)`, `(!123 !124)` or
+`(!123, !124)` — or when the branch carries a fragment of its own for it. Those
+fragments are **deleted without being added to the assembled section**, and both
+commands list them so the choice is visible in the release commit. Repeat the
+option to hand over several branches.
+
+If every fragment turns out to be documented on the branch, `release` refuses
+rather than cutting a version that documents nothing; nothing is deleted, so the
+situation stays fixable.

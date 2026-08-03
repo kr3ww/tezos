@@ -21,6 +21,11 @@ ETHERLINK_DIR=$(dirname "$SCRIPT_DIR")
 CHANGES_DIR="$ETHERLINK_DIR/.changes/tezosx"
 CHANGELOG="$ETHERLINK_DIR/CHANGES_TEZOSX.md"
 
+# Same two paths, relative to the repository root: 'git show' and 'git ls-tree'
+# address a branch's content, not the working tree.
+CHANGES_PATH="etherlink/.changes/tezosx"
+CHANGELOG_PATH="etherlink/CHANGES_TEZOSX.md"
+
 # Directory in which a merge request that needs no changelog entry says so, by
 # adding an empty file named after its number.
 NO_CHANGELOG_DIR="no_changelog"
@@ -68,12 +73,21 @@ Commands:
                              entry, or declares that it needs none. Defaults to
                              \$CI_MERGE_REQUEST_IID; only checks the repository
                              invariants if that variable is unset.
-  preview                    Print the changelog section that 'release' would
+  preview [<option>...]      Print the changelog section that 'release' would
                              generate from the fragments currently present.
-  release <version> <hash>   Insert the assembled section as
+  release [<option>...] <version> <hash>
+                             Insert the assembled section as
                              '## Version <version> (<hash>)' in
                              etherlink/CHANGES_TEZOSX.md and delete the
                              consumed fragments.
+
+Options of 'preview' and 'release', which must come before the arguments:
+  --released-in <branch>     Leave out the entries that <branch> already
+                             documents — either in its own changelog or as its
+                             own fragments — and delete their fragments without
+                             adding them to the assembled section. Typically a
+                             production branch such as 'tezosx-athena'. Can be
+                             repeated.
 EOF
 }
 
@@ -234,11 +248,69 @@ print_fragment() {
   ' "$1"
 }
 
-# Print the sections assembled from the fragments currently present. Sections
-# without any fragment are omitted.
+# Merge request numbers whose entry another branch already documents, as
+# '<mr-number> <branch>' lines. Filled by --released-in.
+RELEASED_ELSEWHERE=""
+
+# Resolve a branch name to a ref that exists locally, preferring the local
+# branch over its remote-tracking counterpart.
+resolve_branch() {
+  for ref in "$1" "origin/$1"; do
+    if git rev-parse --verify --quiet "$ref^{commit}" > /dev/null 2>&1; then
+      printf '%s\n' "$ref"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Print the merge request numbers that a ref already documents: those referenced
+# by its changelog, and those it declares as its own fragments. Changelog
+# references come in several shapes — '(!123)', '(!123 !124)', '(!123, !124)' —
+# so every '!<number>' token is collected, whatever separates them.
+mrs_documented_in() {
+  {
+    git show "$1:$CHANGELOG_PATH" 2> /dev/null |
+      grep -o '![0-9][0-9]*' |
+      tr -d '!'
+    git ls-tree -r --name-only "$1" -- "$CHANGES_PATH" 2> /dev/null |
+      sed -n 's|.*/\([0-9][0-9]*\)\.md$|\1|p'
+  } | sort -un || true
+}
+
+# Print the branch that already documents a merge request, if any.
+released_elsewhere() {
+  printf '%s\n' "$RELEASED_ELSEWHERE" | sed -n "s|^$1 ||p" | head -1
+}
+
+# Print the fragments of a section that this release must document, i.e. all of
+# them but the ones another branch already documents.
+fragments_to_release() {
+  list_fragments "$1" | while read -r fragment; do
+    if [ -z "$(released_elsewhere "$(basename "$fragment" .md)")" ]; then
+      printf '%s\n' "$fragment"
+    fi
+  done
+}
+
+# Print the fragments left out of the release, and where they are documented.
+skipped_fragments() {
+  section_dirs | while read -r dir; do
+    list_fragments "$dir" | while read -r fragment; do
+      branch=$(released_elsewhere "$(basename "$fragment" .md)")
+      if [ -n "$branch" ]; then
+        printf '  %s (already documented in %s)\n' \
+          "${fragment#"$ETHERLINK_DIR"/}" "$branch"
+      fi
+    done
+  done
+}
+
+# Print the sections assembled from the fragments to release. Sections without
+# any fragment are omitted.
 assemble() {
   sections | while IFS='|' read -r dir heading; do
-    fragments=$(list_fragments "$dir")
+    fragments=$(fragments_to_release "$dir")
     if [ -n "$fragments" ]; then
       printf '### %s\n\n' "$heading"
       printf '%s\n' "$fragments" | while read -r fragment; do
@@ -301,17 +373,99 @@ cmd_check() {
   return 1
 }
 
+# Print the '<mr-number> <branch>' pairs requested by the --released-in options
+# at the head of the argument list, and fail if a branch cannot be used. The
+# caller assigns the result to [RELEASED_ELSEWHERE]: this cannot set the variable
+# itself, since a command substitution runs in a subshell.
+collect_released_in() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --released-in)
+      if [ $# -lt 2 ]; then
+        error "--released-in requires a branch name."
+        return 1
+      fi
+      branch=$2
+      shift 2
+      ;;
+    --released-in=*)
+      branch=${1#--released-in=}
+      shift
+      ;;
+    --) break ;;
+    -*)
+      error "unknown option '$1'."
+      return 1
+      ;;
+    *) break ;;
+    esac
+    if [ -z "$branch" ]; then
+      error "--released-in requires a branch name."
+      return 1
+    fi
+    ref=$(resolve_branch "$branch") || {
+      error "branch '$branch' is unknown here."
+      printf 'Fetch it first: git fetch origin %s\n' "$branch" >&2
+      return 1
+    }
+    documented=$(mrs_documented_in "$ref")
+    if [ -z "$documented" ]; then
+      error "'$branch' documents no merge request — is it the right branch?"
+      return 1
+    fi
+    printf '%s\n' "$documented" | sed "s|\$| $branch|"
+  done
+}
+
+# Print how many leading arguments are options of 'preview' and 'release', so
+# that the caller can shift them away. Assumes they were validated by
+# [collect_released_in].
+count_release_options() {
+  count=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --released-in)
+      [ $# -ge 2 ] || break
+      count=$((count + 2))
+      shift 2
+      ;;
+    --released-in=*)
+      count=$((count + 1))
+      shift
+      ;;
+    --)
+      count=$((count + 1))
+      break
+      ;;
+    *) break ;;
+    esac
+  done
+  printf '%s\n' "$count"
+}
+
 cmd_preview() {
+  RELEASED_ELSEWHERE=$(collect_released_in "$@")
+  shift "$(count_release_options "$@")"
+  if [ $# -ne 0 ]; then
+    usage >&2
+    exit 1
+  fi
   validate_layout
   body=$(assemble)
+  skipped=$(skipped_fragments)
+  if [ -n "$skipped" ]; then
+    printf 'Left out of the release:\n%s\n\n' "$skipped"
+  fi
   if [ -z "$body" ]; then
-    printf 'No changelog fragment in %s.\n' "${CHANGES_DIR#"$ETHERLINK_DIR"/}"
+    printf 'Nothing to release from %s.\n' "${CHANGES_DIR#"$ETHERLINK_DIR"/}"
     return 0
   fi
   printf '%s\n' "$body"
 }
 
 cmd_release() {
+  RELEASED_ELSEWHERE=$(collect_released_in "$@")
+  shift "$(count_release_options "$@")"
   if [ $# -ne 2 ]; then
     usage >&2
     exit 1
@@ -328,8 +482,20 @@ cmd_release() {
   # 'Unreleased' is rewritten below, so an entry left there would be lost.
   check_unreleased_empty
   body=$(assemble)
+  skipped=$(skipped_fragments)
   if [ -z "$body" ]; then
-    die "no changelog fragment in ${CHANGES_DIR#"$ETHERLINK_DIR"/}: nothing to release."
+    if [ -z "$skipped" ]; then
+      die "no changelog fragment in ${CHANGES_DIR#"$ETHERLINK_DIR"/}: nothing to release."
+    fi
+    error "every entry is already documented elsewhere:"
+    printf '%s\n' "$skipped" >&2
+    cat >&2 << EOF
+
+Version $version would document nothing. Cut it without --released-in if those
+entries do belong to this changelog after all, or delete the fragments by hand
+if they do not.
+EOF
+    exit 1
   fi
   tmp=$(mktemp)
   {
@@ -348,6 +514,9 @@ cmd_release() {
   done
   printf 'Updated %s with version %s (%s).\n' \
     "${CHANGELOG#"$ETHERLINK_DIR"/}" "$version" "$hash"
+  if [ -n "$skipped" ]; then
+    printf 'Deleted without documenting them here:\n%s\n' "$skipped"
+  fi
   printf 'Removed %s changelog declaration(s). Review the result with:\n' "$count"
   printf '  git add -A etherlink && git diff --cached etherlink\n'
 }
