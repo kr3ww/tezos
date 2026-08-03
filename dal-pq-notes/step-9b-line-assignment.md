@@ -67,11 +67,11 @@ Two cases where topic-count ≠ line-count:
   the *bucket* index space `{0..nb_topics−1}`; a separate `1→B` expansion maps
   each bucket to lines. Default `B=1` ⇒ `nb_topics = m` ⇒ `π` is a line
   permutation.
-- **Placeholder decoupling (a real constraint):** `nb_topics` is currently a
-  standalone constant (8192), *not yet* derived from a slot's actual `m`. `π`'s
-  outputs are valid line indices only when `nb_topics = m` — the open 9-a TODO
-  ("derive nb_topics from the cryptobox parameters"). No runtime breakage today
-  (9-b only computes the assignment), but 9-c validation and step 10 depend on it.
+- **Placeholder decoupling — resolved:** `nb_topics` is now **derived** from the
+  cryptobox geometry (`number_of_topics = number_of_rows / lines_per_topic`,
+  [9-a §3](step-9a-topic-assignment.md)), not the former standalone `8192`
+  constant, so at `B=1` `nb_topics = m` holds by construction and `π`'s outputs
+  are always valid line indices — the property 9-c validation and step 10 rely on.
 
 - **Bijection by construction** — `π(t)` is the rank of `t` in the hash order, so
   the image is exactly `{0..nb_topics−1}` (no aliasing). Measure-preserving,
@@ -106,7 +106,9 @@ design.md §4 ("Randomness source — open"). This debt lives entirely in 9-b.
 - **`Dal_committee_repr`** (pure) —
   - `topic_permutation : Zodal_slot_repr.Commitment.t -> number_of_topics:int ->
     (int -> int)` — `π` as a function `topic index → topic index` (the line index
-    at `B=1`), via the sort-by-hash above (uses `Zodal_slot_repr.Commitment.to_bytes`).
+    at `B=1`), via the sort-by-hash above, seeded by the **whole commitment**
+    (`blake2b(row_root ‖ col_root ‖ index)`; the node's replica hashes the same
+    bytes).
 - **`Dal_committee_storage`** (context) —
   - `line_assignment ctxt ~level ~slot_index` — looks up the slot's on-chain
     commitment (`Dal_slot_storage.find_slot_headers`), computes `π`, and returns
@@ -120,10 +122,12 @@ design.md §4 ("Randomness source — open"). This debt lives entirely in 9-b.
   handler calling `Dal.Committee.line_assignment`, plus client.
 
 Notes:
-- **Committee level** — `line_assignment` uses the same `~level` for both the
-  slot lookup and `T_A`. Aligning `T_A` to the slot's *committee* level
-  (`published_level + attestation_lag − 1`) is an attestation (step 10) concern,
-  not needed for the 9-b/9-c plumbing.
+- **Committee level** — `line_assignment` looks the slot up at `~level` (its
+  publication level) but reads `T_A` at the slot's *committee* level
+  (`published_level + attestation_lag − 1`), so the physical-line assignment
+  agrees with the per-dimension attestation accounting (step 10) across a cycle
+  boundary. (An earlier draft read `T_A` at `~level`; the committee-level
+  alignment is now in `Dal_committee_storage.line_assignment`.)
 
 ## 4. Tests (`lib_plugin/test/test_topic_assignment.ml`)
 

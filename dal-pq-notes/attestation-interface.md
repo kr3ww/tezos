@@ -117,9 +117,9 @@ per attester, per slot:
   total committee stake (both already held by the protocol via the step-9
   committee / `Delegate_sampler.stake_info`). New constants `T_row`, `T_col`
   (defaults ≈ 80% at rate ½; see new-dal-parameters.md); update
-  `Accountability.attestation_status`, `is_threshold_reached` /
-  `is_commitment_attested`. Files: `dal_attestations_repr.{ml,mli}`,
-  `constants_parametric_repr.ml`.
+  `Accountability.attestation_status` and its `is_proto_attested` verdict
+  (computed via `stake_threshold_reached`, over `Z`). Files:
+  `dal_attestations_repr.{ml,mli}`, `constants_parametric_repr.ml`.
 
   > **Implemented as the stake-sum.** An earlier version tallied the **distinct
   > union** of covered topics (`Accountability.covered_count`, denominator

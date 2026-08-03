@@ -14,8 +14,11 @@
 val number_of_topics : Raw_context.t -> (Raw_context.t * int) tzresult
 
 (** [topic_assignment ctxt ~level] returns, for the cycle of [level], each
-    delegate's per-cycle virtual topic indices, computed by
-    {!Dal_committee_repr.assign_topics} over the cycle's stake distribution. *)
+    delegate's per-cycle virtual topic indices — the assignment stored at the
+    cycle boundary by the stateful min-churn rebalance
+    ({!Dal_committee_repr.rebalance_topics}, run from
+    {!Delegate_sampler.select_distribution_for_cycle}), read back here. Empty if
+    none is stored. *)
 val topic_assignment :
   Raw_context.t ->
   level:Level_repr.t ->

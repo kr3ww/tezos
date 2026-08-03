@@ -89,7 +89,13 @@ roots — see the A2 entry below).
   `expand(H(row_root ‖ col_root))` for the Fiat–Shamir challenge `E` — a *different*
   hash — so the "both roots" wording is genuinely about `π` here, not `E`.)
 
-### A3 — STALE DOC: `step-9b` lags `step-9a` and the code
+### A3 — ✅ RESOLVED (was: STALE DOC — `step-9b` lags `step-9a` and the code)
+
+> **Fixed.** `step-9b` §2 now states `nb_topics` is *derived* from the cryptobox
+> geometry (not a "standalone 8192 constant TODO"), and its §3 "Committee level"
+> note now says `line_assignment` reads `T_A` at the committee level (matching the
+> code), not at `~level`. The `topic_permutation` bullet also updated to the
+> both-roots seed (A2). Original below.
 
 Two claims in `step-9b` are contradicted by `step-9a` and by the code (code is
 correct / ahead):
@@ -107,7 +113,15 @@ correct / ahead):
   `committee_level = published_level + attestation_lag − 1`. The code implements the
   step-10 alignment that `step-9b` deferred — code ahead of doc, not a bug.
 
-### A4 — MINOR (naming / stale references)
+### A4 — ✅ RESOLVED (was: MINOR — naming / stale references)
+
+> **Fixed.** `step-9a` §3 now lists the stored-assignment consumers as
+> `{topic_assignment, line_assignment, delegate_to_line_count}` and notes the
+> step-10 stake tally reads `delegate_to_stake_for_levels` (a separate source);
+> the consensus-degradation test list dropped the stale
+> `delegate_to_topics_for_levels`. The `dal_committee_storage.mli`
+> `topic_assignment` docstring now credits the stored `rebalance_topics` output,
+> not `assign_topics`. Original below.
 
 - `step-9a` §3 (line 221) names the step-10 consumer
   `Dal_slot_storage.delegate_to_topics_for_levels`; after the stake-sum migration
@@ -199,7 +213,12 @@ order-independence / bit-identical.
   are internally correct; the **code comment conflates window-existence with
   at-`T` tolerance**.
 
-### B3 — STALE DOC (internal): `availability-accounting` step 5 vs. `design.md` §3 & code — informational fields
+### B3 — ✅ RESOLVED (was: STALE DOC — `availability-accounting` step 5 vs. `design.md` §3 & code)
+
+> **Fixed.** `availability-accounting` migration step 5 now says the
+> `attested_shards` / `total_shards` fields are kept by name and repurposed to a
+> basis-point stake-coverage summary (matching the code and `design.md` §3), not
+> renamed to raw `attested_stake` / `total_stake`. Original below.
 
 - `availability-accounting` "Migrating…" **step 5** (lines 475-478): rename the
   skip-list cell's `attested_shards`/`total_shards` → `attested_stake`/`total_stake`,
@@ -213,7 +232,12 @@ order-independence / bit-identical.
   so no behavioral impact. `availability-accounting` step 5 simply lags `design.md`
   §3 and the code.
 
-### B4 — MINOR (plan vs. impl / naming)
+### B4 — ✅ RESOLVED (was: MINOR — plan vs. impl / naming)
+
+> **Fixed.** `availability-accounting` step 3 now names the dedicated
+> `stake_threshold_reached` (not a reuse of the line-count `is_threshold_reached`);
+> `attestation-interface` now names the `is_proto_attested` verdict (via
+> `stake_threshold_reached`) instead of `is_commitment_attested`. Original below.
 
 - `availability-accounting` step 3 planned to *reuse* `is_threshold_reached` with
   `~number_of_shards:total_stake`; the code instead added a dedicated
@@ -241,11 +265,11 @@ it "the legacy single threshold, whereas ZODA [uses rows/cols]". So it is
 |---|---|---|---|---|---|
 | A1 ✅ | line asgn | param default (**docs fixed**) | `k` default **8** | `k = 4` (shownet); docs now say "4, 8 suggested" | yes — whale bar, `β^k` margin (no security claim false) |
 | A2 ✅ | line asgn | impl divergence (**fixed**) | `π = H(commitment)` (both roots) | now `π = H(row_root ‖ col_root)` — matches | yes — per-publication unpredictability |
-| A3 | line asgn | stale doc | `step-9b`: `nb_topics` a constant TODO; `T_A` at same level | derived from geometry; `T_A` at committee level | no (code ahead) |
-| A4 | line asgn | naming | `delegate_to_topics_for_levels`; `assign_topics` drives | `delegate_to_stake_for_levels`; rebalance drives | no |
+| A3 ✅ | line asgn | stale doc (**fixed**) | `step-9b`: `nb_topics` a constant TODO; `T_A` at same level | `step-9b` now says derived-from-geometry + `T_A` at committee level | no (code ahead) |
+| A4 ✅ | line asgn | naming (**fixed**) | `delegate_to_topics_for_levels`; `assign_topics` drives | docs+`.mli` now name `delegate_to_stake_for_levels` / `rebalance_topics` | no |
 | B2 ✅ | availability | imprecise claim (**comment fixed**) | window exists iff `β ≤ 25%`; `T=80%` at liveness edge `β=20%` | comment now states this precisely; value `T=80%` unchanged (policy Q open) | yes — liveness tolerance |
-| B3 | availability | stale doc | rename fields → raw `attested_stake` | kept names, basis-point coverage | no (informational) |
-| B4 | availability | naming / plan | reuse `is_threshold_reached`; `is_commitment_attested` | new `stake_threshold_reached`; `is_proto_attested` | no |
+| B3 ✅ | availability | stale doc (**fixed**) | rename fields → raw `attested_stake` | `availability-accounting` step 5 now says names kept, basis-point coverage | no (informational) |
+| B4 ✅ | availability | naming / plan (**fixed**) | reuse `is_threshold_reached`; `is_commitment_attested` | docs now say `stake_threshold_reached` / `is_proto_attested` | no |
 
 **Consistent (no action):** exact `κ = k` coverage, floor/cap, apportionment,
 `k'=min(k,v)` clamp, near-minimal churn (gap ≤ 2), feasibility/empty-fallback,

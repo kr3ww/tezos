@@ -459,11 +459,11 @@ is_proto_attested := rows.attested ≥ T_row · Σσ / 100
 
 3. **Threshold denominator → total stake.** `mk_status` /
    `bitset_to_attestation_status` take `total_stake` in place of
-   `number_of_topics`; `is_threshold_reached ~number_of_shards:total_stake
-   ~attested_shards:(stake_sum …)`. **Watch overflow:** the check is
-   `attested · 100 ≥ threshold · total_stake`; if `stake_weight` is mutez-scale
-   (total ~10¹⁵) compute it in the weight's native wide type (`Int64` / `Z`), not
-   a form where `threshold · total_stake` could overflow.
+   `number_of_topics`. *As implemented,* the per-dimension check is a dedicated
+   `stake_threshold_reached` (the line-count `is_threshold_reached` is retained
+   for other uses, off the availability path): `attested_stake · 100 ≥ threshold ·
+   total_stake`, evaluated over `Z` so mutez-scale weights (total ~10¹⁵) cannot
+   overflow.
 
 4. **Thread `delegate_to_stake` / `total_stake`** through `unpack_history`,
    `bitset_to_attestation_status`, `mk_status`, `empty_status` (`.ml` + `.mli`),
@@ -472,10 +472,12 @@ is_proto_attested := rows.attested ≥ T_row · Σσ / 100
    remains (the DAL **node** keeps its own topic-assignment path — unaffected).
    Update the `dal_slot_storage.ml` callers to pass the stake map they now build.
 
-5. **Skip-list cell** (`Zodal_slot_repr` `Published`): rename `attested_shards` /
-   `total_shards` → `attested_stake` / `total_stake` but **keep the int fields**,
-   so the encoding is unchanged (reinterpret the numbers, don't reshape the cell).
-   Only `is_proto_attested` drives availability; these stay informational.
+5. **Skip-list cell** (`Zodal_slot_repr` `Published`): the `attested_shards` /
+   `total_shards` int fields are **kept by name** (encoding unchanged). *As
+   implemented,* they were repurposed to an informational basis-point stake-
+   coverage summary — `attested_shards = coverage_bps(rows) + coverage_bps(cols)
+   ∈ [0, 20000]`, `total_shards = 2·10000` — not the raw stake. Only
+   `is_proto_attested` drives availability; these stay informational (design §3).
 
 6. **Threshold defaults / semantics.** After the switch the percentage is a
    fraction of **stake**, not of covered lines. Realign the defaults from the

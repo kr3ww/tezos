@@ -224,8 +224,10 @@ converted to `Signature.Public_key_hash.t` only at the RPC boundary.
   (`init_first_cycles`) and every cycle-end. Infeasible ⇒ store `[]` (never abort
   a block). GC in `clear_outdated_sampling_data`.
 - **Consumers read the single stored source of truth** (no independent
-  recompute): `Dal_committee_storage.{topic_assignment, delegate_to_line_count}`
-  and `Dal_slot_storage.delegate_to_topics_for_levels` (step-10 accounting).
+  recompute): `Dal_committee_storage.{topic_assignment, line_assignment,
+  delegate_to_line_count}`. (Step-10 availability accounting is *stake*-weighted,
+  so it reads the cycle stake via `Dal_slot_storage.delegate_to_stake_for_levels`
+  — a separate source, not the stored assignment; availability-accounting.md.)
   Exposed via `Alpha_context.Dal.Committee`.
 - **RPC** — `dal/topic_assignment` (`lib_plugin`) reads the stored assignment;
   `shards` untouched.
@@ -253,10 +255,9 @@ converted to `Signature.Public_key_hash.t` only at the RPC boundary.
   bindings — the consensus-fork hazard); and the `ci_disabled` **benchmark** (§2.3).
 - **Consensus degradation** (`test_dal_committee_rebalance_consensus.ml`): a
   context test that both an **absent** assignment (migration in-flight window) and
-  an explicitly stored **`[]`** (the infeasible fallback) leave every consumer
-  (`topic_assignment`, `delegate_to_line_count`,
-  `delegate_to_topics_for_levels`) returning empty — no crash, delegates get no
-  topics.
+  an explicitly stored **`[]`** (the infeasible fallback) leave the stored-
+  assignment consumers (`topic_assignment`, `delegate_to_line_count`) returning
+  empty — no crash, delegates get no topics.
 - **Tezt** (`tezt/tests/zodal.ml`): the full committee / 9-c / attestation suite
   passes 20/20 under Option B. Two behavioural facts worth remembering when
   tuning tests: (i) small committees clamp coverage to `v` (§2.1); (ii) exact
