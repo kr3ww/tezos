@@ -39,6 +39,11 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
         "scripts/ci/docker_release.sh";
         "scripts/create_docker_image.sh";
       ]
+      (* The arm64 distribution job also runs when the MR carries the
+         [ci--arm64] label, so its published image can be reused for ARM
+         benchmarking (pqpark) without a Docker-path change in the diff. The
+         label can be toggled from the command line (e.g. [glab mr update]). *)
+    ~force_if_label:(match arch with Arm64 -> ["ci--arm64"] | Amd64 -> [])
     ~allow_failure:No
     ~retry:
       {

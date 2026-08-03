@@ -3274,6 +3274,8 @@ oc.docker:arm64:
   tags:
   - gcp_arm64
   rules:
+  - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
+    when: on_success
   - changes:
     - Dockerfile
     - build.Dockerfile

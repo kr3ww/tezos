@@ -3,12 +3,6 @@
 # also suppresses InvalidDefaultArgInFrom on any FROM added later. The only
 # expected case is the `FROM ${BASE_IMAGE}/...` stages below, whose ARGs are
 # always supplied at build time by docker-bake.hcl.
-#
-# NOTE (pqpark ARM bench): the arm64 distribution job `oc.docker:arm64` only runs
-# when the MR diff touches a Docker-related path (see ci/lib_tezos_ci_jobs/docker.ml).
-# This comment is the trivial change that opts the branch into that job so the arm64
-# octez image is published for the pqpark ARM benchmark. Safe to drop once arm64
-# builds are wired to run unconditionally on this branch.
 ARG BASE_IMAGE
 ARG BASE_IMAGE_VERSION
 ARG BASE_IMAGE_VERSION_NON_MIN
