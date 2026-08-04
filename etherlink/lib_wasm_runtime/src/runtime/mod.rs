@@ -128,6 +128,7 @@ enum NativeKernel {
     FarfadetR4,
     FarfadetR5,
     FarfadetR6,
+    Ganesha,
 }
 
 impl NativeKernel {
@@ -146,6 +147,7 @@ impl NativeKernel {
             Self::FarfadetR4 => RuntimeVersion::V1,
             Self::FarfadetR5 => RuntimeVersion::V1,
             Self::FarfadetR6 => RuntimeVersion::V1,
+            Self::Ganesha => RuntimeVersion::V1,
         }
     }
 }
@@ -176,6 +178,10 @@ const FARFADET_R5_ROOT_HASH_HEX: &'static str =
     "fca436efba329d9433a27feac8a9477d0a802eb24dfeb36afd2f919a3957fca1";
 const FARFADET_R6_ROOT_HASH_HEX: &'static str =
     "14f3cacf5eba7f76c88a5a5af2a8b2ad48591a7d6cee192db56f2f0dc3f973ad";
+// TODO: the irmin root hash of the Ganesha kernel is not known yet. Until it is
+// filled in, no state will ever be recognized as running Ganesha, and the WASM
+// PVM is used instead of the native execution.
+const GANESHA_ROOT_HASH_HEX: &'static str = "TODO";
 
 impl NativeKernel {
     fn of_root_hash(root_hash: &ContextHash) -> Option<NativeKernel> {
@@ -196,6 +202,7 @@ impl NativeKernel {
             FARFADET_R4_ROOT_HASH_HEX => Some(NativeKernel::FarfadetR4),
             FARFADET_R5_ROOT_HASH_HEX => Some(NativeKernel::FarfadetR5),
             FARFADET_R6_ROOT_HASH_HEX => Some(NativeKernel::FarfadetR6),
+            GANESHA_ROOT_HASH_HEX => Some(NativeKernel::Ganesha),
             _ => None,
         }
     }
@@ -505,6 +512,47 @@ impl Runtime for NativeRuntime {
                 kernel_farfadet_r6_su::evm_node_entrypoint::assemble_block_fn(
                     self.mut_host(),
                     hasher,
+                );
+                Ok(())
+            }
+            ("kernel_run", NativeKernel::Ganesha) => {
+                trace!("ganesha::kernel_loop");
+                kernel_ganesha::kernel(self.mut_host());
+                Ok(())
+            }
+            ("populate_delayed_inbox", NativeKernel::Ganesha) => {
+                trace!("ganesha::populate_delayed_inbox");
+                kernel_ganesha::evm_node_entrypoint::populate_delayed_inbox_with_durable_storage(
+                    self.mut_host(),
+                );
+                Ok(())
+            }
+            ("drop_delayed_transaction", NativeKernel::Ganesha) => {
+                trace!("ganesha::drop_delayed_transaction");
+                kernel_ganesha::evm_node_entrypoint::drop_delayed_transaction_with_durable_storage(
+                    self.mut_host(),
+                );
+                Ok(())
+            }
+            ("single_tx_execution", NativeKernel::Ganesha) => {
+                trace!("ganesha::single_tx_execution");
+                kernel_ganesha::evm_node_entrypoint::single_tx_execution_fn(self.mut_host());
+                Ok(())
+            }
+            ("assemble_block", NativeKernel::Ganesha) => {
+                trace!("ganesha::assemble_block");
+                kernel_ganesha::evm_node_entrypoint::assemble_block_fn(self.mut_host());
+                Ok(())
+            }
+            ("tezosx_simulate", NativeKernel::Ganesha) => {
+                trace!("ganesha::tezosx_simulate");
+                kernel_ganesha::evm_node_entrypoint::tezosx_simulate_fn(self.mut_host());
+                Ok(())
+            }
+            ("tezosx_michelson_entrypoints", NativeKernel::Ganesha) => {
+                trace!("ganesha::tezosx_michelson_entrypoints");
+                kernel_ganesha::evm_node_entrypoint::tezosx_michelson_entrypoints_fn(
+                    self.mut_host(),
                 );
                 Ok(())
             }
