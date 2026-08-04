@@ -253,8 +253,50 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
   let committee_level = Int32.pred attested_level in
   (* Get the committee lookup function for this level *)
   match get_committee t ~level:committee_level with
-  | None -> tzfail (Committee_not_found {committee_level})
+  | None ->
+      (* The committee for [committee_level] is outside the cached window (e.g. a
+         block from before the baker started, or a level the automaton has not
+         populated yet). The dedup cache is best-effort: skip this block rather
+         than failing. The only consequence is that a slot attested here may be
+         re-attested by the same delegate at a later lag — a redundant but valid
+         DAL attestation, never a correctness issue. *)
+      return acc
   | Some slot_to_pkh ->
+      (* Record one signer's DAL attestation: resolve its [slot] to the delegate
+         that owns it, decode the attested (slot, dimension) pairs and store them
+         under that delegate. *)
+      let record slot attestations =
+        match slot_to_pkh slot with
+        | None ->
+            tzfail (Slot_to_delegate_lookup_failed {slot; committee_level})
+        | Some delegate_pkh ->
+            (* FIXME-PA *)
+            let delegate_pkh =
+              Protocol.Implicit_account_repr.Forbidden.to_pkh delegate_pkh
+            in
+            let delegate_id = Delegate_id.of_pkh delegate_pkh in
+            let* attested_pairs =
+              extract_attested_pairs
+                ~attestation_lags:t.attestation_lags
+                ~number_of_slots
+                ~number_of_lags
+                ~attested_level
+                attestations
+            in
+            Delegate_id.Table.replace acc delegate_id attested_pairs ;
+            return_unit
+      in
+      (* An aggregate carries one [(slot, dal_content option)] entry per signer.
+         BLS ([Attestations_aggregate]) and XMSS ([Xmss_attestations_aggregate])
+         share this shape, so both are deduplicated identically. *)
+      let record_committee committee =
+        List.iter_e
+          (fun (slot, dal_content_opt) ->
+            match dal_content_opt with
+            | None -> return_unit
+            | Some {attestations} -> record slot attestations)
+          committee
+      in
       let* () =
         List.iter_e
           (fun op ->
@@ -270,63 +312,18 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
                            _;
                          });
                   _;
-                } -> (
-                match slot_to_pkh consensus_content.slot with
-                | None ->
-                    tzfail
-                      (Slot_to_delegate_lookup_failed
-                         {slot = consensus_content.slot; committee_level})
-                | Some delegate_pkh ->
-                    (* FIXME-PA *)
-                    let delegate_pkh =
-                      Protocol.Implicit_account_repr.Forbidden.to_pkh
-                        delegate_pkh
-                    in
-                    let delegate_id = Delegate_id.of_pkh delegate_pkh in
-                    let* attested_pairs =
-                      extract_attested_pairs
-                        ~attestation_lags:t.attestation_lags
-                        ~number_of_slots
-                        ~number_of_lags
-                        ~attested_level
-                        attestations
-                    in
-                    Delegate_id.Table.replace acc delegate_id attested_pairs ;
-                    return_unit)
+                } ->
+                record consensus_content.slot attestations
             | Operation_data
                 {contents = Single (Attestations_aggregate {committee; _}); _}
               ->
-                List.iter_e
-                  (fun (slot, dal_content_opt) ->
-                    match dal_content_opt with
-                    | None -> return_unit
-                    | Some {attestations} -> (
-                        match slot_to_pkh slot with
-                        | None ->
-                            tzfail
-                              (Slot_to_delegate_lookup_failed
-                                 {slot; committee_level})
-                        | Some delegate_pkh ->
-                            (* FIXME-PA *)
-                            let delegate_pkh =
-                              Protocol.Implicit_account_repr.Forbidden.to_pkh
-                                delegate_pkh
-                            in
-                            let delegate_id = Delegate_id.of_pkh delegate_pkh in
-                            let* attested_pairs =
-                              extract_attested_pairs
-                                ~attestation_lags:t.attestation_lags
-                                ~number_of_slots
-                                ~number_of_lags
-                                ~attested_level
-                                attestations
-                            in
-                            Delegate_id.Table.replace
-                              acc
-                              delegate_id
-                              attested_pairs ;
-                            return_unit))
-                  committee
+                record_committee committee
+            | Operation_data
+                {
+                  contents = Single (Xmss_attestations_aggregate {committee; _});
+                  _;
+                } ->
+                record_committee committee
             | _ -> return_unit)
           operations
       in
