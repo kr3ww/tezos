@@ -183,8 +183,13 @@ let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
    so its proof vectors and lines are disseminated once the publication is seen
    on L1 (the L1-triggered dissemination in {!track_layer1}). Never fails the
    head loop: encode/inject errors are logged and swallowed. Mirrors the KZG
-   node's [publish_slots_regularly]. *)
-let publish_dummy_slot cctxt cache cryptobox ~peer_id ~level
+   node's [publish_slots_regularly].
+
+   Takes the JSON-media context ([json_cctxt]): {!Publisher} forges through the
+   L1 [helpers/forge/operations] RPC, whose operation JSON the L1 node only
+   accepts over the JSON media type (the binary [cctxt] would send it as
+   octet-stream and be rejected). *)
+let publish_dummy_slot json_cctxt cache cryptobox ~peer_id ~level
     {Configuration.frequency = _; slot_index; secret_key} =
   let open Lwt_syntax in
   let content = Format.asprintf "%ld:%d:%s" level slot_index peer_id in
@@ -197,7 +202,7 @@ let publish_dummy_slot cctxt cache cryptobox ~peer_id ~level
   | Ok (encoding, publication_commitment, proof_vectors) -> (
       let* res =
         Publisher.inject_publish_commitment
-          cctxt
+          json_cctxt
           ~secret_key
           ~slot_index
           ~publication_commitment
@@ -988,7 +993,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
            && Int32.rem finalized_level (Int32.of_int frequency) = 0l ->
         let*! () =
           publish_dummy_slot
-            cctxt
+            json_cctxt
             cache
             cryptobox
             ~peer_id

@@ -114,9 +114,9 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ?timestamp ()
 
-(* The baked block must contain a [dal_publish_commitment] manager operation with
-   an [applied] result. *)
-let check_applied_publish_in_block node =
+(* Whether the current head carries an applied [dal_publish_commitment] manager
+   operation. *)
+let has_applied_publish_in_block node =
   let open Lwt.Syntax in
   let* operations = Node.RPC.call node @@ RPC.get_chain_block_operations () in
   (* Manager operations are in the 4th (index 3) validation pass. *)
@@ -130,11 +130,34 @@ let check_applied_publish_in_block node =
                 |> as_string)
               = "applied")
   in
-  if not (List.exists is_applied_publish manager_ops) then
+  Lwt.return (List.exists is_applied_publish manager_ops)
+
+(* The baked block must contain a [dal_publish_commitment] manager operation with
+   an [applied] result. *)
+let check_applied_publish_in_block node =
+  let open Lwt.Syntax in
+  let* found = has_applied_publish_in_block node in
+  if not found then
     Test.fail
       "Expected an applied [dal_publish_commitment] operation in the baked \
        block." ;
   Lwt.return_unit
+
+(* Bake up to [attempts] blocks, stopping as soon as one carries an applied
+   [dal_publish_commitment]. A producer node injects one publish per finalized
+   level, but the exact block that first includes one depends on how many blocks
+   were baked during set-up (e.g. funding + revealing a fresh source), so a caller
+   with a variable-length prologue cannot check a fixed block offset. *)
+let rec bake_until_publish_applied client node ~attempts =
+  let open Lwt.Syntax in
+  let* () = Client.bake_for_and_wait client in
+  let* found = has_applied_publish_in_block node in
+  if found then Lwt.return_unit
+  else if attempts <= 1 then
+    Test.fail
+      "Expected an applied [dal_publish_commitment] operation within the baked \
+       blocks."
+  else bake_until_publish_applied client node ~attempts:(attempts - 1)
 
 let test_publish_commitment_basic_logic protocol =
   let open Lwt.Syntax in
@@ -294,6 +317,57 @@ let test_node_publishes_commitment protocol =
   (* Bake it into a block and check it applied. *)
   let* () = Client.bake_for_and_wait client in
   let* () = check_applied_publish_in_block node in
+  Zodal_node.terminate dal_node
+
+(* Same as {!test_node_publishes_commitment}, but the producer's publisher key is
+   a tz5 (ML-DSA) key — the regression test for the split-signature forging path.
+   An ML-DSA signature is 2420 bytes, far larger than the 64-byte trailing slot a
+   naive append fills; proto_alpha stores such signatures split (a
+   [signature_prefix] element in the contents list plus a 64-byte suffix — see
+   [Operation_repr]'s [protocol_data_binary_encoding]). A publisher that just
+   appended the whole signature (as the old node did) produced bytes the protocol
+   could not decode, so every injection was rejected with "Operation parsing error
+   in prevalidation". That failure is invisible to the tz1 test above (a tz1
+   signature is exactly 64 bytes, so append happens to match), which is why the
+   parameter here is a large post-quantum key. *)
+let test_node_publishes_commitment_tz5 protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  (* A fresh tz5 (ML-DSA) account, funded and revealed so it can be the manager
+     source of the publish operation: the publish op carries no reveal, so the
+     source's public key must already be on chain. Revealing also goes through
+     [octez-client]'s own (protocol-linked) signing path, independent of the node
+     path under test. *)
+  let* tz5 = Client.gen_and_show_keys ~sig_alg:"mldsa44" client in
+  let* () =
+    Client.transfer
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:tz5.alias
+      ~amount:(Tez.of_int 1000)
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let*! () = Client.reveal ~fee:Tez.one ~src:tz5.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let secret_key =
+    Account.require_unencrypted_secret_key ~__LOC__ tz5.secret_key
+  in
+  let dal_node =
+    Zodal_node.create_from_l1_node
+      node
+      ~publish_slots_regularly:(1, 0, secret_key)
+  in
+  (* Race the publish success against a publication failure, so a rejected
+     operation fails the test fast rather than timing out. *)
+  let published = wait_for_publish_or_fail dal_node in
+  let* () = Zodal_node.run dal_node in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  (* Injection succeeded (no parse error) — the crux of this regression test. *)
+  let* _slot_index, _op_hash = published in
+  (* Confirm the tz5-signed operation is also accepted and applied on-chain. *)
+  let* () = bake_until_publish_applied client node ~attempts:6 in
   Zodal_node.terminate dal_node
 
 (* End-to-end step 6: producer node A encodes and publishes a slot; once the
@@ -3488,6 +3562,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_node_publishes_commitment
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node publishes a commitment with a tz5 key"
+    ~tags:["zodal"; "dal"; "node"; "publish"; "tz5"; "mldsa44"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_node_publishes_commitment_tz5
     protocols ;
   Protocol.register_test
     ~__FILE__
