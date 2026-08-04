@@ -211,7 +211,7 @@ impl CallTracer {
         Self {
             config,
             precompiles,
-            call_trace: HashMap::with_capacity(1),
+            call_trace: HashMap::with_capacity_and_hasher(1, Default::default()),
             pending_traces: Vec::new(),
             transaction_hash,
             initial_gas: 0,

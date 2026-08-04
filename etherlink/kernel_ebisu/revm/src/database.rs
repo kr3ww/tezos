@@ -79,7 +79,10 @@ impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
             commit_status: true,
             withdrawals: vec![],
             system,
-            original_account_infos: HashMap::with_capacity(2),
+            original_account_infos: HashMap::with_capacity_and_hasher(
+                2,
+                Default::default(),
+            ),
         })
     }
 }
