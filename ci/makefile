@@ -29,12 +29,18 @@ overview-pipelines: manifest # List and describe the set of registered pipelines
 manifest:
 	cd .. && ${MAKE} --silent -C manifest
 
+# Image in which the docker-* targets run the generator. Defaults to the
+# alpine-build image produced by a local bake of images/ci/ci-images.hcl (see
+# images/README.md); override to use a specific build, e.g.
+#   make -C ci docker-all CI_BUILD_IMAGE=<registry>/tezos/tezos/alpine-build:<base_images_tag>
+CI_BUILD_IMAGE ?= octez-local-ci/alpine-build:latest
+
 .PHONY: docker-do-%
 docker-do-%:
 	@cd .. \
 	    && . ./scripts/version.sh \
 	    && docker run -it -w$$(pwd) -v$$(pwd):$$(pwd) --entrypoint opam \
-	         $${ci_image_name}/build:amd64--$$(images/image_tag.sh images/ci) exec -- \
+	         ${CI_BUILD_IMAGE} exec -- \
 			 make --always-make -C ci $* # --always-make to not mix build artifacts from host and guest system.
 
 .PHONY: docker-all

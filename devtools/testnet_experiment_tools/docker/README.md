@@ -38,6 +38,14 @@ since moved from plain `docker build` to `docker buildx bake`
 (`docker-bake.hcl`), with the runtime and build-dependencies images passed as
 explicit full references.
 
+Also part of #8281: the CI images this build starts FROM are now the static
+`alpine-*` suite (`images/ci/ci-images.hcl`), not the per-pipeline `ci/*`
+images tagged by input hash. `create_docker_image.sh` here no longer computes
+an input-hash tag; its `$3`/`$4` default to the registry and tag of a local
+bake (`octez-local-ci` / `latest`). To build FROM the images the CI uses, pass
+the protected-registry reference and the `base_images_tag` value from
+`ci/lib_tezos_ci/tezos_ci.ml`.
+
 ## Warning: drift from the root build (#8223)
 
 Issue #8223 removed the EVM artifacts from the root build entirely: the root
