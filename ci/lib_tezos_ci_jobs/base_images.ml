@@ -39,10 +39,10 @@ type upstream_image = Pipeline_dep of string | Upstream of string
 *)
 
 module Files = struct
-  let build_script = ["scripts/ci/build-base-images.sh"]
+  let build_script = ["images/scripts/build-base-images.sh"]
 
   (* Used in jobs merging manifests of natively build Docker images. *)
-  let merge_script = ["scripts/ci/docker-merge-base-images.sh"]
+  let merge_script = ["images/scripts/docker-merge-base-images.sh"]
 
   (* Direct changesets of jobs, i.e. files directly used by the corresponding jobs.
 
@@ -217,7 +217,7 @@ let base_image_job ~image_name
          ("PLATFORM", platform);
        ]
       @ extra_variables)
-    ~script:[Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
+    ~script:[Printf.sprintf "images/scripts/build-base-images.sh %s" dockerfile]
     ~retry:Tezos_ci.dind_retry
     ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
     ~parallel:(Matrix [matrix @ extra_tags])
@@ -308,7 +308,7 @@ let job_docker_ci_based_images =
         "images/scripts/install-gcloud-apk.sh";
         "export PATH=$PATH:/google-cloud-sdk/bin";
         "scripts/ci/docker_initialize.sh";
-        "scripts/ci/build-base-images.sh \
+        "images/scripts/build-base-images.sh \
          images/base-images/Dockerfile.alpine-docker-ci";
       ]
 
@@ -341,7 +341,7 @@ let job_rust_based_images_merge =
         ("RELEASE", "trixie");
         ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
       ]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
+    ~script:["images/scripts/docker-merge-base-images.sh"]
     ~__POS__
     ~description:"Merge debian-rust base image manifests"
     ~only_if_changed:Files.(merge_script @ debian_rust_build @ debian_base)
@@ -391,7 +391,7 @@ let job_debian_build_based_images_merge =
   docker_job
     ~extra_variables:
       [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-build")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
+    ~script:["images/scripts/docker-merge-base-images.sh"]
     ~__POS__
     ~description:"Merge debian-build base image manifests"
     ~parallel:(Matrix [release_matrix Debian])
@@ -420,7 +420,7 @@ let job_ubuntu_build_based_images_merge =
   docker_job
     ~extra_variables:
       [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu-build")]
-    ~script:["scripts/ci/docker-merge-base-images.sh"]
+    ~script:["images/scripts/docker-merge-base-images.sh"]
     ~__POS__
     ~description:"Merge ubuntu-build base image manifests"
     ~parallel:(Matrix [release_matrix Ubuntu])
@@ -509,7 +509,7 @@ let job_rust_sdk_bindings_based_images =
    When the operator sets [DOCKER_FORCE_BUILD=true] (e.g. in the scheduled
    [base_images.daily] pipeline), pass [--no-cache] to bake so the images are
    rebuilt from scratch with fresh packages, as
-   [scripts/ci/build-base-images.sh] does for the other base images. *)
+   [images/scripts/build-base-images.sh] does for the other base images. *)
 let job_alpine_ci =
   Cacio.parameterize @@ fun arch ->
   let arch_str = Runner.Arch.show_uniform arch in

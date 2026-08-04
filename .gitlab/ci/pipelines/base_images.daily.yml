@@ -159,7 +159,7 @@ images.alpine-docker-ci:
   - images/scripts/install-gcloud-apk.sh
   - export PATH=$PATH:/google-cloud-sdk/bin
   - scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.alpine-docker-ci
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.alpine-docker-ci
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -198,7 +198,7 @@ images.ci-release:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-release
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-release
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -234,7 +234,7 @@ images.debian:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -272,7 +272,7 @@ images.debian-build:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-build
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -313,7 +313,7 @@ images.debian-build.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -349,7 +349,7 @@ images.debian-homebrew:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-homebrew
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-homebrew
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -386,7 +386,7 @@ images.debian-jsonnet:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-jsonnet
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-jsonnet
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -423,7 +423,7 @@ images.debian-rust:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rust
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.rust
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -463,7 +463,7 @@ images.debian-rust-sdk-bindings:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rust-sdk-bindings
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.rust-sdk-bindings
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -500,7 +500,7 @@ images.debian-rust.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -532,7 +532,7 @@ images.debian-systemd:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-systemd
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-systemd
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -569,7 +569,7 @@ images.ubuntu:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -608,7 +608,7 @@ images.ubuntu-build:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-build
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -650,7 +650,7 @@ images.ubuntu-build.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -687,7 +687,7 @@ images.ubuntu-systemd:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-systemd
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-systemd
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

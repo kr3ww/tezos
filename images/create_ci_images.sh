@@ -207,7 +207,7 @@ build() {
   # builder: BuildKit streams the build context incrementally instead of
   # tarring and sending it up front, which matters now that the context is
   # the whole repository root rather than [images/ci/]. It also matches how
-  # the base images are built (see [scripts/ci/build-base-images.sh]).
+  # the base images are built (see [images/scripts/build-base-images.sh]).
   # shellcheck disable=SC2046
   cd "$repo_dir" &&
     docker buildx build --network host \

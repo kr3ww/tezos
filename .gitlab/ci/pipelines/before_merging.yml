@@ -2085,9 +2085,9 @@ images.alpine-docker-ci:
   rules:
   - changes:
     - images/base-images/Dockerfile.alpine-docker-ci
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud-apk.sh
     - images/scripts/install_datadog_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/ci/docker_initialize.sh
     when: on_success
   needs:
@@ -2103,7 +2103,7 @@ images.alpine-docker-ci:
   - images/scripts/install-gcloud-apk.sh
   - export PATH=$PATH:/google-cloud-sdk/bin
   - scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.alpine-docker-ci
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.alpine-docker-ci
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2135,10 +2135,10 @@ images.ci-release:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-release
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install-release-cli.sh
     - images/scripts/install_datadog_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
   needs:
@@ -2153,7 +2153,7 @@ images.ci-release:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-release
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-release
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2189,6 +2189,8 @@ images.debian:
     - images/base-images/Dockerfile.debian-systemd
     - images/base-images/Dockerfile.rust
     - images/base-images/Dockerfile.rust-sdk-bindings
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install-release-cli.sh
     - images/scripts/install_datadog_static.sh
@@ -2199,8 +2201,6 @@ images.debian:
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
     - script-inputs/active_protocol_versions_without_number
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/ci/octez-packages-version.sh
     - scripts/ci/systemd-entrypoint.service
     - scripts/ci/systemd-entrypoint.sh
@@ -2223,7 +2223,7 @@ images.debian:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2254,6 +2254,8 @@ images.debian-build:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-build
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_opam_static.sh
@@ -2262,8 +2264,6 @@ images.debian-build:
     - opam/virtual/dream.opam.locked
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
     - scripts/kiss-fetch.sh
@@ -2282,7 +2282,7 @@ images.debian-build:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-build
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2316,6 +2316,8 @@ images.debian-build.merge:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-build
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_opam_static.sh
@@ -2324,8 +2326,6 @@ images.debian-build.merge:
     - opam/virtual/dream.opam.locked
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
     - scripts/kiss-fetch.sh
@@ -2344,7 +2344,7 @@ images.debian-build.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2373,9 +2373,9 @@ images.debian-homebrew:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-homebrew
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     - scripts/packaging/homebrew_install.sh
     when: on_success
@@ -2391,7 +2391,7 @@ images.debian-homebrew:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-homebrew
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-homebrew
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2421,9 +2421,9 @@ images.debian-jsonnet:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-jsonnet
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
   needs:
@@ -2438,7 +2438,7 @@ images.debian-jsonnet:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-jsonnet
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-jsonnet
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2468,11 +2468,11 @@ images.debian-rust:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_sccache_static.sh
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
   needs:
@@ -2487,7 +2487,7 @@ images.debian-rust:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rust
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.rust
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2520,10 +2520,10 @@ images.debian-rust-sdk-bindings:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust-sdk-bindings
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_sccache_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
   needs:
@@ -2538,7 +2538,7 @@ images.debian-rust-sdk-bindings:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rust-sdk-bindings
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.rust-sdk-bindings
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2568,11 +2568,11 @@ images.debian-rust.merge:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_sccache_static.sh
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
   needs:
@@ -2587,7 +2587,7 @@ images.debian-rust.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2612,10 +2612,10 @@ images.debian-systemd:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-systemd
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - script-inputs/active_protocol_versions_without_number
-    - scripts/ci/build-base-images.sh
     - scripts/ci/octez-packages-version.sh
     - scripts/ci/systemd-entrypoint.service
     - scripts/ci/systemd-entrypoint.sh
@@ -2634,7 +2634,7 @@ images.debian-systemd:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-systemd
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-systemd
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2666,6 +2666,8 @@ images.ubuntu:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-build
     - images/base-images/Dockerfile.debian-systemd
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_opam_static.sh
@@ -2675,8 +2677,6 @@ images.ubuntu:
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
     - script-inputs/active_protocol_versions_without_number
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/ci/octez-packages-version.sh
     - scripts/ci/systemd-entrypoint.service
     - scripts/ci/systemd-entrypoint.sh
@@ -2698,7 +2698,7 @@ images.ubuntu:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2730,6 +2730,8 @@ images.ubuntu-build:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-build
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_opam_static.sh
@@ -2738,8 +2740,6 @@ images.ubuntu-build:
     - opam/virtual/dream.opam.locked
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
     - scripts/kiss-fetch.sh
@@ -2758,7 +2758,7 @@ images.ubuntu-build:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-build
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2793,6 +2793,8 @@ images.ubuntu-build.merge:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-build
+    - images/scripts/build-base-images.sh
+    - images/scripts/docker-merge-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_opam_static.sh
@@ -2801,8 +2803,6 @@ images.ubuntu-build.merge:
     - opam/virtual/dream.opam.locked
     - opam/virtual/octez-deps.opam.locked
     - opam/virtual/release-tools-deps.opam.locked
-    - scripts/ci/build-base-images.sh
-    - scripts/ci/docker-merge-base-images.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
     - scripts/kiss-fetch.sh
@@ -2821,7 +2821,7 @@ images.ubuntu-build.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/docker-merge-base-images.sh
+  - images/scripts/docker-merge-base-images.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2851,10 +2851,10 @@ images.ubuntu-systemd:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-systemd
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - script-inputs/active_protocol_versions_without_number
-    - scripts/ci/build-base-images.sh
     - scripts/ci/octez-packages-version.sh
     - scripts/ci/systemd-entrypoint.service
     - scripts/ci/systemd-entrypoint.sh
@@ -2873,7 +2873,7 @@ images.ubuntu-systemd:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-systemd
+  - images/scripts/build-base-images.sh images/base-images/Dockerfile.debian-systemd
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -6048,10 +6048,10 @@ test_sdk_rust:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
+    - images/scripts/build-base-images.sh
     - images/scripts/install-gcloud.sh
     - images/scripts/install_datadog_static.sh
     - images/scripts/install_sccache_static.sh
-    - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     - sdk/rust/**/*
     when: on_success
