@@ -14,12 +14,7 @@ devtools_dir="$(cd "$(dirname "$testnet_experiments_dir")" && echo "$(pwd -P)/")
 
 src_dir="$(cd "$(dirname "$devtools_dir")" && echo "$(pwd -P)/")"
 
-script_dir="$src_dir"scripts
-
 cd "$src_dir"
-
-# shellcheck disable=SC1091
-. "$script_dir"/version.sh
 
 image_name="${1:-tezos-}"
 image_version="${2:-latest}"

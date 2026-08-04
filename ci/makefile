@@ -38,7 +38,6 @@ CI_BUILD_IMAGE ?= octez-local-ci/alpine-build:latest
 .PHONY: docker-do-%
 docker-do-%:
 	@cd .. \
-	    && . ./scripts/version.sh \
 	    && docker run -it -w$$(pwd) -v$$(pwd):$$(pwd) --entrypoint opam \
 	         ${CI_BUILD_IMAGE} exec -- \
 			 make --always-make -C ci $* # --always-make to not mix build artifacts from host and guest system.
