@@ -86,15 +86,3 @@ export GCP_PROTECTED_REGISTRY="us-central1-docker.pkg.dev/nl-gitlab-runner/prote
 
 # Unprotected GCP Artifact Registry
 export GCP_PUBLIC_REGISTRY='us-central1-docker.pkg.dev/nl-gitlab-runner/registry'
-
-##
-## Image names
-##
-
-# By default, points to the versions in GCP_REGISTRY. Thus by default,
-# local image builds use images produced either locally, or on the
-# CI's protected refs. CI image builds pushes to and pulls from protected
-# (resp. unprotected) images on protected (resp. unprotected) refs.
-
-export ci_image_name="${GCP_REGISTRY}/tezos/tezos/ci"
-export ci_image_name_protected="${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci"

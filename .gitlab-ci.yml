@@ -256,8 +256,6 @@ default:
     - scheduler_failure
 
 variables:
-  ci_image_name: ${GCP_REGISTRY}/${CI_PROJECT_PATH}/ci
-  ci_image_name_protected: ${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}/ci
   GIT_STRATEGY: fetch
   GIT_DEPTH: "1"
   GET_SOURCES_ATTEMPTS: "2"
