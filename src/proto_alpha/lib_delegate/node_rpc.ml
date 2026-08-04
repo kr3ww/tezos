@@ -88,6 +88,14 @@ let extract_prequorum (preattestations : packed_operation list) =
               block_payload_hash = consensus_content.block_payload_hash;
               preattestations;
             }
+      | Single (Xmss_preattestations_aggregate {consensus_content; _}) ->
+          Some
+            {
+              level = Raw_level.to_int32 consensus_content.level;
+              round = consensus_content.round;
+              block_payload_hash = consensus_content.block_payload_hash;
+              preattestations;
+            }
       | _ -> None)
   | _ -> None
 
