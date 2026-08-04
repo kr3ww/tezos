@@ -167,19 +167,9 @@ let candidates store ~slot_id ~lag_index ~number_of_slots ~number_of_lags
    signer: it is injected with a zero signature (self-authenticating via the
    embedded, already-signed attestation), exactly as the KZG node does. Staying
    decoupled from [proto_alpha], the node forges through the L1
-   [helpers/forge/operations] RPC (JSON in, hex bytes out) rather than replicating
-   the operation encoding — reusing the attestation JSON kept verbatim in part
-   5a. *)
-
-let forge_operations_service =
-  Tezos_rpc.Service.post_service
-    ~description:"Forge an operation (raw JSON in, hex bytes out)."
-    ~query:Tezos_rpc.Query.empty
-    ~input:Data_encoding.json
-    ~output:Data_encoding.json
-    Tezos_rpc.Path.(
-      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
-      / "helpers" / "forge" / "operations")
+   [helpers/forge/operations] RPC (JSON in, hex bytes out; {!L1_tracker.forge_operation})
+   rather than replicating the operation encoding — reusing the attestation JSON
+   kept verbatim in part 5a. *)
 
 (* The observed attestation operation JSON [{branch; contents:[c]; signature}]
    as the inlined form the evidence embeds: [{branch; operations:c; signature}]
@@ -226,7 +216,7 @@ let build_entrapment_json ~branch candidate =
       in
       Some (`O [("branch", `String branch); ("contents", `A [content])])
 
-type error += Cannot_forge_entrapment | Unexpected_forge_output
+type error += Cannot_forge_entrapment
 
 let () =
   register_error_kind
@@ -238,16 +228,7 @@ let () =
       Format.fprintf ppf "cannot build the trap denunciation operation")
     Data_encoding.unit
     (function Cannot_forge_entrapment -> Some () | _ -> None)
-    (fun () -> Cannot_forge_entrapment) ;
-  register_error_kind
-    `Temporary
-    ~id:"zodal.accuser.unexpected_forge_output"
-    ~title:"Unexpected forge RPC output"
-    ~description:"The forge RPC did not return a hex string."
-    ~pp:(fun ppf () -> Format.fprintf ppf "unexpected forge RPC output")
-    Data_encoding.unit
-    (function Unexpected_forge_output -> Some () | _ -> None)
-    (fun () -> Unexpected_forge_output)
+    (fun () -> Cannot_forge_entrapment)
 
 (* Forge, zero-sign and inject one candidate; returns the injected op hash. *)
 let forge_and_inject (cctxt : Tezos_rpc.Context.generic) candidate =
@@ -262,17 +243,7 @@ let forge_and_inject (cctxt : Tezos_rpc.Context.generic) candidate =
     | Some j -> Ok j
     | None -> Result_syntax.tzfail Cannot_forge_entrapment
   in
-  let* forged =
-    cctxt#call_service forge_operations_service ((), "head") () op_json
-  in
-  let*? unsigned =
-    match forged with
-    | `String hex -> (
-        match Hex.to_bytes (`Hex hex) with
-        | Some b -> Ok b
-        | None -> Result_syntax.tzfail Unexpected_forge_output)
-    | _ -> Result_syntax.tzfail Unexpected_forge_output
-  in
+  let* unsigned = L1_tracker.forge_operation cctxt op_json in
   (* Denunciations carry no signature; a zero signature is appended, as the KZG
      node does. *)
   let signed = Signature.concat unsigned Signature.zero in

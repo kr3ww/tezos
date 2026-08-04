@@ -5,7 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Reads the ZODA DAL slot headers published on Layer 1.
+(** Reads the ZODA DAL slot headers published on Layer 1, and forges the L1
+    operations the node writes back ({!forge_operation}).
 
     To stay decoupled from the protocol libraries, the node does {b not} link
     [proto_alpha]; instead it reconstructs the protocol RPC
@@ -188,6 +189,54 @@ let block_operations_service =
 let json_field name : Data_encoding.json -> Data_encoding.json option = function
   | `O fields -> List.assoc_opt ~equal:String.equal name fields
   | _ -> None
+
+(* ── Forge (write path) via the L1 [helpers/forge/operations] RPC ──────────── *)
+
+(* [POST /chains/main/blocks/head/helpers/forge/operations]: an unsigned
+   [{branch; contents}] operation as JSON in, its binary encoding (hex) out.
+   Forging server-side keeps the node decoupled from the protocol's operation
+   encoding — just as the reads above avoid replicating it — so callers build the
+   operation as JSON and attach the signature themselves. *)
+let forge_operations_service =
+  Tezos_rpc.Service.post_service
+    ~description:"Forge an operation (raw JSON in, hex bytes out)."
+    ~query:Tezos_rpc.Query.empty
+    ~input:Data_encoding.json
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "helpers" / "forge" / "operations")
+
+type error += Unexpected_forge_output
+
+let () =
+  register_error_kind
+    `Temporary
+    ~id:"zodal.l1.unexpected_forge_output"
+    ~title:"Unexpected forge RPC output"
+    ~description:"The forge RPC did not return a hex string."
+    ~pp:(fun ppf () -> Format.fprintf ppf "unexpected forge RPC output")
+    Data_encoding.unit
+    (function Unexpected_forge_output -> Some () | _ -> None)
+    (fun () -> Unexpected_forge_output)
+
+(** [forge_operation cctxt op_json] forges the unsigned operation described by
+    [op_json] (an unsigned [{branch; contents}] object) through the L1
+    [helpers/forge/operations] RPC and returns its binary encoding; the caller
+    attaches the signature. [cctxt] must use the JSON media type (see
+    {!Rpc_context.make_json}): the L1 node reads [op_json] with its self-describing
+    operation encoding, which it only serves over JSON. *)
+let forge_operation (cctxt : Tezos_rpc.Context.generic) op_json =
+  let open Lwt_result_syntax in
+  let* forged =
+    cctxt#call_service forge_operations_service ((), "head") () op_json
+  in
+  match forged with
+  | `String hex -> (
+      match Hex.to_bytes (`Hex hex) with
+      | Some b -> return b
+      | None -> tzfail Unexpected_forge_output)
+  | _ -> tzfail Unexpected_forge_output
 
 (* Decode a [publication_commitment] JSON object with the cryptobox encoding;
    [None] on an unexpected shape (drift is guarded by the e2e tezt). *)
