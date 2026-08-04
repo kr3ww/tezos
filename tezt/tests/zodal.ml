@@ -2992,7 +2992,322 @@ let test_amplification protocol =
   let* () = Lwt_list.iter_s Zodal_node.terminate attester_nodes in
   Zodal_node.terminate producer
 
+(* A producer publishes slot 0 on every finalized level and we check that
+   publications are attested both BEFORE and AFTER the tz6 consensus-key
+   activation — i.e. that DAL availability survives the switch from tz1
+   (individual [Attestation] ops carrying [dal_content]) to tz6 (per-slot
+   [dal_content] inside an [Xmss_attestations_aggregate]).
+
+   Topology: 5 tz1 bootstrap delegates, four of which switch to a fresh XMSS
+   (tz6) consensus key ([bootstrap5] stays tz1), each driven by its own
+   [octez-baker] daemon (the production monitor/forge path). The daemons run from
+   level 1 against a [~timestamp:Now] genesis so they pace blocks in real
+   wall-clock time and it is the daemons — not [bake_for] — that cross the
+   activation boundary. DAL wiring is one node per baker key, matching a real
+   deployment: a DAL bootstrap node for peer discovery, one producer node
+   (observer on slot 0, publishing regularly), and one dedicated attester node
+   per delegate — each attached to its own baker daemon. [dal_topic_coverage = 8] is saturating (every delegate covers all line
+   topics), so availability is robust: this test checks the tz6/DAL interaction,
+   not topic-selection (zoda-agents.md §3), so a saturating coverage is
+   deliberate.
+
+   Dynamic lag: a slot published at level [p] may be attested at any [p + lag]
+   for [lag] in [attestation_lags] (default [1;2;3;4;5]). We use
+   [Dal.is_slot_attested], which reads the exact [lag_index] slice of the
+   availability array at every candidate level, so a neighbouring publication
+   cannot mask an individual miss. The BEFORE window is sized so all its lag
+   levels fall strictly before activation (tz1-attested); the AFTER window starts
+   at activation so all its lag levels are past it (tz6-attested). *)
+let test_dal_attested_across_tz6_activation protocol =
+  let open Lwt.Syntax in
+  let consensus_rights_delay = 1 in
+  let blocks_per_cycle = 8 in
+  let block_time = 6 in
+  (* DAL params mirror [init_layer1_with_dal]; the consensus-timing overrides
+     (small cycles, fast activation, XMSS-friendly block time) are added on top,
+     which that helper does not expose. *)
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (["dal_parametric"; "feature_enable"], `Bool true);
+         (["dal_parametric"; "slot_size"], `Int 1024);
+         (["dal_parametric"; "page_size"], `Int 15);
+         (["dal_parametric"; "number_of_slots"], `Int 4);
+         (["dal_parametric"; "dal_topic_coverage"], `Int 8);
+         (["dal_parametric"; "attestation_threshold_rows"], `Int 16);
+         (["dal_parametric"; "attestation_threshold_cols"], `Int 16);
+         (["blocks_per_cycle"], `Int blocks_per_cycle);
+         (["cycles_per_voting_period"], `Int 1);
+         (["nonce_revelation_threshold"], `Int 1);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+        (* Archive mode: the before-window blocks (levels 6-11) sit ~20 levels
+           below the head by the time we inspect them, so a store-pruning node
+           404s on their operations (GET /blocks/6/operations) — reproducible in
+           multiprocess mode. Keep the sandbox connectivity defaults
+           ([Connections 0; Synchronisation_threshold 0]) that [~nodes_args]
+           would otherwise replace. *)
+      ~nodes_args:
+        Node.[Connections 0; Synchronisation_threshold 0; History_mode Archive]
+      ()
+      ~timestamp:Now
+  in
+  let* (_ : int) = Node.wait_for_level node 1 in
+  (* bootstrap1..4 switch to a fresh tz6 consensus key; bootstrap5 stays tz1. *)
+  let* x1 =
+    Client.update_fresh_consensus_key ~algo:"xmss" Constant.bootstrap1 client
+  in
+  let* x2 =
+    Client.update_fresh_consensus_key ~algo:"xmss" Constant.bootstrap2 client
+  in
+  let* x3 =
+    Client.update_fresh_consensus_key ~algo:"xmss" Constant.bootstrap3 client
+  in
+  let* x4 =
+    Client.update_fresh_consensus_key ~algo:"xmss" Constant.bootstrap4 client
+  in
+  (* A DAL bootstrap node provides peer discovery for the now-many DAL nodes. *)
+  let dal_bootstrap =
+    Zodal_node.create_from_l1_node
+      node
+      ~name:"zodal-dal-bootstrap"
+      ~bootstrap:true
+  in
+  let* () = Zodal_node.run dal_bootstrap in
+  let bootstrap_peer = Zodal_node.point dal_bootstrap in
+  (* One producer node publishes slot 0 every finalized level. bootstrap5's (tz1)
+     manager key signs the publications — the consensus-key switch does not touch
+     manager keys. *)
+  let publisher_sk =
+    Account.require_unencrypted_secret_key
+      ~__LOC__
+      Constant.bootstrap5.secret_key
+  in
+  let dal_prod =
+    Zodal_node.create_from_l1_node
+      node
+      ~name:"zodal-dal-producer"
+      ~observers:[0]
+      ~peers:[bootstrap_peer]
+      ~publish_slots_regularly:(1, 0, publisher_sk)
+  in
+  let* () = Zodal_node.run dal_prod in
+  let producer_peer = Zodal_node.point dal_prod in
+  (* Each delegate's consensus key (tz6 for bootstrap1..4, none for the tz1
+     bootstrap5). *)
+  let consensus_alias_of =
+    [
+      (Constant.bootstrap1.alias, Some x1.Account.alias);
+      (Constant.bootstrap2.alias, Some x2.Account.alias);
+      (Constant.bootstrap3.alias, Some x3.Account.alias);
+      (Constant.bootstrap4.alias, Some x4.Account.alias);
+      (Constant.bootstrap5.alias, None);
+    ]
+  in
+  (* One dedicated attester DAL node per delegate. Each peers to the bootstrap
+     node (discovery) and directly to the producer (guaranteed line delivery). *)
+  let* wiring =
+    Lwt_list.map_s
+      (fun (k : Account.key) ->
+        let dal =
+          Zodal_node.create_from_l1_node
+            node
+            ~name:("zodal-dal-" ^ k.Account.alias)
+            ~peers:[bootstrap_peer; producer_peer]
+            ~attesters:[k.public_key_hash]
+        in
+        let* () = Zodal_node.run dal in
+        let delegates =
+          match List.assoc k.Account.alias consensus_alias_of with
+          | Some consensus_alias -> [consensus_alias; k.Account.alias]
+          | None -> [k.Account.alias]
+        in
+        Lwt.return (k.Account.alias, delegates, dal))
+      (Array.to_list Account.Bootstrap.keys)
+  in
+  (* Warm-up: a few synchronous blocks let each attester node read its
+     assignment, discover the producer and graft its line-topic meshes, and land
+     the four [update_consensus_key] operations — all before the daemons take
+     over. The warm-up is short so the head timestamp stays close to wall-clock
+     and the daemons do not idle waiting for it to catch up. *)
+  let* () = Client.bake_for_and_wait client ~keys:[] in
+  let* () = Client.bake_for_and_wait client ~keys:[] in
+  let* () = Client.bake_for_and_wait client ~keys:[] in
+  let* () = Lwt_unix.sleep 4. in
+  (* One baker daemon per delegate, each attached to that delegate's own DAL
+     attester node; bootstrap1..4 use their tz6 consensus keys after activation,
+     bootstrap5 stays tz1. Regression assertion: the DAL dedup cache must not
+     emit [dal_cache_update_error] (the "Committee not found" / dedup-cache
+     failures); fail the moment any baker does. *)
+  let* (_ : Agnostic_baker.t list) =
+    Lwt_list.map_s
+      (fun (alias, delegates, dal) ->
+        let baker =
+          Agnostic_baker.create
+            ~name:("zodal-baker-" ^ alias)
+            ~delegates
+            ~dal_node_rpc_endpoint:(Zodal_node.as_rpc_endpoint dal)
+            node
+            client
+        in
+        Agnostic_baker.on_event baker (fun (event : Agnostic_baker.event) ->
+            if String.starts_with ~prefix:"dal_cache_update_error" event.name
+            then
+              Test.fail
+                "baker %s emitted a DAL dedup-cache error (%s): %s"
+                alias
+                event.name
+                (JSON.encode event.value)) ;
+        let* () = Agnostic_baker.run baker in
+        Lwt.return baker)
+      wiring
+  in
+  let* parameters = Dal.Parameters.from_client client in
+  let to_attested_levels =
+    Dal.to_attested_levels ~protocol ~dal_parameters:parameters
+  in
+  (* [max_lag] via the helper (published_level 0 => attested levels = the lags),
+     avoiding a direct record-field access. *)
+  let max_lag =
+    to_attested_levels ~published_level:0
+    |> List.map (fun (level, _, _, _) -> level)
+    |> List.fold_left max 0
+  in
+  let activation_level =
+    (blocks_per_cycle * (consensus_rights_delay + 1)) + 1
+  in
+  (* Windows (a slot published at [p] is attested at some [p + lag]):
+     - BEFORE: [p + max_lag < activation_level] => all lag levels tz1-attested;
+     - AFTER:  [p >= activation_level] => all lag levels tz6-attested. *)
+  let before_lo = 6 and before_hi = activation_level - 1 - max_lag in
+  let after_lo = activation_level and after_hi = activation_level + 6 in
+  (* Drive the daemons until every AFTER-window publication is fully lagged in. *)
+  let* (_ : int) = Node.wait_for_level node (after_hi + max_lag + 1) in
+  Log.info
+    "reached target; activation_level = %d, max_lag = %d, before = [%d,%d], \
+     after = [%d,%d]"
+    activation_level
+    max_lag
+    before_lo
+    before_hi
+    after_lo
+    after_hi ;
+  (* A slot-0 publication is an applied [dal_publish_commitment] (manager op, 4th
+     validation pass) with [slot_index = 0]. *)
+  let slot0_published_at level =
+    let* operations =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_operations ~block:(string_of_int level) ()
+    in
+    Lwt.return
+    @@ List.exists
+         (fun op ->
+           JSON.(op |-> "contents" |> as_list)
+           |> List.exists (fun content ->
+                  JSON.(content |-> "kind" |> as_string)
+                  = "dal_publish_commitment"
+                  && JSON.(content |-> "slot_header" |-> "slot_index" |> as_int)
+                     = 0
+                  && JSON.(
+                       content |-> "metadata" |-> "operation_result"
+                       |-> "status" |> as_string)
+                     = "applied"))
+         JSON.(operations |=> 3 |> as_list)
+  in
+  let rec collect lo hi acc =
+    if lo > hi then Lwt.return (List.rev acc)
+    else
+      let* published = slot0_published_at lo in
+      collect (lo + 1) hi (if published then lo :: acc else acc)
+  in
+  let* before_pubs = collect before_lo before_hi [] in
+  let* after_pubs = collect after_lo after_hi [] in
+  Check.((List.length before_pubs >= 3) int)
+    ~error_msg:
+      "only %L slot-0 publications before the tz6 activation (expected >= %R): \
+       the producer did not publish continuously" ;
+  Check.((List.length after_pubs >= 3) int)
+    ~error_msg:
+      "only %L slot-0 publications after the tz6 activation (expected >= %R): \
+       the producer did not publish continuously" ;
+  let endpoint = Node.as_rpc_endpoint node in
+  let all_pubs = before_pubs @ after_pubs in
+  let attested_levels =
+    List.concat_map
+      (fun p ->
+        List.map
+          (fun (level, _, _, _) -> level)
+          (to_attested_levels ~published_level:p))
+      all_pubs
+    |> List.sort_uniq Int.compare
+  in
+  let* slot_availabilities =
+    Dal.collect_slot_availabilities node ~attested_levels
+  in
+  let check_all ~phase pubs =
+    Lwt_list.iter_s
+      (fun published_level ->
+        let* attested =
+          Dal.is_slot_attested
+            ~endpoint
+            ~published_level
+            ~slot_index:0
+            ~to_attested_levels
+            slot_availabilities
+        in
+        if not attested then
+          Test.fail
+            "slot 0 published at level %d (%s the tz6 activation) was not \
+             attested at any of its lag levels"
+            published_level
+            phase ;
+        Lwt.return_unit)
+      pubs
+  in
+  let* () = check_all ~phase:"before" before_pubs in
+  let* () = check_all ~phase:"after" after_pubs in
+  Log.info
+    "DAL availability held across tz6 activation: %d publications attested \
+     before, %d after"
+    (List.length before_pubs)
+    (List.length after_pubs) ;
+  unit
+
 let register ~protocols =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "Testing ZODA DAL slots attested across the tz6 activation boundary \
+       (producer + baker daemons)"
+    ~tags:
+      [
+        "zodal";
+        "dal";
+        "consensus_key";
+        "xmss";
+        "tz6";
+        "baker";
+        "daemon";
+        "attest";
+        "activation";
+        "dal_across_activation";
+      ]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol ->
+      [Constant.octez_zodal_node; Constant.octez_agnostic_baker])
+    test_dal_attested_across_tz6_activation
+    protocols ;
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL node serves a slot's raw pages"
