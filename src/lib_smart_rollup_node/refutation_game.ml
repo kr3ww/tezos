@@ -45,6 +45,40 @@
 
 open Game
 
+module Task_worker =
+  Tezos_bees.Task_worker.Make (Bees_encoding) (Stderr_event.Make (Bees_encoding))
+
+(* Raised inside a domain dispatched by [Task_worker] when the computation
+   reaches a point that needs genuine asynchronous I/O (e.g. fetching a DAL
+   reveal page over the network) that a domain with no running Lwt scheduler
+   cannot drive to completion. Caught by [next_move_parallel] below, which
+   falls back to running the computation on the main Lwt domain instead. *)
+exception Needs_async_fallback
+
+(* [next_move]'s Lwt chain is, for the common case (WASM PVM, no reveal
+   requiring genuine I/O encountered mid-replay), built entirely out of
+   already-resident data: every [Lwt.bind]/[let*] in that chain resolves
+   synchronously without any scheduler pumping it, because the underlying
+   store (Irmin-pack-unix) performs blocking Unix syscalls immediately
+   wrapped in [Lwt.return]. [run_lwt_sync] exploits this to run [p] to
+   completion on a domain with no Lwt scheduler at all. If [p] is still
+   [Sleep] by the time [f] returns control to us, some path genuinely
+   suspended (e.g. an RPC to the DAL node), and we raise
+   [Needs_async_fallback] instead of blocking the domain forever. *)
+let run_lwt_sync (p : 'a Lwt.t) : 'a =
+  match Lwt.state p with
+  | Lwt.Return v -> v
+  | Lwt.Fail exn -> raise exn
+  | Lwt.Sleep -> raise Needs_async_fallback
+
+(* RISC-V PVM replay commits new snapshots to disk mid-computation
+   ([Context_sigs.On_disk] cache preference) instead of only reading —
+   dispatching that to a worker domain is a separate, unaudited concern, so
+   we keep it on the main domain for now. WASM (and the Irmin-backed Arith
+   test PVM) only reads/produces in-memory snapshots. *)
+let can_dispatch_to_task_worker (node_ctxt : _ Node_context.t) =
+  not (Kind.equal node_ctxt.kind Kind.Riscv)
+
 let node_role ~self {alice; bob} =
   if Signature.Public_key_hash.equal alice self then Alice
   else if Signature.Public_key_hash.equal bob self then Bob
@@ -316,12 +350,89 @@ let next_move (module Plugin : Protocol_plugin_sig.S) node_ctxt state_cache
       let choice = agreed_start_chunk.tick in
       final_move choice
 
+(* Cross-opponent refutation-game move computation is CPU-bound (WASM tick
+   replay / proof construction) and independent across opponents, but today
+   it all runs cooperatively on the single Lwt main domain (see
+   [Refutation_coordinator.on_process]'s [List.iter_p] over per-opponent
+   players). Dispatch it to a [Task_worker] domain to get real multicore
+   parallelism across concurrently ongoing games, falling back to the main
+   domain whenever the computation needs genuine async I/O a worker domain
+   cannot provide, or when the PVM kind isn't eligible (see
+   [can_dispatch_to_task_worker]). *)
+let next_move_parallel (module Plugin : Protocol_plugin_sig.S) node_ctxt
+    state_cache ~opponent ~commitment_period_tick_offset game =
+  let open Lwt_syntax in
+  let* () = Refutation_game_event.bench_marker () in
+  let compute () =
+    next_move
+      (module Plugin)
+      node_ctxt
+      state_cache
+      ~opponent
+      ~commitment_period_tick_offset
+      game
+  in
+  (* Ad hoc timing to compare wall-clock cost of computing a move with vs.
+     without dispatching to a [Task_worker] domain (see
+     [move_computed]/{!Refutation_game_event}). *)
+  let emit_timing ~dispatched ~start result =
+    let* () =
+      Refutation_game_event.move_computed
+        ~opponent
+        ~duration:(Unix.gettimeofday () -. start)
+        ~dispatched
+    in
+    return result
+  in
+  let* () =
+    Refutation_game_event.bench_marker_2
+      (Kind.to_string node_ctxt.Node_context.kind)
+      (can_dispatch_to_task_worker node_ctxt)
+  in
+  if not (can_dispatch_to_task_worker node_ctxt) then (
+    let start = Unix.gettimeofday () in
+    let* result = compute () in
+    emit_timing ~dispatched:false ~start result)
+  else
+    let start = Unix.gettimeofday () in
+    let* results =
+      Lwt_eio.run_eio @@ fun () ->
+      Task_worker.launch_tasks_and_wait
+        "refutation_next_move"
+        (fun () ->
+          Interpreter.mark_task_worker_domain () ;
+          run_lwt_sync (compute ()))
+        [()]
+    in
+    match results with
+    | [Ok result] -> emit_timing ~dispatched:true ~start result
+    | [Error e] ->
+        let* () =
+          Refutation_game_event.bench_dispatch_failed
+            (match e with
+            | Task_worker.Closed _ -> "Closed"
+            | Task_worker.Request_error _ -> "Request_error"
+            | Task_worker.Any exn -> "Any:" ^ Printexc.to_string exn)
+        in
+        (* Any Task_worker-level failure -- including our own
+           [Needs_async_fallback] -- falls back to the direct, already
+           battle-tested code path rather than failing the game. Time the
+           fallback run on its own so it isn't misreported as a successful
+           dispatch. *)
+        let start = Unix.gettimeofday () in
+        let* result = compute () in
+        emit_timing ~dispatched:false ~start result
+    | [] | _ :: _ :: _ ->
+        (* [launch_tasks_and_wait] on a singleton list always returns a
+           singleton list. *)
+        assert false
+
 let play_next_move plugin node_ctxt state_cache ~commitment_period_tick_offset
     game opponent =
   let open Lwt_result_syntax in
   let*! () = Refutation_game_event.playing_next_move ~opponent game in
   let* refutation =
-    next_move
+    next_move_parallel
       plugin
       node_ctxt
       state_cache

@@ -51,7 +51,9 @@
   octez-l2-libs.smart-rollup
   octez-l2-libs.scoru-wasm-fast
   opentelemetry-lwt
-  octez-libs.octez-telemetry)
+  octez-libs.octez-telemetry
+  octez-libs.tezos-bees
+  octez-libs.tezos-bees_backends)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

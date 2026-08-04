@@ -644,6 +644,7 @@ struct
         cancel_promises_and_notify_shutdown w ;
         w.stream_explorer <- [] ;
         w.status <- Closed (birth, Time.System.now (), None) ;
+        Nametbl.remove w.table.instances w.name ;
         Option.iter Lwt_eio.run_lwt_in_main emit ;
         Eio.Fiber.yield ()
 
@@ -796,6 +797,7 @@ struct
       | Ok state ->
           worker.state <- Some state ;
           worker.status <- Running (Time.System.now ()) ;
+          Nametbl.replace worker.table.instances name worker ;
           Hive.run_on_main hive (fun () ->
               Hive.launch_worker
                 hive

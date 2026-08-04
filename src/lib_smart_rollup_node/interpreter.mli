@@ -124,6 +124,15 @@ val from_cached_eval_state :
   ('fuel, Access_mode.rw Context.pvmstate) Pvm_plugin_sig.eval_state tzresult
   Lwt.t
 
+(** [mark_task_worker_domain ()] must be called at the very start of any
+    computation dispatched to a [Tezos_bees.Task_worker] domain that may call
+    [state_of_tick] (directly or transitively, e.g. via refutation-game move
+    computation). It disables this domain's use of the process-wide
+    [global_tick_state_cache], which is only safe to touch from the main Lwt
+    domain (see [interpreter.ml] for why). The effect is domain-local and
+    never needs to be undone. *)
+val mark_task_worker_domain : unit -> unit
+
 (** [state_of_tick plugin node_ctxt cache ?start_state ~tick level] returns [Some
     state] for a given [tick] if this [tick] happened before [level] and where
     [state] is the PVM evaluation state before [tick] happened. Otherwise,

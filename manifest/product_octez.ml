@@ -5953,6 +5953,8 @@ let octez_injector_lib =
         octez_crawler |> open_;
         octez_signer_backends;
         octez_telemetry;
+        octez_bees;
+        octez_bees_backends;
       ]
 
 let performance_metrics =
@@ -6062,6 +6064,8 @@ let octez_smart_rollup_node_lib =
         octez_scoru_wasm_fast;
         opentelemetry_lwt;
         octez_telemetry;
+        octez_bees;
+        octez_bees_backends;
       ]
 
 let wasm_helpers_intf_modules = ["wasm_utils_intf"]

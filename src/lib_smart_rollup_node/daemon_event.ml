@@ -31,6 +31,14 @@ module Simple = struct
 
   let section = ["smart_rollup_node"; "daemon"]
 
+  let bench_signers_count =
+    declare_1
+      ~section
+      ~name:"bench_signers_count"
+      ~msg:"bench signers count {n}"
+      ~level:Notice
+      ("n", Data_encoding.int31)
+
   let head_processing =
     declare_2
       ~section
@@ -249,6 +257,8 @@ module Simple = struct
       ~level:Warning
       ()
 end
+
+let bench_signers_count n = Simple.(emit bench_signers_count n)
 
 let head_processing hash level = Simple.(emit head_processing (hash, level))
 

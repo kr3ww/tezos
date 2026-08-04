@@ -577,12 +577,28 @@ let from_cached_eval_state ctx_index cached =
 let global_tick_state_cache =
   Pvm_plugin_sig.make_state_cache 64 (* size of 2 dissections *)
 
+(* Set (via [mark_task_worker_domain]) on domains spawned by
+   [Tezos_bees.Task_worker] to run refutation-game move computation in
+   parallel. [global_tick_state_cache] is a plain, unsynchronized [Hashtbl]
+   under the hood whose entries are live [Lwt.t] promises: sharing it across
+   domains risks lost wakeups (a promise resolved on one domain never
+   observed as resolved on another) on top of the plain data race on the
+   table itself. It is only safe to read/write from the single-domain Lwt
+   path, so worker domains must skip it entirely. Domain-local by
+   construction: a freshly spawned domain always starts from the [false]
+   default, regardless of what the spawning domain's value was. *)
+let in_task_worker_domain : bool Domain.DLS.key =
+  Domain.DLS.new_key (fun () -> false)
+
+let mark_task_worker_domain () = Domain.DLS.set in_task_worker_domain true
+
 (** Memoized version of [state_of_tick_aux] using both global and local caches.
     A single cached snapshot is shared between both caches. For [In_memory]
     backends, the snapshot is an immutable copy. For [On_disk] backends, the
     state is committed to disk and only the hash is cached. *)
 let memo_state_of_tick_aux ~cache_preference ~ctx_index plugin node_ctxt
     state_cache ~start_state (event : Sc_rollup_block.t) tick =
+  let use_global_cache = not (Domain.DLS.get in_task_worker_domain) in
   match Pvm_plugin_sig.Tick_state_cache.bind state_cache tick Lwt.return with
   | Some p_cached ->
       let open Lwt_syntax in
@@ -590,10 +606,12 @@ let memo_state_of_tick_aux ~cache_preference ~ctx_index plugin node_ctxt
       Lwt_result.bind p_cached (from_cached_eval_state ctx_index)
   | None -> (
       match
-        Pvm_plugin_sig.Tick_state_cache.bind
-          global_tick_state_cache
-          tick
-          Lwt.return
+        if use_global_cache then
+          Pvm_plugin_sig.Tick_state_cache.bind
+            global_tick_state_cache
+            tick
+            Lwt.return
+        else None
       with
       | Some p_cached ->
           let open Lwt_syntax in
@@ -621,10 +639,11 @@ let memo_state_of_tick_aux ~cache_preference ~ctx_index plugin node_ctxt
           (* TODO: TZX-101
              When cache entries are evicted, on-disk snapshots should be
              cleaned up. *)
-          Pvm_plugin_sig.Tick_state_cache.put
-            global_tick_state_cache
-            tick
-            p_cached ;
+          if use_global_cache then
+            Pvm_plugin_sig.Tick_state_cache.put
+              global_tick_state_cache
+              tick
+              p_cached ;
           Pvm_plugin_sig.Tick_state_cache.put state_cache tick p_cached ;
           p_mut)
 

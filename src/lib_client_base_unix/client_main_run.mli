@@ -120,6 +120,7 @@ val init_logging :
 
 val run :
   (module M) ->
+  ?eio:bool ->
   select_commands:
     (RPC_client_unix.http_ctxt ->
     Client_config.cli_args ->

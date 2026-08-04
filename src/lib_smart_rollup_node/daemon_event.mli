@@ -31,6 +31,8 @@
 
 (** [head_processing hash level] emits the event that the
     block of the given [hash] and at the given [level] is being processed. *)
+val bench_signers_count : int -> unit Lwt.t
+
 val head_processing : Block_hash.t -> int32 -> unit Lwt.t
 
 (** [new_head_processed hash level process_time] emits the event that the daemon

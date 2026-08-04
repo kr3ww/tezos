@@ -835,4 +835,5 @@ end
 
 let () = Tezos_layer2_store.Snapshot_utils.add_download_command ()
 
-let () = Client_main_run.run (module Daemon_node_config) ~select_commands
+let () =
+  Client_main_run.run (module Daemon_node_config) ~eio:true ~select_commands

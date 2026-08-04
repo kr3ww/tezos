@@ -797,6 +797,7 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
   let* history_mode = Node_context.get_history_mode node_ctxt in
   let* () = initialize_metrics state current_protocol history_mode in
   let signers = make_signers_for_injector node_ctxt.config.operators in
+  let*! () = Daemon_event.bench_signers_count (List.length signers) in
   let* () =
     unless (signers = []) @@ fun () ->
     Injector.init

@@ -185,6 +185,44 @@ module Simple = struct
              Z.pp_print)
           ticks)
 
+  let bench_marker =
+    declare_0
+      ~section
+      ~name:"smart_rollup_node_refutation_game_bench_marker"
+      ~msg:"bench marker"
+      ~level:Notice
+      ()
+
+  let bench_dispatch_failed =
+    declare_1
+      ~section
+      ~name:"smart_rollup_node_refutation_game_bench_dispatch_failed"
+      ~msg:"bench dispatch failed {reason}"
+      ~level:Notice
+      ("reason", Data_encoding.string)
+
+  let bench_marker_2 =
+    declare_2
+      ~section
+      ~name:"smart_rollup_node_refutation_game_bench_marker_2"
+      ~msg:"bench kind {kind} can_dispatch {can_dispatch}"
+      ~level:Notice
+      ("kind", Data_encoding.string)
+      ("can_dispatch", Data_encoding.bool)
+
+  let move_computed =
+    declare_3
+      ~section
+      ~name:"smart_rollup_node_refutation_game_move_computed"
+      ~msg:
+        "Computed next move against {opponent} in {duration}s (dispatched to \
+         task worker: {dispatched})"
+      ~level:Notice (* FIXME: temporary, benchmarking only, revert to Debug *)
+      ("opponent", Signature.Public_key_hash.encoding)
+      ~pp1:Signature.Public_key_hash.pp
+      ("duration", Data_encoding.float)
+      ("dispatched", Data_encoding.bool)
+
   module Worker
       (ARG : sig
         val section : string list
@@ -318,6 +356,16 @@ let dissection_disagree ~tick ~their_hash ~our_hash =
 
 let computing_dissection ~opponent ~start_tick ~end_tick =
   Simple.(emit computing_dissection (opponent, start_tick, end_tick))
+
+let bench_marker () = Simple.(emit bench_marker ())
+
+let bench_dispatch_failed reason = Simple.(emit bench_dispatch_failed reason)
+
+let bench_marker_2 kind can_dispatch =
+  Simple.(emit bench_marker_2 (kind, can_dispatch))
+
+let move_computed ~opponent ~duration ~dispatched =
+  Simple.(emit move_computed (opponent, duration, dispatched))
 
 let playing_next_move ~opponent (game : Octez_smart_rollup.Game.t) =
   let game_state, ticks =

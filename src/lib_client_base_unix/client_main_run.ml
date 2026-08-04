@@ -770,14 +770,14 @@ let main (module C : M) ~select_commands ?(disable_logging = false) () =
   Lwt.return retcode
 
 (* Where all the user friendliness starts *)
-let run (module M : M)
+let run (module M : M) ?(eio = false)
     ~(select_commands :
        RPC_client_unix.http_ctxt ->
        Client_config.cli_args ->
        Client_context.full Tezos_clic.command list tzresult Lwt.t) =
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
   Stdlib.exit
-  @@ Tezos_base_unix.Event_loop.main_run ~process_name:"client"
+  @@ Tezos_base_unix.Event_loop.main_run ~eio ~process_name:"client"
   @@ fun () -> Lwt_exit.wrap_and_forward @@ main (module M) ~select_commands ()
 
 let lwt_run (module M : M)
