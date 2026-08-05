@@ -60,8 +60,8 @@ let published_commitment =
     ~section
     ~name:"zodal_published_commitment"
     ~msg:
-      "published slot {slot_index} at level {level}; injected operation \
-       {op_hash}"
+      "injected publish-commitment for slot {slot_index}; operation {op_hash}; \
+       seeded at level {level}"
     ~level:Notice
     ("slot_index", Data_encoding.int31)
     ("level", Data_encoding.int32)
@@ -71,7 +71,9 @@ let publication_failed =
   declare_2
     ~section
     ~name:"zodal_publication_failed"
-    ~msg:"failed to publish a slot at level {level}: {error}"
+    ~msg:
+      "failed to publish a dummy slot (content seeded at level {level}): \
+       {error}"
     ~level:Warning
     ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)

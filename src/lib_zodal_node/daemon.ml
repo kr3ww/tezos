@@ -192,6 +192,12 @@ let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
 let publish_dummy_slot json_cctxt cache cryptobox ~peer_id ~level
     {Configuration.frequency = _; slot_index; secret_key} =
   let open Lwt_syntax in
+  (* [level] only seeds the deterministic dummy content and the log lines below;
+     it is NOT the slot's on-chain [published_level]. The operation is forged
+     against [Head 0] (see {!Publisher.inject_publish_commitment}) with no
+     [published_level] field, so the protocol sets [published_level] to the level
+     of the block that includes it (head+1). The node later matches this slot back
+     by commitment, so the seed and the published level need not coincide. *)
   let content = Format.asprintf "%ld:%d:%s" level slot_index peer_id in
   let parameters = Cryptobox.parameters cryptobox in
   match Slot_production.encode ~parameters ~padding:'\000' content with
