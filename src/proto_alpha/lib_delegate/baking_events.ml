@@ -1157,6 +1157,7 @@ module Actions = struct
       ~msg:
         "Signature call of {kind} for level {level} at round {round} has not \
          resolved in the last {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
       ("kind", Baking_errors.signing_request_encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
