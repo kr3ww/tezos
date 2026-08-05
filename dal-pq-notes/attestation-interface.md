@@ -140,3 +140,41 @@ proximity test pass, the RPC report `{row = true; col = true}`, the baker emit t
 2-bit attestation, and the protocol count it to `slot_available`. The
 committee-driven subscription (9-c) is then the second e2e, where the assignment —
 not a fixed full subscription — decides which bits a delegate can set.
+
+---
+
+## Crawl timing & where block attestations are (not) used (divergences from KZG)
+
+The KZG node splits the two Tenderbake finality boundaries: it reads **published
+slot headers at the payload-final level** (HEAD−1) but reads **attestations at the
+block-final level** (HEAD−2) — `src/lib_dal_node/block_handler.ml`,
+`finalized_payload_level = level + 1`, comment *"If L = HEAD~2, then HEAD~1 is
+payload final."*
+
+The ZODA node collapses both into a **single** boundary. The head loop sets
+`finalized_level = head_level − 2` (`daemon.ml:1096`) and reads *everything* at it:
+published headers (`read_published_headers`, `daemon.ml:759-762`), publication
+bundles (`:786`), skip-list cells (`:917`), and attestations for the accuser
+(`get_dal_attesters ~attested_level:finalized_level`, `:1022`). Consequence for
+dissemination: **a slot whose commitment is in the block at level n has its proof
+vectors and lines broadcast at head = n+2** (i.e. when `finalized_level = n`), via
+`disseminate_local ~finalized_level ~headers` (`daemon.ml:942-985`, matching the
+node's own produced slots by commitment in `Slot_cache`) — one block later than
+KZG's payload-final dissemination. Block-final ⊃ payload-final, so this is safe and
+simpler, but it is a divergence from the sibling, not a design choice — name it as
+such (§1 faithful-sibling rule).
+
+> **Block DAL attestations feed only the accuser, never availability or
+> retention.** ZODA reads the per-delegate `dal_attestation` bitsets from L1
+> (`l1_tracker.ml:407-442`) and uses them in exactly one place: `run_accuser` →
+> `Accuser.candidates` (trap denunciation, HLP step 12; `daemon.ml:1013-1088`).
+> There is **no** "read bitset → mark slot Attested/Unattested → drop unattested
+> shards" path (the KZG `update_slot_header_status` /
+> `remove_unattested_slots_and_shards`). Retention is purely level-window-driven
+> (`line_floor`, `payload_floor`, `slot_cache_floor`, `attested_data_floor`,
+> `daemon.ml:842-904`), and the availability verdict is computed **independently
+> and arrival-driven** (`emit_attestable_event`, the proximity test on
+> gossip-received lines). Nothing cross-checks the on-chain bitset against the
+> node's own verdict. The flow is **node → baker → protocol** (Seams 1+2); the
+> bitset flows back into the node only as denunciation evidence, inverting KZG's
+> "node consumes attestations to set slot status".
