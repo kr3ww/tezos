@@ -155,6 +155,14 @@ let default_cryptobox_parameters =
     (* The post-quantum (ZODA) DAL encodes at rate 1/2 only, so the protocol
        requires [redundancy_factor = 2] (checked in [Constants_repr]). *)
     redundancy_factor = 2;
+    (* Vestigial internal unit under ZODA. The ZODA line geometry (m = 2n rows +
+       2n columns) is derived from [slot_size]/[redundancy_factor] (see
+       {!Tezos_crypto_zodal.Cryptobox}), not from this field. [number_of_shards]
+       survives only as a protocol bookkeeping unit: it cancels out of the DAL
+       reward computation and is otherwise used only as a committee-membership
+       flag and for the [number_of_shards <= consensus_committee_size] bound.
+       Kept [= n]; not an independent ZODA knob. See dal-pq-notes/backlog.md §2
+       for the reward-path refactor this documents. *)
     number_of_shards = 512;
   }
 
