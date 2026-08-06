@@ -894,6 +894,11 @@ pub trait HasHost<Host> {
     fn host(&mut self) -> &mut Host;
 }
 
+/// Access to the accounts keyspace.
+pub trait HasTezAccounts<KS> {
+    fn tez_accounts(&mut self) -> &mut KS;
+}
+
 pub trait HasContractAccount {
     fn contract_account(&self) -> &TezosOriginatedAccount;
 }
@@ -977,6 +982,14 @@ impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasHost<Host>
 {
     fn host(&mut self) -> &mut Host {
         self.tc_ctx.rk.host_mut()
+    }
+}
+
+impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasTezAccounts<KS>
+    for Ctx<'a, 'operation, Host, KS, R>
+{
+    fn tez_accounts(&mut self) -> &mut KS {
+        self.tc_ctx.rk.tez_accounts_mut()
     }
 }
 
@@ -3518,6 +3531,14 @@ pub(crate) mod mock {
     {
         fn host(&mut self) -> &mut Host {
             self.rk.host_mut()
+        }
+    }
+
+    impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> HasTezAccounts<KS>
+        for MockCtx<'h, 'j, 'r, Host, KS, R>
+    {
+        fn tez_accounts(&mut self) -> &mut KS {
+            self.rk.tez_accounts_mut()
         }
     }
 
