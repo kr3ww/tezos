@@ -24,3 +24,11 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
     dal-pq-notes/metrics-review-findings.md F6). *)
 val observe_proximity_coverage_latency :
   dimension:Cryptobox.line_kind -> float -> unit
+
+(** [collect_gossipsub_metrics gs_worker] registers a Prometheus pre-collect
+    callback that, on each scrape, refreshes the [dal_gs_*] collectors from
+    [gs_worker]'s introspection (message tallies, per-topic mesh degree, peer
+    scores, worker stream lengths). Faithful sibling of the KZG node's
+    collector; registers a callback only, so it is harmless when no metrics
+    server is running (the callback runs only when the registry is scraped). *)
+val collect_gossipsub_metrics : Gossipsub.Worker.t -> unit

@@ -829,6 +829,35 @@ let test_monitor_attestable_slots protocol =
     "B's /metrics reports row/col coverage-latency histogram counts of %g/%g"
     row_count
     col_count ;
+  (* #4 gossipsub introspection: B meshed with A and received the slot's 128
+     lines, so the [dal_gs_*] collectors must be populated from the worker.
+     count_topics / count_received_valid_messages are robust unlabelled signals
+     that the pre-collect callback ran and read real worker stats; the per-topic
+     mesh-degree family (the note's x4 signal) must also be exposed. *)
+  Check.((count "dal_gs_count_topics" >= 1.) float)
+    ~error_msg:"expected the node to have joined >= %R gossip topics, got %L" ;
+  Check.((count "dal_gs_count_received_valid_messages" >= 1.) float)
+    ~error_msg:"expected >= %R valid gossip messages received, got %L" ;
+  (* Require a populated sample line ("dal_gs_count_peers_per_topic{...} <degree>"),
+     not just the always-present "# HELP/# TYPE" header: B is grafted to A on the
+     line topics, so its mesh degree there is >= 1. This actually verifies the
+     mesh-degree collector read a non-empty mesh (the note's x4 signal). *)
+  let mesh_degree_populated =
+    String.split_on_char '\n' metrics
+    |> List.exists (fun line ->
+           String.starts_with ~prefix:"dal_gs_count_peers_per_topic{" line
+           &&
+           match List.rev (String.split_on_char ' ' line) with
+           | value :: _ -> (
+               match float_of_string_opt value with
+               | Some v -> v >= 1.
+               | None -> false)
+           | [] -> false)
+  in
+  if not mesh_degree_populated then
+    Test.fail
+      "no populated per-topic mesh-degree sample \
+       (dal_gs_count_peers_per_topic{...}) in B's /metrics exposition" ;
   Zodal_node.stop_attestable_monitor monitor ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a

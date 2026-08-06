@@ -1468,6 +1468,11 @@ let run (config : Configuration.t) =
       ~attestation_lag
       ~finalized_ref
   in
+  (* Register the Gossipsub worker's introspection collectors ([dal_gs_*]:
+     per-topic mesh degree, message tallies, peer scores, ...). This only adds a
+     pre-collect callback to the registry, run when [/metrics] is scraped, so it
+     is a no-op when no metrics server is configured. Mirrors the KZG node. *)
+  Dal_metrics.collect_gossipsub_metrics gs_worker ;
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name
