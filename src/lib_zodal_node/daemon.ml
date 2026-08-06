@@ -1715,6 +1715,19 @@ let run (config : Configuration.t) =
       ~cell_store
       cache
   in
+  (* Launch the Prometheus metrics server if configured. Placed after the
+     in-process amplificator ([Amplificator.create] above) and the RPC server so
+     it does not inherit any forked sockets, mirroring the KZG node. *)
+  let* () =
+    match config.metrics_addr with
+    | None ->
+        let*! () = Event.emit Event.metrics_server_not_starting () in
+        return_unit
+    | Some metrics_addr ->
+        let*! () = Event.emit Event.metrics_server_starting metrics_addr in
+        let*! (_ : Metrics.t) = Metrics.launch metrics_addr in
+        return_unit
+  in
   (* Start the L1 crawler now — after the RPC server is up and before the
      clean-up callback below (which shuts it down) is registered — because
      {!Crawler.start} may block until the first L1 head is seen. *)

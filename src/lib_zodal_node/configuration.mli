@@ -47,6 +47,9 @@ type t = {
   peers : string list;  (** P2P peers ([host:port]) to connect to at startup. *)
   expected_pow : float;
       (** The expected proof-of-work difficulty for the peer identity. *)
+  metrics_addr : P2p_point.Id.t option;
+      (** When set, the [host:port] the node serves Prometheus metrics on
+          (see {!Metrics} / {!Dal_metrics}). Unset means no metrics server. *)
   publish_slots_regularly : publish_slots_regularly option;
       (** When set, the node ZODA-encodes a dummy slot and injects its
           [Publish_commitment] operation on L1 once every [frequency] finalized

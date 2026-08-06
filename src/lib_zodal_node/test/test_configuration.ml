@@ -87,6 +87,23 @@ let test_roundtrip_controller () =
        (Controller_profiles.get_all_slot_indexes
           (Configuration.controller_profile config')))
 
+(* The optional [metrics_addr] survives the JSON round-trip, both when set and
+   when left unset (the default). *)
+let test_roundtrip_metrics_addr () =
+  let addr = P2p_point.Id.of_string_exn ~default_port:11733 "127.0.0.1" in
+  let config = Configuration.{default with metrics_addr = Some addr} in
+  Alcotest.(check bool)
+    "set metrics_addr round-trips"
+    true
+    (Option.equal
+       P2p_point.Id.equal
+       (Some addr)
+       (roundtrip config).metrics_addr) ;
+  Alcotest.(check bool)
+    "unset metrics_addr round-trips"
+    true
+    (Option.is_none (roundtrip Configuration.default).metrics_addr)
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -114,5 +131,9 @@ let () =
             "controller round-trip"
             `Quick
             test_roundtrip_controller;
+          Alcotest.test_case
+            "metrics_addr round-trip"
+            `Quick
+            test_roundtrip_metrics_addr;
         ] );
     ]

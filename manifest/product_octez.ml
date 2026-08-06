@@ -6123,6 +6123,14 @@ let octez_zodal_node_lib =
         lwt_watcher;
         hex;
         zarith;
+        (* Prometheus metrics server ([Metrics] / [Dal_metrics]). The KZG node
+           gets Cohttp/Conduit/Ipaddr transitively via opentelemetry; the ZODA
+           node does not link opentelemetry, so they are listed explicitly. *)
+        prometheus;
+        prometheus_app;
+        cohttp_lwt_unix;
+        conduit_lwt_unix;
+        ipaddr;
       ]
 
 let _octez_zodal_node_lib_tests =

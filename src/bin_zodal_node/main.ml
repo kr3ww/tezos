@@ -101,6 +101,24 @@ let expected_pow_arg =
         ~docv:"FLOAT"
         ~doc:"The expected proof-of-work for the peer identity.")
 
+(* Default metrics port: the P2P listen port (11732, {!Configuration.default}) + 1,
+   matching the KZG node's [listening_port + 1] convention. *)
+let default_metrics_port = 11733
+
+let metrics_addr_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt (some string) None
+    & info
+        ["metrics-addr"]
+        ~docv:"ADDR:PORT"
+        ~doc:
+          (Format.sprintf
+             "Serve Prometheus metrics on this address (the port defaults to \
+              %d). Unset means no metrics server."
+             default_metrics_port))
+
 (* Parse a base58check delegate public key hash. *)
 let public_key_hash_parse str =
   match Signature.Public_key_hash.of_b58check_opt str with
@@ -261,10 +279,15 @@ let publish_slots_regularly_arg =
            is [frequency-slot_index-secret_key].")
 
 let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
-    expected_pow publish_slots_regularly operators observers attesters bootstrap
-    : (Configuration.t, string) result =
+    expected_pow metrics_addr publish_slots_regularly operators observers
+    attesters bootstrap : (Configuration.t, string) result =
   let open Result_syntax in
   let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
+  let metrics_addr =
+    Option.map
+      (P2p_point.Id.of_string_exn ~default_port:default_metrics_port)
+      metrics_addr
+  in
   let* profile =
     if bootstrap then
       (* A bootstrap node is a peer-discovery hub with zero mesh degree; it
@@ -287,6 +310,7 @@ let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
       public_addr = parse_addr public_addr;
       peers;
       expected_pow;
+      metrics_addr;
       publish_slots_regularly;
       profile;
     }
@@ -296,8 +320,8 @@ let config_term =
   Term.(
     const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
     $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg
-    $ publish_slots_regularly_arg $ operators_arg $ observers_arg
-    $ attesters_arg $ bootstrap_arg)
+    $ metrics_addr_arg $ publish_slots_regularly_arg $ operators_arg
+    $ observers_arg $ attesters_arg $ bootstrap_arg)
 
 let run_cmd =
   let open Cmdliner in

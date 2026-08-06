@@ -21,6 +21,7 @@ type t = {
   public_addr : P2p_point.Id.t;
   peers : string list;
   expected_pow : float;
+  metrics_addr : P2p_point.Id.t option;
   publish_slots_regularly : publish_slots_regularly option;
   profile : profile;
 }
@@ -39,6 +40,7 @@ let default =
     public_addr = default_listen_addr;
     peers = [];
     expected_pow = 0.;
+    metrics_addr = None;
     publish_slots_regularly = None;
     profile = Controller Controller_profiles.empty;
   }
@@ -101,6 +103,7 @@ let encoding =
            public_addr;
            peers;
            expected_pow;
+           metrics_addr;
            publish_slots_regularly;
            profile;
          }
@@ -112,6 +115,7 @@ let encoding =
         public_addr,
         peers,
         expected_pow,
+        metrics_addr,
         publish_slots_regularly,
         profile ))
     (fun ( data_dir,
@@ -121,6 +125,7 @@ let encoding =
            public_addr,
            peers,
            expected_pow,
+           metrics_addr,
            publish_slots_regularly,
            profile )
        ->
@@ -132,10 +137,11 @@ let encoding =
         public_addr;
         peers;
         expected_pow;
+        metrics_addr;
         publish_slots_regularly;
         profile;
       })
-    (obj9
+    (obj10
        (req "data_dir" string)
        (dft "rpc_addr" string default.rpc_addr)
        (dft "endpoint" string default.endpoint)
@@ -143,6 +149,7 @@ let encoding =
        (dft "public_addr" P2p_point.Id.encoding default.public_addr)
        (dft "peers" (list string) default.peers)
        (dft "expected_pow" float default.expected_pow)
+       (opt "metrics_addr" P2p_point.Id.encoding)
        (opt "publish_slots_regularly" publish_slots_regularly_encoding)
        (dft "profile" profile_encoding default.profile))
 

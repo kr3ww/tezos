@@ -17,6 +17,7 @@ module Parameters = struct
     data_dir : string;
     rpc_addr : string;
     net_addr : string;
+    metrics_addr : string option;
     peers : string list;
     publish_slots_regularly : string option;
     attesters : string list;
@@ -130,6 +131,34 @@ let as_rpc_endpoint node =
     | None -> Test.fail "invalid ZODA DAL node RPC address %S" addr
   in
   Endpoint.make ~scheme:"http" ~host ~port ()
+
+(** [fetch_metrics node] scrapes the node's Prometheus [/metrics] endpoint and
+    returns the raw exposition text. Fails if the metrics server was not enabled
+    (no [~metrics_addr] passed at creation). *)
+let fetch_metrics node =
+  match node.persistent_state.metrics_addr with
+  | None ->
+      Test.fail
+        "ZODA DAL node %s was started without a metrics server"
+        node.name
+  | Some addr ->
+      Curl.get_raw
+        ?runner:node.persistent_state.runner
+        ~name:(node.name ^ "-metrics")
+        (Format.sprintf "http://%s/metrics" addr)
+      |> Runnable.run
+
+(** [get_metric_value body ~name] reads the value of the single unlabelled
+    Prometheus sample [name] from an exposition [body] (from {!fetch_metrics}),
+    or [None] if absent. Labelled samples ([name{...} v]) are ignored, so this
+    matches e.g. a histogram's [..._count] / [..._sum] lines but not its
+    per-bucket lines. *)
+let get_metric_value body ~name =
+  String.split_on_char '\n' body
+  |> List.find_map (fun line ->
+         match String.split_on_char ' ' line with
+         | [n; v] when String.equal n name -> float_of_string_opt v
+         | _ -> None)
 
 (* Encode a possibly non-UTF-8 string as the JSON [Data_encoding.string] expects
    (its "unistring" representation), mirroring [Dal_common]'s helper so binary
@@ -366,9 +395,9 @@ let handle_event node {name; value = _; timestamp = _} =
   match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
 
 let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
-    ?rpc_addr ?net_addr ?(peers = []) ?publish_slots_regularly ?(attesters = [])
-    ?(operators = []) ?(observers = []) ?(bootstrap = false) ~l1_node_endpoint
-    () =
+    ?rpc_addr ?net_addr ?metrics_addr ?(peers = []) ?publish_slots_regularly
+    ?(attesters = []) ?(operators = []) ?(observers = []) ?(bootstrap = false)
+    ~l1_node_endpoint () =
   let name = match name with None -> fresh_name () | Some name -> name in
   let publish_slots_regularly =
     Option.map
@@ -400,6 +429,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
         data_dir;
         rpc_addr;
         net_addr;
+        metrics_addr;
         peers;
         publish_slots_regularly;
         attesters;
@@ -419,8 +449,8 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     [publish_slots_regularly], when set to [(frequency, slot_index, secret_key)],
     makes the node publish a dummy slot every [frequency] finalized levels. *)
 let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
-    ?rpc_addr ?net_addr ?peers ?publish_slots_regularly ?attesters ?operators
-    ?observers ?bootstrap l1_node =
+    ?rpc_addr ?net_addr ?metrics_addr ?peers ?publish_slots_regularly ?attesters
+    ?operators ?observers ?bootstrap l1_node =
   let l1_node_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner l1_node = runner) l1_node
   in
@@ -433,6 +463,7 @@ let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?event_pipe
     ?rpc_addr
     ?net_addr
+    ?metrics_addr
     ?peers
     ?publish_slots_regularly
     ?attesters
@@ -487,6 +518,11 @@ let run ?(wait_ready = true) ?env ?event_level node =
   let bootstrap_args =
     if node.persistent_state.bootstrap then ["--bootstrap"] else []
   in
+  let metrics_args =
+    match node.persistent_state.metrics_addr with
+    | None -> []
+    | Some addr -> ["--metrics-addr"; addr]
+  in
   let* () =
     do_runlike_command
       ?env
@@ -507,6 +543,6 @@ let run ?(wait_ready = true) ?env ?event_level node =
          "0";
        ]
       @ peers_args @ publish_slots_regularly_args @ attesters_args
-      @ operators_args @ observers_args @ bootstrap_args)
+      @ operators_args @ observers_args @ bootstrap_args @ metrics_args)
   in
   if wait_ready then wait_for_ready node else unit

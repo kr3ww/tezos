@@ -604,3 +604,30 @@ let amplification_commitment_mismatch =
     ~level:Error
     ("slot_index", Data_encoding.int31)
     ("level", Data_encoding.int32)
+
+(* Metrics (Prometheus) server. Mirrors the KZG node's metrics events. *)
+
+let metrics_server_starting =
+  declare_1
+    ~section
+    ~name:"zodal_metrics_server_starting"
+    ~msg:"starting the metrics server at {endpoint}"
+    ~level:Notice
+    ("endpoint", P2p_point.Id.encoding)
+
+let metrics_server_not_starting =
+  declare_0
+    ~section
+    ~name:"zodal_metrics_server_not_starting"
+    ~msg:"metrics server not enabled"
+    ~level:Notice
+    ()
+
+let metrics_server_is_ready =
+  declare_2
+    ~section
+    ~name:"zodal_metrics_server_is_ready"
+    ~msg:"the metrics server is listening on {host}:{port}"
+    ~level:Notice
+    ("host", Data_encoding.string)
+    ("port", Data_encoding.uint16)
