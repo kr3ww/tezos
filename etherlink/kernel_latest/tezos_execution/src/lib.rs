@@ -47,6 +47,7 @@ use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -2437,7 +2438,7 @@ fn bounded_tc_error(e: &mir::typechecker::TcError) -> String {
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
+pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS: KeySpace>(
     ctx: &mut TcCtx<'a, Host, KS>,
     parser: &'a Parser<'a>,
     script: &Script,
@@ -2502,7 +2503,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
 /// storage with the other occurrences, so taking it by value would deep-copy
 /// it — unmetered, and before either the walk or the unparser charges
 /// anything (L2-1836).
-fn handle_storage_with_big_maps<'a, Host: StorageV1, KS>(
+fn handle_storage_with_big_maps<'a, Host: StorageV1, KS: KeySpace>(
     ctx: &mut TcCtx<'a, Host, KS>,
     storage: Rc<TypedValue<'a>>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
@@ -2553,6 +2554,7 @@ pub fn originate_contract<'a, Host, KS>(
 ) -> Result<OriginationSuccess, OriginationError>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
@@ -3372,7 +3374,7 @@ mod tests {
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
     use tezos_smart_rollup_host::storage::StorageV1;
-    use tezos_smart_rollup_keyspace::KeySpaceLoader;
+    use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
     use tezos_tezlink::{
         block::TezBlock,
         operation::{
@@ -10101,7 +10103,7 @@ mod tests {
             .unwrap_or_else(|_| panic!("Contract source code not found for {file}"))
     }
 
-    fn big_map_was_removed<Host: StorageV1, KS>(
+    fn big_map_was_removed<Host: StorageV1, KS: KeySpace>(
         ctx: &mut TcCtx<'_, Host, KS>,
         id: BigMapId,
     ) {
