@@ -1447,11 +1447,18 @@ let run (config : Configuration.t) =
   in
   (* Log the refutation window learned from L1 (steps 14-15): it sizes an
      operator's slot retention ({!Window.slot_payload_retention}). If unreadable,
-     warn — retention then falls back to the flat non-operator floor. *)
+     warn — retention then falls back to the flat non-operator floor. Only an
+     operator profile is affected by this window (every other profile keeps the
+     flat floor regardless of [refutation_game_period]), so the message is only
+     relevant — and only emitted — for a node that defends a rollup. *)
   let*! () =
-    match refutation_game_period with
-    | Some period -> Event.emit Event.refutation_period_learned period
-    | None -> Event.emit Event.refutation_period_unavailable ()
+    if
+      Controller_profiles.has_operator (Configuration.controller_profile config)
+    then
+      match refutation_game_period with
+      | Some period -> Event.emit Event.refutation_period_learned period
+      | None -> Event.emit Event.refutation_period_unavailable ()
+    else Lwt.return_unit
   in
   (* Traps (HLP step 11) only bite when DAL incentives are enabled; otherwise the
      node never abstains on a trap line. *)
