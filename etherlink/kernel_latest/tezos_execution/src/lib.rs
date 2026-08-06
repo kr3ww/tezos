@@ -12742,7 +12742,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Real networks seed the registry at activation; do the same here.
-        crate::mir_ctx::init_address_registry(rk.host_mut()).unwrap();
+        crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
         init_account(rk.host_mut(), &src.pkh, 1_000_000);
         reveal_account(rk.host_mut(), &src);
@@ -12943,7 +12943,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Real networks seed the registry at activation; do the same here.
-        crate::mir_ctx::init_address_registry(rk.host_mut()).unwrap();
+        crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
         init_account(rk.host_mut(), &src.pkh, 1_000_000);
         reveal_account(rk.host_mut(), &src);
@@ -13076,7 +13076,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Real networks seed the registry at activation; do the same here.
-        crate::mir_ctx::init_address_registry(rk.host_mut()).unwrap();
+        crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
         init_account(rk.host_mut(), &src.pkh, 1_000_000);
         reveal_account(rk.host_mut(), &src);
@@ -13217,7 +13217,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Real networks seed the registry at activation; do the same here.
-        crate::mir_ctx::init_address_registry(rk.host_mut()).unwrap();
+        crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
         init_account(rk.host_mut(), &src.pkh, 1_000_000);
         reveal_account(rk.host_mut(), &src);
@@ -13339,7 +13339,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Real networks seed the registry at activation; do the same here.
-        crate::mir_ctx::init_address_registry(rk.host_mut()).unwrap();
+        crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
         init_account(rk.host_mut(), &src.pkh, 1_000_000);
         reveal_account(rk.host_mut(), &src);

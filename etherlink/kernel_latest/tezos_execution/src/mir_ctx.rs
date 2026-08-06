@@ -37,7 +37,8 @@ use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
+use tezos_storage::keyspace;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -335,30 +336,34 @@ fn registry_error(e: impl std::fmt::Display) -> AddressRegistryError {
 /// presence marks the registry as seeded, so a second call errors with
 /// [`AddressRegistryError::AlreadySeeded`] rather than overwriting it. Fresh
 /// networks seed at runtime activation; that is the only seeding point.
-pub fn init_address_registry<Host: StorageV1>(
-    host: &mut Host,
+pub fn init_address_registry(
+    tez_accounts: &mut impl KeySpace,
 ) -> Result<(), AddressRegistryError> {
-    let counter_path = address_registry::counter_path().map_err(registry_error)?;
+    let counter_key = address_registry::counter_key().map_err(registry_error)?;
     if let Some(counter) =
-        read_optional_nom_value::<Narith>(host, &counter_path).map_err(registry_error)?
+        keyspace::read_optional_nom_value::<Narith>(tez_accounts, &counter_key)
+            .map_err(registry_error)?
     {
         return Err(AddressRegistryError::AlreadySeeded(counter.0));
     }
     let zero_entry =
-        address_registry::entry_path(&AddressHash::default()).map_err(registry_error)?;
-    store_bin(&Narith(BigUint::from(0u32)), host, &zero_entry).map_err(registry_error)?;
-    store_bin(&Narith(BigUint::from(1u32)), host, &counter_path)
+        address_registry::entry_key(&AddressHash::default()).map_err(registry_error)?;
+    keyspace::store_bin(&Narith(BigUint::from(0u32)), tez_accounts, &zero_entry)
+        .map_err(registry_error)?;
+    keyspace::store_bin(&Narith(BigUint::from(1u32)), tez_accounts, &counter_key)
         .map_err(registry_error)?;
     Ok(())
 }
 
-pub fn read_address_counter<Host: StorageV1>(
-    host: &mut Host,
+pub fn read_address_counter(
+    tez_accounts: &impl KeySpace,
 ) -> Result<BigUint, AddressRegistryError> {
-    let counter_path = address_registry::counter_path().map_err(registry_error)?;
-    Ok(read_nom_value::<Narith>(host, &counter_path)
-        .map_err(registry_error)?
-        .0)
+    let counter_key = address_registry::counter_key().map_err(registry_error)?;
+    Ok(
+        keyspace::read_nom_value::<Narith>(tez_accounts, &counter_key)
+            .map_err(registry_error)?
+            .0,
+    )
 }
 
 impl<
@@ -612,16 +617,17 @@ impl<
             WASM_CHUNK_SIZE as u64,
         )?;
 
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
-        let counter = read_address_counter(self.tc_ctx.rk.host_mut())?;
+        let entry = address_registry::entry_key(address).map_err(registry_error)?;
+        let counter = read_address_counter(self.tc_ctx.rk.tez_accounts())?;
         let current = Narith(counter);
-        store_bin(&current, self.tc_ctx.rk.host_mut(), &entry).map_err(registry_error)?;
+        keyspace::store_bin(&current, self.tc_ctx.rk.tez_accounts_mut(), &entry)
+            .map_err(registry_error)?;
 
-        let counter_path = address_registry::counter_path().map_err(registry_error)?;
-        store_bin(
+        let counter_key = address_registry::counter_key().map_err(registry_error)?;
+        keyspace::store_bin(
             &Narith(&current.0 + 1u32),
-            self.tc_ctx.rk.host_mut(),
-            &counter_path,
+            self.tc_ctx.rk.tez_accounts_mut(),
+            &counter_key,
         )
         .map_err(registry_error)?;
         // Emit the (address, index) pair on the frame's receipt, like L1's
@@ -645,13 +651,14 @@ impl<
         &mut self,
         address: &AddressHash,
     ) -> Result<Option<BigUint>, AddressRegistryError> {
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
+        let entry = address_registry::entry_key(address).map_err(registry_error)?;
         consume_storage_read_milligas(self.tc_ctx.operation_gas, 1, COUNTER_SIZE)?;
-        Ok(
-            read_optional_nom_value::<Narith>(self.tc_ctx.rk.host(), &entry)
-                .map_err(registry_error)?
-                .map(|n| n.0),
+        Ok(keyspace::read_optional_nom_value::<Narith>(
+            self.tc_ctx.rk.tez_accounts(),
+            &entry,
         )
+        .map_err(registry_error)?
+        .map(|n| n.0))
     }
 }
 
@@ -3353,23 +3360,23 @@ pub mod tests {
         let mut rk = RuntimeKeyspaces::default();
         // An unseeded registry has no counter: the read errors rather than
         // seeding on demand.
-        assert!(super::read_address_counter(rk.host_mut()).is_err());
+        assert!(super::read_address_counter(rk.tez_accounts()).is_err());
 
         // Seeding installs null@0 and the next-free counter at 1.
-        super::init_address_registry(rk.host_mut()).unwrap();
+        super::init_address_registry(rk.tez_accounts_mut()).unwrap();
         assert_eq!(
             rk.host_mut().store_read_all(&NULL_ENTRY_PATH).unwrap(),
             [0x00]
         );
         assert_eq!(rk.host_mut().store_read_all(&COUNTER_PATH).unwrap(), [0x01]);
         assert_eq!(
-            super::read_address_counter(rk.host_mut()).unwrap(),
+            super::read_address_counter(rk.tez_accounts()).unwrap(),
             BigUint::from(1u32)
         );
 
         // Seeding is one-shot: a second call errors instead of overwriting.
         assert_eq!(
-            super::init_address_registry(rk.host_mut()),
+            super::init_address_registry(rk.tez_accounts_mut()),
             Err(AddressRegistryError::AlreadySeeded(BigUint::from(1u32)))
         );
         assert_eq!(rk.host_mut().store_read_all(&COUNTER_PATH).unwrap(), [0x01]);
