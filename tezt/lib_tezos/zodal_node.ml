@@ -245,6 +245,19 @@ let ban_peer node ~peer_id =
        ["p2p"; "peers"; "by-id"; peer_id]
        (fun _json -> ())
 
+(** [get_gossipsub_connections node] lists [node]'s active gossipsub connections
+    via [GET /p2p/gossipsub/connections] (one JSON entry per connected peer),
+    returning them as a raw JSON list. *)
+let get_gossipsub_connections node =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make GET ["p2p"; "gossipsub"; "connections"] JSON.as_list
+
+(** [get_gossipsub_topics node] lists the topics [node] is currently subscribed
+    to via [GET /p2p/gossipsub/topics], returning them as a raw JSON list. *)
+let get_gossipsub_topics node =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make GET ["p2p"; "gossipsub"; "topics"] JSON.as_list
+
 (** [wait_for_disconnection node ~peer_id] resolves once [node]'s gossipsub layer
     processes the disconnection of [peer_id]. *)
 let wait_for_disconnection node ~peer_id =

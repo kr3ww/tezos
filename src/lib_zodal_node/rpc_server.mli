@@ -48,7 +48,13 @@
     confirmed-slots skip-list cell by its [Pointer_hash] from [cell_store] (the
     cells tracked from L1 by {!Daemon.track_layer1}), so a smart-rollup node can
     walk the skip list while producing a DAL-page refutation proof (step 15, Gap
-    1a). The cell is served as opaque JSON, exactly as L1 produced it. *)
+    1a). The cell is served as opaque JSON, exactly as L1 produced it.
+
+    [GET /p2p/gossipsub/*] serves gossipsub-worker introspection (mesh, topics,
+    fanout, connections, scores, backoffs, ...) read from [gs_worker] — faithful
+    siblings of the KZG node's [P2P.Gossipsub] RPCs, minus the KZG [pkhs/peers]
+    RPC (a ZODA topic carries no delegate pkh; see
+    {!Tezos_zodal_node_services.Services.P2P.Gossipsub}). *)
 val start :
   Configuration.t ->
   parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
@@ -57,6 +63,7 @@ val start :
   store:Store.t ->
   payload_store:Slot_payload_store.t ->
   transport_layer:Gossipsub.Transport_layer.t ->
+  gs_worker:Gossipsub.Worker.t ->
   attestable_input:
     (Signature.Public_key_hash.t option * Types.Attestable_event.t)
     Lwt_watcher.input ->

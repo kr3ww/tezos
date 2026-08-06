@@ -258,6 +258,18 @@ let test_two_nodes_mesh protocol =
   let* () = Zodal_node.run dal_b in
   let* () = connected in
   Log.info "ZODA DAL nodes A and B formed a gossip connection" ;
+  (* The gossipsub-introspection RPCs are served: A's
+     [GET /p2p/gossipsub/connections] lists the freshly formed connection. This
+     is race-free — [connected] waited on the worker's [new_connection.v0] event,
+     emitted once the worker records the peer, i.e. after [state.connections] is
+     updated. *)
+  let* connections = Zodal_node.get_gossipsub_connections dal_a in
+  Check.(
+    (List.length connections > 0)
+      int
+      ~error_msg:
+        "expected node A to report at least one gossipsub connection over \
+         /p2p/gossipsub/connections, got %L") ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 

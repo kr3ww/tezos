@@ -1709,6 +1709,7 @@ let run (config : Configuration.t) =
       ~store
       ~payload_store
       ~transport_layer
+      ~gs_worker
       ~attestable_input
       ~attestable_state
       ~cell_store

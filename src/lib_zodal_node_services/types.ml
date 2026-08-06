@@ -344,6 +344,16 @@ module Span = struct
 
   let pp = Ptime.Span.pp
 
+  (* A human-readable string encoding, used by [/p2p/gossipsub/reconnection_delays]
+     to render a delay; mirrors the KZG node's [Span.rpc_encoding]. Output-only:
+     decoding raises (the RPC never parses a span back). *)
+  let rpc_encoding : t Data_encoding.t =
+    let open Data_encoding in
+    conv
+      (fun span -> Format.asprintf "%a" Ptime.Span.pp span)
+      (fun _ -> Stdlib.failwith "This is only used for encoding")
+      Data_encoding.string
+
   let encoding : t Data_encoding.t =
     let open Data_encoding in
     (* Limited to 2 bytes, as in the KZG node, to avoid overflows when added to
@@ -374,6 +384,14 @@ module Time = struct
   let to_span = Ptime.to_span
 
   let encoding = Time.System.encoding
+end
+
+(* A gossipsub peer score (the [/p2p/gossipsub/scores] RPC output), mirroring the
+   KZG node's [Types.Score]. *)
+module Score = struct
+  type t = float
+
+  let encoding = Data_encoding.float
 end
 
 module P2P = struct
@@ -428,6 +446,31 @@ module P2P = struct
           Metadata.Connection.encoding
     end
   end
+end
+
+(* A gossipsub connection view (the [/p2p/gossipsub/connections] RPC output),
+   mirroring the KZG node's [Types.Gossipsub.connection]. [topics] carries the
+   ZODA {!Topic.t} (keyed by [topic_nb], not by a delegate pkh). *)
+module Gossipsub = struct
+  type connection = {
+    topics : Topic.t list;
+    direct : bool;
+    outbound : bool;
+    bootstrap : bool;
+  }
+
+  let connection_encoding =
+    let open Data_encoding in
+    conv
+      (fun {topics; direct; outbound; bootstrap} ->
+        (topics, direct, outbound, bootstrap))
+      (fun (topics, direct, outbound, bootstrap) ->
+        {topics; direct; outbound; bootstrap})
+      (obj4
+         (req "topics" (list Topic.encoding))
+         (req "direct" bool)
+         (req "outbound" bool)
+         (req "bootstrap" bool))
 end
 
 (** Events streamed by the node's [GET /profiles/<pkh>/monitor/attestable_slots]

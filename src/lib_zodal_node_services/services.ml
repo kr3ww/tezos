@@ -212,3 +212,259 @@ let patch_peer :
     ~output:Data_encoding.(obj1 (req "info" Types.P2P.Peer.Info.encoding))
     Tezos_rpc.Path.(
       open_root / "p2p" / "peers" / "by-id" /: P2p_peer.Id.rpc_arg)
+
+(* [all_query] toggles a subscription-scoped RPC ([topics/peers],
+   [slot_indexes/peers]) between "topics this node is subscribed to" (default) and
+   "all topics seen among connected peers" (with [?all=true]). Mirrors the KZG
+   node's [all_query]. *)
+let all_query =
+  let open Tezos_rpc.Query in
+  query (fun all ->
+      object
+        method all = all
+      end)
+  |+ flag "all" (fun t -> t#all)
+  |> seal
+
+(* The optional [slot_index] filter of [/p2p/gossipsub/mesh]. This is the KZG
+   node's [topic_query] shorn of its [delegate] (pkh) field: a ZODA gossip topic
+   carries no delegate public-key-hash (see the {!P2P.Gossipsub} note below), so
+   only the [slot_index] filter survives. *)
+let mesh_query =
+  let open Tezos_rpc.Query in
+  query (fun slot_index ->
+      object
+        method slot_index = slot_index
+      end)
+  |+ opt_field "slot_index" Tezos_rpc.Arg.int (fun obj -> obj#slot_index)
+  |> seal
+
+(** Gossipsub-worker introspection RPCs, under [/p2p/gossipsub]. Faithful
+    siblings of the KZG DAL node's [P2P.Gossipsub] services
+    ([src/lib_dal_node_services/services.ml]): same paths, methods and wire
+    shapes, so the same tooling (dashboards, [octez-dal-node] RPC listings)
+    reaches the ZODA node unchanged.
+
+    {b Divergence from the KZG node} (zoda-agents §1): a ZODA gossip topic is
+    [(slot_index, topic_nb)] with [topic_nb] a line ([Row]/[Col] of an index) or
+    the per-slot proof vectors ({!Types.Topic}) — it carries {e no} delegate
+    public-key-hash, unlike the KZG [(slot_index, pkh)] topic. Consequently:
+    - the KZG [GET /p2p/gossipsub/pkhs/peers] RPC, which aggregates peers by a
+      topic's pkh, has no ZODA analog and is {b not} ported;
+    - [get_mesh] keeps only the [slot_index] query filter; the KZG [delegate]
+      (pkh) filter is dropped. *)
+module P2P = struct
+  module Gossipsub = struct
+    let topic_with_peers =
+      Data_encoding.(
+        obj2
+          (req "topic" Types.Topic.encoding)
+          (req "peers" (list Types.Peer.encoding)))
+
+    let get_mesh :
+        ( [`GET],
+          unit,
+          unit,
+          < slot_index : Types.slot_index option >,
+          unit,
+          (Types.Topic.t * Types.Peer.t list) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "Get the mesh of the node. The RPC returns a list of topics, each \
+           associated to the remote peers with which this node shares a full \
+           connection (on that topic). The optional [slot_index] argument \
+           restricts the output to topics of that slot index."
+        ~query:mesh_query
+        ~output:(Data_encoding.list topic_with_peers)
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "mesh")
+
+    let get_topics :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          Types.Topic.t list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:"Get the topics this node is currently subscribed to."
+        ~query:Tezos_rpc.Query.empty
+        ~output:(Data_encoding.list Types.Topic.encoding)
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "topics")
+
+    let get_topics_peers :
+        ( [`GET],
+          unit,
+          unit,
+          < all : bool >,
+          unit,
+          (Types.Topic.t * Types.Peer.t list) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "When the 'all' flag is given, get an association list between each \
+           topic subscribed to by the connected peers and the remote peers \
+           subscribed to that topic. If the 'all' flag is not given, then \
+           restrict the output to the topics this node is subscribed to."
+        ~query:all_query
+        ~output:Data_encoding.(list topic_with_peers)
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "topics" / "peers")
+
+    let get_fanout :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (Types.Topic.t * Types.Peer.t list * Types.Time.t) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "Returns the fanout peers per topic alongside the last publication \
+           time on the topic."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj3
+                 (req "topic" Types.Topic.encoding)
+                 (req "peers" (list Types.Peer.encoding))
+                 (req "last_publication_time" Types.Time.encoding)))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "fanout")
+
+    let get_slot_indexes_peers :
+        ( [`GET],
+          unit,
+          unit,
+          < all : bool >,
+          unit,
+          (Types.slot_index * Types.Peer.t list) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "When the 'all' flag is given, get an association list between each \
+           slot index part of a topic subscribed to by the connected peers and \
+           the remote peers subscribed to such topics. If the 'all' flag is \
+           not given, then restrict the output to the topics this node is \
+           subscribed to."
+        ~query:all_query
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "slot_index" uint8)
+                 (req "peers" (list Types.Peer.encoding))))
+        Tezos_rpc.Path.(
+          open_root / "p2p" / "gossipsub" / "slot_indexes" / "peers")
+
+    let get_connections :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (Types.Peer.t * Types.Gossipsub.connection) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:"Get this node's currently active connections."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "peer" Types.Peer.encoding)
+                 (req "connection" Types.Gossipsub.connection_encoding)))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "connections")
+
+    let get_reconnection_delays :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (Types.Point.t * Types.Span.t) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "For each unreachable point, retrieve the time remaining until the \
+           next reconnection attempt."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "point" Types.Point.encoding)
+                 (req "delay" Types.Span.rpc_encoding)))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "reconnection_delays")
+
+    let get_scores :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (Types.Peer.t * Types.Score.t) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:"Get the scores of the peers with a known score."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "peer" Types.Peer.encoding)
+                 (req "score" Types.Score.encoding)))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "scores")
+
+    let get_backoffs :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (Types.Topic.t * (Types.Peer.t * Types.Time.t) list) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:"Get the backoffs of the peers with a backoff, per topic."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "topic" Types.Topic.encoding)
+                 (req
+                    "backoffs"
+                    (list
+                       (obj2
+                          (req "peer" Types.Peer.encoding)
+                          (req "backoff" Types.Time.encoding))))))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "backoffs")
+
+    let get_message_cache :
+        ( [`GET],
+          unit,
+          unit,
+          unit,
+          unit,
+          (int64 * (Types.Topic.t * int) list) list )
+        Tezos_rpc.Service.service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "Get the number of message ids in the message cache, grouped by \
+           heartbeat tick and topic."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "tick" int64)
+                 (req
+                    "per_topic_cache_size"
+                    (list
+                       (obj2
+                          (req "topic" Types.Topic.encoding)
+                          (req "num_ids" int31))))))
+        Tezos_rpc.Path.(open_root / "p2p" / "gossipsub" / "message_cache")
+  end
+end

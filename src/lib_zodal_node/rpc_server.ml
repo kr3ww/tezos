@@ -274,8 +274,147 @@ let commitments_history_hash_content =
       open_root / "plugin" /: Tezos_rpc.Arg.string / "commitments_history"
       / "hash" /: Tezos_rpc.Arg.string)
 
-let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
-    ~payload_store ~attestable_input ~attestable_state ~cell_store cache =
+(* Gossipsub-worker introspection backing the [/p2p/gossipsub] RPCs. Adapted from
+   the KZG DAL node's [Node_context.P2P.Gossipsub]
+   ([src/lib_dal_node/node_context.ml]); the ZODA node has no [Node_context]
+   wrapper, so these read the {!Gossipsub.Worker} state directly. Named
+   [Gs_introspection] (not [Gossipsub]) so it does not shadow the {!Gossipsub}
+   library module used below for the transport layer.
+
+   Divergence from the KZG node (zoda-agents §1): a ZODA topic [(slot_index,
+   topic_nb)] carries no delegate pkh, so {!get_mesh} filters on [slot_index]
+   only and the KZG [get_pkhs_peers] accessor is not ported. *)
+module Gs_introspection = struct
+  let get_mesh ?slot_index gs_worker =
+    let open Gossipsub.Worker in
+    let state = state gs_worker in
+    let keep Types.Topic.{slot_index = idx; _} =
+      Option.fold slot_index ~none:true ~some:(Int.equal idx)
+    in
+    GS.Topic.Map.fold
+      (fun topic peers acc ->
+        if keep topic then (topic, GS.Peer.Set.elements peers) :: acc else acc)
+      state.mesh
+      []
+
+  let get_topics gs_worker =
+    let state = Gossipsub.Worker.state gs_worker in
+    Gossipsub.Worker.GS.Topic.Map.fold
+      (fun topic _peers acc -> topic :: acc)
+      state.mesh
+      []
+
+  let get_topics_peers ~subscribed gs_worker =
+    let open Gossipsub.Worker in
+    let state = state gs_worker in
+    let open GS in
+    let topic_to_peers_map =
+      Introspection.Connections.peers_per_topic_map state.connections
+    in
+    let subscribed_topics = state.mesh in
+    Topic.Map.fold
+      (fun topic peers acc ->
+        if (not subscribed) || Topic.Map.mem topic subscribed_topics then
+          (topic, Peer.Set.elements peers) :: acc
+        else acc)
+      topic_to_peers_map
+      []
+
+  let get_fanout gs_worker =
+    let open Gossipsub.Worker in
+    let state = state gs_worker in
+    let open GS in
+    let fanout = Introspection.get_fanout state in
+    fanout |> Topic.Map.to_seq
+    |> Seq.map (fun (topic, Introspection.{peers; last_published_time}) ->
+           (topic, Peer.Set.elements peers, last_published_time))
+    |> List.of_seq
+
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7462
+     We could improve the performance of this function. *)
+  let get_slot_indexes_peers ~subscribed gs_worker =
+    let open Gossipsub.Worker in
+    let state = state gs_worker in
+    let open GS in
+    let topic_to_peers_map =
+      Introspection.Connections.peers_per_topic_map state.connections
+    in
+    let subscribed_topics = state.mesh in
+    let module IndexMap = Map.Make (Int) in
+    let res_map =
+      Topic.Map.fold
+        (fun topic peers acc ->
+          if (not subscribed) || Topic.Map.mem topic subscribed_topics then
+            IndexMap.update
+              topic.slot_index
+              (function
+                | None -> Some peers
+                | Some acc_peers -> Some (Peer.Set.union acc_peers peers))
+              acc
+          else acc)
+        topic_to_peers_map
+        IndexMap.empty
+    in
+    IndexMap.fold
+      (fun index peers acc -> (index, Peer.Set.elements peers) :: acc)
+      res_map
+      []
+
+  let get_connections ?(ignore_bootstrap_topics = false) gs_worker =
+    let state = Gossipsub.Worker.state gs_worker in
+    Gossipsub.Worker.GS.Introspection.Connections.fold
+      (fun peer {topics; direct; outbound; bootstrap} acc ->
+        let topics =
+          if bootstrap && ignore_bootstrap_topics then []
+          else Gossipsub.Worker.GS.Topic.Set.elements topics
+        in
+        (peer, Types.Gossipsub.{topics; direct; outbound; bootstrap}) :: acc)
+      state.connections
+      []
+
+  let get_reconnection_delays gs_worker =
+    Gossipsub.Worker.reconnection_delays gs_worker
+
+  let get_scores gs_worker =
+    let state = Gossipsub.Worker.state gs_worker in
+    Gossipsub.Worker.GS.Peer.Map.fold
+      (fun peer score acc ->
+        let v =
+          Gossipsub.Worker.GS.Score.value score
+          |> Gossipsub.Worker.GS.Score.Introspection.to_float
+        in
+        (peer, v) :: acc)
+      state.scores
+      []
+
+  let get_backoffs gs_worker =
+    let state = Gossipsub.Worker.state gs_worker in
+    Gossipsub.Worker.GS.Topic.Map.fold
+      (fun topic peer_map acc ->
+        (topic, Gossipsub.Worker.GS.Peer.Map.bindings peer_map) :: acc)
+      state.backoff
+      []
+
+  let get_message_cache gs_worker =
+    let module Cache = Gossipsub.Worker.GS.Introspection.Message_cache in
+    let state = Gossipsub.Worker.state gs_worker in
+    let map = Cache.Introspection.get_message_ids state.message_cache in
+    Cache.Introspection.Map.fold
+      (fun tick map acc ->
+        let list =
+          Cache.Topic.Map.fold
+            (fun topic ids acc -> (topic, List.length ids) :: acc)
+            map
+            []
+        in
+        (tick, list) :: acc)
+      map
+      []
+end
+
+let directory ~profile ~parameters ~transport_layer ~gs_worker ~cryptobox
+    ~published ~store ~payload_store ~attestable_input ~attestable_state
+    ~cell_store cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -372,6 +511,85 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published ~store
       (fun peer () acl ->
         Gossipsub.Transport_layer.patch_peer transport_layer peer acl)
   in
+  (* [/p2p/gossipsub/*] introspection RPCs (faithful siblings of the KZG node's
+     [P2P.Gossipsub] handlers). Each reads the {!Gossipsub.Worker} state through
+     {!Gs_introspection} and never fails, hence [Lwt.return_ok]. The KZG
+     [pkhs/peers] RPC is omitted (ZODA topics carry no pkh; see {!Gs_introspection}
+     and the [Services.P2P.Gossipsub] note). *)
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_mesh
+      (fun q () ->
+        Lwt.return_ok
+          (Gs_introspection.get_mesh ?slot_index:q#slot_index gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_topics
+      (fun () () -> Lwt.return_ok (Gs_introspection.get_topics gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_topics_peers
+      (fun q () ->
+        Lwt.return_ok
+          (Gs_introspection.get_topics_peers ~subscribed:(not q#all) gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_fanout
+      (fun () () -> Lwt.return_ok (Gs_introspection.get_fanout gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_slot_indexes_peers
+      (fun q () ->
+        Lwt.return_ok
+          (Gs_introspection.get_slot_indexes_peers
+             ~subscribed:(not q#all)
+             gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_connections
+      (fun () () ->
+        Lwt.return_ok
+          (Gs_introspection.get_connections
+             ~ignore_bootstrap_topics:true
+             gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_reconnection_delays
+      (fun () () ->
+        Lwt.return_ok (Gs_introspection.get_reconnection_delays gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_scores
+      (fun () () -> Lwt.return_ok (Gs_introspection.get_scores gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_backoffs
+      (fun () () -> Lwt.return_ok (Gs_introspection.get_backoffs gs_worker))
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Services.P2P.Gossipsub.get_message_cache
+      (fun () () ->
+        Lwt.return_ok (Gs_introspection.get_message_cache gs_worker))
+  in
   Tezos_rpc.Directory.gen_register1
     dir
     Services.monitor_attestable_slots
@@ -391,8 +609,8 @@ let parse_addr addr =
   | None -> invalid ()
 
 let start (config : Configuration.t) ~parameters ~cryptobox ~published ~store
-    ~payload_store ~transport_layer ~attestable_input ~attestable_state
-    ~cell_store cache =
+    ~payload_store ~transport_layer ~gs_worker ~attestable_input
+    ~attestable_state ~cell_store cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
   let dir =
@@ -404,6 +622,7 @@ let start (config : Configuration.t) ~parameters ~cryptobox ~published ~store
       ~store
       ~payload_store
       ~transport_layer
+      ~gs_worker
       ~attestable_input
       ~attestable_state
       ~cell_store
