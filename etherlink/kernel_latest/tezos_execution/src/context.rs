@@ -18,8 +18,8 @@ use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezosx_interfaces::Origin;
 
-/// SafeStorage root for the Michelson account state. Re-exported as
-/// `chains::TEZOS_ACCOUNTS_ROOT`.
+/// Root of the Michelson accounts keyspace (`/tez/tez_accounts`). Kept
+/// outside the SafeStorage mirror: the keyspace carries its own transaction.
 pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
 
 /// Build a key of the accounts keyspace out of already composed segments.

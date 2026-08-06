@@ -415,6 +415,7 @@ where
         number,
         error
     );
+    rk.tez_accounts_mut().revert_inner()?;
     rk.host_mut().revert()?;
     drop_blueprint(rk.base_mut(), number)?;
     Ok(())
@@ -437,6 +438,11 @@ where
 
             allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
             allow_path_not_found(rk.host_mut().store_delete(&EVM_BLOCK_IN_PROGRESS))?;
+            // Deleting `/tmp` only discards the mirrored writes: the
+            // transactional keyspaces wrote to their live roots, so drop the
+            // interrupted run's writes too. `RuntimeKeyspaces::init`
+            // re-attached to its frames at the top of the run.
+            rk.end_kernel_run();
 
             let (number, previous_timestamp, ref previous_chain_header) =
                 get_next_bip_info(rk.base());
@@ -519,6 +525,7 @@ where
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(rk.host_mut())?;
     }
+    rk.tez_accounts_mut().commit_inner()?;
     rk.host_mut().promote()?;
     rk.host_mut().promote_trace()?;
     rk.host_mut().promote_http_trace()?;
@@ -540,6 +547,7 @@ where
         clean_delayed_transactions(rk.base_mut(), delayed_inbox, delayed_txs)?;
     }
 
+    rk.commit_all()?;
     Ok(())
 }
 
@@ -634,10 +642,14 @@ where
     };
 
     let mut safe_rk = rk.to_safe_host(world_states);
+    // A `Storage` block in progress opens nothing: its mirrored work is still
+    // in `/tmp` and its accounts transaction still open, re-attached by
+    // `RuntimeKeyspaces::init` at the top of the run.
     if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
         // We are going to execute a new block, we copy the storage to allow
         // to revert if the block fails.
         safe_rk.host_mut().start()?;
+        safe_rk.tez_accounts_checkpoint()?;
     }
 
     let processed_blueprint = block_in_progress.number;
@@ -753,7 +765,7 @@ mod tests {
     use crate::chains::{
         ExperimentalFeatures, TezlinkBlockConstants, TezosXBlockConstants,
         TezosXChainConfig, TezosXTransaction, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-        TEZOS_ACCOUNTS_ROOT, TEZ_SAFE_STORAGE_ROOT_PATH,
+        TEZ_SAFE_STORAGE_ROOT_PATH,
     };
     use crate::configuration::fetch_evm_chain_id;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -784,6 +796,7 @@ mod tests {
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezos_execution::context;
+    use tezos_execution::context::TEZOS_ACCOUNTS_ROOT;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     use tezos_protocol::contract::Contract;
@@ -2020,11 +2033,7 @@ mod tests {
                 content: TransactionContent::TezosDelayed(call),
             }));
 
-            let mut block_constants = first_block(&mut rk);
-            block_constants.michelson_runtime_block_constants.safe_roots = vec![
-                TEZ_SAFE_STORAGE_ROOT_PATH.into(),
-                TEZOS_ACCOUNTS_ROOT.into(),
-            ];
+            let block_constants = first_block(&mut rk);
 
             // Seed the block's prior internal-op count to `base`: a single
             // synthetic applied operation carrying `base` internal results is
@@ -2436,7 +2445,6 @@ mod tests {
                 level: (0.into()),
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
-                safe_roots: vec![],
             },
         }
     }
@@ -2550,13 +2558,7 @@ mod tests {
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let registry = RegistryImpl::default();
-        let mut block_constants = first_block(&mut rk);
-        // Match production safe_roots so SafeStorage::start/revert in
-        // `validate_and_apply_operation` operates on initialised paths.
-        block_constants.michelson_runtime_block_constants.safe_roots = vec![
-            TEZ_SAFE_STORAGE_ROOT_PATH.into(),
-            TEZOS_ACCOUNTS_ROOT.into(),
-        ];
+        let block_constants = first_block(&mut rk);
 
         // Allocate bootstrap1 in TezosX storage with enough balance to
         // cover fees for both ops.

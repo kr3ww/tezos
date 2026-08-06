@@ -260,14 +260,25 @@ where
         .mark_for_reboot()
         .expect("This function should never fail");
     match single_run(rk) {
-        Ok(SingleRunStatus::Reboot) => Ok(()),
+        // The run yields mid-transaction: mark the keyspaces so the next run
+        // takes the open frames back. A failed marking must not yield, so the
+        // expect traps the run instead.
+        Ok(SingleRunStatus::Reboot) => {
+            rk.create_reboot_marker()
+                .expect("This function should never fail");
+            Ok(())
+        }
         Ok(SingleRunStatus::Finished) => {
+            rk.end_kernel_run();
             rk.host_mut()
                 .clear_reboot_mark()
                 .expect("This function should never fail");
             Ok(())
         }
         Err(err) => {
+            // A failed run ends without a reboot too: any frame it left open
+            // is reverted the same way.
+            rk.end_kernel_run();
             rk.host_mut()
                 .clear_reboot_mark()
                 .expect("This function should never fail");
@@ -464,19 +475,6 @@ where
                 b"Une sarabande de monades",
                 0,
             )
-            .unwrap();
-    }
-
-    let tez_tez_accounts_subkeys = rk
-        .host()
-        .host
-        .store_count_subkeys(&chains::TEZOS_ACCOUNTS_ROOT)
-        .expect("The kernel failed to read the number of /tez/tez_accounts subkeys");
-
-    if tez_tez_accounts_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(&chains::TEZOS_ACCOUNTS_ROOT, b"Un carnaval de foncteur", 0)
             .unwrap();
     }
 

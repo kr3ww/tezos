@@ -662,9 +662,10 @@ impl From<Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>>
 ///
 /// [`tezos_execution::run_code`] writes as it interprets; the run is
 /// wrapped in a [`SafeStorage`](tezos_evm_runtime::safe_storage::SafeStorage)
-/// transaction that is always reverted, so
-/// the entrypoint leaves the state it was given untouched. The result is
-/// written afterwards, through the unwrapped host.
+/// transaction plus a frame on the accounts keyspace, which sits outside the
+/// mirror. Both are always reverted, so the entrypoint leaves the state it
+/// was given untouched. The result is written afterwards, through the
+/// unwrapped host.
 #[allow(dead_code)]
 pub fn tezosx_run_code_fn<Host>(host: &mut Host)
 where
@@ -839,22 +840,29 @@ where
         block_constants.evm_runtime_block_constants.clone(),
     );
 
-    // The roots an applied Michelson operation snapshots, unnarrowed:
-    // nothing here proves the run touches accounts only.
-    let mut safe_rk = rk.to_safe_host(
-        block_constants
-            .michelson_runtime_block_constants
-            .safe_roots
-            .clone(),
-    );
+    // The mirror covers every world-state root the chain owns: nothing here
+    // proves the run touches accounts only.
+    let mut safe_rk =
+        rk.to_safe_host(chain_config.world_states(U256::from(params.level.block_number)));
     safe_rk.host_mut().start().map_err(|err| {
         RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
+    })?;
+    // The transactional keyspaces are outside the mirror, so the run's writes
+    // to them are only undone by closing the frames opened here.
+    safe_rk.tez_accounts_checkpoint().map_err(|err| {
+        RunCodeError::Host(format!("cannot checkpoint the keyspaces: {err:?}"))
     })?;
 
     let result =
         tezos_execution::run_code(&mut safe_rk, &registry, &mut journal, &params);
 
-    match (result, safe_rk.host_mut().revert()) {
+    // The run is one throwaway kernel run: its keyspace writes go back to
+    // the bedrock taken at `init`, and the mirror is reverted so nothing of
+    // the run stays in `/tmp` either.
+    safe_rk.end_kernel_run();
+    let mirror_reverted = safe_rk.host_mut().revert();
+
+    match (result, mirror_reverted) {
         (result, Ok(())) => result,
         (Ok(_), Err(err)) => Err(RunCodeError::Host(format!(
             "cannot revert the simulation: {err:?}"

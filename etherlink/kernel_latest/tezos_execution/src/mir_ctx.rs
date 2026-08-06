@@ -596,8 +596,9 @@ impl<
     }
 
     /// Register an address or return its existing index. The entry and
-    /// counter writes are not individually atomic, but `SafeStorage` reverts
-    /// the whole batch on error, so partial writes cannot persist.
+    /// counter writes are not individually atomic, but the accounts-keyspace
+    /// frame reverts the whole batch on error, so partial writes cannot
+    /// persist.
     fn index_address(
         &mut self,
         address: &AddressHash,

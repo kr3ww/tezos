@@ -97,47 +97,10 @@ pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
     Ok(false)
 }
 
-/// Unified SafeStorage root for all Tezos account state. Holds Michelson
-/// contract / big_map state directly (ex `/tezlink/context/`) and TezosX
-/// projected accounts under `tezosx/`. Re-exported from `tezos_execution` so
-/// the account path-builders and the SafeStorage root enumeration share a
-/// single source of truth.
-pub use tezos_execution::context::TEZOS_ACCOUNTS_ROOT;
-
 /// SafeStorage root for all EVM account state (balances, nonces, code, storage)
 /// and deduplicated bytecode.
 pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/eth_accounts");
-
-/// Choose the SafeStorage roots to snapshot for a single Tezos operation.
-///
-/// [validate_and_apply_operation] wraps each operation in a transactional
-/// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
-/// per root, twice — once for validation, once for application). Most
-/// operations only read or write account state under
-/// [TEZOS_ACCOUNTS_ROOT]; snapshotting the EVM roots and
-/// the Tez block/global-state root just to roll them back on failure is pure
-/// overhead. For batches that provably touch nothing else (see
-/// [Operation::touches_only_accounts]), narrow the snapshot to the accounts
-/// root alone; otherwise keep the full conservative set.
-fn operation_safe_roots(
-    operation: &Operation,
-    full_roots: &[OwnedPath],
-) -> Vec<OwnedPath> {
-    if operation.touches_only_accounts() {
-        let narrowed: Vec<OwnedPath> = full_roots
-            .iter()
-            .filter(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
-            .cloned()
-            .collect();
-        // Fall back to the full set if the accounts root is unexpectedly
-        // absent, so we never snapshot fewer roots than the operation needs.
-        if !narrowed.is_empty() {
-            return narrowed;
-        }
-    }
-    full_roots.to_vec()
-}
 
 #[derive(Debug, Default)]
 pub struct DebugFeatures {
@@ -488,7 +451,6 @@ impl TezosXChainConfig {
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(host);
-        let safe_roots = self.world_states(level.into());
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.evm_chain_id,
@@ -503,7 +465,6 @@ impl TezosXChainConfig {
                 level,
                 da_fee_per_byte_mutez,
                 michelson_to_evm_gas_multiplier,
-                safe_roots,
             },
         })
     }
@@ -746,11 +707,13 @@ impl TezosXChainConfig {
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
         if self.is_tezos_runtime_enabled(block_number) {
+            // `/tez/tez_accounts` is excluded: it is protected by its own
+            // keyspace transaction, and mirroring it would shadow the live
+            // root the keyspace writes to.
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
                 TEZ_SAFE_STORAGE_ROOT_PATH,
-                TEZOS_ACCOUNTS_ROOT,
             ]
         } else {
             vec![
@@ -943,11 +906,6 @@ pub struct TezlinkBlockConstants {
     /// Conversion factor from Michelson gas to EVM gas, read once at block
     /// start from durable storage (falls back to the compile-time constant).
     pub michelson_to_evm_gas_multiplier: u64,
-    /// SafeStorage roots to snapshot when validating/applying a Tezos
-    /// operation. Mirrors `TezosXChainConfig::storage_root_paths` so the
-    /// inner transactional wrap covers every subtree that a Tezos operation
-    /// may read or write.
-    pub safe_roots: Vec<OwnedPath>,
 }
 
 enum CreditDaFees {
@@ -1185,10 +1143,6 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
-            // Snapshot only the roots this operation can touch (often just the
-            // accounts root) instead of the full conservative set.
-            let safe_roots =
-                operation_safe_roots(&operation, &block_constants.safe_roots);
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 rk,
                 registry,
@@ -1198,7 +1152,6 @@ where
                 skip_signature_check,
                 fees,
                 fee_refund_config,
-                &safe_roots,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {

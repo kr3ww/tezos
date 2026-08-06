@@ -163,12 +163,10 @@ where
         .map_err(|_| Error::InvalidConversion)?;
     let michelson_to_evm_gas_multiplier = read_michelson_to_evm_gas_multiplier(host)
         .unwrap_or(DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER);
-    let safe_roots = config.world_states(number);
     let michelson_runtime_block_constants = TezlinkBlockConstants {
         level: number.try_into()?,
         da_fee_per_byte_mutez,
         michelson_to_evm_gas_multiplier,
-        safe_roots,
     };
     Ok(TezosXBlockConstants {
         evm_runtime_block_constants: BlockConstants {
@@ -243,10 +241,13 @@ where
                     "Critical: Transaction and BIP block numbers do not match"
                 ));
             }
+            // `RuntimeKeyspaces::init` already re-attached to the
+            // transaction the first sub-block left open.
             bip
         }
         None => {
             safe_rk.host_mut().start()?;
+            safe_rk.tez_accounts_checkpoint()?;
 
             BlockInProgress {
                 number: input_data.block_number,
@@ -324,7 +325,7 @@ pub fn assemble_block<Host, KS>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: StorageV1 + WasmHost + KeySpaceLoader<KeySpace = KS::Live>,
     KS: SafeKeyspace,
 {
     let __attrs = [
@@ -354,6 +355,8 @@ where
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
+    // The transaction the first sub-block opened is already re-attached by
+    // `RuntimeKeyspaces::init`, so `promote_block` below has one to commit.
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
         safe_rk.host_mut(),
