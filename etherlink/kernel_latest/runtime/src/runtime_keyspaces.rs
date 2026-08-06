@@ -23,10 +23,15 @@ use crate::snapshot::{SafeKeyspace, SnapshotError, SnapshottedKeySpace};
 /// node-interaction values that do not belong to any world state.
 pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
 
+/// Name of the `/tez/tez_accounts` keyspace, holding the account state of the
+/// Michelson runtime.
+pub const TEZ_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/tez/tez_accounts");
+
 /// Storage handle threaded through kernel execution.
 pub struct RuntimeKeyspaces<Host, KS> {
     host: Host,
     base: KS,
+    tez_accounts: KS,
 }
 
 impl<Host, KS> RuntimeKeyspaces<Host, KS> {
@@ -40,6 +45,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         &mut self.base
     }
 
+    /// The `/tez/tez_accounts` keyspace.
+    pub fn tez_accounts(&self) -> &KS {
+        &self.tez_accounts
+    }
+
+    /// The `/tez/tez_accounts` keyspace, for the writers.
+    pub fn tez_accounts_mut(&mut self) -> &mut KS {
+        &mut self.tez_accounts
+    }
+
     /// The host, for the durable accesses that have no keyspace yet.
     pub fn host(&self) -> &Host {
         &self.host
@@ -50,11 +65,19 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         &mut self.host
     }
 
+    /// Open the next `/tez/tez_accounts` frame; depth 0 is the transaction.
+    pub fn tez_accounts_checkpoint(&mut self) -> Result<(), SnapshotError>
+    where
+        KS: SafeKeyspace,
+        Host: KeySpaceLoader<KeySpace = KS::Live>,
+    {
+        self.tez_accounts.checkpoint(&mut self.host)
+    }
+
     /// The keyspaces under transactional control. `/base` is not one of them:
     /// nothing checkpoints it.
     fn snapshotted_keyspaces(&mut self) -> impl Iterator<Item = &mut KS> {
-        let keyspaces: [&mut KS; 0] = [];
-        keyspaces.into_iter()
+        [&mut self.tez_accounts].into_iter()
     }
 
     /// End the kernel run. A keyspace left at a non-zero depth is one whose
@@ -115,6 +138,7 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
                 world_states,
             },
             base: &mut self.base,
+            tez_accounts: &mut self.tez_accounts,
         }
     }
 }
@@ -141,8 +165,14 @@ where
         let mut host = KernelHost::init(host);
         let base = host.load_or_create(BASE_KEYSPACE_NAME)?;
         set_global_verbosity(read_logs_verbosity(&base));
+        let tez_accounts = host.load_or_create(TEZ_ACCOUNTS_KEYSPACE_NAME)?;
         let base = SnapshottedKeySpace::start(&mut host, base)?;
-        Ok(Self { host, base })
+        let tez_accounts = SnapshottedKeySpace::start(&mut host, tez_accounts)?;
+        Ok(Self {
+            host,
+            base,
+            tez_accounts,
+        })
     }
 }
 

@@ -559,8 +559,8 @@ where
     tezosx_michelson_entrypoints_fn(&mut rk);
 }
 
-/// Takes the handle rather than the host: the caller owns the single `/base`
-/// load, so no second one is nested inside this query.
+/// Takes the handle rather than the host: the caller owns the keyspace
+/// loads, so no second one is nested inside this query.
 #[allow(dead_code)]
 pub fn tezosx_michelson_entrypoints_fn<Host, R, KS>(
     rk: &mut RuntimeKeyspaces<KernelHost<R, Host>, KS>,
