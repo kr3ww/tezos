@@ -16,6 +16,7 @@ use crate::error::Error;
 use crate::KT1_B58_SIZE;
 use rlp::{Decodable, Encodable};
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
+use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
@@ -185,9 +186,24 @@ pub fn read_optional_rlp<T: Decodable>(
     }
 }
 
+/// Store the `value` at the given `key`.
+///
+/// Mirrors the root [`store_bin`](crate::store_bin): same encoded bytes.
+pub fn store_bin(
+    value: &impl BinWriter,
+    ks: &mut impl KeySpace,
+    key: &Key,
+) -> Result<(), Error> {
+    let mut buffer = vec![];
+    value.bin_write(&mut buffer)?;
+    ks.set(key, buffer)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tezos_data_encoding::types::Narith;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
@@ -359,5 +375,27 @@ mod tests {
         );
         let ks = ks_host.load_or_create("/ks".parse().unwrap()).unwrap();
         assert_eq!(read_rlp::<u64>(&ks, &key(b"/blob")), Ok(1234));
+    }
+
+    // Each nom helper must match its absolute counterpart's bytes and errors.
+
+    #[test]
+    fn store_bin_byte_compatible_with_absolute_helper() {
+        let value = Narith(1234u64.into());
+
+        let mut ks_host = MockKernelHost::default();
+        {
+            let mut ks = ks_host.load_or_create("/ks".parse().unwrap()).unwrap();
+            store_bin(&value, &mut ks, &key(b"/balance")).unwrap();
+        }
+        let mut raw_host = MockKernelHost::default();
+        crate::store_bin(&value, &mut raw_host, &RefPath::assert_from(b"/ks/balance"))
+            .unwrap();
+
+        let path = RefPath::assert_from(b"/ks/balance");
+        assert_eq!(
+            ks_host.store_read_all(&path).unwrap(),
+            raw_host.store_read_all(&path).unwrap()
+        );
     }
 }
