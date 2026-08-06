@@ -11,6 +11,7 @@ use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::{RuntimeError, ValueType},
 };
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
 
 pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
 pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/base/trace");
@@ -188,6 +189,19 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
         self.host.store_delete(&TMP_PATH)
+    }
+}
+
+/// Loads keyspaces from the wrapped host: the handles address live storage,
+/// not the `/tmp` shadow.
+impl<Host: KeySpaceLoader> KeySpaceLoader for SafeStorage<&mut Host> {
+    type KeySpace = Host::KeySpace;
+
+    fn load_or_create(
+        &mut self,
+        name: Name,
+    ) -> Result<Self::KeySpace, KeySpaceLoaderError> {
+        self.host.load_or_create(name)
     }
 }
 
@@ -377,6 +391,30 @@ mod tests {
         assert!(safe
             .host
             .store_has(&http_trace_tmp_entry_path(tx_hash))
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn keyspace_loader_mints_live_handles() {
+        use tezos_smart_rollup_keyspace::{Key, KeySpace};
+
+        let mut host = MockKernelHost::default();
+
+        let mut ks = SafeStorage {
+            host: &mut host,
+            world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        }
+        .load_or_create("/tez/tez_accounts".parse().unwrap())
+        .unwrap();
+        ks.set(&Key::from_static(b"/balance"), b"live-write")
+            .unwrap();
+        drop(ks);
+
+        let live = RefPath::assert_from(b"/tez/tez_accounts/balance");
+        assert_eq!(host.store_read_all(&live).unwrap(), b"live-write");
+        assert!(host
+            .store_has(&safe_path(&live).unwrap())
             .unwrap()
             .is_none());
     }
