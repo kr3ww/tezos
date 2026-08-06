@@ -20,6 +20,7 @@ use crate::storage::{
 use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use crate::{block_storage, journal};
 use crate::{error::Error, storage};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use crate::{parsable, parsing};
 
@@ -39,12 +40,12 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_ethereum::transaction::TransactionObject;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 
 use evm_inspectors::TracerInput;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::CracId;
 
@@ -396,8 +397,8 @@ impl Evaluation {
         Error,
     >
     where
-        Host: StorageV1,
-        KS: KeySpace,
+        Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+        KS: SafeKeyspace,
     {
         let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
         let minimum_base_fee_per_gas =
@@ -724,8 +725,8 @@ pub fn start_simulation_mode<Host, KS>(
     spec_id: &SpecId,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     log!(Debug, "Starting simulation mode ");
     let simulation = parse_inbox(rk.host_mut())?;
@@ -827,8 +828,8 @@ mod tests {
     #[cfg(test)]
     fn create_contract<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> H160
     where
-        Host: StorageV1,
-        KS: KeySpace,
+        Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+        KS: SafeKeyspace,
     {
         let timestamp =
             read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));

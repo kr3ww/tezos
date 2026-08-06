@@ -41,8 +41,10 @@ use evm_types::{
 use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
     CrossRuntimeContext, Registry, RoutingDecision, RuntimeId,
@@ -765,7 +767,8 @@ pub trait CrossRuntimeCall {
 impl<'a, Host, KS, R: Registry<Journal = TezosXJournal>> CrossRuntimeCall
     for Journal<'a, Host, KS, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     fn tezosx_resolve_source_alias(
         &mut self,

@@ -37,6 +37,7 @@ use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
@@ -44,6 +45,7 @@ use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -125,7 +127,8 @@ pub fn compute<Host, KS>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
@@ -289,8 +292,8 @@ fn build_next_bip_from_blueprints<Host, KS>(
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> anyhow::Result<BlueprintParsing<BlockInProgress>>
 where
-    Host: HostReveal + StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: HostReveal + StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SafeKeyspace,
 {
     log!(Debug, "Next blueprint number: {:?}", next_bip_number);
     let (blueprint, size) =
@@ -342,7 +345,8 @@ pub fn compute_bip<Host, KS>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     let constants = chain_config.constants(
         rk.host_mut(),
@@ -394,8 +398,8 @@ fn revert_block<Host, KS>(
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
-    KS: KeySpace,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SafeKeyspace,
 {
     log!(
         Error,
@@ -421,8 +425,8 @@ pub fn health_check<Host, KS>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     if rk.host().last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
@@ -509,8 +513,8 @@ pub fn promote_block<Host, KS>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SafeKeyspace,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(rk.host_mut())?;
@@ -549,8 +553,9 @@ pub fn produce<Host, KS>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas,
-    KS: KeySpace,
+    Host:
+        HostReveal + StorageV1 + WasmHost + WithGas + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(rk.host_mut())?;
 
@@ -1191,8 +1196,12 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>)
     where
-        Host: HostReveal + StorageV1 + WasmHost + WithGas + KeySpaceLoader,
-        KS: KeySpace,
+        Host: HostReveal
+            + StorageV1
+            + WasmHost
+            + WithGas
+            + KeySpaceLoader<KeySpace = KS::Live>,
+        KS: SafeKeyspace,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
@@ -1238,7 +1247,7 @@ mod tests {
     ) -> TezosXChainConfig
     where
         Host: StorageV1 + KeySpaceLoader,
-        KS: KeySpace,
+        KS: SafeKeyspace,
     {
         rk.host_mut()
             .store_write(&crate::storage::ENABLE_TEZOS_RUNTIME, &[], 0)
@@ -2406,7 +2415,7 @@ mod tests {
     fn first_block<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> TezosXBlockConstants
     where
         Host: StorageV1 + KeySpaceLoader,
-        KS: KeySpace,
+        KS: SafeKeyspace,
     {
         let timestamp =
             read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));

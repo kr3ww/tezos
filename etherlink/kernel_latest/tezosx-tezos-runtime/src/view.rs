@@ -18,6 +18,7 @@
 
 use std::collections::BTreeMap;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 
 use mir::ast::{AddressHash, BorrowedUnparseError, Micheline, Type, TypedValue};
 use mir::context::{CtxTrait, TypecheckingCtx};
@@ -40,6 +41,7 @@ use tezosx_interfaces::TezosXRuntimeError;
 use tezosx_journal::TezosXJournal;
 
 use crate::{headers, url, ExecuteRequestOutcome, RequestFailure, NULL_PKH};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 /// Resource-exhaustion `TcError`s that must route to
 /// [`TezosXRuntimeError::OutOfGas`]: direct budget exhaustion, a
@@ -183,7 +185,8 @@ pub(crate) fn execute_view_call<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     let parsed = url::parse_tezos_view_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;

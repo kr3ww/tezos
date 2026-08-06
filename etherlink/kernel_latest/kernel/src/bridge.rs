@@ -29,10 +29,12 @@ use tezos_ethereum::{
 };
 use tezos_evm_logging::{log, Level::Error, Level::Info};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_execution::account_storage::TezosAccount;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation::{
     ManagerOperation, ManagerOperationContent, Parameters, TransferContent,
@@ -480,7 +482,7 @@ fn build_deposit_event(
 
 #[allow(clippy::too_many_arguments)]
 #[trace_kernel]
-pub fn apply_tezosx_xtz_deposit<Host, KS>(
+pub fn apply_tezosx_xtz_deposit<Host, KS: SafeKeyspace>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     deposit: &Deposit,
@@ -490,7 +492,7 @@ pub fn apply_tezosx_xtz_deposit<Host, KS>(
     limits: &EvmLimits,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, crate::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
 {
     match &deposit.receiver {
         DepositReceiver::Ethereum(_) => {

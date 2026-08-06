@@ -8,11 +8,13 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
 
 use crate::{database::EtherlinkVMDB, journal::Journal};
+use tezos_evm_runtime::snapshot::SafeKeyspace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 pub fn log<'j, Host, KS, R, CTX>(context: &mut CTX, log: Log)
 where
-    Host: StorageV1 + 'j,
-    KS: 'j,
+    Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live> + 'j,
+    KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
