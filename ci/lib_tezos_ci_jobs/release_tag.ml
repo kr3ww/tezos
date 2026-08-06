@@ -66,8 +66,10 @@ let job_docker_container_scanning =
 (* Release gate: evaluate the cosign-vuln predicate produced by
    [job_docker_container_scanning] against the Rego policy in
    [scripts/ci/policy] using conftest. The release fails on any
-   CRITICAL/HIGH vulnerability that is not acknowledged in
-   [scripts/ci/policy/acknowledged_vulnerabilities.rego]. *)
+   vulnerability whose severity is blocking per [blocking_severities]
+   (defined in [scripts/ci/policy/vulnerabilities.rego], the single
+   source of truth for the severity list) and that is not acknowledged
+   in [scripts/ci/policy/acknowledged_vulnerabilities.rego]. *)
 let job_docker_vulnerability_policy =
   Cacio.parameterize @@ fun mode ->
   CI.job
