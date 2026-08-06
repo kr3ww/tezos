@@ -271,7 +271,9 @@ pub fn store_bin(
 
 /// Decode a complete `NomReader` value out of `bytes`, rejecting both
 /// incomplete parses and trailing data.
-fn decode_nom_value<T: for<'a> NomReader<'a>>(bytes: &[u8]) -> Result<T, Error> {
+pub(crate) fn decode_nom_value<T: for<'a> NomReader<'a>>(
+    bytes: &[u8],
+) -> Result<T, Error> {
     let result = T::nom_read(bytes);
     // The finish function may panic if the parser is a *streaming parser* that has not enough data.
     // To be sure we don't panic, verify if the result is complete
