@@ -47,6 +47,18 @@ EOF
   exit 1
 }
 
+# Self-test the policy before trusting it as a gate: run the Rego unit
+# tests (*_test.rego in $POLICY_DIR) with [conftest verify]. A failing or
+# unparsable policy must fail the job, not silently pass it.
+run_conftest_verify() {
+  echo "==> Running release vulnerability policy unit tests"
+  docker run --rm \
+    -v "${PWD}:/project" \
+    -w /project \
+    "${CONFTEST_IMAGE}" verify \
+    --policy "${POLICY_DIR}"
+}
+
 # Evaluate the policy in $POLICY_DIR against the predicate file given as $1.
 # Conftest loads every .rego file in the policy directory (policy + waiver
 # list), so no extra --data flag is needed.
@@ -95,6 +107,7 @@ case "${1:-}" in
 --image)
   [ $# -eq 2 ] || usage
   echo "Starting release vulnerability policy check (attested image mode)..."
+  run_conftest_verify
   verify_attested_image "$2"
   ;;
 --*)
@@ -107,6 +120,7 @@ case "${1:-}" in
     exit 1
   }
   echo "Starting release vulnerability policy check (predicate file mode)..."
+  run_conftest_verify
   run_conftest "$1"
   ;;
 esac

@@ -8,6 +8,9 @@ OPA/Rego policy enforced as a release gate on Octez Docker images.
   carries a `CRITICAL`/`HIGH` vulnerability that is not acknowledged.
 - `acknowledged_vulnerabilities.rego` — the waiver list, as a same-package
   Rego value consumed by the policy.
+- `vulnerabilities_test.rego` — Rego unit tests for the policy, run with
+  `conftest verify` by `docker_verify_vulnerabilities.sh` before every gate
+  evaluation (deny/waiver/expiry logic is regression-tested on every run).
 
 ## Input
 
@@ -42,7 +45,32 @@ GCP_SIGN_KEY_URL=https://keyserver.nomadic-labs.com/cosign/nl-prod-docker-sign-k
 
 # Or run conftest directly:
 conftest test --policy scripts/ci/policy vuln-predicate.json
+
+# Run the policy unit tests only:
+conftest verify --policy scripts/ci/policy
 ```
+
+## Canary validation (scanner side)
+
+The unit tests validate the policy logic on synthetic predicates; they
+cannot prove that GCP's real scanner output (severity values, CVE ids)
+matches what the policy expects. To validate that end-to-end, scan a
+deliberately outdated image and check that the gate denies:
+
+```sh
+# GCP_IMAGE overrides the scanned image; pick an old released tag in the
+# GCP release registry (stale base image, accumulated CRITICAL/HIGHs).
+GCP_IMAGE="${GCP_RELEASE_REGISTRY}/tezos/tezos:octez-v20.1" \
+  scripts/ci/container_scanning_gcp.sh report.json canary-predicate.json
+
+scripts/ci/docker_verify_vulnerabilities.sh canary-predicate.json  # must FAIL
+```
+
+Then add a throwaway waiver for one reported CVE in
+`acknowledged_vulnerabilities.rego` (with a future `expires`) and re-run:
+the gate must now warn for that CVE instead of denying it. Do not commit
+the throwaway waiver. This is a one-off validation to record in the MR —
+do not wire it as a permanent job: an outdated image fails by design.
 
 ## Adding a waiver
 
