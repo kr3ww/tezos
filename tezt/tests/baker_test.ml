@@ -1034,11 +1034,12 @@ let xmss_large_slot_range_no_signing_stall ~remote_mode protocol =
   in
   Agnostic_baker.on_event baker (fun {name; value; _} ->
       (* Internal-event names reach tezt with a version suffix (e.g.
-         [stalling_signature.v0]); match on the base name to be robust. *)
+         [stalling_signature.v0]); match the base name exactly so the sibling
+         [stalling_signature_resolved] / [stalling_signature_abandoned] events
+         (whose base name shares this prefix) are not mistaken for the warning. *)
       if
-        String.length name >= String.length "stalling_signature"
-        && String.sub name 0 (String.length "stalling_signature")
-           = "stalling_signature"
+        name = "stalling_signature"
+        || String.starts_with ~prefix:"stalling_signature." name
       then
         Test.fail
           "Baker emitted a stalling_signature warning, XMSS signing is \

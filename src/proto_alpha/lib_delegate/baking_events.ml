@@ -1163,6 +1163,36 @@ module Actions = struct
       ("round", Round.encoding)
       ("seconds", Data_encoding.float)
 
+  let stalling_signature_resolved =
+    declare_4
+      ~section
+      ~name:"stalling_signature_resolved"
+      ~level:Notice
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} resolved \
+         after {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
+  let stalling_signature_abandoned =
+    declare_4
+      ~section
+      ~name:"stalling_signature_abandoned"
+      ~level:Warning
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} did not \
+         complete after {seconds} seconds; the baker is no longer waiting on \
+         it (if this was a signing timeout, the underlying computation may \
+         still be running in the background)"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
   let stalling_forge_block =
     declare_3
       ~section
