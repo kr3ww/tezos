@@ -269,6 +269,20 @@ type attest_verif = {
          would double-count). *)
 }
 
+(* Per-slot line-reception timing for the propagation metrics (#3): the
+   wall-clock (Unix seconds) of the first and most-recent line this node received
+   over gossip for a slot, and the running count. Keyed by (published_level,
+   slot_index) in {!run}'s table, updated by {!store_received_message} and GC'd
+   with the verdict caches — the first->last span is observed into
+   {!Dal_metrics.observe_lines_reception_span} at eviction. Receipt-only: it times
+   line arrival (network propagation), independent of the proximity verification
+   the coverage-latency metric times. *)
+type line_reception = {
+  first_line_at : float;
+  mutable last_line_at : float;
+  mutable lines : int;
+}
+
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
    broadcast an [Attestable_slot] on [attestable_input] (the stream the
    [monitor/attestable_slots] RPC serves), also logging it for tracing.
@@ -1312,8 +1326,8 @@ let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~attestation_lag
    Lines are stored under their published slot id; proof vectors are cached in
    memory (not persisted) so the attestation proximity test (step 10, see
    {!Attestable}) can fold a slot's held lines against them. *)
-let store_received_message store proof_vecs (message : Types.Message.t)
-    (message_id : Types.Message_id.t) =
+let store_received_message store line_reception_table proof_vecs
+    (message : Types.Message.t) (message_id : Types.Message_id.t) =
   let open Lwt_result_syntax in
   match message with
   | Proof_vecs pv ->
@@ -1325,6 +1339,29 @@ let store_received_message store proof_vecs (message : Types.Message.t)
       let Types.Message_id.{level; slot_index; _} = message_id in
       let slot_id = Store.{published_level = level; slot_index} in
       let* () = Store.save store slot_id line in
+      (* #3 propagation timing: count the stored line and record its arrival, so
+         the first->last reception span is exposed. Only validated lines reach
+         here (the step-8 gossip hook), so this is exactly "lines received at this
+         node". *)
+      Dal_metrics.line_stored () ;
+      let now = Unix.gettimeofday () in
+      let reception =
+        match
+          Stdlib.Hashtbl.find_opt line_reception_table (level, slot_index)
+        with
+        | Some reception -> reception
+        | None ->
+            let reception =
+              {first_line_at = now; last_line_at = now; lines = 0}
+            in
+            Stdlib.Hashtbl.replace
+              line_reception_table
+              (level, slot_index)
+              reception ;
+            reception
+      in
+      reception.last_line_at <- now ;
+      reception.lines <- reception.lines + 1 ;
       let*! () =
         Event.emit
           Event.line_stored
@@ -1527,6 +1564,12 @@ let run (config : Configuration.t) =
   let verif : (int32 * int, attest_verif) Stdlib.Hashtbl.t =
     Stdlib.Hashtbl.create 16
   in
+  (* Per-slot line-reception timing for the propagation metrics (#3), keyed by
+     (published_level, slot_index). Filled by {!store_received_message}; GC'd by
+     [gc_attestability], which observes the first->last span on eviction. *)
+  let line_reception_table : (int32 * int, line_reception) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
   (* De-dup for the [no_assignment] event, keyed by (delegate b58, committee
      level): emit once per served delegate per committee level it is out of, not
      once per slot/arrival. GC'd by [gc_attestability]. *)
@@ -1648,17 +1691,33 @@ let run (config : Configuration.t) =
      replayed in full to every new [monitor/attestable_slots] subscriber, so it
      must stay bounded.
 
-     TODO (tech debt, not urgent): there are now three per-slot caches —
-     [committee_assignments], [attestable_state] and [verif] — each created
-     on-miss inline and aged out here by an all-but-identical
+     TODO (tech debt, now due): there are four per-slot caches —
+     [committee_assignments], [attestable_state], [verif] and [line_reception_table]
+     — each created on-miss inline and aged out here by an all-but-identical
      [filter_map_inplace] keyed on the level. The right depth is a single
      "per-slot-window cache" abstraction (one creation + one GC keyed by
-     [(published_level, slot_index)]) that all three instantiate, instead of
-     three hand-rolled tables and three copy-pasted GC blocks that must be kept in
-     lockstep (a forgotten block silently leaks memory or evicts live state).
-     Deferred until the next such cache lands (e.g. the [No_assignment] state the
-     traps/denunciation work will need, see {!emit_attestable_event}'s TODO). *)
+     [(published_level, slot_index)]) that all four instantiate, instead of four
+     hand-rolled tables and four copy-pasted GC blocks that must be kept in
+     lockstep (a forgotten block silently leaks memory or evicts live state). Note
+     the abstraction needs an on-evict hook: [line_reception_table] observes a
+     histogram on eviction and uses a wider floor than the others, so it is not a
+     pure identity GC. This diff (#3) is the 4th cache the deferral was waiting on. *)
   let gc_attestability ~below_level =
+    (* The line-reception table (#3) must outlive the line-acceptance window: the
+       verdict caches use the attestable-window floor [below_level], but gossip
+       keeps accepting a slot's lines down to the wider [finalized -
+       publication_bundle_retention]. Evicting reception entries at [below_level]
+       would drop a slot while lines can still arrive, and a late arrival would
+       recreate it — observing a second, truncated span. Recover [finalized] from
+       [below_level] (= finalized - (attestable_window - 1)) and evict at the wider
+       gossip floor instead. *)
+    let line_reception_floor =
+      Int32.sub
+        (Int32.add
+           below_level
+           (Int32.of_int (Window.attestable_window ~attestation_lag - 1)))
+        (Window.publication_bundle_retention ~attestation_lag)
+    in
     Stdlib.Hashtbl.filter_map_inplace
       (fun committee_level assignment ->
         if Compare.Int32.(committee_level < below_level) then None
@@ -1673,6 +1732,18 @@ let run (config : Configuration.t) =
       (fun (published_level, _slot_index) st ->
         if Compare.Int32.(published_level < below_level) then None else Some st)
       verif ;
+    (* On eviction (at the wider gossip floor, so all a slot's lines have arrived),
+       record its first->last line-reception span (#3). Needs >= 2 lines: a
+       single-line slot has first = last, a meaningless 0s "spread". *)
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun (published_level, _slot_index) (reception : line_reception) ->
+        if Compare.Int32.(published_level < line_reception_floor) then (
+          if reception.lines >= 2 then
+            Dal_metrics.observe_lines_reception_span
+              (Float.max 0. (reception.last_line_at -. reception.first_line_at)) ;
+          None)
+        else Some reception)
+      line_reception_table ;
     Stdlib.Hashtbl.filter_map_inplace
       (fun (_delegate, committee_level) () ->
         if Compare.Int32.(committee_level < below_level) then None else Some ())
@@ -1690,6 +1761,7 @@ let run (config : Configuration.t) =
         let* () =
           store_received_message
             store
+            line_reception_table
             published_proof_vectors
             message
             message_id

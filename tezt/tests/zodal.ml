@@ -858,6 +858,10 @@ let test_monitor_attestable_slots protocol =
     Test.fail
       "no populated per-topic mesh-degree sample \
        (dal_gs_count_peers_per_topic{...}) in B's /metrics exposition" ;
+  (* #3 propagation: B received (stored) all 128 lines over gossip, so the
+     stored-lines counter must have advanced accordingly. *)
+  Check.((count "dal_node_number_of_stored_lines" >= 128.) float)
+    ~error_msg:"expected >= %R lines counted as stored, got %L" ;
   Zodal_node.stop_attestable_monitor monitor ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a

@@ -77,6 +77,28 @@ module Node_metrics = struct
       ~namespace
       ~subsystem
       "proximity_coverage_col_latency_seconds"
+
+  (* --- Line reception / propagation (#3), the ZODA counterpart of the KZG
+     node's shard-reception timing (number_of_stored_shards + slot_metrics). --- *)
+
+  let number_of_stored_lines =
+    Prometheus.Counter.v
+      ~help:"Number of lines stored (received over gossip and validated)"
+      ~namespace
+      ~subsystem
+      "number_of_stored_lines"
+
+  (* First-line-to-last-line spread of a slot's line arrivals — how long the set
+     of lines took to propagate to this node once the first arrived. Same seconds
+     scale (and bespoke buckets) as the coverage-latency histograms. *)
+  let lines_reception_span =
+    Coverage_latency_histogram.v
+      ~help:
+        "Seconds between the first and last line of a slot received over \
+         gossip by this node (line-arrival propagation spread)."
+      ~namespace
+      ~subsystem
+      "lines_reception_span_seconds"
 end
 
 let observe_proximity_coverage_latency ~dimension seconds =
@@ -86,6 +108,14 @@ let observe_proximity_coverage_latency ~dimension seconds =
     | Cryptobox.Col -> Node_metrics.proximity_coverage_col_latency
   in
   Node_metrics.Coverage_latency_histogram.observe histogram seconds
+
+let line_stored () =
+  Prometheus.Counter.inc_one Node_metrics.number_of_stored_lines
+
+let observe_lines_reception_span seconds =
+  Node_metrics.Coverage_latency_histogram.observe
+    Node_metrics.lines_reception_span
+    seconds
 
 (* Gossipsub-worker introspection collectors — a faithful sibling of the KZG
    node's [Dal_metrics.GS] (src/lib_dal_node/dal_metrics.ml). It exposes, under

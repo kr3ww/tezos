@@ -25,6 +25,15 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
 val observe_proximity_coverage_latency :
   dimension:Cryptobox.line_kind -> float -> unit
 
+(** Increment [dal_node_number_of_stored_lines], the count of lines received over
+    gossip and stored (validated). *)
+val line_stored : unit -> unit
+
+(** [observe_lines_reception_span seconds] records [seconds] — the delay between
+    a slot's first and last line received over gossip — in the propagation-spread
+    histogram [dal_node_lines_reception_span_seconds]. *)
+val observe_lines_reception_span : float -> unit
+
 (** [collect_gossipsub_metrics gs_worker] registers a Prometheus pre-collect
     callback that, on each scrape, refreshes the [dal_gs_*] collectors from
     [gs_worker]'s introspection (message tallies, per-topic mesh degree, peer
