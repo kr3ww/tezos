@@ -33,10 +33,12 @@ POLICY_DIR="scripts/ci/policy"
 usage() {
   cat >&2 << EOF
 Usage:
-  $0 <predicate.json>     File mode. Evaluate the cosign-vuln predicate
+  $0 <predicate.json>...  File mode. Evaluate the cosign-vuln predicate(s)
                           produced by container_scanning_gcp.sh (available
-                          as the [vuln-predicate.json] artifact of the
-                          docker:container_scanning job).
+                          as the [vuln-predicate*.json] artifacts of the
+                          docker:container_scanning job, one per released
+                          image variant). Fails if any predicate carries
+                          an unacknowledged blocking vulnerability.
 
   $0 --image <IMAGE:TAG>  Attested mode. Fetch and verify the [--type vuln]
                           cosign attestation actually attached to the
@@ -59,18 +61,17 @@ run_conftest_verify() {
     --policy "${POLICY_DIR}"
 }
 
-# Evaluate the policy in $POLICY_DIR against the predicate file given as $1.
-# Conftest loads every .rego file in the policy directory (policy + waiver
-# list), so no extra --data flag is needed.
+# Evaluate the policy in $POLICY_DIR against the predicate files given as
+# arguments. Conftest loads every .rego file in the policy directory
+# (policy + waiver list), so no extra --data flag is needed.
 run_conftest() {
-  predicate="$1"
-  echo "==> Evaluating release vulnerability policy on ${predicate}"
+  echo "==> Evaluating release vulnerability policy on $*"
   docker run --rm \
     -v "${PWD}:/project" \
     -w /project \
     "${CONFTEST_IMAGE}" test \
     --policy "${POLICY_DIR}" \
-    "${predicate}"
+    "$@"
 }
 
 # --image mode: pull the cosign-vuln attestation attached to the image,
@@ -114,14 +115,15 @@ case "${1:-}" in
   usage
   ;;
 *)
-  [ $# -eq 1 ] || usage
-  [ -f "$1" ] || {
-    echo "ERROR: predicate file not found: $1" >&2
-    exit 1
-  }
+  for predicate in "$@"; do
+    [ -f "${predicate}" ] || {
+      echo "ERROR: predicate file not found: ${predicate}" >&2
+      exit 1
+    }
+  done
   echo "Starting release vulnerability policy check (predicate file mode)..."
   run_conftest_verify
-  run_conftest "$1"
+  run_conftest "$@"
   ;;
 esac
 

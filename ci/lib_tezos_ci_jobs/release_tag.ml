@@ -26,6 +26,13 @@ let job_docker_merge_manifests = Docker.job_docker_merge_manifests `released
 
 let vuln_predicate = "vuln-predicate.json"
 
+(* One predicate per released image variant, produced by
+   container_scanning_gcp.sh. [vuln_predicate] is the minimal image's;
+   it keeps the plain name because docker-promote.sh references it via
+   VULN_PREDICATE. *)
+let vuln_predicates =
+  [vuln_predicate; "vuln-predicate-debug.json"; "vuln-predicate-bare.json"]
+
 let scanning_report = "gl-container-scanning-report.json"
 
 let job_docker_container_scanning =
@@ -43,7 +50,7 @@ let job_docker_container_scanning =
       (Gitlab_ci.Util.artifacts
          ~reports:
            (Gitlab_ci.Util.reports ~container_scanning:scanning_report ())
-         [vuln_predicate])
+         vuln_predicates)
     ~variables:
       [
         ("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true");
@@ -85,7 +92,9 @@ let job_docker_vulnerability_policy =
     ~script:
       [
         "./scripts/ci/docker_wait_for_daemon.sh";
-        sf "./scripts/ci/docker_verify_vulnerabilities.sh %s" vuln_predicate;
+        sf
+          "./scripts/ci/docker_verify_vulnerabilities.sh %s"
+          (String.concat " " vuln_predicates);
       ]
 
 (* This job normally runs in the {!Octez_latest_release} pipeline

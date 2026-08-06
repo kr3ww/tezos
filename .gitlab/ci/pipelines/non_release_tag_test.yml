@@ -126,6 +126,8 @@ docker:container_scanning:
   artifacts:
     paths:
     - vuln-predicate.json
+    - vuln-predicate-debug.json
+    - vuln-predicate-bare.json
     reports:
       container_scanning: gl-container-scanning-report.json
   retry: 0
@@ -175,7 +177,8 @@ docker:vulnerability_policy:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_wait_for_daemon.sh
-  - ./scripts/ci/docker_verify_vulnerabilities.sh vuln-predicate.json
+  - ./scripts/ci/docker_verify_vulnerabilities.sh vuln-predicate.json vuln-predicate-debug.json
+    vuln-predicate-bare.json
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
