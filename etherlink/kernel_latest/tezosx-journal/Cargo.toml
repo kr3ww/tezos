@@ -25,6 +25,8 @@ michelson-types.workspace = true
 tezosx-types.workspace = true
 anyhow.workspace = true
 tezos-smart-rollup-host.workspace = true
+tezos-smart-rollup-keyspace.workspace = true
+tezos-evm-runtime.workspace = true
 
 # Error handling
 thiserror.workspace = true
