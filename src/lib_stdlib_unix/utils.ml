@@ -179,17 +179,36 @@ let rec retry ?max_delay ~delay ~factor ?tries ~is_error ~emit
       Lwt.return err
 
 let event_on_stalling_promise ?max_delay ?(factor = 1.2) ?(initial_delay = 2.)
-    ~event f =
+    ?on_resolved ~event f =
   let open Lwt.Syntax in
+  let stalled = ref false in
+  let start = Mtime_clock.counter () in
   let rec timeout_warn sum ~delay =
     let next_delay = delay *. factor in
     let delay =
       Option.fold ~none:next_delay ~some:(Float.min next_delay) max_delay
     in
     let* () = Lwt_unix.sleep delay in
+    (* Record the stall as soon as the threshold is crossed — before emitting,
+       so [on_resolved] still fires if [f] resolves while [event] is in flight. *)
+    stalled := true ;
     let sum = sum +. delay in
     let* () = event sum in
     timeout_warn sum ~delay
   in
-  (* [timeout_warn] will never stop but will emit an event after a delay each time *)
-  Lwt.pick [f; timeout_warn 0. ~delay:initial_delay]
+  (* [timeout_warn] never resolves; it only emits [event] after each (growing)
+     delay, so [Lwt.pick] settles with [f]'s result and cancels [timeout_warn]
+     the instant [f] does. [on_resolved] then runs outside that race — it cannot
+     delay the cancellation — but only when [f] had stalled at least once,
+     receiving [f]'s result and the wall-clock time it took, so callers can log
+     a terminal outcome and tell a slow-but-recovered promise apart from one
+     still pending. *)
+  let* result = Lwt.pick [f; timeout_warn 0. ~delay:initial_delay] in
+  let* () =
+    match on_resolved with
+    | Some on_resolved when !stalled ->
+        let elapsed = Mtime.Span.to_float_ns (Mtime_clock.count start) /. 1e9 in
+        on_resolved result elapsed
+    | Some _ | None -> Lwt.return_unit
+  in
+  Lwt.return result
