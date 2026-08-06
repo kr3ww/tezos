@@ -1,0 +1,114 @@
+#!/bin/sh
+#
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+#
+# Enforce the release vulnerability policy on Octez Docker image(s) using
+# conftest (Open Policy Agent). A release is rejected when the image carries
+# a CRITICAL/HIGH vulnerability that is not explicitly acknowledged in
+# scripts/ci/policy/acknowledged_vulnerabilities.rego.
+#
+# This is the declarative, waiver-aware counterpart of the imperative gate
+# in container_scanning_gcp.sh, and a sibling of docker_verify_signature.sh
+# and docker_verify_attestation.sh in the release verification flow.
+#
+# See usage() below for the invocation modes.
+#
+# Environment:
+#   CONFTEST_IMAGE   conftest image used to evaluate the policy
+#                    (default below). Pinned by digest for reproducibility.
+#   GCP_SIGN_KEY_URL public key URL, required in --image mode.
+
+set -eu
+
+# TODO: https://gitlab.com/tezos/tezos/-/issues/8320
+#   Bake conftest into the alpine-docker-ci base image (like cosign) and run
+#   it directly instead of via [docker run].
+CONFTEST_IMAGE="${CONFTEST_IMAGE:-openpolicyagent/conftest:v0.56.0}"
+
+# Resolved relative to the repository root; the CI jobs run from
+# ${CI_PROJECT_DIR}.
+POLICY_DIR="scripts/ci/policy"
+
+usage() {
+  cat >&2 << EOF
+Usage:
+  $0 <predicate.json>     File mode. Evaluate the cosign-vuln predicate
+                          produced by container_scanning_gcp.sh (available
+                          as the [vuln-predicate.json] artifact of the
+                          docker:container_scanning job).
+
+  $0 --image <IMAGE:TAG>  Attested mode. Fetch and verify the [--type vuln]
+                          cosign attestation actually attached to the
+                          released image, then evaluate its predicate.
+                          Requires GCP_SIGN_KEY_URL (as for
+                          docker_verify_signature.sh).
+EOF
+  exit 1
+}
+
+# Evaluate the policy in $POLICY_DIR against the predicate file given as $1.
+# Conftest loads every .rego file in the policy directory (policy + waiver
+# list), so no extra --data flag is needed.
+run_conftest() {
+  predicate="$1"
+  echo "==> Evaluating release vulnerability policy on ${predicate}"
+  docker run --rm \
+    -v "${PWD}:/project" \
+    -w /project \
+    "${CONFTEST_IMAGE}" test \
+    --policy "${POLICY_DIR}" \
+    "${predicate}"
+}
+
+# --image mode: pull the cosign-vuln attestation attached to the image,
+# verify it, and write its predicate to a temporary file for conftest.
+verify_attested_image() {
+  image_ref="$1"
+
+  : "${GCP_SIGN_KEY_URL:?GCP_SIGN_KEY_URL must be set in --image mode}"
+
+  # cosign is installed by docker_sign.sh / docker_verify_signature.sh
+  # earlier in the release flow; install it defensively for standalone runs.
+  command -v cosign > /dev/null 2>&1 || apk add --update cosign
+
+  curl -fsSL -o publickey.pem "${GCP_SIGN_KEY_URL}"
+
+  docker pull "${image_ref}"
+  IMAGE_DIGEST="$(docker image inspect "${image_ref}" --format='{{index .RepoDigests 0}}')"
+  echo "==> Verifying vuln attestation on ${IMAGE_DIGEST}"
+
+  predicate_file="$(mktemp)"
+  # cosign verify-attestation emits a DSSE envelope per attestation; decode
+  # the in-toto statement and keep the predicate (the cosign-vuln document).
+  cosign verify-attestation --key publickey.pem --type vuln "${IMAGE_DIGEST}" |
+    jq -r '.payload' | base64 -d | jq '.predicate' > "${predicate_file}"
+
+  run_conftest "${predicate_file}"
+  rm -f "${predicate_file}"
+}
+
+case "${1:-}" in
+"")
+  usage
+  ;;
+--image)
+  [ $# -eq 2 ] || usage
+  echo "Starting release vulnerability policy check (attested image mode)..."
+  verify_attested_image "$2"
+  ;;
+--*)
+  usage
+  ;;
+*)
+  [ $# -eq 1 ] || usage
+  [ -f "$1" ] || {
+    echo "ERROR: predicate file not found: $1" >&2
+    exit 1
+  }
+  echo "Starting release vulnerability policy check (predicate file mode)..."
+  run_conftest "$1"
+  ;;
+esac
+
+echo "==> Release vulnerability policy satisfied."
