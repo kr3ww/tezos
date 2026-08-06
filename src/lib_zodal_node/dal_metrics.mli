@@ -34,6 +34,16 @@ val line_stored : unit -> unit
     histogram [dal_node_lines_reception_span_seconds]. *)
 val observe_lines_reception_span : float -> unit
 
+(** [observe_dissemination_hold seconds] records [seconds] — the delay from a
+    locally produced slot being staged to the node broadcasting its lines once
+    its publication is finalized on L1 (the producer hold, metric #2) — in
+    [dal_node_slot_dissemination_hold_seconds]. *)
+val observe_dissemination_hold : float -> unit
+
+(** [lines_broadcast n] adds [n] to [dal_node_number_of_broadcast_lines], the
+    count of lines this node has broadcast on gossip as a producer. *)
+val lines_broadcast : int -> unit
+
 (** [collect_gossipsub_metrics gs_worker] registers a Prometheus pre-collect
     callback that, on each scrape, refreshes the [dal_gs_*] collectors from
     [gs_worker]'s introspection (message tallies, per-topic mesh degree, peer

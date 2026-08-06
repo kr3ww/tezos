@@ -20,16 +20,17 @@ let namespace = "dal"
 module Node_metrics = struct
   let subsystem = "node"
 
-  (* Bespoke buckets for the verdict-latency histograms. [DefaultHistogram] tops
-     out at 10s — the KZG shard/amplification-timing scale — but verdict latency
-     is deadline-anchored: the alert this metric exists to raise is a distribution
-     creeping toward the attestation deadline, which sits at
+  (* Bespoke bucket spec shared by the node's seconds-scale duration histograms
+     (proximity-coverage latency, line-reception span, dissemination hold).
+     [DefaultHistogram] tops out at 10s — the KZG shard/amplification-timing scale
+     — but these are deadline-anchored: the alert they exist to raise is a
+     distribution creeping toward the attestation deadline, which sits at
      [attestation_lag × block_delay] ≈ tens of seconds. With the default buckets
      every observation past 10s collapses into [+Inf] and [histogram_quantile]
      cannot tell "12s" from "60s". These buckets span sub-second to ~2 minutes so
      the deadline regime stays resolvable, mirroring how the KZG node builds a
      bespoke [Attestation_lag_histogram] rather than reusing [DefaultHistogram]. *)
-  module Coverage_latency_histogram = Prometheus.Histogram (struct
+  module Seconds_histogram = Prometheus.Histogram (struct
     let spec =
       Prometheus.Histogram_spec.of_list
         [
@@ -59,7 +60,7 @@ module Node_metrics = struct
      the node-local verdict latency. One histogram per dimension keeps the two
      arrival paths (rows vs columns) separable. *)
   let proximity_coverage_row_latency =
-    Coverage_latency_histogram.v
+    Seconds_histogram.v
       ~help:
         "Seconds between a published slot's inputs becoming available (its \
          publication commitment and proof vectors are both cached) and the \
@@ -69,7 +70,7 @@ module Node_metrics = struct
       "proximity_coverage_row_latency_seconds"
 
   let proximity_coverage_col_latency =
-    Coverage_latency_histogram.v
+    Seconds_histogram.v
       ~help:
         "Seconds between a published slot's inputs becoming available (its \
          publication commitment and proof vectors are both cached) and the \
@@ -92,13 +93,38 @@ module Node_metrics = struct
      of lines took to propagate to this node once the first arrived. Same seconds
      scale (and bespoke buckets) as the coverage-latency histograms. *)
   let lines_reception_span =
-    Coverage_latency_histogram.v
+    Seconds_histogram.v
       ~help:
         "Seconds between the first and last line of a slot received over \
          gossip by this node (line-arrival propagation spread)."
       ~namespace
       ~subsystem
       "lines_reception_span_seconds"
+
+  (* --- Producer dissemination (#2) --- *)
+
+  (* Seconds from a locally produced slot being staged (encoded and cached, before
+     its [Publish_commitment] lands) to the node broadcasting its lines once the
+     publication is finalized on L1. This is the producer hold and structurally
+     includes the ~2-block finalization wait the note points at. Same seconds
+     scale (and bespoke buckets) as the latency histograms. *)
+  let slot_dissemination_hold =
+    Seconds_histogram.v
+      ~help:
+        "Seconds from a locally produced slot being staged (encoded and \
+         cached) to the node broadcasting its lines once its publication is \
+         finalized on L1 (producer dissemination hold, incl. the finalization \
+         wait)."
+      ~namespace
+      ~subsystem
+      "slot_dissemination_hold_seconds"
+
+  let number_of_broadcast_lines =
+    Prometheus.Counter.v
+      ~help:"Number of lines broadcast on gossip by this node (as a producer)"
+      ~namespace
+      ~subsystem
+      "number_of_broadcast_lines"
 end
 
 let observe_proximity_coverage_latency ~dimension seconds =
@@ -107,15 +133,23 @@ let observe_proximity_coverage_latency ~dimension seconds =
     | Cryptobox.Row -> Node_metrics.proximity_coverage_row_latency
     | Cryptobox.Col -> Node_metrics.proximity_coverage_col_latency
   in
-  Node_metrics.Coverage_latency_histogram.observe histogram seconds
+  Node_metrics.Seconds_histogram.observe histogram seconds
 
 let line_stored () =
   Prometheus.Counter.inc_one Node_metrics.number_of_stored_lines
 
 let observe_lines_reception_span seconds =
-  Node_metrics.Coverage_latency_histogram.observe
+  Node_metrics.Seconds_histogram.observe
     Node_metrics.lines_reception_span
     seconds
+
+let observe_dissemination_hold seconds =
+  Node_metrics.Seconds_histogram.observe
+    Node_metrics.slot_dissemination_hold
+    seconds
+
+let lines_broadcast n =
+  Prometheus.Counter.inc Node_metrics.number_of_broadcast_lines (float_of_int n)
 
 (* Gossipsub-worker introspection collectors — a faithful sibling of the KZG
    node's [Dal_metrics.GS] (src/lib_dal_node/dal_metrics.ml). It exposes, under

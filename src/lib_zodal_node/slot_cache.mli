@@ -46,6 +46,13 @@ val add : ?published_level:int32 -> t -> entry -> unit
     several slots at the same index across the attestation window. *)
 val find : t -> Cryptobox.commitment -> entry option
 
+(** [staged_at cache commitment] is the wall-clock (Unix seconds) at which the
+    entry under [commitment] was cached (staged for dissemination), if any. For a
+    producer's own slot this is when it was encoded — before the on-chain
+    publication — so the delay from it to the slot's later broadcast is the
+    producer dissemination hold (metric #2). *)
+val staged_at : t -> Cryptobox.commitment -> float option
+
 (** [set_published_level cache commitment level] stamps the entry cached under
     [commitment] with the L1 [level] its slot was published at, so {!gc} can age it
     out. A no-op if no entry is cached under [commitment] or one is already

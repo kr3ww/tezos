@@ -1039,6 +1039,17 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
             let nb_lines =
               broadcast_lines gs_worker cryptobox entry ~level:finalized_level
             in
+            (* #2 producer dissemination: count the broadcast lines and, from the
+               slot's staging time, observe the hold to this broadcast — the
+               producer latency that structurally includes the ~2-block
+               finalization wait. [disseminate_local] only fires for a header just
+               seen in the finalized block, so this is a genuine producer hold. *)
+            Dal_metrics.lines_broadcast nb_lines ;
+            (match Slot_cache.staged_at cache h.commitment with
+            | Some staged_at ->
+                Dal_metrics.observe_dissemination_hold
+                  (Float.max 0. (Unix.gettimeofday () -. staged_at))
+            | None -> ()) ;
             (* Cache this slot's proof vectors and self-store its lines, so this
                node's own attester profiles can vouch for a slot it produced
                (gossipsub does not self-deliver; KZG parity — see

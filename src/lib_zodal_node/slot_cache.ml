@@ -20,7 +20,16 @@ type entry = {
    the level is stamped later, by the daemon, when it observes the slot published
    ({!set_published_level}); a reconstructed entry ({!Rpc_server}) is added with
    its level already known. *)
-type cached = {entry : entry; mutable published_level : int32 option}
+type cached = {
+  entry : entry;
+  mutable published_level : int32 option;
+  staged_at : float;
+      (* Wall-clock (Unix seconds) when this slot was cached, i.e. staged for
+         dissemination. For a producer this is when it encoded the slot (before
+         its [Publish_commitment] lands), so the delay to its later broadcast is
+         the producer dissemination hold ({!Dal_metrics.observe_dissemination_hold},
+         metric #2). *)
+}
 
 (* Keyed by the commitment's serialised bytes (both roots); the binary encoding
    of the two fixed-size roots is a stable, hashable key. *)
@@ -32,13 +41,30 @@ let key commitment =
   Data_encoding.Binary.to_bytes_exn Cryptobox.Commitment.encoding commitment
 
 let add ?published_level cache entry =
-  Stdlib.Hashtbl.replace
-    cache
-    (key entry.publication_commitment.Cryptobox.commitment)
-    {entry; published_level}
+  let k = key entry.publication_commitment.Cryptobox.commitment in
+  (* Keep-first on a re-add of the same commitment (identical content yields an
+     identical key, e.g. a duplicate [POST /slots]): preserve the original
+     [staged_at] so the dissemination-hold clock is not restarted, and keep an
+     already-stamped [published_level] rather than resetting it to [None] (which
+     would leave the entry un-aged and leak the prover handle past {!gc}). *)
+  let staged_at, published_level =
+    match Stdlib.Hashtbl.find_opt cache k with
+    | Some existing ->
+        ( existing.staged_at,
+          match published_level with
+          | Some _ as l -> l
+          | None -> existing.published_level )
+    | None -> (Unix.gettimeofday (), published_level)
+  in
+  Stdlib.Hashtbl.replace cache k {entry; published_level; staged_at}
 
 let find cache commitment =
   Option.map (fun c -> c.entry) (Stdlib.Hashtbl.find_opt cache (key commitment))
+
+let staged_at cache commitment =
+  Option.map
+    (fun c -> c.staged_at)
+    (Stdlib.Hashtbl.find_opt cache (key commitment))
 
 let set_published_level cache commitment level =
   match Stdlib.Hashtbl.find_opt cache (key commitment) with

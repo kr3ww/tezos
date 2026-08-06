@@ -716,7 +716,15 @@ let test_prune_old_slot_cache protocol =
 let test_monitor_attestable_slots protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
-  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let dal_a =
+    Zodal_node.create_from_l1_node
+      node
+      ~observers:[0]
+        (* Metrics on the producer too, to observe the #2 dissemination hold and
+           the broadcast-lines counter after A disseminates the staged slot. *)
+      ~metrics_addr:
+        (Format.sprintf "%s:%d" Constant.default_host (Port.fresh ()))
+  in
   let* () = Zodal_node.run dal_a in
   (* Stage the slot through the [POST /slots] RPC (cached for dissemination). *)
   let* publication_commitment =
@@ -862,6 +870,24 @@ let test_monitor_attestable_slots protocol =
      stored-lines counter must have advanced accordingly. *)
   Check.((count "dal_node_number_of_stored_lines" >= 128.) float)
     ~error_msg:"expected >= %R lines counted as stored, got %L" ;
+  (* #2 dissemination: A staged the slot and, once its publication finalized,
+     broadcast all 128 lines — so A's producer metrics must show the broadcast
+     count and at least one dissemination-hold observation. *)
+  let* a_metrics = Zodal_node.fetch_metrics dal_a in
+  let a_count name =
+    match Zodal_node.get_metric_value a_metrics ~name with
+    | Some v -> v
+    | None ->
+        Test.fail
+          "metric %s absent from A's /metrics exposition:@.%s"
+          name
+          a_metrics
+  in
+  Check.((a_count "dal_node_number_of_broadcast_lines" >= 128.) float)
+    ~error_msg:"expected A to have broadcast >= %R lines, got %L" ;
+  Check.((a_count "dal_node_slot_dissemination_hold_seconds_count" >= 1.) float)
+    ~error_msg:
+      "expected >= %R dissemination-hold observation on the producer, got %L" ;
   Zodal_node.stop_attestable_monitor monitor ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
