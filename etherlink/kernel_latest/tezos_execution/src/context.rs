@@ -13,13 +13,21 @@ use mir::ast::{big_map::BigMapId, AddressHash};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
-use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::Key;
 use tezosx_interfaces::Origin;
 
 /// SafeStorage root for the Michelson account state. Re-exported as
 /// `chains::TEZOS_ACCOUNTS_ROOT`.
 pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
+
+/// Build a key of the accounts keyspace out of already composed segments.
+pub(crate) fn key_from_bytes(bytes: &[u8]) -> Result<Key, tezos_storage::error::Error> {
+    Key::from_bytes(bytes)
+        .map_err(|_| tezos_storage::error::Error::Runtime(RuntimeError::PathNotFound))
+}
 
 // Account resolution helpers.
 
@@ -129,6 +137,14 @@ pub mod contracts {
         Ok(OwnedPath::try_from(path_string)?)
     }
 
+    /// Key of a contract's subtree in the accounts keyspace.
+    pub fn account_key(contract: &Contract) -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = ROOT.as_bytes().to_vec();
+        bytes.extend_from_slice(INDEX.as_bytes());
+        bytes.extend_from_slice(account_path(contract)?.as_bytes());
+        key_from_bytes(&bytes)
+    }
+
     /// Path of an originated account's mutez balance. (Implicit accounts keep
     /// their balance in the RLP `/info` record, so only originated accounts
     /// use this path.)
@@ -136,6 +152,16 @@ pub mod contracts {
         account: &TezosOriginatedAccount,
     ) -> Result<OwnedPath, PathError> {
         concat(account.path(), &BALANCE_PATH)
+    }
+
+    /// Key of an originated account's mutez balance. (Implicit accounts keep
+    /// their balance in the RLP `/info` record.)
+    pub fn balance_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = account_key(&account.contract())?.as_bytes().to_vec();
+        bytes.extend_from_slice(BALANCE_PATH.as_bytes());
+        key_from_bytes(&bytes)
     }
 }
 
@@ -188,6 +214,50 @@ pub mod big_maps {
             &OwnedPath::try_from(format!("/{key_hex}"))?,
         )
     }
+
+    /// Key of a big map's subtree, relative to the accounts keyspace.
+    pub fn big_map_key(id: &BigMapId) -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = BIG_MAP_PATH.as_bytes().to_vec();
+        bytes.extend_from_slice(format!("/{id}").as_bytes());
+        key_from_bytes(&bytes)
+    }
+
+    fn segment_key(
+        id: &BigMapId,
+        segment: &RefPath,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = big_map_key(id)?.as_bytes().to_vec();
+        bytes.extend_from_slice(segment.as_bytes());
+        key_from_bytes(&bytes)
+    }
+
+    pub fn next_id_key() -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = BIG_MAP_PATH.as_bytes().to_vec();
+        bytes.extend_from_slice(NEXT_ID_PATH.as_bytes());
+        key_from_bytes(&bytes)
+    }
+
+    pub fn key_type_key(id: &BigMapId) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(id, &KEY_TYPE_PATH)
+    }
+
+    pub fn value_type_key(id: &BigMapId) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(id, &VALUE_TYPE_PATH)
+    }
+
+    pub fn total_bytes_key(id: &BigMapId) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(id, &TOTAL_BYTES_PATH)
+    }
+
+    pub fn value_key(
+        id: &BigMapId,
+        key_hashed: &ScriptExprHash,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        let key_hex = hex::encode(key_hashed);
+        let mut bytes = big_map_key(id)?.as_bytes().to_vec();
+        bytes.extend_from_slice(format!("/{key_hex}").as_bytes());
+        key_from_bytes(&bytes)
+    }
 }
 
 pub mod address_registry {
@@ -210,6 +280,21 @@ pub mod address_registry {
 
     pub fn counter_path() -> Result<OwnedPath, PathError> {
         concat(&root()?, &COUNTER)
+    }
+
+    /// Key of an address's registry entry, relative to the accounts keyspace.
+    pub fn entry_key(address: &AddressHash) -> Result<Key, tezos_storage::error::Error> {
+        let addr_hex = hex::encode(address.to_bytes_vec());
+        let mut bytes = ROOT.as_bytes().to_vec();
+        bytes.extend_from_slice(format!("/{addr_hex}").as_bytes());
+        key_from_bytes(&bytes)
+    }
+
+    /// Key of the registry counter, relative to the accounts keyspace.
+    pub fn counter_key() -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = ROOT.as_bytes().to_vec();
+        bytes.extend_from_slice(COUNTER.as_bytes());
+        key_from_bytes(&bytes)
     }
 }
 
@@ -249,6 +334,43 @@ pub mod code {
 
     pub fn origin_path(account: &TezosOriginatedAccount) -> Result<OwnedPath, PathError> {
         concat(account.path(), &ORIGIN_PATH)
+    }
+
+    /// Key of `segment` under an originated account, relative to the accounts
+    /// keyspace.
+    fn segment_key(
+        account: &TezosOriginatedAccount,
+        segment: &RefPath,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        let mut bytes = contracts::account_key(&account.contract())?
+            .as_bytes()
+            .to_vec();
+        bytes.extend_from_slice(segment.as_bytes());
+        key_from_bytes(&bytes)
+    }
+
+    pub fn info_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &INFO_PATH)
+    }
+
+    pub fn code_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &CODE_PATH)
+    }
+
+    pub fn storage_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &STORAGE_PATH)
+    }
+
+    pub fn origin_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &ORIGIN_PATH)
     }
 }
 
