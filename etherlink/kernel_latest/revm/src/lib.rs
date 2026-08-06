@@ -244,10 +244,10 @@ const ORIGIN_STATIC_GAS: u64 = 2;
 /// alias, exactly as they did before L2-1363). See L2-1441 for the
 /// design rationale that replaces the earlier `TxEnv.caller`-overload
 /// approach.
-fn etherlink_origin<'a, Host, KS, R>(
+fn etherlink_origin<Host, KS, R>(
     context: revm::interpreter::InstructionContext<
         '_,
-        EVMInnerContext<'a, Host, KS, R>,
+        EVMInnerContext<'_, Host, KS, R>,
         EthInterpreter,
     >,
 ) where
@@ -273,11 +273,10 @@ fn etherlink_origin<'a, Host, KS, R>(
 /// [`EvmInspection`] as the type alias for the etherlink-shaped `Evm`;
 /// the non-inspector [`EvmContext`] is just `EvmInspection` with
 /// `INSP = ()`, so the same function covers both call sites.
-fn install_etherlink_origin<'a, Host, KS, R, INSP>(
+fn install_etherlink_origin<'a, Host, KS: SafeKeyspace, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
-    KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -310,15 +309,14 @@ const GASPRICE_STATIC_GAS: u64 = 2;
 /// `TxEnv.gas_price` stays `0`, so the caller debit and basefee burn
 /// (role: accounting) are untouched. Mirrors the `ORIGIN` override,
 /// which likewise reports a value distinct from what the `TxEnv` drives.
-fn etherlink_gasprice<'a, Host, KS, R>(
+fn etherlink_gasprice<Host, KS: SafeKeyspace, R>(
     context: revm::interpreter::InstructionContext<
         '_,
-        EVMInnerContext<'a, Host, KS, R>,
+        EVMInnerContext<'_, Host, KS, R>,
         EthInterpreter,
     >,
 ) where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
-    KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     use revm::interpreter::Host as InterpHost;
@@ -332,11 +330,10 @@ fn etherlink_gasprice<'a, Host, KS, R>(
 /// the context builders only for cross-runtime origins, so a native EVM
 /// transaction keeps the stock handler (reading the real
 /// `TxEnv.gas_price`) and is left completely untouched.
-fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
+fn install_etherlink_gasprice<'a, Host, KS: SafeKeyspace, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
-    KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -350,7 +347,7 @@ fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_inspector_context<'a, Host, KS, R>(
+fn build_evm_inspector_context<'a, Host, KS: SafeKeyspace, R>(
     db: EtherlinkVMDB<'a, Host, KS, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -365,7 +362,6 @@ fn build_evm_inspector_context<'a, Host, KS, R>(
 ) -> Result<EvmInspection<'a, Host, KS, TracerInspector, R>, EvmRunError>
 where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
-    KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     let mut cfg = CfgEnv::new()
@@ -412,7 +408,12 @@ where
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>(
+fn build_evm_context<
+    'a,
+    Host,
+    KS: SafeKeyspace,
+    R: Registry<Journal = tezosx_journal::TezosXJournal>,
+>(
     db: EtherlinkVMDB<'a, Host, KS, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -427,7 +428,6 @@ fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJ
 ) -> Result<EvmContext<'a, Host, KS, R>, EvmRunError>
 where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
-    KS: SafeKeyspace,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -1192,6 +1192,7 @@ mod test {
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 // Parse a b58check Tezos address (KT1/tz1) to binary Contract bytes
                 use tezos_data_encoding::enc::BinWriter;
+
                 let contract =
                     tezos_protocol::contract::Contract::from_b58check(address_str)
                         .map_err(|e| {

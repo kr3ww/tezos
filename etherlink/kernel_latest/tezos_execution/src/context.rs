@@ -15,8 +15,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::Key;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezosx_interfaces::Origin;
 
 /// SafeStorage root for the Michelson account state. Re-exported as
@@ -80,7 +79,7 @@ pub fn originated_from_contract(
 
 /// Read the origin classification (native / alias) for the given address.
 pub fn read_origin_for_address(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
 ) -> Result<Option<Origin>, tezos_storage::error::Error> {
     match address {
@@ -91,7 +90,7 @@ pub fn read_origin_for_address(
         AddressHash::Implicit(_) => Ok(Some(Origin::Native)),
         AddressHash::Kt1(kt1) => {
             let originated = originated_from_kt1(kt1)?;
-            originated.origin(host)
+            originated.origin(tez_accounts)
         }
         AddressHash::Sr1(_) => Ok(None),
     }
@@ -143,15 +142,6 @@ pub mod contracts {
         bytes.extend_from_slice(INDEX.as_bytes());
         bytes.extend_from_slice(account_path(contract)?.as_bytes());
         key_from_bytes(&bytes)
-    }
-
-    /// Path of an originated account's mutez balance. (Implicit accounts keep
-    /// their balance in the RLP `/info` record, so only originated accounts
-    /// use this path.)
-    pub fn balance_path(
-        account: &TezosOriginatedAccount,
-    ) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &BALANCE_PATH)
     }
 
     /// Key of an originated account's mutez balance. (Implicit accounts keep
@@ -378,11 +368,11 @@ pub mod code {
 mod tests {
     use super::*;
     use tezos_crypto_rs::blake2b;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 
     #[test]
     fn read_origin_for_address_implicit_is_native_by_construction() {
-        let host = MockKernelHost::default();
+        let rk = RuntimeKeyspaces::default();
         let pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let address = AddressHash::Implicit(pkh);
@@ -390,27 +380,29 @@ mod tests {
         // An implicit account is Native by construction: classification needs
         // no durable read and stores no `/origin` record.
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(rk.tez_accounts(), &address).unwrap(),
             Some(Origin::Native),
         );
     }
 
     #[test]
     fn read_origin_for_address_kt1_round_trips_classification() {
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(b"kt1-test-seed"));
         let address = AddressHash::Kt1(kt1.clone());
 
         // Unrecorded: returns None.
-        assert!(read_origin_for_address(&host, &address).unwrap().is_none());
+        assert!(read_origin_for_address(rk.tez_accounts(), &address)
+            .unwrap()
+            .is_none());
 
         // Native: returns Native.
         originated_from_kt1(&kt1)
             .unwrap()
-            .set_origin(&mut host, &Origin::Native)
+            .set_origin(rk.tez_accounts_mut(), &Origin::Native)
             .unwrap();
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(rk.tez_accounts(), &address).unwrap(),
             Some(Origin::Native),
         );
     }

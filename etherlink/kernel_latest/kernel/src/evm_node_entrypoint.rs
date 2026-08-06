@@ -906,12 +906,13 @@ fn handle_query_entrypoints_to<Host, R, KS>(
     // would reject RPC calls that would succeed in an operation. Use
     // Gas::unmetered() instead.
     let entrypoints = tezos_execution::get_contract_entrypoint(
-        rk.host(),
+        rk.tez_accounts(),
         &address,
         &mut Gas::unmetered(),
     );
-    let views = tezos_execution::get_enshrined_contract_views(rk.host(), &address)
-        .unwrap_or_default();
+    let views =
+        tezos_execution::get_enshrined_contract_views(rk.tez_accounts(), &address)
+            .unwrap_or_default();
     let result = match encode_entrypoints_result(entrypoints, views) {
         Ok(bytes) => bytes,
         Err(err) => {

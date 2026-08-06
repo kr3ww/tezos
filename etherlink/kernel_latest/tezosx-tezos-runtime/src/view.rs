@@ -18,7 +18,7 @@
 
 use std::collections::BTreeMap;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::SafeKeyspace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use mir::ast::{AddressHash, BorrowedUnparseError, Micheline, Type, TypedValue};
 use mir::context::{CtxTrait, TypecheckingCtx};
@@ -41,7 +41,7 @@ use tezosx_interfaces::TezosXRuntimeError;
 use tezosx_journal::TezosXJournal;
 
 use crate::{headers, url, ExecuteRequestOutcome, RequestFailure, NULL_PKH};
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_evm_runtime::snapshot::SafeKeyspace;
 
 /// Resource-exhaustion `TcError`s that must route to
 /// [`TezosXRuntimeError::OutOfGas`]: direct budget exhaustion, a
@@ -214,7 +214,7 @@ where
     // balance. `lookup_view_storage_balance` below re-reads balance
     // internally; the extra storage read is the price of keeping this
     // ctx initialized in one shot rather than patching a placeholder.
-    let balance_narith = dest_account.balance(rk.host()).map_err(|e| {
+    let balance_narith = dest_account.balance(rk.tez_accounts()).map_err(|e| {
         TezosXRuntimeError::Custom(format!("failed to read destination balance: {e:?}"))
     })?;
     let balance: i64 = balance_narith.0.try_into().map_err(|_| {

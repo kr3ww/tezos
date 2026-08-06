@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::collections::{BTreeMap, BTreeSet};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use crate::account_storage::{
     Code, TezosAccount, TezosImplicitAccount, TezosOriginatedAccount,
@@ -37,7 +38,7 @@ use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::keyspace;
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -215,7 +216,7 @@ pub fn address_from_contract(contract: Contract) -> AddressHash {
 
 impl ExecCtx {
     pub fn create(
-        host: &mut impl StorageV1,
+        tez_accounts: &mut impl KeySpace,
         sender_account: &impl TezosAccount,
         dest_account: &TezosOriginatedAccount,
         amount: &Narith,
@@ -228,7 +229,7 @@ impl ExecCtx {
         )?;
         let self_address = address_from_contract(dest_account.contract());
         let balance = dest_account
-            .balance(host)
+            .balance(tez_accounts)
             .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
         let balance = balance.0.try_into().map_err(
             |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -259,7 +260,7 @@ impl<'a, Host: StorageV1, KS: KeySpace> TypecheckingCtx<'a> for TcCtx<'a, Host, 
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
         get_contract_entrypoint(
-            self.rk.host(),
+            self.rk.tez_accounts(),
             address,
             &mut self.operation_gas.remaining,
         )
@@ -459,14 +460,14 @@ impl<
         // L1 VIEW semantics push `None` when the target KT1 does not
         // exist at all (cf. `script_interpreter.ml::iview`). Probe
         // existence explicitly here — if we skipped this and went
-        // straight to `account.code(host)`, a never-originated KT1
+        // straight to `account.code(tez_accounts)`, a never-originated KT1
         // would error out on the missing `code` path and we would
         // propagate that as a hard `HostError`, breaking parity with
         // L1 for any contract doing
         //   `VIEW addr "name"; IF_NONE { ... }`
         // against a possibly-missing KT1.
         if !account
-            .exists(self.tc_ctx.rk.host())
+            .exists(self.tc_ctx.rk.tez_accounts())
             .map_err(|e| LookupViewError::HostError(e.to_string()))?
         {
             return Ok(None);
@@ -476,7 +477,7 @@ impl<
         // I/O on a known contract and must surface as an error rather
         // than impersonate "view not found".
         let serialized_script = account
-            .code(self.tc_ctx.rk.host())
+            .code(self.tc_ctx.rk.tez_accounts())
             .map_err(|e| LookupViewError::HostError(e.to_string()))?;
         match serialized_script {
             Code::Code(serialized_script) => {
@@ -500,10 +501,10 @@ impl<
                     code: view.code.clone(),
                 };
                 let storage = account
-                    .storage(self.tc_ctx.rk.host())
+                    .storage(self.tc_ctx.rk.tez_accounts())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance = account
-                    .balance(self.tc_ctx.rk.host())
+                    .balance(self.tc_ctx.rk.tez_accounts())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance: i64 = balance
                     .0
@@ -1009,14 +1010,14 @@ impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasTezAccounts<KS>
     }
 }
 
-impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasOriginLookup
+impl<'a, 'operation, Host: StorageV1, KS: KeySpace, R: Registry> HasOriginLookup
     for Ctx<'a, 'operation, Host, KS, R>
 {
     fn read_origin_for_address(
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.tc_ctx.rk.host(), address)
+        crate::context::read_origin_for_address(self.tc_ctx.rk.tez_accounts(), address)
     }
 }
 
@@ -1051,12 +1052,14 @@ impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasCrossRuntime<Host, KS>
     }
 }
 
-impl<'operation, Host: StorageV1, KS> HasOriginLookup for TcCtx<'operation, Host, KS> {
+impl<'operation, Host: StorageV1, KS: KeySpace> HasOriginLookup
+    for TcCtx<'operation, Host, KS>
+{
     fn read_origin_for_address(
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.rk.host(), address)
+        crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
     }
 }
 
@@ -1585,6 +1588,8 @@ pub mod tests {
     use mir::ast::Type;
     use rpds::RedBlackTreeMap;
 
+    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+
     fn in_memory_entries<'a>(
         entries: impl IntoIterator<Item = (TypedValue<'a>, TypedValue<'a>)>,
     ) -> RedBlackTreeMap<std::rc::Rc<TypedValue<'a>>, std::rc::Rc<TypedValue<'a>>> {
@@ -1686,19 +1691,17 @@ pub mod tests {
         }
     }
 
-    fn assert_big_map_removed<'a, Host: StorageV1, KS>(
+    fn assert_big_map_removed<'a, Host: StorageV1, KS: KeySpace>(
         ctx: &TcCtx<'a, Host, KS>,
         id: &BigMapId,
     ) {
-        let key_type_path = key_type_path(id).unwrap();
         assert!(
-            ctx.rk.host().store_has(&key_type_path).unwrap().is_none(),
+            !ctx.rk.tez_accounts().contains(&key_type_key(id).unwrap()),
             "Key type should have been removed",
         );
 
-        let value_type_path = value_type_path(id).unwrap();
         assert!(
-            ctx.rk.host().store_has(&value_type_path).unwrap().is_none(),
+            !ctx.rk.tez_accounts().contains(&value_type_key(id).unwrap()),
             "Value type should have been removed",
         );
     }
@@ -2781,8 +2784,8 @@ pub mod tests {
         );
 
         ctx.big_map_remove(&src).unwrap();
-        let src_path = total_bytes_path(&src).unwrap();
-        assert!(ctx.rk.host().store_has(&src_path).unwrap().is_none());
+        let src_path = total_bytes_key(&src).unwrap();
+        assert!(!ctx.rk.tez_accounts().contains(&src_path));
 
         assert!(total_bytes(ctx.rk.tez_accounts(), &dest).unwrap().0 > 0u64.into());
     }
@@ -2814,7 +2817,7 @@ pub mod tests {
     }
 
     #[test]
-    fn big_map_remove_clears_total_bytes_path() {
+    fn big_map_remove_clears_total_bytes_key() {
         let mut rk = RuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
@@ -2824,12 +2827,12 @@ pub mod tests {
             Some(TypedValue::String("hello".into())),
         )
         .unwrap();
-        let path = total_bytes_path(&id).unwrap();
-        assert!(ctx.rk.host().store_has(&path).unwrap().is_some());
+        let path = total_bytes_key(&id).unwrap();
+        assert!(ctx.rk.tez_accounts().contains(&path));
 
         ctx.big_map_remove(&id).unwrap();
 
-        assert!(ctx.rk.host().store_has(&path).unwrap().is_none());
+        assert!(!ctx.rk.tez_accounts().contains(&path));
     }
 
     #[test]
@@ -2874,16 +2877,16 @@ pub mod tests {
             Some(TypedValue::String("world".into())),
         )
         .unwrap();
-        let path1 = total_bytes_path(&temp1).unwrap();
-        let path2 = total_bytes_path(&temp2).unwrap();
-        assert!(ctx.rk.host().store_has(&path1).unwrap().is_some());
-        assert!(ctx.rk.host().store_has(&path2).unwrap().is_some());
+        let path1 = total_bytes_key(&temp1).unwrap();
+        let path2 = total_bytes_key(&temp2).unwrap();
+        assert!(ctx.rk.tez_accounts().contains(&path1));
+        assert!(ctx.rk.tez_accounts().contains(&path2));
 
         clear_temporary_big_maps(ctx.rk.host_mut(), &ctx.temporary_big_map_id_allocator)
             .unwrap();
 
-        assert!(ctx.rk.host().store_has(&path1).unwrap().is_none());
-        assert!(ctx.rk.host().store_has(&path2).unwrap().is_none());
+        assert!(!ctx.rk.tez_accounts().contains(&path1));
+        assert!(!ctx.rk.tez_accounts().contains(&path2));
     }
 
     /// The frames of one operation share its allocator, so a second frame must
@@ -3546,7 +3549,7 @@ pub(crate) mod mock {
         }
     }
 
-    impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> HasOriginLookup
+    impl<'h, 'j, 'r, Host: StorageV1, KS: KeySpace, R: Registry> HasOriginLookup
         for MockCtx<'h, 'j, 'r, Host, KS, R>
     {
         fn read_origin_for_address(
@@ -3554,7 +3557,7 @@ pub(crate) mod mock {
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(self.rk.host(), address)
+            crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
         }
     }
 
