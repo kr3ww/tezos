@@ -519,10 +519,14 @@ let layer1_new_head =
     ~level:Notice
     ("level", Data_encoding.int32)
 
-(* Emitted once a Layer 1 head has been {e fully} processed -- dissemination,
-   self-storage and the attestation verdict all done (unlike {!layer1_new_head},
-   which fires at the {e start} of head processing). Lets a test pace baking to
-   the node so a slot is vouched for within its attestation-lag window. *)
+(* Emitted once the finalized data for a head has been {e fully} processed --
+   dissemination, self-storage and the attestation verdict all done. [level] is
+   the head level (the processed finalized level + 2, Tenderbake 2-block
+   finality). Unlike {!layer1_new_head} (which fires per raw head at the {e
+   start} of processing), this fires once per finalized level and, after the
+   node has lagged, also for a gap-filled level whose head was never observed
+   live. Lets a test pace baking to the node so a slot is vouched for within its
+   attestation-lag window. *)
 let layer1_head_processed =
   declare_1
     ~section
@@ -530,6 +534,21 @@ let layer1_head_processed =
     ~msg:"finished processing Layer 1 head at level {level}"
     ~level:Notice
     ("level", Data_encoding.int32)
+
+(* Emitted by {!Crawler} when it cannot walk back to a finalized block's
+   predecessor while tracking finalized heads; non-fatal (the level is retried
+   from the next head). *)
+let crawler_failed_to_fetch_block =
+  declare_2
+    ~section
+    ~name:"zodal_crawler_failed_to_fetch_block"
+    ~msg:
+      "failed to fetch the Layer 1 block at level {level} while tracking \
+       finalized heads: {error}"
+    ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
 
 let shutting_down =
   declare_0

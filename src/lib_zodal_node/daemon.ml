@@ -5,7 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Layer_1 = Octez_crawler.Layer_1
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
 (* A set of (virtual line-topic = physical line at B=1) indices, used to track
@@ -1093,20 +1092,34 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
               | Error trace ->
                   Event.emit Event.accuser_failed (finalized_level, trace)))
   in
-  Layer_1.iter_heads
-    ~name:"zodal_node"
-    l1
-    (fun (_hash, (header : Block_header.t)) ->
-      let head_level = header.shell.level in
-      let*! () = Event.emit Event.layer1_new_head head_level in
-      let finalized_level = Int32.sub head_level 2l in
-      if finalized_level < 1l then return_unit
-      else
-        let own_attesters =
-          Controller_profiles.Pkh_set.elements
-            (Controller_profiles.attesters
-               (Configuration.controller_profile config))
-        in
+  (* Consume the crawler's {e deduplicated, gap-filled} finalized-heads stream
+     (see {!Crawler}): each finalized level is delivered exactly once and in
+     order, so a level (re)proposed across several consensus rounds no longer
+     re-runs dissemination / verdict / publication, and a finalized level skipped
+     while the node lagged is still processed. [Crawler] also emits
+     [layer1_new_head] per raw head. Mirrors the KZG node's finalized-heads
+     consumer ([on_new_finalized_head] in [src/lib_dal_node/daemon.ml]). *)
+  let stream = Crawler.finalized_heads_stream l1 in
+  (* The served delegates are fixed for the daemon's lifetime (immutable
+     [config]), so compute them once rather than per finalized level. *)
+  let own_attesters =
+    Controller_profiles.Pkh_set.elements
+      (Controller_profiles.attesters (Configuration.controller_profile config))
+  in
+  let own_delegates = Signature.Public_key_hash.Set.of_list own_attesters in
+  (* The crawler delivers each finalized level exactly once, in order, and only
+     for levels >= 1. *)
+  let rec loop () =
+    let*! next = Lwt_stream.get stream in
+    match next with
+    | None ->
+        (* The finalized-heads stream only closes on a deliberate
+           {!Crawler.shutdown}; any other closure is a bug, so fail loudly
+           rather than let the node exit as if it finished normally (which the
+           enclosing [Lwt.pick]s would otherwise report as success). *)
+        if Crawler.is_stopped l1 then return_unit
+        else failwith "ZODA finalized-heads stream closed unexpectedly"
+    | Some (_finalized_hash, finalized_level) ->
         (* Step 9-c: refresh the served delegates' line-topic subscription from
            L1 (cross-cycle pre-subscription); cycle-stable, so it only churns
            around cycle boundaries. *)
@@ -1145,18 +1158,18 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
                   })
             headers
         in
-        let*! () =
-          let own_delegates =
-            Signature.Public_key_hash.Set.of_list own_attesters
-          in
-          run_accuser ~finalized_level ~own_delegates
-        in
+        let*! () = run_accuser ~finalized_level ~own_delegates in
         let* () = maybe_produce ~finalized_level in
-        (* Head fully processed (disseminate + self-store + verdict done): signal
-           it so a test can pace baking to the node (see
-           {!Event.layer1_head_processed}). *)
-        let*! () = Event.emit Event.layer1_head_processed head_level in
-        return_unit)
+        (* Head fully processed (disseminate + self-store + verdict done):
+             signal it — reconstructing the head level [finalized_level + 2]
+             whose finalized data this is — so a test can pace baking to the node
+             (see {!Event.layer1_head_processed}). *)
+        let*! () =
+          Event.emit Event.layer1_head_processed (Int32.add finalized_level 2l)
+        in
+        loop ()
+  in
+  Lwt.pick [loop (); Crawler.monitor_promise l1]
 
 (* Gossipsub limits for a bootstrap node: every mesh degree is forced to 0 so the
    node never keeps a mesh and answers each received [Graft] with a [Prune]
@@ -1280,13 +1293,10 @@ let run (config : Configuration.t) =
   (* A JSON context is needed to read the manager-operation pass, from which the
      transient publication bundle is recovered (see {!L1_tracker}). *)
   let json_cctxt = Rpc_context.make_json (Uri.of_string config.endpoint) in
-  let*! l1 =
-    Layer_1.start
-      ~name:"zodal_node_crawler"
-      ~chain:`Main
-      ~reconnection_delay:initial_l1_crawler_reconnection_delay
-      cctxt
-  in
+  (* The L1 crawler is started later (after the RPC server is up and the
+     clean-up callback is registered): {!Crawler.start} can block until the
+     first L1 head is seen, so starting it here would delay the RPC server and
+     leave a window with no shutdown handler. *)
   (* Set up the gossipsub / P2P data plane. *)
   let* p2p_config = Transport_layer_parameters.p2p_config config in
   let p2p_limits = Transport_layer_parameters.p2p_limits in
@@ -1704,13 +1714,23 @@ let run (config : Configuration.t) =
       ~cell_store
       cache
   in
+  (* Start the L1 crawler now — after the RPC server is up and before the
+     clean-up callback below (which shuts it down) is registered — because
+     {!Crawler.start} may block until the first L1 head is seen. *)
+  let*! l1 =
+    Crawler.start
+      ~name:"zodal_node_crawler"
+      ~chain:`Main
+      ~reconnection_delay:initial_l1_crawler_reconnection_delay
+      cctxt
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
         let open Lwt_syntax in
         let* () = Event.emit Event.shutting_down () in
         let* () = Rpc_server.shutdown rpc_server in
         let* _ = Lwt_canceler.cancel canceler in
-        Layer_1.shutdown l1)
+        Crawler.shutdown l1)
   in
   let*! () =
     Event.emit
