@@ -738,6 +738,10 @@ let test_monitor_attestable_slots protocol =
       node
       ~peers:[Zodal_node.point dal_a]
       ~attesters:bootstrap_pkhs
+        (* Enable the Prometheus metrics server so the verdict-latency histograms
+           are observable once B reaches its positive vouch (asserted below). *)
+      ~metrics_addr:
+        (Format.sprintf "%s:%d" Constant.default_host (Port.fresh ()))
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the storage waiter before B starts so no event is missed. *)
@@ -796,6 +800,35 @@ let test_monitor_attestable_slots protocol =
   Log.info
     "Subscriber B's monitor stream reported slot 0 attestable on both \
      dimensions {row = true; col = true}" ;
+  (* Metric #1: B having vouched both dimensions means the proximity test reached
+     full candidate coverage on each, so the coverage-latency histograms must each
+     carry at least one observation. Scraping proves the metrics server is up and
+     that the verdict-path hook fired (an empty histogram here would mean the
+     server serves but the hook never ran). *)
+  let* metrics = Zodal_node.fetch_metrics dal_b in
+  let count name =
+    match Zodal_node.get_metric_value metrics ~name with
+    | Some v -> v
+    | None ->
+        Test.fail
+          "metric %s absent from B's /metrics exposition:@.%s"
+          name
+          metrics
+  in
+  let row_count =
+    count "dal_node_proximity_coverage_row_latency_seconds_count"
+  in
+  let col_count =
+    count "dal_node_proximity_coverage_col_latency_seconds_count"
+  in
+  Check.((row_count >= 1.) float)
+    ~error_msg:"expected the row coverage-latency histogram count >= %R, got %L" ;
+  Check.((col_count >= 1.) float)
+    ~error_msg:"expected the col coverage-latency histogram count >= %R, got %L" ;
+  Log.info
+    "B's /metrics reports row/col coverage-latency histogram counts of %g/%g"
+    row_count
+    col_count ;
   Zodal_node.stop_attestable_monitor monitor ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a

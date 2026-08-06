@@ -256,6 +256,17 @@ type attest_verif = {
          moment a dimension becomes fully verified) rather than on every one of a
          slot's ~n line arrivals — that per-line volume is both log spam and, at
          [Info] in the gossip hot path, self-inflicted latency. *)
+  tracked_at : float;
+      (* Wall-clock (Unix seconds) when this record was created — i.e. when the
+         slot's publication commitment and proof vectors were both first cached
+         here, the earliest moment the proximity test can run ("inputs-available"
+         origin). Origin for the [Dal_metrics] verdict-latency histograms. *)
+  mutable row_latency_observed : bool;
+  mutable col_latency_observed : bool;
+      (* Whether the row / column verdict-latency has already been recorded for
+         this slot, so the histogram observes the {e first} completion only (a
+         later arrival cannot retract a full-coverage dimension, and re-observing
+         would double-count). *)
 }
 
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
@@ -346,6 +357,11 @@ let emit_attestable_event attestable_input attestable_state verif
                 candidates = None;
                 caught_up = false;
                 progress_logged = [];
+                (* Inputs-available origin: both [pc] and [pv] are in hand on this
+                   branch, so this is the first moment the proximity test can run. *)
+                tracked_at = Unix.gettimeofday ();
+                row_latency_observed = false;
+                col_latency_observed = false;
               }
             in
             Stdlib.Hashtbl.replace verif key st ;
@@ -373,8 +389,13 @@ let emit_attestable_event attestable_input attestable_state verif
          set on both dimensions for square data), as a set: built once and memoised
          in [st] for the O(1) membership test below. Nothing to fold if the proof
          vectors are invalid — no line can then be vouched. *)
-      let* () =
-        if not proof_vectors_valid then return_unit
+      (* [rows_changed]/[cols_changed]: whether this evaluation could have grown a
+         dimension's verified set — [true] for a dimension the one-shot catch-up
+         scanned or the just-arrived line folded into. A head re-evaluation with no
+         new line changes nothing, so the verdict-latency block below skips its
+         O(|candidates|) coverage test on that hot no-op path. *)
+      let* rows_changed, cols_changed =
+        if not proof_vectors_valid then return (false, false)
         else
           let candidates =
             match st.candidates with
@@ -437,15 +458,15 @@ let emit_attestable_event attestable_input attestable_state verif
             st.verified_cols <-
               Attestable.Index_set.union st.verified_cols verified_cols ;
             st.caught_up <- true ;
-            return_unit)
+            return (true, true))
           else
             (* Steady state: fold only the line that triggered this evaluation, in
                hand (no [Store] read). [notify_attestable] passes [Some line] from
                the gossip arrival; publication-bundle-/proof-vec re-evaluations pass [None] and
                rely on the catch-up above having run. *)
             match just_arrived with
-            | None -> return_unit
-            | Some line ->
+            | None -> return (false, false)
+            | Some line -> (
                 let fold verified =
                   Attestable.verify_arrived
                     cryptobox
@@ -455,19 +476,69 @@ let emit_attestable_event attestable_input attestable_state verif
                     ~verified
                     line
                 in
-                (match Cryptobox.line_kind line with
+                match Cryptobox.line_kind line with
                 | Cryptobox.Row ->
                     st.verified_rows <-
                       Attestable.Index_set.union
                         st.verified_rows
-                        (fold st.verified_rows)
+                        (fold st.verified_rows) ;
+                    return (true, false)
                 | Cryptobox.Col ->
                     st.verified_cols <-
                       Attestable.Index_set.union
                         st.verified_cols
-                        (fold st.verified_cols)) ;
-                return_unit
+                        (fold st.verified_cols) ;
+                    return (false, true))
       in
+      (* Proximity-coverage latency (Seam-1 diagnostic): the first time every
+         candidate line of a dimension is proximity-verified, the node can vouch
+         that dimension. Record the delay from [tracked_at] — the inputs-available
+         origin — once per dimension per slot; a distribution drifting toward the
+         attestation deadline is the leading DAL-miss signal. [None]/empty candidates means the proof vectors
+         were invalid or this node holds no accountable line of the slot, so there
+         is nothing to time.
+
+         Two caveats on what is timed (see dal-pq-notes/metrics-review-findings.md
+         F2, F6):
+         - [candidates] is the UNION of every served delegate's lines, so this
+           times whole-node coverage — the slowest served delegate — not a single
+           delegate's ability to vouch; a served delegate whose lines never arrive
+           suppresses the observation entirely.
+         - it times proximity coverage, not the emitted verdict: a trap line
+           downgrades the emitted verdict for a dimension but does not undo its
+           coverage here.
+
+         Cost: gated on [rows_changed]/[cols_changed] so a head re-evaluation that
+         folded no line (and the already-observed path) does no coverage test — the
+         subset runs only for a dimension that just changed and is not yet timed. *)
+      (match st.candidates with
+      | Some candidates when not (Attestable.Index_set.is_empty candidates) ->
+          let row_pending = rows_changed && not st.row_latency_observed in
+          let col_pending = cols_changed && not st.col_latency_observed in
+          if row_pending || col_pending then (
+            (* One timestamp read per observing evaluation; clamp so a backward
+               wall-clock step (NTP correction, VM resume) cannot feed a negative
+               sample into the histogram. *)
+            let elapsed =
+              Float.max 0. (Unix.gettimeofday () -. st.tracked_at)
+            in
+            if
+              row_pending
+              && Attestable.Index_set.subset candidates st.verified_rows
+            then (
+              Dal_metrics.observe_proximity_coverage_latency
+                ~dimension:Cryptobox.Row
+                elapsed ;
+              st.row_latency_observed <- true) ;
+            if
+              col_pending
+              && Attestable.Index_set.subset candidates st.verified_cols
+            then (
+              Dal_metrics.observe_proximity_coverage_latency
+                ~dimension:Cryptobox.Col
+                elapsed ;
+              st.col_latency_observed <- true))
+      | _ -> ()) ;
       List.iter_es
         (fun pkh ->
           match

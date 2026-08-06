@@ -1,0 +1,26 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Prometheus collectors for the ZODA DAL node, served by {!Metrics}. Registered
+    as a side effect of linking this module. *)
+
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
+(** [observe_proximity_coverage_latency ~dimension seconds] records [seconds] in
+    the per-dimension coverage-latency histogram
+    ([dal_node_proximity_coverage_row_latency_seconds] / [..._col_latency_seconds]).
+    [seconds] is the delay from a published slot's inputs becoming available (its
+    publication commitment and proof vectors both cached — the "inputs-available"
+    origin) to the node having proximity-verified every line it is accountable for
+    on [dimension].
+
+    Named for what it times — completion of the ZODA proximity test over the
+    node's accountable lines — not the emitted verdict, which a trap line can
+    downgrade to [false] even once coverage is complete (see
+    dal-pq-notes/metrics-review-findings.md F6). *)
+val observe_proximity_coverage_latency :
+  dimension:Cryptobox.line_kind -> float -> unit
