@@ -25,8 +25,9 @@ use tezos_smart_rollup::{
     host::{RuntimeError, ValueType},
     types::{PublicKey, PublicKeyHash},
 };
-use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::Key;
 use tezos_storage::{
     read_optional_nom_value, read_optional_nom_value_bounded,
     read_optional_nom_value_bounded_with_len, store_bin,
@@ -763,6 +764,25 @@ impl Decodable for TezosAccountInfo {
 /// Path of the durable storage subtree for an implicit account. The
 /// info RLP record sits under this prefix at the info segment; the
 /// classification record sits at the origin segment.
+/// Key of an implicit account's subtree, relative to the accounts keyspace.
+pub fn key_to_implicit_account_prefix(
+    pub_key_hash: &PublicKeyHash,
+) -> Result<Key, TezosXRuntimeError> {
+    Key::from_bytes(format!("/tezosx/{pub_key_hash}").as_bytes())
+        .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))
+}
+
+/// Key of an implicit account's info record.
+pub fn key_to_tezos_account(
+    pub_key_hash: &PublicKeyHash,
+) -> Result<Key, TezosXRuntimeError> {
+    let mut bytes = key_to_implicit_account_prefix(pub_key_hash)?
+        .as_bytes()
+        .to_vec();
+    bytes.extend_from_slice(INFO_PATH.as_bytes());
+    Key::from_bytes(&bytes).map_err(|e| TezosXRuntimeError::Custom(e.to_string()))
+}
+
 pub fn path_to_implicit_account_prefix(
     pub_key_hash: &PublicKeyHash,
 ) -> Result<OwnedPath, TezosXRuntimeError> {
