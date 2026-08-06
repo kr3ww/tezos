@@ -37,5 +37,6 @@
   (source_tree ../../src/riscv)
   (source_tree ../../src/kernel_sdk)
   (source_tree ../../sdk/rust)
-  (source_tree src))
+  (source_tree src)
+  (source_tree ../../vendors/http))
  (action (no-infer (system ./build.sh))))
