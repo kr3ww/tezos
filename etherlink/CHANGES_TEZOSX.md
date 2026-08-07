@@ -633,7 +633,7 @@
   EVM `CALL` or a Michelson internal operation, with that runtime's ordinary
   rollback semantics, and a GET by the `VIEW` instruction. On the EVM side the
   refusal is a catchable revert of the gateway `CALL`; on the Michelson side,
-  which has no catch, it backtracks the manager operation.
+  which has no catch, it backtracks the manager operation. (!22688)
 - **Breaking change for integrators:** the user-facing names of a
   cross-runtime call were renamed; internal kernel symbols are unchanged.
   - HTTP context headers `X-Tezos-CRAC-ID` and `X-Tezos-CRAC-Depth` are now
