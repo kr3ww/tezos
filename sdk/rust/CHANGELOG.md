@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- `#[encoding(bytes)]` and `#[encoding(composite(..., string))]` now support types other than `Vec<u8>`. The derive macro generates `From<&[u8]>` constraints for `NomReader` and `AsRef<[u8]>` constraints for `BinWriter` as needed. The underlying `nom::bytes` parser is now generic over its return type. Existing call sites may need an explicit type annotation (e.g. `bytes::<Vec<u8>>`) when type inference cannot determine the target type.
 - Add `types::Narith`, which wraps a `BigUint`.
 - Deprecate `types::Mutez`. It is left as a type-alias to `types::Narith`.
   *NB* The internally wrapped type is changed from `BigInt` to `BigUint` as a result.

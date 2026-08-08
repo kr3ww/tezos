@@ -271,7 +271,7 @@ impl<'a> NomReader<'a> for Signature {
     fn nom_read(input: &'a [u8]) -> NomResult<'a, Self> {
         use tezos_data_encoding::nom::*;
 
-        let (rest, v) = dynamic(bytes)(input)?;
+        let (rest, v) = dynamic(bytes::<Vec<u8>>)(input)?;
         if let Ok(v) = Self::try_from(v) {
             Ok((rest, v))
         } else {

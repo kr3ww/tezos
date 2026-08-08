@@ -420,7 +420,7 @@ impl<'de, const SIZE: usize> Deserialize<'de> for SizedBytes<SIZE> {
 impl<const SIZE: usize> NomReader<'_> for SizedBytes<SIZE> {
     fn nom_read(input: &[u8]) -> crate::nom::NomResult<Self> {
         use crate::nom;
-        let (input, slice) = nom::sized(SIZE, nom::bytes)(input)?;
+        let (input, slice) = nom::sized(SIZE, nom::bytes::<Vec<u8>>)(input)?;
         let mut bytes = [0; SIZE];
         bytes.copy_from_slice(&slice);
         Ok((input, bytes.into()))

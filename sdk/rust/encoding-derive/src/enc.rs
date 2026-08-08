@@ -37,7 +37,7 @@ pub(crate) fn generate_encoding(encoding: &Encoding) -> TokenStreamWithConstrain
         Encoding::Primitive(primitive, span) => {
             generate_primitive_encoding(*primitive, *span).into()
         }
-        Encoding::Bytes(span) => {
+        Encoding::Bytes(_, span) => {
             quote_spanned!(*span=> tezos_data_encoding::encoding::Encoding::Bytes).into()
         }
         Encoding::Path(path) => {

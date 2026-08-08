@@ -160,6 +160,8 @@ where
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
+    Vec<u8>: for<'a> ::core::convert::From<&'a [u8]>,
+    Vec<u8>: for<'a> ::core::convert::From<&'a [u8]>,
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
     A: for<'a> tezos_data_encoding::nom::NomReader<'a>,
@@ -189,12 +191,14 @@ where
                 ),
                 tezos_data_encoding::nom::field(
                     "StructComposite::d",
-                    tezos_data_encoding::nom::dynamic(tezos_data_encoding::nom::bytes),
+                    tezos_data_encoding::nom::dynamic(
+                        tezos_data_encoding::nom::bytes::<Vec<u8>>,
+                    ),
                 ),
                 tezos_data_encoding::nom::field(
                     "StructComposite::e",
                     tezos_data_encoding::nom::short_dynamic(
-                        tezos_data_encoding::nom::bytes,
+                        tezos_data_encoding::nom::bytes::<Vec<u8>>,
                     ),
                 ),
                 tezos_data_encoding::nom::field(
@@ -271,6 +275,8 @@ where
     A: tezos_data_encoding::enc::BinWriter,
     A: tezos_data_encoding::enc::BinWriter,
     A: tezos_data_encoding::enc::BinWriter,
+    for<'__a> &'__a Vec<u8>: AsRef<[u8]>,
+    for<'__a> &'__a Vec<u8>: AsRef<[u8]>,
     A: tezos_data_encoding::enc::BinWriter,
     A: tezos_data_encoding::enc::BinWriter,
     A: tezos_data_encoding::enc::BinWriter,

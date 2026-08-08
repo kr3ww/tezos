@@ -51,7 +51,7 @@ fn generate_nom_read(encoding: &Encoding) -> TokenStreamWithConstraints {
         Encoding::Primitive(primitive, span) => {
             generate_primitive_nom_read(*primitive, *span).into()
         }
-        Encoding::Bytes(span) => generate_bytes_nom_read(*span).into(),
+        Encoding::Bytes(path, span) => generate_bytes_nom_read(path, *span),
         Encoding::Path(path) => {
             let mut constraints = Punctuated::new();
             constraints
@@ -119,8 +119,13 @@ fn generate_number_nom_read(num: &str, span: Span) -> TokenStream {
     quote_spanned!(span=> nom::number::complete::#ty(nom::number::Endianness::Big))
 }
 
-fn generate_bytes_nom_read(span: Span) -> TokenStream {
-    quote_spanned!(span=> tezos_data_encoding::nom::bytes)
+fn generate_bytes_nom_read(path: &syn::Path, span: Span) -> TokenStreamWithConstraints {
+    let mut constraints = Punctuated::new();
+    constraints.push(parse_quote!(#path : for<'a> ::core::convert::From<&'a [u8]>));
+    TokenStreamWithConstraints {
+        stream: quote_spanned!(span=> tezos_data_encoding::nom::bytes::<#path>),
+        constraints,
+    }
 }
 
 fn generate_struct_nom_read(encoding: &StructEncoding) -> TokenStreamWithConstraints {

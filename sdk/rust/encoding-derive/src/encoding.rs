@@ -65,7 +65,10 @@ pub struct Tag<'a> {
 pub enum Encoding<'a> {
     Unit(Span),
     Primitive(PrimitiveEncoding, Span),
-    Bytes(Span),
+    /// Raw bytes encoding. The path is the field's type, used to generate
+    /// proper trait constraints: `From<&[u8]>` for NomReader and
+    /// `AsRef<[u8]>` for BinWriter.
+    Bytes(&'a syn::Path, Span),
     Path(&'a syn::Path),
     Zarith(Span),
     Narith(Span),
