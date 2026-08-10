@@ -46,6 +46,12 @@ use tezos_tezlink::lazy_storage_diff::{
 use tezos_tezlink::operation_result::{AddressRegistry, TransferError};
 use typed_arena::Arena;
 
+/// First temporary big map ID of a manager operation, and the value the
+/// counter is reset to once the operation's temporary big maps are
+/// cleared.
+/// Negative IDs are for temporary big maps.
+pub const FIRST_TEMPORARY_BIG_MAP_ID: i64 = -1;
+
 /// The cross-runtime [`tezosx_interfaces::Registry`] specialized to the
 /// concrete journal used throughout the Michelson runtime,
 /// [`tezosx_journal::TezosXJournal`]. Used as a shorthand bound so the many
@@ -1114,18 +1120,20 @@ impl<Host: StorageV1, KS> TcCtx<'_, Host, KS> {
     }
 
     fn generate_id(&mut self, temporary: bool) -> Result<BigMapId, LazyStorageError> {
-        if temporary {
-            let new_id = self.next_temporary_id.clone();
-            self.next_temporary_id.incr();
-            Ok(new_id)
+        let (path, first_id) = if temporary {
+            (next_temp_id_path()?, FIRST_TEMPORARY_BIG_MAP_ID)
         } else {
-            let next_id_path = next_id_path()?;
-            let id: BigMapId =
-                read_nom_value(self.rk.host(), &next_id_path).unwrap_or(0.into());
-            store_bin(&id.succ(), self.rk.host_mut(), &next_id_path)
-                .map_err(storage_error_to_lazy)?;
-            Ok(id)
-        }
+            (next_id_path()?, 0)
+        };
+        let id: BigMapId = read_optional_nom_value(self.rk.host(), &path)
+            .map_err(storage_error_to_lazy)?
+            .unwrap_or_else(|| first_id.into());
+        // `succ` walks away from zero in the direction of the sign, so a
+        // negative (temporary) counter decreases and a permanent one
+        // increases.
+        store_bin(&id.succ(), self.rk.host_mut(), &path)
+            .map_err(storage_error_to_lazy)?;
+        Ok(id)
     }
 }
 
@@ -1151,12 +1159,35 @@ fn remove_big_map<Host: StorageV1>(
     Ok(())
 }
 
-/// Function to clear temporary big_maps create for an operation
-///
-/// This function also reset the next temporary id to minus one
+/// Remove every temporary big map the batch created and reset the temporary ID
+/// counter.
+/// To be called once per batch, not per Michelson frame, otherwise temporary IDs
+/// can conflict and some temporary big maps could be cleared while they will be
+/// used further down the execution path.
 pub fn clear_temporary_big_maps<Host: StorageV1>(
     host: &mut Host,
 ) -> Result<(), LazyStorageError> {
+    let path = next_temp_id_path()?;
+    let Some(mut id) = read_optional_nom_value::<BigMapId>(host, &path)
+        .map_err(storage_error_to_lazy)?
+    else {
+        // No big maps were allocated.
+        return Ok(());
+    };
+    if !id.is_temporary() {
+        return Err(LazyStorageError::NomReadError(format!(
+            "temporary big map ID counter holds the non-temporary value {id}"
+        )));
+    }
+    // Decrementing first, because the counter holds the ID to use for the next
+    // temporary big map.
+    while id.dec() {
+        match host.store_delete(&big_map_path(&id)?) {
+            Ok(()) | Err(RuntimeError::PathNotFound) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    host.store_delete_value(&path)?;
     Ok(())
 }
 

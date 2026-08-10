@@ -244,7 +244,9 @@ where
     // and no new contract can be originated, so the per-operation
     // counter is left at default — it is never observed by view code.
     // The origination nonce is not set up at all: it lives on the
-    // journal, and view code cannot reach it.
+    // journal, and view code cannot reach it. Likewise the temporary
+    // big map ID counter, which lives in durable storage: a view
+    // produces no storage update, so nothing ever allocates from it.
     let mut counter = 0u128;
     let mut operation_ctx = OperationCtx {
         source: &source_account,

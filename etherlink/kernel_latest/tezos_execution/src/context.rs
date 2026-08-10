@@ -152,6 +152,12 @@ pub mod big_maps {
 
     const NEXT_ID_PATH: RefPath = RefPath::assert_from(b"/next_id");
 
+    /// Counter of the *temporary* big map IDs handed out by the batch
+    /// currently being applied.
+    /// Transient: cleared with the big maps by
+    /// `mir_ctx::clear_temporary_big_maps` once the batch is done.
+    const NEXT_TEMP_ID_PATH: RefPath = RefPath::assert_from(b"/next_temp_id");
+
     const KEYS: RefPath = RefPath::assert_from(b"/keys");
 
     const TOTAL_BYTES_PATH: RefPath = RefPath::assert_from(b"/total_bytes");
@@ -162,6 +168,10 @@ pub mod big_maps {
 
     pub fn next_id_path() -> Result<OwnedPath, PathError> {
         concat(&root()?, &NEXT_ID_PATH)
+    }
+
+    pub fn next_temp_id_path() -> Result<OwnedPath, PathError> {
+        concat(&root()?, &NEXT_TEMP_ID_PATH)
     }
 
     pub fn big_map_path(id: &BigMapId) -> Result<OwnedPath, PathError> {
