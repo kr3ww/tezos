@@ -1208,6 +1208,11 @@ where
                 Err(OperationError::RuntimeError(err)) => {
                     return Err(err.into());
                 }
+                Err(OperationError::Snapshot(err)) => {
+                    // The accounts transaction could not be opened or closed,
+                    // so the block's undo is no longer trustworthy.
+                    return Err(anyhow::anyhow!("accounts transaction failed: {err}"));
+                }
                 Err(OperationError::BlockAbort(msg)) => {
                     return Err(anyhow::anyhow!("cross-runtime call block abort: {msg}"));
                 }

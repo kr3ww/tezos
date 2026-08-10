@@ -43,7 +43,7 @@ use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::SafeKeyspace;
+use tezos_evm_runtime::snapshot::{SafeKeyspace, SnapshotError};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -2296,11 +2296,9 @@ where
         .map_err(|oog: OutOfGas| CracTransferError::from(TransferError::from(oog)))?
         .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
-    let world_state =
-        tezos_smart_rollup_host::path::OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
     let checkpoint_index = journal
         .michelson
-        .checkpoint(tc_ctx.rk.host_mut(), &world_state)
+        .checkpoint(tc_ctx.rk)
         .map_err(|e| CracTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
@@ -2333,10 +2331,11 @@ where
             let all_internal_succeeded = subtree.all_applied()
                 && internal_receipts.last().is_none_or(|t| t.op.is_applied());
             if all_internal_succeeded {
-                // promote: discard the snapshot, keep changes
+                // Promote: keep the writes, and keep this savepoint for the
+                // enclosing frame to revert through.
                 journal
                     .michelson
-                    .checkpoint_commit(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_commit(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
 
                 let target: TransferTarget = success.into();
@@ -2356,10 +2355,11 @@ where
                     own_storage_cost,
                 })
             } else {
-                // revert: restore the snapshot
+                // Revert: undo down to the savepoint, whatever depth the
+                // sub-execution reached.
                 journal
                     .michelson
-                    .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
                 internal_receipts
                     .iter_mut()
@@ -2398,7 +2398,7 @@ where
         Err(e) => {
             journal
                 .michelson
-                .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                 .map_err(|e| CracTransferError::from(gw(e)))?;
             internal_receipts
                 .iter_mut()
@@ -2907,9 +2907,7 @@ where
     // The accounts keyspace is outside the mirror: its savepoint rolls
     // the validation window back.
     let validation_depth = safe_rk.tez_accounts().depth();
-    safe_rk
-        .tez_accounts_checkpoint()
-        .map_err(|e| OperationError::BlockAbort(e.to_string()))?;
+    safe_rk.tez_accounts_checkpoint()?;
 
     log!(Debug, "Verifying that the batch is valid");
 
@@ -2923,7 +2921,7 @@ where
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
             safe_rk.host_mut().revert()?;
-            close_accounts_down_to(&mut safe_rk, validation_depth, true);
+            close_accounts_down_to(&mut safe_rk, validation_depth, true)?;
             return Err(OperationError::Validation(validity_err));
         }
     };
@@ -2942,12 +2940,10 @@ where
     // Accept the validation window and open the application one at the same
     // depth: the new backup captures the post-fee state, so an application
     // rollback keeps the fee debit that the validation backup would undo.
-    close_accounts_down_to(&mut safe_rk, validation_depth, false);
+    close_accounts_down_to(&mut safe_rk, validation_depth, false)?;
     safe_rk.host_mut().start()?;
     let application_depth = safe_rk.tez_accounts().depth();
-    safe_rk
-        .tez_accounts_checkpoint()
-        .map_err(|e| OperationError::BlockAbort(e.to_string()))?;
+    safe_rk.tez_accounts_checkpoint()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -2982,7 +2978,7 @@ where
         if block_ctx.http_trace_enabled {
             safe_rk.host_mut().promote_http_trace()?;
         }
-        close_accounts_down_to(&mut safe_rk, application_depth, false);
+        close_accounts_down_to(&mut safe_rk, application_depth, false)?;
     } else {
         log!(
             Debug,
@@ -2990,7 +2986,7 @@ where
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
         safe_rk.host_mut().revert()?;
-        close_accounts_down_to(&mut safe_rk, application_depth, true);
+        close_accounts_down_to(&mut safe_rk, application_depth, true)?;
         // Clear the in-memory EVM journal: safe_rk.host_mut().revert() only
         // rolls back Tezos durable storage but cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()
@@ -3358,16 +3354,13 @@ pub(crate) mod test_utils {
     pub use tezosx_interfaces::testing::MockRegistry;
 }
 
-/// Close the accounts frames a scope opened, back down to `depth`.
-///
-/// The keyspace closes one frame at a time, so a scope that opened several,
-/// or whose callee left one open, loops back down to the depth it recorded on
-/// entry.
+/// Close the accounts frames the operation window opened, back down to `depth`.
 fn close_accounts_down_to<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     depth: usize,
     restore: bool,
-) where
+) -> Result<(), SnapshotError>
+where
     KS: SafeKeyspace,
 {
     while rk.tez_accounts().depth() > depth {
@@ -3376,13 +3369,9 @@ fn close_accounts_down_to<Host, KS>(
         } else {
             rk.tez_accounts_mut().commit_inner()
         };
-        // Stop rather than spin: the stack is shorter than the depth says, so
-        // no further close can make progress.
-        if let Err(e) = closed {
-            log!(Error, "closing an accounts frame failed: {e}");
-            break;
-        }
+        closed?;
     }
+    Ok(())
 }
 
 #[cfg(test)]

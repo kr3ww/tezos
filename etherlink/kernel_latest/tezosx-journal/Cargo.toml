@@ -27,6 +27,7 @@ anyhow.workspace = true
 tezos-smart-rollup-host.workspace = true
 tezos-smart-rollup-keyspace.workspace = true
 tezos-evm-runtime.workspace = true
+tezos-evm-logging.workspace = true
 
 # Error handling
 thiserror.workspace = true

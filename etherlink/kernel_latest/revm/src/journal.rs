@@ -23,6 +23,7 @@ use revm::{
     DatabaseCommit, JournalEntry,
 };
 use std::vec::Vec;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use evm_inspectors::{Tracer, TracerContainer};
 use tezosx_journal::{LayeredStateError, OriginalSource, TezosXJournal};
@@ -44,7 +45,6 @@ use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
     CrossRuntimeContext, Registry, RoutingDecision, RuntimeId,
@@ -109,8 +109,12 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
 
 /// The implementation is only calling the underline REVM object which is the same as the REVM journal one.
 /// The only changes are the invocation of `LayeredDB` methods in some functions.
-impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
-    JournalTr for Journal<'a, Host, KS, R>
+impl<
+        'a,
+        Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+        KS: SafeKeyspace,
+        R: Registry<Journal = tezosx_journal::TezosXJournal>,
+    > JournalTr for Journal<'a, Host, KS, R>
 {
     type Database = EtherlinkVMDB<'a, Host, KS, R>;
     type State = EvmState;
@@ -348,28 +352,20 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
 
     #[inline]
     fn checkpoint(&mut self) -> JournalCheckpoint {
-        self.journal.global_checkpoint();
+        self.journal.global_checkpoint(self.database.rk);
         self.journal.evm.inner.checkpoint()
     }
 
     #[inline]
     fn checkpoint_commit(&mut self) {
         self.journal.evm.inner.checkpoint_commit();
-        if let Err(e) = self.journal.global_commit(self.database.rk.host_mut()) {
-            self.deferred_error.get_or_insert(e);
-        }
+        self.journal.global_commit(self.database.rk);
     }
 
     #[inline]
     fn checkpoint_revert(&mut self, checkpoint: JournalCheckpoint) {
         self.journal.evm.inner.checkpoint_revert(checkpoint);
-        // `global_revert` rolls back every runtime's durable overlay. The
-        // Michelson side recovers each snapshot's revert target from the
-        // snapshot itself (see `MichelsonJournal`), so no path is supplied
-        // — CRACs may snapshot subtrees other than `/evm/world_state`.
-        if let Err(e) = self.journal.global_revert(self.database.rk.host_mut()) {
-            self.deferred_error.get_or_insert(e);
-        }
+        self.journal.global_revert(self.database.rk);
     }
 
     #[inline]
@@ -403,7 +399,7 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
         // inside a constructor survives the constructor's revert. Done only
         // after the inner checkpoint succeeds, so a failed account creation
         // (which never enters the frame) leaves the stack untouched.
-        self.journal.global_checkpoint();
+        self.journal.global_checkpoint(self.database.rk);
         Ok(checkpoint)
     }
 
@@ -546,8 +542,11 @@ impl<Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> 
     }
 }
 
-impl<Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
-    Journal<'_, Host, KS, R>
+impl<
+        Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+        KS: SafeKeyspace,
+        R: Registry<Journal = tezosx_journal::TezosXJournal>,
+    > Journal<'_, Host, KS, R>
 {
     pub fn get_and_increment_global_counter(
         &mut self,
@@ -993,7 +992,8 @@ pub fn commit_evm_journal_from_external<Host, KS>(
     sequencer_credit: Option<(Address, U256)>,
 ) -> Result<Vec<Withdrawal>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader<KeySpace = KS::Live>,
+    KS: SafeKeyspace,
 {
     // Cross-runtime callers are classified through their staged alias,
     // never as Native: no caller to classify here.

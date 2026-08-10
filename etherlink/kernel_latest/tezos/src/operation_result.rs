@@ -373,6 +373,8 @@ pub enum OperationError {
     Validation(#[from] ValidityError),
     #[error("Runtime error: {0}")]
     RuntimeError(#[from] RuntimeError),
+    #[error("Snapshot error: {0}")]
+    Snapshot(#[from] tezos_evm_runtime::snapshot::SnapshotError),
     #[error("Block abort: {0}")]
     BlockAbort(String),
 }

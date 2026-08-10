@@ -3654,6 +3654,7 @@ dependencies = [
  "rand 0.9.1",
  "regex",
  "rlp",
+ "tezos-evm-runtime-latest",
  "tezos-protocol",
  "tezos-smart-rollup",
  "tezos-smart-rollup-host",

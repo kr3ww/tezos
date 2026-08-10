@@ -34,7 +34,6 @@ use tezos_smart_rollup_host::storage::StorageV1;
 // TransferError). To avoid the dependency altogether, those types would need
 // to be moved to a shared crate.
 use tezos_evm_runtime::snapshot::SafeKeyspace;
-use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_tezlink::{
     block::AppliedOperation,
     operation::{
@@ -1190,15 +1189,11 @@ impl RuntimeInterface for TezosRuntime {
             None => {}
         }
 
-        let world_state = OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
-        journal
-            .michelson
-            .checkpoint(rk.host_mut(), &world_state)
-            .map_err(|e| {
-                TezosXRuntimeError::Custom(format!(
-                    "Failed to snapshot world state for alias: {e:?}"
-                ))
-            })?;
+        rk.tez_accounts_checkpoint().map_err(|e| {
+            TezosXRuntimeError::Custom(format!(
+                "Failed to snapshot world state for alias: {e}"
+            ))
+        })?;
 
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. Write the classification only
@@ -2150,6 +2145,55 @@ mod tests {
             }
             other => panic!("expected Alias classification, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn frame_revert_undoes_a_crac_write_made_before_an_alias() {
+        // `ensure_alias` opens an accounts savepoint and closes it on no path,
+        // so a frame must close down to the depth it recorded. Closing one
+        // savepoint instead would discard the CRAC's backup and then restore
+        // from the alias one, keeping the CRAC's write.
+        use tezos_evm_runtime::snapshot::SafeKeyspace;
+
+        let mut rk = test_rk();
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        let runtime = test_runtime();
+        let pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
+
+        // The EVM call frame opens.
+        journal.global_checkpoint(&rk);
+
+        // A CRAC inside the frame credits an account and keeps the write.
+        let crac = rk.tez_accounts().depth();
+        rk.tez_accounts_checkpoint().unwrap();
+        TezosRuntime::add_balance(rk.tez_accounts_mut(), &pkh, U256::from(7)).unwrap();
+        while rk.tez_accounts().depth() > crac + 1 {
+            rk.tez_accounts_mut().commit_inner().unwrap();
+        }
+
+        // The gateway resolves an alias in the same frame.
+        runtime
+            .ensure_alias(
+                &NotWiredRegistry,
+                &mut rk,
+                &mut journal,
+                evm_alias_info("0x7777777777777777777777777777777777777777"),
+                None,
+                test_context(),
+                5_000_000,
+            )
+            .unwrap();
+
+        journal.global_revert(&mut rk);
+
+        let balance = get_tezos_account_info_or_init(rk.tez_accounts(), &pkh)
+            .unwrap()
+            .balance;
+        assert_eq!(
+            balance,
+            U256::from(0),
+            "the CRAC write must be rolled back with the frame"
+        );
     }
 
     #[test]
