@@ -32,7 +32,7 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::KernelHost;
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::runtime_keyspaces::{self, RuntimeKeyspaces};
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup::michelson::MichelsonUnit;
 use tezos_smart_rollup::outbox::{
@@ -407,7 +407,7 @@ where
     Host: StorageV1 + CoreStorage + HostReveal + WasmHost,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -543,7 +543,7 @@ mod tests {
     use tezos_ethereum::{
         transaction::TransactionType, tx_common::EthereumTransactionCommon,
     };
-    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
 
     use alloy_sol_types::SolCall;
     use tezos_protocol::contract::Contract;
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn load_block_fees_new() {
         // Arrange
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // Act
         let result = crate::retrieve_block_fees(rk.host_mut());
@@ -621,7 +621,7 @@ mod tests {
             RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
 
         // Arrange
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let min_base_fee = U256::from(17);
         tezos_storage::write_u256_le(rk.host_mut(), &min_path, min_base_fee).unwrap();
@@ -640,7 +640,7 @@ mod tests {
     #[test]
     fn test_xtz_withdrawal_applied() {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         rk.host_mut()
             .store_write_all(
                 &NATIVE_TOKEN_TICKETER_PATH,
@@ -754,7 +754,7 @@ mod tests {
 
     fn send_fa_deposit(enable_fa_bridge: bool) -> Option<TransactionStatus> {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -847,7 +847,7 @@ mod tests {
 
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // enable FA bridge feature
         if enable_fa_bridge {

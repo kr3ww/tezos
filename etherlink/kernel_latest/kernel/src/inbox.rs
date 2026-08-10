@@ -786,6 +786,8 @@ mod tests {
     use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait, SecretKeyEd25519};
     use tezos_data_encoding::types::Bytes;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
+    use tezos_evm_runtime::runtime_keyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
     use tezos_smart_rollup_encoding::inbox::ExternalMessageFrame;
@@ -904,7 +906,7 @@ mod tests {
 
     #[test]
     fn parse_valid_simple_transaction() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
@@ -938,7 +940,7 @@ mod tests {
     #[test]
     fn parse_valid_chunked_transaction() {
         let address = smart_rollup_address();
-        let mut rk = RuntimeKeyspaces::init(MockHost::with_address(&address)).unwrap();
+        let mut rk = runtime_keyspaces::init(MockHost::with_address(&address)).unwrap();
 
         let (data, tx) = large_transaction();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
@@ -969,7 +971,7 @@ mod tests {
 
     #[test]
     fn parse_valid_kernel_upgrade() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // Prepare the upgrade's payload
         let preimage_hash: [u8; PREIMAGE_HASH_SIZE] = hex::decode(
@@ -1032,7 +1034,7 @@ mod tests {
     // Assert that trying to create a chunked transaction has no impact. Only
     // the first `NewChunkedTransaction` should be considered.
     fn recreate_chunked_transaction() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let chunk_hashes = vec![[1; TRANSACTION_HASH_SIZE], [2; TRANSACTION_HASH_SIZE]];
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
@@ -1074,7 +1076,7 @@ mod tests {
     // Assert that an out of bound chunk is simply ignored and does
     // not make the kernel fail.
     fn out_of_bound_chunk_is_ignored() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let (data, _tx) = large_transaction();
         let tx_hash = ZERO_TX_HASH;
@@ -1129,7 +1131,7 @@ mod tests {
     // Assert that an unknown chunk is simply ignored and does
     // not make the kernel fail.
     fn unknown_chunk_is_ignored() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let (data, _tx) = large_transaction();
         let tx_hash = ZERO_TX_HASH;
@@ -1183,7 +1185,7 @@ mod tests {
     // - Chunk 1
     // |--> Fails because the chunk is unknown
     fn transaction_is_complete_when_each_chunk_is_stored() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let (data, tx) = large_transaction();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
@@ -1248,7 +1250,7 @@ mod tests {
         // parsing. This won't happen in practice, though
         let address = smart_rollup_address();
 
-        let mut rk = RuntimeKeyspaces::init(MockHost::with_address(&address)).unwrap();
+        let mut rk = runtime_keyspaces::init(MockHost::with_address(&address)).unwrap();
 
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5\
         e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06\
@@ -1305,7 +1307,7 @@ mod tests {
 
     #[test]
     fn empty_inbox_returns_none() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // Even reading the inbox with only the default elements returns
         // an empty inbox content. As we test in isolation there is nothing
@@ -1386,7 +1388,7 @@ mod tests {
         unsigned_blueprint: &UnsignedSequencerBlueprint,
     ) -> bool {
         // Prepare the host.
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let address = smart_rollup_address();
         let evm_block_header = EVMBlockHeader {
             hash: crate::block::GENESIS_PARENT_HASH,

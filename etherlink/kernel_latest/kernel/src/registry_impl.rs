@@ -159,6 +159,7 @@ mod tests {
         AccountInfo, AccountOrigin, StorageAccount,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezosx_interfaces::{
         Classification, RuntimeId, ALIAS_LOOKUP_COST, ALIAS_LOOKUP_MILLIGAS,
     };
@@ -167,7 +168,7 @@ mod tests {
     #[test]
     fn test_serve_unknown_host_returns_404() {
         let registry = RegistryImpl::default();
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let request = http::Request::builder()
             .uri("http://unknown/some/path")
@@ -184,7 +185,7 @@ mod tests {
     #[test]
     fn test_serve_no_host_returns_404() {
         let registry = RegistryImpl::default();
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let request = http::Request::builder()
             .uri("/some/path")

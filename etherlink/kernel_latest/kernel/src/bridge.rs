@@ -708,7 +708,7 @@ mod tests {
     use revm_etherlink::storage::world_state_handler::StorageAccount;
 
     use super::{apply_tezosx_xtz_deposit, Deposit};
-    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
 
     mod xtz_events {
         alloy_sol_types::sol! {
@@ -943,7 +943,7 @@ mod tests {
 
     #[test]
     fn deposit_execution_outcome_contains_event() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let registry = &RegistryImpl::default();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
@@ -997,7 +997,7 @@ mod tests {
 
     #[test]
     fn deposit_execution_fails_due_to_balance_overflow() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let registry = &RegistryImpl::default();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 

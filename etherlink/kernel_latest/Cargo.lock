@@ -3309,6 +3309,7 @@ version = "0.1.0"
 dependencies = [
  "hex-literal",
  "tezos-evm-logging-latest",
+ "tezos-runtime-keyspaces-latest",
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-encoding",
  "tezos-smart-rollup-host",
@@ -3374,6 +3375,14 @@ dependencies = [
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos-runtime-keyspaces-latest"
+version = "0.1.0"
+dependencies = [
+ "tezos-evm-logging-latest",
+ "tezos-smart-rollup-keyspace",
 ]
 
 [[package]]
@@ -3690,7 +3699,7 @@ version = "0.1.0"
 dependencies = [
  "http",
  "primitive-types",
- "tezos-evm-runtime-latest",
+ "tezos-runtime-keyspaces-latest",
  "tezos-smart-rollup-host",
  "tezosx-journal",
  "tezosx-types",

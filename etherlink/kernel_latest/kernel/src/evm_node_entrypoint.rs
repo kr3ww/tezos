@@ -40,7 +40,7 @@ use tezos_ethereum::{
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::KernelHost;
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::runtime_keyspaces::{self, RuntimeKeyspaces};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
@@ -74,7 +74,7 @@ where
     Host: StorageV1 + CoreStorage,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -103,7 +103,7 @@ where
     Host: StorageV1 + CoreStorage,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -130,7 +130,7 @@ where
     Host: StorageV1 + CoreStorage,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -180,7 +180,7 @@ where
     Host: StorageV1 + CoreStorage + WasmHost,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -219,7 +219,7 @@ where
     Host: StorageV1 + CoreStorage,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -546,7 +546,7 @@ where
     Host: StorageV1 + CoreStorage,
 {
     let mut rk: RuntimeKeyspaces<KernelHost<Host, &mut Host>, _> =
-        match RuntimeKeyspaces::init(host) {
+        match runtime_keyspaces::init(host) {
             Ok(rk) => rk,
             Err(err) => {
                 log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
@@ -738,7 +738,7 @@ mod tests {
     use mir::gas::Gas;
     use mir::parser::Parser;
     use std::collections::HashMap;
-    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_smart_rollup_keyspace::KeySpace;
 
     use crate::evm_node_entrypoint::tezosx_michelson_entrypoints_fn;
@@ -1002,7 +1002,7 @@ mod tests {
         // The node seeds the input and reads the result through the `/base`
         // keyspace, and `tezosx_michelson_entrypoints_fn` consumes/produces
         // them the same way.
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         rk.base_mut()
             .set(&TEZOSX_ENTRYPOINTS_INPUT_KEY, addr_hash)
             .expect("write input");

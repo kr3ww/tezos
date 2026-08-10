@@ -2,91 +2,41 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! [`RuntimeKeyspaces`]: the storage handle threaded through kernel execution.
+//! The kernel-host half of [`RuntimeKeyspaces`].
 //!
-//! It holds the host and the keyspaces the execution reads and writes, and
-//! lends them out one at a time. [`RuntimeKeyspaces::init`] builds it, and is
-//! the only keyspace load of a kernel invocation.
+//! The handle itself lives in `tezos-runtime-keyspaces`, a leaf crate, so that
+//! `tezosx-interfaces` can name it in the `Registry` / `RuntimeInterface`
+//! signatures without depending on [`KernelHost`] and the mock host it drags
+//! along. What needs the kernel host stays here: [`init`], which is the only
+//! keyspace load of a kernel invocation, and the mock aliases for the tests.
+//! The host wrappers stay in this crate too — see
+//! [`crate::safe_storage::ToSafeHost`].
 
 use std::borrow::{Borrow, BorrowMut};
 
-use tezos_evm_logging::set_global_verbosity;
-use tezos_smart_rollup_host::path::OwnedPath;
-use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
-use tezos_smart_rollup_mock::MockHost;
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError};
 
-use crate::runtime::{read_logs_verbosity, KernelHost, MockKernelHost};
-use crate::safe_storage::SafeStorage;
+use crate::runtime::{KernelHost, MockKernelHost};
 
-/// Name of the `/base` keyspace, holding kernel configuration and
-/// node-interaction values that do not belong to any world state.
-pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
+pub use tezos_runtime_keyspaces::{
+    read_logs_verbosity, RuntimeKeyspaces, BASE_KEYSPACE_NAME,
+};
 
-/// Storage handle threaded through kernel execution.
-pub struct RuntimeKeyspaces<Host, KS> {
-    host: Host,
-    base: KS,
-}
+/// The handle a [`KernelHost`] over `H` mints.
+pub type KernelRuntimeKeyspaces<R, H> =
+    RuntimeKeyspaces<KernelHost<R, H>, <KernelHost<R, H> as KeySpaceLoader>::KeySpace>;
 
-impl<Host, KS> RuntimeKeyspaces<Host, KS> {
-    /// The `/base` keyspace.
-    pub fn base(&self) -> &KS {
-        &self.base
-    }
-
-    /// The `/base` keyspace, for the writers.
-    pub fn base_mut(&mut self) -> &mut KS {
-        &mut self.base
-    }
-
-    /// The host, for the durable accesses that have no keyspace yet.
-    pub fn host(&self) -> &Host {
-        &self.host
-    }
-
-    /// The host, for the durable accesses that have no keyspace yet.
-    pub fn host_mut(&mut self) -> &mut Host {
-        &mut self.host
-    }
-
-    /// Wrap the host in the failsafe mirror shadowing `world_states`, and
-    /// lend the same `/base` to the handle it returns.
-    ///
-    /// `world_states` must not overlap: no path may be a prefix of another,
-    /// and an already-mirrored host gets a second mirror stacked on top.
-    /// `/base` is never shadowed, so `promote` and `revert` on the host half
-    /// leave whatever was written through `base_mut` in place.
-    pub fn to_safe_host(
-        &mut self,
-        world_states: Vec<OwnedPath>,
-    ) -> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS> {
-        RuntimeKeyspaces {
-            host: SafeStorage {
-                host: &mut self.host,
-                world_states,
-            },
-            base: &mut self.base,
-        }
-    }
-}
-
-impl<R, H>
-    RuntimeKeyspaces<KernelHost<R, H>, <KernelHost<R, H> as KeySpaceLoader>::KeySpace>
+/// Build the kernel host over `host`, load the `/base` keyspace, and apply the
+/// log verbosity it records.
+///
+/// The `Err` cannot fire: the `KernelHost` it builds starts from an empty
+/// registry, so this first load has no name to collide with.
+pub fn init<R, H>(host: H) -> Result<KernelRuntimeKeyspaces<R, H>, KeySpaceLoaderError>
 where
     KernelHost<R, H>: KeySpaceLoader,
     H: BorrowMut<R> + Borrow<R>,
 {
-    /// Build the kernel host over `host`, load the `/base` keyspace, and
-    /// apply the log verbosity it records.
-    ///
-    /// The `Err` cannot fire: the `KernelHost` it builds starts from an empty
-    /// registry, so this first load has no name to collide with.
-    pub fn init(host: H) -> Result<Self, KeySpaceLoaderError> {
-        let mut host = KernelHost::init(host);
-        let base = host.load_or_create(BASE_KEYSPACE_NAME)?;
-        set_global_verbosity(read_logs_verbosity(&base));
-        Ok(Self { host, base })
-    }
+    RuntimeKeyspaces::load(KernelHost::init(host))
 }
 
 /// The `/base` keyspace a [`MockKernelHost`] mints, for the tests.
@@ -94,12 +44,3 @@ pub type MockKeySpace = <MockKernelHost as KeySpaceLoader>::KeySpace;
 
 /// The handle a [`MockKernelHost`] mints, for the tests.
 pub type MockRuntimeKeyspaces = RuntimeKeyspaces<MockKernelHost, MockKeySpace>;
-
-/// Handle over a fresh mock host, for the tests.
-impl Default
-    for RuntimeKeyspaces<MockKernelHost, <MockKernelHost as KeySpaceLoader>::KeySpace>
-{
-    fn default() -> Self {
-        Self::init(MockHost::default()).expect("failed to init the runtime keyspaces")
-    }
-}

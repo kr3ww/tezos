@@ -20,7 +20,7 @@ pub use tezosx_types::{
 
 #[cfg(feature = "testing")]
 use primitive_types::U256;
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_host::storage::StorageV1;
 
 /// Result of an alias-resolution call.

@@ -25,6 +25,7 @@ members = [
   "revm",
   "revm_evaluation",
   "runtime",
+  "runtime-keyspaces",
   "tezosx-constants",
   "tezosx-interfaces",
   "tezosx-types",
@@ -87,6 +88,7 @@ tezos-execution = { package = "tezos-execution-latest", path = "./tezos_executio
 tezos-evm-logging = { package = "tezos-evm-logging-latest", path = "./logging" }
 tezos-tracing = { package = "tezos-tracing-latest", path = "./tracing" }
 tezos-evm-runtime = { package = "tezos-evm-runtime-latest", path = "./runtime" }
+tezos-runtime-keyspaces = { package = "tezos-runtime-keyspaces-latest", path = "./runtime-keyspaces" }
 tezos-indexable-storage = { package = "tezos-indexable-storage-latest", path = "./indexable_storage" }
 tezos-storage = { package = "tezos-storage-latest", path = "./storage" }
 tezosx-constants = { package = "tezosx-constants", path = "./tezosx-constants" }

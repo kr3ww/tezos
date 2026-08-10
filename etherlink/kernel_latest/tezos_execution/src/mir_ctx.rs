@@ -1710,6 +1710,7 @@ pub mod tests {
     };
     use mir::ast::Type;
     use rpds::RedBlackTreeMap;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
 
     fn in_memory_entries<'a>(
         entries: impl IntoIterator<Item = (TypedValue<'a>, TypedValue<'a>)>,
@@ -1843,7 +1844,7 @@ pub mod tests {
 
     #[test]
     fn test_map_from_memory() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let content = BTreeMap::from([
             (TypedValue::int(1), TypedValue::String("one".into())),
@@ -1871,7 +1872,7 @@ pub mod tests {
 
     #[test]
     fn test_map_updates_to_storage() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let map_id = storage
             .big_map_new(&Type::Int, &Type::String, false)
@@ -1948,7 +1949,7 @@ pub mod tests {
 
     #[test]
     fn test_copy() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let content = BTreeMap::from([
             (TypedValue::int(1), TypedValue::String("one".into())),
@@ -1995,7 +1996,7 @@ pub mod tests {
     /// before `/keys` is mutated.
     #[test]
     fn pre_counter_bigmap_delete_double_decrements_total_bytes() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
 
         // 1. Allocate a big_map with a single entry. The Some-branch of
@@ -2047,7 +2048,7 @@ pub mod tests {
     #[test]
     fn test_remove_big_map() {
         // Setup the context and big_map for the test
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let key_type = Type::Int;
         let value_type = Type::Int;
@@ -2079,7 +2080,7 @@ pub mod tests {
 
     #[test]
     fn test_remove_with_dump() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         // Arena must outlive `map1` so its `BigMap<'_>` destructor can still
         // borrow from the arena lifetime; values are dropped in reverse
@@ -2132,7 +2133,7 @@ pub mod tests {
     /// exists; the source is removed afterwards.
     #[test]
     fn dump_moves_persisted_big_map_into_operation() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let arena = Arena::new();
 
@@ -2223,7 +2224,7 @@ pub mod tests {
 
     #[test]
     fn dump_retained_then_moved_big_map_copies_pre_update_state() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
         let arena = Arena::new();
 
@@ -2342,7 +2343,7 @@ pub mod tests {
     // gets its own copy, as on L1 (no cross-operation deduplication).
     #[test]
     fn operation_big_maps_sharing_a_source_are_copied_independently() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
 
         let p = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
@@ -2400,7 +2401,7 @@ pub mod tests {
     /// has copied the source.
     #[test]
     fn dump_copy_after_source_removed_errors() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(storage, rk);
 
         let s = storage
@@ -2550,7 +2551,7 @@ pub mod tests {
 
     #[test]
     fn lazy_storage_diff_updates_sorted_by_key_hash_descending() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         for k in 0i64..=5 {
@@ -2611,7 +2612,7 @@ pub mod tests {
         use mir::ast::michelson_address::AddressHash;
         use tezos_smart_rollup_host::path::RefPath;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(tc_ctx, rk);
 
         // OperationCtx + ExecCtx are unread by `lookup_view_storage_balance`
@@ -2699,7 +2700,7 @@ pub mod tests {
 
     #[test]
     fn big_map_new_initializes_total_bytes_to_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
 
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
@@ -2709,7 +2710,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_insert_adds_key_forfait_plus_value_size() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
@@ -2727,7 +2728,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_overwrite_grows_by_value_diff() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let small = TypedValue::String("hi".into());
@@ -2752,7 +2753,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_overwrite_shrinks_by_value_diff() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let big = TypedValue::String("hello, world".into());
@@ -2777,7 +2778,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_delete_existing_subtracts_key_forfait_plus_prev_size() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
@@ -2798,7 +2799,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_delete_absent_is_noop() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let old_total_bytes = total_bytes(ctx.rk.host_mut(), &id).unwrap();
@@ -2813,7 +2814,7 @@ pub mod tests {
 
     #[test]
     fn big_map_copy_replicates_source_total_bytes() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
@@ -2838,7 +2839,7 @@ pub mod tests {
     #[test]
     fn big_map_copy_charges_gas_per_persisted_entry() {
         fn copy_gas(entries: usize, value: &str) -> u64 {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             make_default_ctx!(ctx, rk);
             let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
             for i in 0..entries {
@@ -2870,7 +2871,7 @@ pub mod tests {
     #[test]
     fn big_map_remove_charges_gas_per_persisted_entry() {
         fn remove_gas(entries: usize) -> u64 {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             make_default_ctx!(ctx, rk);
             let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
             for i in 0..entries {
@@ -2898,7 +2899,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_insert_then_delete_returns_to_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
 
@@ -2915,7 +2916,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_multi_key_cumul_matches_sum() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
 
@@ -2941,7 +2942,7 @@ pub mod tests {
 
     #[test]
     fn big_map_copy_then_modify_source_leaves_dest_counter_unchanged() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
@@ -2969,7 +2970,7 @@ pub mod tests {
 
     #[test]
     fn big_map_realistic_cross_hook_sequence_stays_consistent() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
 
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
@@ -3021,7 +3022,7 @@ pub mod tests {
 
     #[test]
     fn big_map_update_shrink_then_delete_returns_to_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
 
@@ -3044,7 +3045,7 @@ pub mod tests {
 
     #[test]
     fn big_map_remove_clears_total_bytes_path() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
@@ -3063,7 +3064,7 @@ pub mod tests {
 
     #[test]
     fn total_bytes_lazily_migrates_pre_counter_big_map() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let entries = [
@@ -3107,7 +3108,7 @@ pub mod tests {
 
     #[test]
     fn clear_temporary_big_maps_removes_total_bytes_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let temp1 = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         let temp2 = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
@@ -3205,7 +3206,7 @@ pub mod tests {
         use tezos_crypto_rs::hash::HashTrait;
         use tezos_smart_rollup_host::path::RefPath;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(tc_ctx, rk);
 
         // OperationCtx + ExecCtx fields are unread by the
@@ -3300,7 +3301,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_alloc_permanent_adds_33() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let _ = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         assert_eq!(
@@ -3311,7 +3312,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_alloc_temporary_is_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let _ = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         assert_eq!(ctx.interpret_context.lazy_storage_size_diff, 0.into());
@@ -3319,7 +3320,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_insert_permanent_adds_65_plus_value_size() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
@@ -3334,7 +3335,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_overwrite_permanent_adds_value_size_diff() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let small = TypedValue::String("hi".into());
@@ -3358,7 +3359,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_delete_permanent_subtracts_65_plus_prev_size() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
@@ -3377,7 +3378,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_copy_permanent_adds_33_plus_source_total() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let v1 = TypedValue::String("a".into());
@@ -3399,7 +3400,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_copy_promotes_temp_to_perm_adds_33_plus_total() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         // Create a temporary big-map and fill it — no accumulator activity
         // for the alloc nor the updates (the id is in the temp range).
@@ -3433,7 +3434,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_copy_temporary_is_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let src = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.interpret_context.lazy_storage_size_diff = 0.into();
@@ -3446,7 +3447,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_remove_permanent_subtracts_33_plus_total() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
@@ -3466,7 +3467,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_update_on_temporary_skipped() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         ctx.big_map_update(
@@ -3483,7 +3484,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_clear_temporaries_does_not_touch_accumulator() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let perm = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         ctx.big_map_update(
@@ -3503,7 +3504,7 @@ pub mod tests {
 
     #[test]
     fn interpret_context_take_resets_to_zero() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         make_default_ctx!(ctx, rk);
         let _ = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let first = ctx.interpret_context.take_lazy_storage_size_diff();
@@ -3524,7 +3525,7 @@ pub mod tests {
         const COUNTER_PATH: RefPath =
             RefPath::assert_from(b"/tez/tez_accounts/address_registry/counter");
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         // An unseeded registry has no counter: the read errors rather than
         // seeding on demand.
         assert!(super::read_address_counter(rk.host_mut()).is_err());
@@ -3556,7 +3557,7 @@ pub mod tests {
         use super::mock::MockCtx;
         use crate::test_utils::MockRegistry;
         use tezosx_journal::{CracId, TezosXJournal};
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut journal = TezosXJournal::new(
             CracId::new(1, 0),
             OperationHash::default(),

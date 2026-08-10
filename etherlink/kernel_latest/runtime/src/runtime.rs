@@ -11,7 +11,7 @@ use std::{
 };
 
 use crate::extensions::WithGas;
-use tezos_evm_logging::{tracing::instrument, Level};
+use tezos_evm_logging::tracing::instrument;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
@@ -30,10 +30,6 @@ use tezos_smart_rollup_keyspace::{
     Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name,
 };
 use tezos_smart_rollup_mock::MockHost;
-
-// Set by the node, contains the verbosity for the logs. Key inside the `/base`
-// keyspace, resolving to `/base/logging_verbosity`.
-const VERBOSITY_KEY: Key = Key::from_static(b"/logging_verbosity");
 
 // This type has two interesting parts:
 // 1. Host: BorrowMut<R> + Borrow<R>
@@ -275,13 +271,6 @@ impl<R: WasmHost, Host: BorrowMut<R> + Borrow<R>> WasmHost for KernelHost<R, Hos
         // This function is never used by the kernel. Be aware that if you need to use it, you also
         // need to modify the WASM Runtime.
         unimplemented!()
-    }
-}
-
-pub fn read_logs_verbosity(base: &impl KeySpace) -> Level {
-    match base.get_prefix_exact::<1>(&VERBOSITY_KEY) {
-        Some([value]) => Level::try_from(value).unwrap_or(Level::default()),
-        None => Level::default(),
     }
 }
 

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "tezos-runtime-keyspaces-latest"
+version = "0.1.0"
+edition = "2021"
+
+# Leaf crate on purpose: it holds the storage handle the runtime traits speak
+# in, so `tezosx-interfaces` can name that handle without depending on the
+# concrete `KernelHost` (and, through it, on `tezos-smart-rollup-mock`).
+# Keep the dependency list minimal — anything heavier belongs in
+# `tezos-evm-runtime`, which layers `KernelHost` on top of this. In particular
+# the host wrappers (`SafeStorage`, `Snapshot`) live there, not here, so this
+# crate needs nothing from `tezos-smart-rollup-host`.
+[dependencies]
+tezos-smart-rollup-keyspace.workspace = true
+tezos-evm-logging.workspace = true
+
+[dev-dependencies]
+
+[features]
+default = []

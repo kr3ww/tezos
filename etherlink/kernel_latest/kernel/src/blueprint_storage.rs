@@ -977,6 +977,7 @@ pub fn clear_all_blueprints(base: &mut impl KeySpace) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;
@@ -1008,7 +1009,7 @@ mod tests {
     }
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let delayed_inbox =
             DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
@@ -1191,7 +1192,7 @@ mod tests {
     // back proves both halves resolve to the same durable location.
     #[test]
     fn store_current_block_header_resolves_to_absolute_path() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_header = BlockHeader {
             blueprint_header: BlueprintHeader {
                 number: 7.into(),
@@ -1223,7 +1224,7 @@ mod tests {
     // historical durable locations.
     #[test]
     fn store_sequencer_blueprint_resolves_to_absolute_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let number = U256::from(3);
         let chunk_index = 2u16;
         let nb_chunks = 5u16;

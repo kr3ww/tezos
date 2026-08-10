@@ -748,7 +748,7 @@ mod test {
         public_key::PublicKey,
     };
     use tezos_data_encoding::enc::BinWriter;
-    use tezos_evm_runtime::runtime_keyspaces::{MockRuntimeKeyspaces, RuntimeKeyspaces};
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_smart_rollup_host::storage::StorageV1;
     use tezosx_interfaces::RuntimeId;
     use tezosx_interfaces::{AliasInfo, Registry as RegistryTrait};
@@ -1218,7 +1218,7 @@ mod test {
 
     #[test]
     fn test_simple_transfer() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         let caller =
@@ -1298,7 +1298,7 @@ mod test {
 
     #[test]
     fn test_tezosx_simple_transfer_to_mapped_address() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut block_constants = BlockConstants::test_block_with_no_fees();
         block_constants.tezos_experimental_features = true;
 
@@ -1363,7 +1363,7 @@ mod test {
 
     #[test]
     fn test_tezosx_transfer_gateway_to_implicit_address() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut block_constants = BlockConstants::test_block_with_no_fees();
         block_constants.tezos_experimental_features = true;
 
@@ -1473,7 +1473,7 @@ mod test {
 
     #[test]
     fn test_contract_call_sload_sstore() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_fees();
 
         let caller =
@@ -1587,7 +1587,7 @@ mod test {
         let callee_bytecode = Bytecode::new_raw(Bytes::from_hex("00").unwrap());
 
         let run_with_journal_depth = |seed_depth: Option<u32>| -> U256 {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let block_constants = BlockConstants::test_block_with_no_fees();
             let caller =
                 Address::from_hex("1111111111111111111111111111111111111111").unwrap();
@@ -1718,7 +1718,7 @@ mod test {
         let callee_bytecode = Bytecode::new_raw(Bytes::from_hex("00").unwrap());
 
         let run_with_credit = |credit: Option<(Address, U256)>| -> Vec<Vec<u8>> {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let block_constants = BlockConstants::test_block_with_no_fees();
             let caller =
                 Address::from_hex("1111111111111111111111111111111111111111").unwrap();
@@ -1829,7 +1829,7 @@ mod test {
 
     #[test]
     fn test_contract_deployment() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_fees();
 
         let caller =
@@ -1914,7 +1914,7 @@ mod test {
 
     #[test]
     fn test_withdrawal_contract() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -1994,7 +1994,7 @@ mod test {
 
     #[test]
     fn test_call_update_sequencer_key() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -2127,7 +2127,7 @@ mod test {
 
     #[test]
     fn test_call_update_sequencer_key_invalid_point() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -2207,7 +2207,7 @@ mod test {
 
     #[test]
     fn test_call_mint_erc20() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_fees();
 
         let caller =
@@ -2297,7 +2297,7 @@ mod test {
     /// Test the revert behavior of the precompile state changes.
     #[test]
     fn test_revert_precompile_state_changes() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
         let deploy_call_and_revert_bytecode =
             Bytes::from_hex(CALL_AND_REVERT_INIT_CODE).unwrap();
@@ -2446,7 +2446,7 @@ mod test {
 
     #[test]
     fn test_revert_delete_created_bytecode() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
         let deploy_create_and_revert_bytecode = Bytes::from_hex("0x6080604052348015600e575f5ffd5b506102b38061001c5f395ff3fe608060405234801561000f575f5ffd5b5060043610610029575f3560e01c80634f8c2d0e1461002d575b5f5ffd5b610047600480360381019061004291906101de565b610049565b005b5f815f523660a05ff09050806040517f9f8aa6e50000000000000000000000000000000000000000000000000000000081526004016100889190610264565b60405180910390fd5b5f604051905090565b5f5ffd5b5f5ffd5b5f5ffd5b5f5ffd5b5f601f19601f8301169050919050565b7f4e487b71000000000000000000000000000000000000000000000000000000005f52604160045260245ffd5b6100f0826100aa565b810181811067ffffffffffffffff8211171561010f5761010e6100ba565b5b80604052505050565b5f610121610091565b905061012d82826100e7565b919050565b5f67ffffffffffffffff82111561014c5761014b6100ba565b5b610155826100aa565b9050602081019050919050565b828183375f83830152505050565b5f61018261017d84610132565b610118565b90508281526020810184848401111561019e5761019d6100a6565b5b6101a9848285610162565b509392505050565b5f82601f8301126101c5576101c46100a2565b5b81356101d5848260208601610170565b91505092915050565b5f602082840312156101f3576101f261009a565b5b5f82013567ffffffffffffffff8111156102105761020f61009e565b5b61021c848285016101b1565b91505092915050565b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f61024e82610225565b9050919050565b61025e81610244565b82525050565b5f6020820190506102775f830184610255565b9291505056fea264697066735822122053059908becc543c4f8d8f401652f4888f3e356e7d1c6567a4f53fcdf0ea6ea364736f6c634300081e0033").unwrap();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -2534,7 +2534,7 @@ mod test {
 
     #[test]
     fn test_store_and_claim_fa_deposit_wrong_id() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -2604,7 +2604,7 @@ mod test {
 
     #[test]
     fn test_empty_authorization_list_are_prohibited() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         let caller =
@@ -2664,7 +2664,7 @@ mod test {
 
     #[test]
     fn deposit_and_claim_fa_with_empty_proxy() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
         let proxy = Address::from(&[1u8; 20]);
@@ -2759,7 +2759,7 @@ mod test {
     // reverted zero balance must delete the node rather than persist a zero.
     #[test]
     fn test_reverted_fresh_ticket_balance_add_leaves_no_orphan_node() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
@@ -2924,9 +2924,7 @@ mod test {
         use tezos_crypto_rs::hash::ContractKt1Hash;
         use tezos_ethereum::block::BlockConstants;
         use tezos_evm_runtime::runtime::MockKernelHost;
-        use tezos_evm_runtime::runtime_keyspaces::{
-            MockRuntimeKeyspaces, RuntimeKeyspaces,
-        };
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
         use tezos_protocol::contract::Contract;
         use tezos_smart_rollup_encoding::michelson::{
             ticket::FA2_1Ticket, MichelsonOption, MichelsonPair,
@@ -3196,7 +3194,7 @@ mod test {
 
         #[test]
         fn fa_bridge_precompile_fails_due_to_low_gas_limit() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             // Cover basic costs
@@ -3226,7 +3224,7 @@ mod test {
 
         #[test]
         fn fa_bridge_precompile_fails_due_to_static_call() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3266,7 +3264,7 @@ mod test {
 
         #[test]
         fn fa_bridge_precompile_fails_due_to_delegate_call() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3306,7 +3304,7 @@ mod test {
 
         #[test]
         fn fa_bridge_precompile_succeeds_without_l2_proxy_contract() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let ticket_owner = Address::from([1; 20]);
@@ -3347,7 +3345,7 @@ mod test {
 
         #[test]
         fn fa_bridge_precompile_cannot_call_itself() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3482,7 +3480,7 @@ mod test {
 
         #[test]
         fn fa_deposit_reached_wrapper_contract() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3548,7 +3546,7 @@ mod test {
 
         #[test]
         fn fa_deposit_proxy_state_reverted_if_ticket_balance_overflows() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3598,7 +3596,7 @@ mod test {
 
         #[test]
         fn fa_deposit_refused_non_compatible_interface() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3638,7 +3636,7 @@ mod test {
 
         #[test]
         fn fa_withdrawal_executed_via_l2_proxy_contract() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3752,7 +3750,7 @@ mod test {
 
         #[test]
         fn fa_withdrawal_fails_due_to_insufficient_balance() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
             let caller = Address::from([1; 20]);
@@ -3816,9 +3814,7 @@ mod test {
             primitives::{hex::FromHex, Address, Bytes, U256},
         };
         use tezos_ethereum::block::BlockConstants;
-        use tezos_evm_runtime::runtime_keyspaces::{
-            MockRuntimeKeyspaces, RuntimeKeyspaces,
-        };
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
         use tezosx_journal::TezosXJournal;
 
         use crate::{
@@ -3962,7 +3958,7 @@ mod test {
         /// DELEGATECALL/CALLCODE exclusively.
         #[test]
         fn runtime_gateway_rejects_delegate_call_on_call_michelson() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let delegate_caller = deploy(&mut rk, caller, DELEGATE_CALLER_BYTECODE);
@@ -3987,7 +3983,7 @@ mod test {
         /// even view selectors, before any per-selector dispatch.
         #[test]
         fn runtime_gateway_rejects_delegate_call_on_call_michelson_view() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let delegate_caller = deploy(&mut rk, caller, DELEGATE_CALLER_BYTECODE);
@@ -4016,7 +4012,7 @@ mod test {
         /// state-mutating effects forbidden under STATICCALL.
         #[test]
         fn runtime_gateway_rejects_static_call_on_call_michelson() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let static_caller = deploy(&mut rk, caller, STATIC_CALLER_BYTECODE);
@@ -4044,7 +4040,7 @@ mod test {
         /// `burn_gateway_residual`. STATICCALL must revert.
         #[test]
         fn runtime_gateway_rejects_static_call_on_call_post() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let static_caller = deploy(&mut rk, caller, STATIC_CALLER_BYTECODE);
@@ -4075,7 +4071,7 @@ mod test {
         /// residual balance.
         #[test]
         fn runtime_gateway_allows_static_call_on_call_michelson_view() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let static_caller = deploy(&mut rk, caller, STATIC_CALLER_BYTECODE);
@@ -4100,7 +4096,7 @@ mod test {
         /// of `callMichelsonView`. STATICCALL must succeed.
         #[test]
         fn runtime_gateway_allows_static_call_on_call_get() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let static_caller = deploy(&mut rk, caller, STATIC_CALLER_BYTECODE);
@@ -4176,7 +4172,7 @@ mod test {
         /// between source and sender.
         #[test]
         fn call_michelson_view_forwards_transitive_source_not_immediate_sender() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]); // immediate sender
             let originator = Address::from([2u8; 20]); // transitive source
             fund(rk.host_mut(), caller);
@@ -4216,7 +4212,7 @@ mod test {
         /// selector, which shares the read-only forwarding path.
         #[test]
         fn generic_get_forwards_transitive_source_not_immediate_sender() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             let originator = Address::from([2u8; 20]);
             fund(rk.host_mut(), caller);
@@ -4268,7 +4264,7 @@ mod test {
         #[test]
         fn call_michelson_view_matches_call_get_payload_slope() {
             fn view_gas(input_len: usize) -> u64 {
-                let mut rk = RuntimeKeyspaces::default();
+                let mut rk = MockRuntimeKeyspaces::default();
                 let caller = Address::from([1u8; 20]);
                 fund(rk.host_mut(), caller);
                 let payload =
@@ -4294,7 +4290,7 @@ mod test {
             }
 
             fn get_gas(body_len: usize) -> u64 {
-                let mut rk = RuntimeKeyspaces::default();
+                let mut rk = MockRuntimeKeyspaces::default();
                 let caller = Address::from([1u8; 20]);
                 fund(rk.host_mut(), caller);
                 let payload = RuntimeGatewayCalls::call(callCall {
@@ -4366,7 +4362,7 @@ mod test {
             const ENTRYPOINT: &str = "foo";
 
             // Typed surface: callMichelson(destination, entrypoint, params).
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([1u8; 20]);
             fund(rk.host_mut(), caller);
             let typed = call_into(
@@ -4389,7 +4385,7 @@ mod test {
             let typed_target = cracsent_target_address(&typed);
 
             // Generic surface: call(POST) to the same contract+entrypoint.
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             fund(rk.host_mut(), caller);
             let generic = call_into(
                 &mut rk,
@@ -4443,9 +4439,7 @@ mod test {
         use rlp::Rlp;
         use tezos_ethereum::block::BlockConstants;
         use tezos_evm_runtime::runtime::MockKernelHost;
-        use tezos_evm_runtime::runtime_keyspaces::{
-            MockRuntimeKeyspaces, RuntimeKeyspaces,
-        };
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
         use tezos_indexable_storage::IndexableStorage;
         use tezos_smart_rollup_host::path::RefPath;
         use tezosx_interfaces::RuntimeId;
@@ -4591,7 +4585,7 @@ mod test {
         /// as its own child frame carrying the precompile's real output.
         #[test]
         fn nested_precompile_call_records_real_outcome() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([0x11; 20]);
             fund(rk.host_mut(), caller);
             let static_caller = deploy(&mut rk, caller);
@@ -4636,7 +4630,7 @@ mod test {
         /// a single top-level frame carrying the precompile's real output.
         #[test]
         fn top_level_precompile_call_records_real_outcome() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let caller = Address::from([0x11; 20]);
             fund(rk.host_mut(), caller);
 
@@ -4703,7 +4697,7 @@ mod test {
         };
         use rlp::Rlp;
         use tezos_ethereum::block::BlockConstants;
-        use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
         use tezos_indexable_storage::IndexableStorage;
         use tezos_smart_rollup_host::path::RefPath;
         use tezosx_interfaces::RuntimeId;
@@ -4763,7 +4757,7 @@ mod test {
 
         #[test]
         fn outer_frame_keeps_its_own_intrinsic_gas_across_crossing() {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let registry = Registry::new();
             let block_constants = BlockConstants::test_block_with_no_fees();
             let block = block_env(&block_constants).unwrap();
@@ -4912,7 +4906,7 @@ mod test {
 
     #[test]
     fn test_osaka_clz_is_enabled() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block_constants = BlockConstants::test_block_with_fees();
 
         let caller =
@@ -4993,7 +4987,7 @@ mod test {
     /// and that it points to the AliasForwarder implementation.
     #[test]
     fn test_alias_forwarder_proxy_is_correctly_deployed() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // Initialize all precompiles (including AliasForwarder)
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
@@ -5069,7 +5063,7 @@ mod test {
     /// Native — a natively signing account cannot become an alias.
     #[test]
     fn test_ensure_alias_refuses_native_tagged_address() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
         let native_address = "tz1NativeTagged";
@@ -5118,7 +5112,7 @@ mod test {
             alias_forwarder_delegation, alias_forwarder_delegation_code_hash,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
         let native_address = "tz1Branch2Forwarder";
@@ -5217,7 +5211,7 @@ mod test {
         use revm::state::{Account, AccountStatus};
         use revm::DatabaseCommit;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let block = BlockConstants::test_block_with_no_fees();
         let registry = Registry::new();
 
@@ -5257,7 +5251,7 @@ mod test {
     fn test_alias_materialization_dropped_on_outer_frame_revert() {
         use crate::precompiles::constants::alias_forwarder_delegation_code_hash;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         init_precompile_bytecodes(rk.host_mut(), true).unwrap();
 
         let native_address = "tz1OuterRevertForwarder";
@@ -5349,7 +5343,7 @@ mod test {
         use crate::journal::{CrossRuntimeCall, Journal};
         use tezosx_interfaces::{Origin, RuntimeId};
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let source = Address::from_slice(&[0xab; 20]);
 
         // Durable fallback classification: a distinct native address.
@@ -5433,7 +5427,7 @@ mod test {
         use tezos_smart_rollup_host::path::OwnedPath;
         use tezos_smart_rollup_host::storage::StorageV1;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let registry = Registry::new();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
@@ -5509,7 +5503,7 @@ mod test {
     /// native Tezos address when the alias is created.
     #[test]
     fn test_alias_forwarder_transfers_preexisting_balance() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut block_constants = BlockConstants::test_block_with_no_fees();
         block_constants.tezos_experimental_features = true;
 
@@ -5590,7 +5584,7 @@ mod test {
     /// to the associated Tezos account via the AliasForwarder contract.
     #[test]
     fn test_alias_forwarder_forwards_funds_after_creation() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut block_constants = BlockConstants::test_block_with_no_fees();
         block_constants.tezos_experimental_features = true;
 

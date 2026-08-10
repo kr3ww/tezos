@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::extensions::WithGas;
+use tezos_runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
@@ -26,6 +27,36 @@ pub struct SafeStorage<Runtime> {
     pub host: Runtime,
     /// Invariant: paths must not overlap (no path is a prefix of another)
     pub world_states: Vec<OwnedPath>,
+}
+
+/// Mint a [`RuntimeKeyspaces`] whose host half is a [`SafeStorage`] mirror.
+///
+/// An extension trait rather than an inherent method because
+/// [`RuntimeKeyspaces`] lives in `tezos-runtime-keyspaces`, which stays clear
+/// of [`SafeStorage`]; it is implemented for every handle and is not meant to
+/// be implemented elsewhere.
+pub trait ToSafeHost<Host, KS> {
+    /// Wrap the host in the failsafe mirror shadowing `world_states`, and lend
+    /// the same `/base` to the handle it returns.
+    ///
+    /// `world_states` must not overlap: no path may be a prefix of another,
+    /// and an already-mirrored host gets a second mirror stacked on top.
+    /// `/base` is never shadowed, so [`SafeStorage::promote`] and
+    /// [`SafeStorage::revert`] on the host half leave whatever was written
+    /// through [`RuntimeKeyspaces::base_mut`] in place.
+    fn to_safe_host(
+        &mut self,
+        world_states: Vec<OwnedPath>,
+    ) -> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS>;
+}
+
+impl<Host, KS> ToSafeHost<Host, KS> for RuntimeKeyspaces<Host, KS> {
+    fn to_safe_host(
+        &mut self,
+        world_states: Vec<OwnedPath>,
+    ) -> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS> {
+        self.map_host(|host| SafeStorage { host, world_states })
+    }
 }
 
 impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {

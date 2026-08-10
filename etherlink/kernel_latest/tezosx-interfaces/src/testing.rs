@@ -10,7 +10,7 @@
 //! a configurable mock with call tracking.
 
 use std::cell::{Cell, RefCell};
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_journal::TezosXJournal;
 

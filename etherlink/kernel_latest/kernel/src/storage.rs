@@ -1107,7 +1107,7 @@ pub fn read_delayed_transaction_bridge(base: &impl KeySpace) -> Option<ContractK
 mod tests {
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
@@ -1160,7 +1160,7 @@ mod tests {
     // resolved durable paths never moved.
     #[test]
     fn base_keyspace_readers_resolve_to_absolute_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let kt1 = tezos_crypto_rs::hash::ContractKt1Hash::from_base58_check(
             "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT",
         )
@@ -1250,7 +1250,7 @@ mod tests {
     // missing, would slip past the positive test but is caught here.
     #[test]
     fn base_keyspace_readers_on_empty_base_return_absent() {
-        let rk = RuntimeKeyspaces::default();
+        let rk = MockRuntimeKeyspaces::default();
 
         assert_eq!(super::read_admin(rk.base()), None);
         assert_eq!(super::read_kernel_governance(rk.base()), None);
@@ -1276,7 +1276,7 @@ mod tests {
     fn base_keyspace_scalar_writers_resolve_to_absolute_paths() {
         use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         super::store_l1_level(rk.base_mut(), 99).unwrap();
         assert_eq!(super::read_l1_level(rk.base()).unwrap(), 99);
@@ -1308,7 +1308,7 @@ mod tests {
     // the reader, and that disabling deletes the flag.
     #[test]
     fn base_keyspace_dal_writers_resolve_to_absolute_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         let enable_dal_path = RefPath::assert_from(b"/base/feature_flags/enable_dal");
         let dal_slots_path = RefPath::assert_from(b"/base/dal_slots");
@@ -1335,7 +1335,7 @@ mod tests {
     // proving the resolved durable paths never moved.
     #[test]
     fn base_keyspace_config_readers_resolve_to_absolute_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         rk.host_mut()
             .store_write_all(
@@ -1373,7 +1373,7 @@ mod tests {
     // wrong key, or defaulting to a "present" value, would be caught here.
     #[test]
     fn base_keyspace_config_readers_on_empty_base_use_defaults() {
-        let rk = RuntimeKeyspaces::default();
+        let rk = MockRuntimeKeyspaces::default();
 
         assert_eq!(super::delayed_inbox_timeout(rk.base()).unwrap(), 43200);
         assert_eq!(super::delayed_inbox_min_levels(rk.base()).unwrap(), 720);
@@ -1385,7 +1385,7 @@ mod tests {
     // `/base` keyspace and, when set, consumes it (keeping this run's events).
     #[test]
     fn clear_events_consumes_keep_flag_through_keyspace() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let keep_path = RefPath::assert_from(b"/base/keep_rollup_events");
 
         // Flag set at its historical absolute path: clear_events keeps the
@@ -1404,7 +1404,7 @@ mod tests {
     // each value still lands at its historical absolute path.
     #[test]
     fn base_keyspace_version_writers_resolve_to_absolute_paths() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // On a fresh base, versioning is not yet initialised.
         assert!(!rk.base().contains(&super::STORAGE_VERSION_KEY));
@@ -1443,7 +1443,7 @@ mod tests {
         use crate::simulation::SimulationResult;
         use tezos_ethereum::rlp_helpers::VersionedEncoding;
 
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // The simulation result is RLP-encoded with a leading version byte
         // (`VersionedEncoding`). The keyspace writer must store exactly those
@@ -1475,7 +1475,7 @@ mod tests {
     fn init_storage_versioning_reconciles_version_into_base() {
         // Fresh storage bootstraps to the current version.
         {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             crate::init_storage_versioning(&mut rk).unwrap();
             assert_eq!(
                 super::read_storage_version(rk.base()).unwrap(),
@@ -1485,7 +1485,7 @@ mod tests {
 
         // A version already under `/base` is left untouched.
         {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             rk.base_mut()
                 .set(&super::STORAGE_VERSION_KEY, 46u64.to_le_bytes())
                 .unwrap();
@@ -1500,7 +1500,7 @@ mod tests {
         // into `/base` (not bumped to the current version) and the legacy path
         // is cleared.
         {
-            let mut rk = RuntimeKeyspaces::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             rk.host_mut()
                 .store_write_all(
                     &super::LEGACY_STORAGE_VERSION_PATH,
@@ -1545,13 +1545,13 @@ mod tests {
 
     #[test]
     fn http_trace_flag_default_off() {
-        let rk = RuntimeKeyspaces::default();
+        let rk = MockRuntimeKeyspaces::default();
         assert!(!super::is_http_trace_enabled(rk.base()));
     }
 
     #[test]
     fn http_trace_flag_on_once_written() {
-        let mut rk = RuntimeKeyspaces::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         rk.base_mut()
             .set(&super::HTTP_TRACE_ENABLED_KEY, [1u8])
             .unwrap();
