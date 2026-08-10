@@ -574,7 +574,10 @@ let tc_p8_denounce_tick_slash () =
         p_db
         n_com
         (Cycle.of_int 5)
+        ~level:5
+        ~round:0
         (Double_attestation (n_com / 3))
+        ~is_self:false
         cycle
         sigma0
     with
@@ -585,7 +588,9 @@ let tc_p8_denounce_tick_slash () =
   Alcotest.(check int)
     "TC_P8 step1: pending slash pct=5000 (50 % at 0.01%)"
     5000
-    (match sigma1.stk_pending with (_, pct) :: _ -> Pct.to_int pct | [] -> -1) ;
+    (match sigma1.stk_pending with
+    | (_, (pct, _)) :: _ -> Pct.to_int pct
+    | [] -> -1) ;
   let sigma2 =
     match
       (* Stage B (2026-05-01): tick_baker_cycle_end takes snap pair; L W drop. *)
@@ -671,7 +676,10 @@ let tc_p9_cumulative_slash_cap () =
         p_db
         n_com
         (Cycle.of_int 5)
+        ~level:5
+        ~round:0
         (Double_attestation (n_com / 3))
+        ~is_self:false
         cycle
         sigma0
     with

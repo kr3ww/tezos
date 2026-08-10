@@ -48,7 +48,7 @@ let register_test ~title =
 (** Read the CLST token balance of [account] in mutez. *)
 let read_clst_balance b account =
   let* balance =
-    Plugin.Contract_services.clst_balance Block.rpc_ctxt b account
+    Plugin.Contract_services.stez_balance Block.rpc_ctxt b account
   in
   return
     (Option.value_f ~default:(fun () -> assert false) (Script_int.to_int64 balance))
@@ -56,7 +56,7 @@ let read_clst_balance b account =
 (** Read the CLST total token supply in mutez. *)
 let read_clst_supply b =
   let* supply =
-    Plugin.Contract_services.clst_total_supply Block.rpc_ctxt b
+    Plugin.Contract_services.stez_total_supply Block.rpc_ctxt b
   in
   return
     (Option.value_f ~default:(fun () -> assert false) (Script_int.to_int64 supply))
@@ -268,7 +268,13 @@ let () =
   let* b = Block.bake_until_n_cycle_end finalization_delay b in
   (* T4 Finalize *)
   let* tez_before = Context.Contract.balance (B b) account in
-  let* op = Op.clst_finalize ~fee:Tez.zero (B b) account in
+  let* op =
+    Op.clst_finalize_redeem
+      ~fee:Tez.zero
+      (B b)
+      ~sender:account
+      ~redeemer:(Context.Contract.pkh account)
+  in
   let* b = Block.bake ~operation:op b in
   let* tez_after = Context.Contract.balance (B b) account in
   (* Formal prediction: tez_after = tez_before + redeemed_amount *)
