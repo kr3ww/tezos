@@ -1529,6 +1529,14 @@ impl<'a, Host: StorageV1, KS> LazyStorage<'a> for TcCtx<'a, Host, KS> {
                     // order only matters on the lazy-migration path.)
                     let current = total_bytes(self.rk.host_mut(), id)?;
                     self.rk.host_mut().store_delete(&value_path)?;
+
+                    // `remove_key` reads `/keys` (32 bytes per key) and rewrites
+                    // it.
+                    let keys_path = keys_of_big_map(id)?;
+                    let keys_size =
+                        self.rk.host().store_value_size(&keys_path).unwrap_or(0) as u64;
+                    consume_storage_read_milligas(self.operation_gas, 1, keys_size)?;
+                    consume_storage_write_milligas(self.operation_gas, 1, keys_size)?;
                     BigMapKeys::remove_key(self.rk.host_mut(), id, &key_hashed)?;
 
                     let lazy_storage_size_diff = Zarith(
