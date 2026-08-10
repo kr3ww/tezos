@@ -110,7 +110,6 @@ pub struct TcCtx<'operation, Host: StorageV1, KS> {
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub interpret_context: InterpretContext,
-    pub next_temporary_id: &'operation mut BigMapId,
 }
 
 pub struct OperationCtx<'operation> {
@@ -1157,11 +1156,7 @@ fn remove_big_map<Host: StorageV1>(
 /// This function also reset the next temporary id to minus one
 pub fn clear_temporary_big_maps<Host: StorageV1>(
     host: &mut Host,
-    next_temp_id: &mut BigMapId,
 ) -> Result<(), LazyStorageError> {
-    while next_temp_id.dec() {
-        remove_big_map(host, None, next_temp_id)?;
-    }
     Ok(())
 }
 
@@ -1764,7 +1759,6 @@ pub mod tests {
                 operation_gas: &mut operation_gas,
                 big_map_diff: BTreeMap::new(),
                 interpret_context: $crate::mir_ctx::InterpretContext::new(),
-                next_temporary_id: &mut BigMapId { value: (-1).into() },
             };
         };
     }
@@ -3128,7 +3122,7 @@ pub mod tests {
         assert!(ctx.rk.host().store_has(&path1).unwrap().is_some());
         assert!(ctx.rk.host().store_has(&path2).unwrap().is_some());
 
-        clear_temporary_big_maps(ctx.rk.host_mut(), ctx.next_temporary_id).unwrap();
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
 
         assert!(ctx.rk.host().store_has(&path1).unwrap().is_none());
         assert!(ctx.rk.host().store_has(&path2).unwrap().is_none());
@@ -3494,7 +3488,7 @@ pub mod tests {
         .unwrap();
         let _ = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         let before_clear = ctx.interpret_context.lazy_storage_size_diff.clone();
-        clear_temporary_big_maps(ctx.rk.host_mut(), ctx.next_temporary_id).unwrap();
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff, before_clear,
             "clear_temporary_big_maps must not touch the accumulator",

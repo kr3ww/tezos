@@ -12,7 +12,7 @@ use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
 use mir::{
-    ast::{big_map::BigMapId, BorrowedUnparseError, IntoMicheline, Micheline},
+    ast::{BorrowedUnparseError, IntoMicheline, Micheline},
     context::CtxTrait,
     gas::{Gas, OutOfGas},
     interpreter::{compute_contract_address, ContractInterpretError},
@@ -2765,7 +2765,6 @@ where
     } = validation_info;
     let mut first_failure: Option<usize> = None;
     let mut processed_ops = Vec::with_capacity(validated_operations.len());
-    let mut next_temporary_id = BigMapId { value: (-1).into() };
     for (index, validated_operation) in validated_operations.into_iter().enumerate() {
         log!(
             Debug,
@@ -2793,7 +2792,6 @@ where
                 &source_account,
                 &source_public_key,
                 validated_operation,
-                &mut next_temporary_id,
                 block_ctx,
                 nonce_counter,
             )?
@@ -2809,7 +2807,7 @@ where
     }
 
     // Clear all the temporaries big_map after the application of the batch
-    let cleared = clear_temporary_big_maps(rk.host_mut(), &mut next_temporary_id);
+    let cleared = clear_temporary_big_maps(rk.host_mut());
 
     if let Err(lazy_storage_err) = cleared {
         log!(
@@ -2849,7 +2847,6 @@ fn apply_operation<Host, KS>(
     source_account: &TezosImplicitAccount,
     source_public_key: &[u8],
     validated_operation: validate::ValidatedOperation,
-    next_temporary_id: &mut BigMapId,
     block_ctx: &BlockCtx,
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
@@ -2863,7 +2860,6 @@ where
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         interpret_context: InterpretContext::new(),
-        next_temporary_id,
     };
     let parser = Parser::new();
     // Block-cumulative internal-operation counter: the block's prior count
@@ -11520,7 +11516,6 @@ mod tests {
             operation_gas: &mut operation_gas,
             big_map_diff: std::collections::BTreeMap::new(),
             interpret_context: crate::mir_ctx::InterpretContext::new(),
-            next_temporary_id: &mut mir::ast::big_map::BigMapId { value: (-1).into() },
         };
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
@@ -11759,7 +11754,6 @@ mod tests {
             operation_gas: &mut operation_gas,
             big_map_diff: std::collections::BTreeMap::new(),
             interpret_context: crate::mir_ctx::InterpretContext::new(),
-            next_temporary_id: &mut mir::ast::big_map::BigMapId { value: (-1).into() },
         };
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
