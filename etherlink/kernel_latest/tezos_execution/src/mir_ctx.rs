@@ -3159,6 +3159,120 @@ pub mod tests {
         assert!(ctx.rk.host().store_has(&path2).unwrap().is_none());
     }
 
+    /// The temporary ID sequence is durable, so two contexts built over the same
+    /// host must not hand out the same ID.
+    #[test]
+    fn temporary_big_map_ids_are_distinct_across_contexts() {
+        let mut rk = RuntimeKeyspaces::default();
+        let outer = {
+            make_default_ctx!(ctx, rk);
+            ctx.big_map_new(&Type::Int, &Type::String, true).unwrap()
+        };
+        let inner = {
+            make_default_ctx!(ctx, rk);
+            ctx.big_map_new(&Type::Int, &Type::String, true).unwrap()
+        };
+        assert!(outer.is_temporary() && inner.is_temporary());
+        assert_ne!(
+            outer, inner,
+            "a second context must continue the durable temporary ID \
+             sequence, not restart it"
+        );
+        let mut ctx_rk = rk;
+        make_default_ctx!(ctx, ctx_rk);
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
+        for id in [&outer, &inner] {
+            assert!(
+                ctx.rk
+                    .host()
+                    .store_has(&big_map_path(id).unwrap())
+                    .unwrap()
+                    .is_none(),
+                "clear must remove {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn clear_temporary_big_maps_without_counter_is_a_no_op() {
+        let mut rk = RuntimeKeyspaces::default();
+        make_default_ctx!(ctx, rk);
+        let path = next_temp_id_path().unwrap();
+        assert!(ctx.rk.host().store_has(&path).unwrap().is_none());
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
+        assert!(ctx.rk.host().store_has(&path).unwrap().is_none());
+    }
+
+    #[test]
+    fn clear_temporary_big_maps_resets_the_counter_and_spares_permanent_maps() {
+        let mut rk = RuntimeKeyspaces::default();
+        make_default_ctx!(ctx, rk);
+        let permanent = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
+        ctx.big_map_update(
+            &permanent,
+            TypedValue::int(1),
+            Some(TypedValue::String("keep".into())),
+        )
+        .unwrap();
+        let temp = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
+        let counter_path = next_temp_id_path().unwrap();
+        assert!(ctx.rk.host().store_has(&counter_path).unwrap().is_some());
+
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
+
+        assert!(
+            ctx.rk.host().store_has(&counter_path).unwrap().is_none(),
+            "the counter must be deleted so the next batch restarts at \
+             FIRST_TEMPORARY_BIG_MAP_ID"
+        );
+        assert!(ctx
+            .rk
+            .host()
+            .store_has(&big_map_path(&temp).unwrap())
+            .unwrap()
+            .is_none());
+        assert!(
+            ctx.rk
+                .host()
+                .store_has(&big_map_path(&permanent).unwrap())
+                .unwrap()
+                .is_some(),
+            "clearing the temporary IDs must not touch a permanent big map"
+        );
+        // A fresh context restarts the sequence from the seed.
+        assert_eq!(
+            ctx.big_map_new(&Type::Int, &Type::String, true).unwrap(),
+            BigMapId::from(FIRST_TEMPORARY_BIG_MAP_ID)
+        );
+    }
+
+    #[test]
+    fn clear_temporary_big_maps_removes_values_absent_from_keys() {
+        let mut rk = RuntimeKeyspaces::default();
+        make_default_ctx!(ctx, rk);
+        let temp = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
+        ctx.big_map_update(
+            &temp,
+            TypedValue::int(1),
+            Some(TypedValue::String("listed".into())),
+        )
+        .unwrap();
+        // Strand the node: drop `/keys` while the value node stays.
+        let keys_path = keys_of_big_map(&temp).unwrap();
+        ctx.rk.host_mut().store_delete(&keys_path).unwrap();
+
+        clear_temporary_big_maps(ctx.rk.host_mut()).unwrap();
+
+        assert!(
+            ctx.rk
+                .host()
+                .store_has(&big_map_path(&temp).unwrap())
+                .unwrap()
+                .is_none(),
+            "the whole subtree must go, including nodes /keys never listed"
+        );
+    }
+
     /// The TezosX gateway exposes three synthetic views today:
     /// `staticcall_evm`, `originOf`, and `resolveAddress`. This test
     /// pins the enumeration (names and types) so off-chain consumers
