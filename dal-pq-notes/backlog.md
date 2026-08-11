@@ -130,6 +130,10 @@ it or explicitly deciding against it.
 
 ## Tracked elsewhere (not duplicated here)
 
+- **Parallel (batched) gossip validation.** The batched / multi-domain
+  `Message_validation.validate_batch` path has its own backlog:
+  [backlog-parallel-validation.md](backlog-parallel-validation.md) (exceptions
+  escaping the batch, and the absent unit test for it).
 - **Availability accounting — stake-weighted sum (done).** The verdict used to
   count a collision-aware **union of distinct topics** (`covered_count`), which
   [availability-accounting.md](availability-accounting.md) shows is **unsound** — a

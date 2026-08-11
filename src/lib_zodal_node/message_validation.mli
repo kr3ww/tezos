@@ -10,6 +10,10 @@
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
+val batch_validation_interval_ms : int
+
+val max_parallel_line_validation_tasks : int
+
 (** [validate cryptobox published ?message ~message_id ()] is the gossipsub
     validation verdict for a received ZODA message, against the publication
     bundle cached by {!Published_commitments} and keyed by the [message_id]'s
@@ -51,3 +55,18 @@ val validate :
   message_id:Types.Message_id.t ->
   unit ->
   [`Valid | `Invalid | `Unknown | `Outdated]
+
+(** [validate_batch] validates full Gossipsub messages. Merkle checks for lines
+    are spread across at most [max_parallel_line_validation_tasks] domains. *)
+val validate_batch :
+  Cryptobox.t ->
+  Published_commitments.t ->
+  attestation_lag:int ->
+  int32 ref ->
+  (Types.Peer.t
+  * Types.Topic.t
+  * Types.Message_id.t
+  * Types.Message.t
+  * Types.Peer.Set.t)
+  list ->
+  [`Valid | `Invalid | `Unknown | `Outdated] list

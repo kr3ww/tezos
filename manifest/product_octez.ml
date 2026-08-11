@@ -6107,6 +6107,7 @@ let octez_zodal_node_lib =
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
+        octez_bees;
         octez_stdlib_unix |> open_;
         octez_crypto_zodal;
         octez_crypto |> open_;

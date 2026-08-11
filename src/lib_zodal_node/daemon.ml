@@ -1306,6 +1306,10 @@ let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~attestation_lag
     Gossipsub.Worker.(
       make
         ~events_logging:(Gossipsub.Worker.Logging.event ~verbose:false)
+        ~batching_interval:
+          (Types.Span.of_float_s
+             (float_of_int Message_validation.batch_validation_interval_ms
+             /. 1000.))
         ~self
         rng
         limits
@@ -1320,15 +1324,14 @@ let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~attestation_lag
       finalized_ref
   in
   Gossipsub.Worker.Validate_message_hook.set validate ;
-  (* Also wire the batch hook: the worker uses it instead of the single hook when
-     run with batched message handling. Its default is permissive ([`Unknown] for
-     everything), which would silently bypass step-8 validation, so set it to the
-     same check applied per message. *)
-  Gossipsub.Worker.Validate_message_hook.set_batch (fun batch ->
-      List.map
-        (fun (_peer, _topic, message_id, message, _peers) ->
-          validate ~message ~message_id ())
-        batch) ;
+  (* Batch validation preserves the per-message verdict semantics while
+     dispatching line Merkle checks to the shared domain pool. *)
+  Gossipsub.Worker.Validate_message_hook.set_batch
+    (Message_validation.validate_batch
+       cryptobox
+       published
+       ~attestation_lag
+       finalized_ref) ;
   gs_worker
 
 (* Persist a message received over gossip (step 7c). Only messages that passed
