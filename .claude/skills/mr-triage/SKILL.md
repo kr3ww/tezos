@@ -107,9 +107,10 @@ Per-action display: after `✅ <action-id>`, if `result.before` is present, prin
 - `mrs_assign` → `before: {assignees, reviewers}` · undo: `mrs_assign(iid, assignees=before.assignees, reviewers=before.reviewers)`
 - `mrs_add_label` → `added: [...]` · undo: `mrs_remove_label(iid, labels=added)`
 - `mrs_remove_label` → `removed: [...]` · undo: `mrs_add_label(iid, labels=removed)`
-- `links_create kind=closes` / `links_remove` / `issues_edit_description` → `before.description` · undo: set the description back via the symmetric tool (`issues_edit_description(iid, description=before.description)` for issues; `mrs_add_comment` is not the right inverse for MR description — use the GitLab API directly or extend the MCP)
+- `mrs_update` → `before: {title, description}` · undo: `mrs_update(iid, title=before.title, description=before.description)`
+- `links_create kind=closes` / `links_remove` / `issues_edit_description` → `before.description` · undo: set the description back via the symmetric tool (`issues_edit_description(iid, description=before.description)` for issues; `mrs_update(iid, description=before.description)` for MR descriptions)
 
-Do not invent undo for tools that don't return `before` (e.g. `mrs_add_comment`, `mrs_reply_thread`, `issues_create`, `links_create kind=relates_to`) — for those, undo is to delete the resulting `note_id`/`iid` (`mrs_delete_note` for MR notes; no MCP wrapper for issue notes / issue deletion yet, so call those out as "manual undo: delete in GitLab UI" instead of fabricating a recipe).
+Do not invent undo for tools that don't return `before` (e.g. `mrs_add_comment`, `mrs_reply_thread`, `mrs_create`, `issues_create`, `links_create kind=relates_to`) — for those, undo is to delete/close the resulting `note_id`/`iid` (`mrs_delete_note` for MR notes; no MCP wrapper for issue notes / issue deletion / MR closing yet, so call those out as "manual undo: delete/close in GitLab UI" instead of fabricating a recipe).
 
 Never invoke the undo on the user's behalf without an explicit `undo <action-id>` instruction; the `before` payload is there to be *shown*, not auto-rolled-back.
 

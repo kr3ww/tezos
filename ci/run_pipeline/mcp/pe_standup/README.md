@@ -181,9 +181,10 @@ its result (the state observed immediately prior to the change). The
 `apply_actions` audit log at `<reports_dir>/applied/<date>.jsonl`
 captures the full result — so any apply call is undoable from the
 audit trail, and one-off calls return enough to undo by hand. Pure
-"add" tools (`mrs_add_comment`, `mrs_reply_thread`, `issues_create`,
-`issues_add_comment`, `links_create kind=relates_to`) skip `before`
-because their undo is to delete the created `note_id`/`iid`.
+"add" tools (`mrs_add_comment`, `mrs_reply_thread`, `mrs_create`,
+`issues_create`, `issues_add_comment`, `links_create kind=relates_to`)
+skip `before` because their undo is to delete/close the created
+`note_id`/`iid`.
 
 - `mrs_assign(iid, assignees=None, reviewers=None)` — idempotent;
   returns `before: {assignees, reviewers}`
@@ -197,6 +198,13 @@ because their undo is to delete the created `note_id`/`iid`.
   created_at}`; idempotent on 404 (already-deleted ⇒ noop)
 - `mrs_set_draft(iid, draft)` — toggle MR draft state via title prefix;
   idempotent; returns `before: {draft, title}`
+- `mrs_update(iid, title=None, description=None)` — edit an existing MR's
+  title and/or description; idempotent per field; returns
+  `before: {title, description}`
+- `mrs_create(source_branch, title, target_branch="master",
+  description="", labels=None, assignees=None, reviewers=None,
+  remove_source_branch=True, draft=False)` — open a new MR (not
+  idempotent); blocked while any allowlist is active
 - `issues_create(title, description, labels=None, assignees=None)` —
   blocked while any allowlist is active
 - `issues_edit_description(iid, description)` — replace issue

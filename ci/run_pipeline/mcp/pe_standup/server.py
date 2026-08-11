@@ -3351,6 +3351,116 @@ async def mrs_set_draft(iid: int, draft: bool) -> dict:
 
 
 @mcp.tool()
+async def mrs_update(
+    iid: int,
+    title: str | None = None,
+    description: str | None = None,
+) -> dict:
+    """Update an existing MR's title and/or description.
+
+    Pass `None` (default) for a field to leave it unchanged. Idempotent —
+    sends nothing (and reports `noop=True`) when the requested values
+    already match the current ones. Returns the previous title and
+    description in `before` so the caller can restore them on undo.
+
+    Editing assignees/reviewers, labels, or the draft flag is done with the
+    dedicated tools (`mrs_assign`, `mrs_add_label` / `mrs_remove_label`,
+    `mrs_set_draft`) rather than here. Note that replacing the title drops
+    any existing `Draft: ` prefix unless the new title keeps it; use
+    `mrs_set_draft` to toggle draft state."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        cur_title = mr.get("title") or ""
+        cur_desc = mr.get("description") or ""
+        before = {"title": cur_title, "description": cur_desc}
+        body: dict = {}
+        if title is not None and title != cur_title:
+            if not title.strip():
+                raise ValueError(f"Refusing to set an empty title on MR !{iid}")
+            body["title"] = title
+        if description is not None and description != cur_desc:
+            body["description"] = description
+        if not body:
+            return {
+                "ok": True,
+                "noop": True,
+                "before": before,
+                "web_url": mr.get("web_url"),
+            }
+        await _gitlab_write(
+            c, "PUT", f"/projects/{PROJECT_ID}/merge_requests/{iid}", json=body
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "updated": sorted(body.keys()),
+            "before": before,
+            "web_url": mr.get("web_url"),
+        }
+
+
+@mcp.tool()
+async def mrs_create(
+    source_branch: str,
+    title: str,
+    target_branch: str = "master",
+    description: str = "",
+    labels: list[str] | None = None,
+    assignees: list[str] | None = None,
+    reviewers: list[str] | None = None,
+    remove_source_branch: bool = True,
+    draft: bool = False,
+) -> dict:
+    """Create a new merge request from `source_branch` into `target_branch`.
+
+    Not idempotent — each call opens a new MR. Pass `draft=True` to open it
+    as a draft (applied via the `Draft: ` title prefix). Returns the new
+    MR's iid and web_url.
+
+    Blocked when either allowlist env (PE_STANDUP_ALLOWED_MR_IIDS /
+    PE_STANDUP_ALLOWED_ISSUE_IIDS) is set, because a not-yet-created MR
+    cannot be pre-checked against an iid allowlist."""
+    if _is_test_mode():
+        raise PermissionError(
+            "mrs_create blocked while a write allowlist is active "
+            "(PE_STANDUP_ALLOWED_MR_IIDS or PE_STANDUP_ALLOWED_ISSUE_IIDS)."
+        )
+    if not title.strip():
+        raise ValueError("Refusing to create an MR with an empty title")
+    mr_title = f"Draft: {title.lstrip()}" if draft else title
+    body: dict = {
+        "source_branch": source_branch,
+        "target_branch": target_branch,
+        "title": mr_title,
+        "description": description,
+        "remove_source_branch": remove_source_branch,
+    }
+    async with _new_client() as c:
+        if labels:
+            body["labels"] = ",".join(labels)
+        if assignees:
+            body["assignee_ids"] = [
+                await _resolve_user_id(c, u) for u in assignees
+            ]
+        if reviewers:
+            body["reviewer_ids"] = [
+                await _resolve_user_id(c, u) for u in reviewers
+            ]
+        r = await _gitlab_write(
+            c, "POST", f"/projects/{PROJECT_ID}/merge_requests", json=body
+        )
+        mr = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "iid": mr.get("iid"),
+            "title": mr.get("title"),
+            "web_url": mr.get("web_url"),
+        }
+
+
+@mcp.tool()
 async def issues_create(
     title: str,
     description: str = "",
