@@ -18,8 +18,10 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
-# Install Python dependencies
-RUN uv pip install --system "mcp[cli]>=1.0.0" "httpx>=0.27.0"
+# Install Python dependencies.
+# mcp is pinned <2: the 2.x SDK removed mcp.server.fastmcp, which
+# server.py imports.
+RUN uv pip install --system "mcp[cli]>=1.0.0,<2" "httpx>=0.27.0"
 
 # Copy MCP server
 COPY ci/run_pipeline/mcp/pe_standup/server.py .
