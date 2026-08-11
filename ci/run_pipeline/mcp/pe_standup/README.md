@@ -206,6 +206,16 @@ Independently callable, but the primary consumer is `apply_actions`.
 - `issues_search_open(query, labels=[])`
 - `mrs_search_open(query, labels=[])`
 - `links_audit()` — MR ↔ issue cross-reference asymmetries
+- `review_bundle(iid, max_diff_chars=60000)` — one-call review context:
+  metadata + approvals + unresolved human threads + pipeline/failed jobs
+  + linked issue + commit subjects + changed files + noise-filtered diff
+  + `ci_drift_hint`. Read-only; assembles context, does not review. Used
+  by the `mr-review` skill's fast path and the `morning-routine`
+  reviewer fan-out. **Cached:** reuses `cache.json` — state (approvals/
+  threads/pipeline) when `updated_at` matches (incl. entries written by
+  `report_daily`), diff + commits when the head `sha` is unchanged; a
+  warm re-review costs a single head-check call. The `cache` field in
+  the response reports `{state_hit, diff_hit}`.
 
 ## Scope rule
 
@@ -243,7 +253,7 @@ In `PE_STANDUP_REPORTS_DIR`:
 | `<date>.state.json` | `report_daily` | Per-MR stuck_count for delta-from-yesterday |
 | `<date>.pending_writes.json` | `report_daily` | Writable actions list, source-of-truth for `apply_actions` (TTL: 7 days) |
 | `metrics/<date>.json` | `report_daily` | Daily counts snapshot for history graphs |
-| `cache.json` | `report_daily` | Per-MR enrichment cache keyed on `updated_at` |
+| `cache.json` | `report_daily`, `review_bundle` | Per-MR enrichment cache keyed on `updated_at`; `review_bundle` adds a `review` blob (diff/commits keyed on head `sha`) |
 | `applied/<date>.jsonl` | `apply_actions` | One line per attempted write (success, fail, dry-run) |
 
 To force a full refetch: delete `cache.json`. GitLab usually bumps
@@ -251,3 +261,21 @@ To force a full refetch: delete `cache.json`. GitLab usually bumps
 stays correct in practice.
 
 All files are gitignored along with the rendered Markdown reports.
+
+## Call-reduction (caching layers)
+
+Three layers cut GitLab traffic; all are transparent and safe:
+
+1. **Per-MR enrichment cache** (`cache.json`, on disk) — `report_daily`
+   skips ~4–6 calls/MR when `updated_at` is unchanged; `review_bundle`
+   reuses the same state and adds `sha`-keyed diff/commit reuse.
+2. **ETag / conditional GETs** (in-memory, process lifetime) —
+   `_gitlab_get` stores each response's `ETag` and replays
+   `If-None-Match`; a `304` is served from memory and (on most
+   endpoints) doesn't count against rate quotas. Pure win where GitLab
+   supports it, no-op where it doesn't.
+3. **Team-discovery memo** (in-memory, 300 s TTL) — `_discover_team`'s
+   MR-list fetch runs once per routine session instead of once per tool
+   that needs the team.
+
+Layers 2 and 3 reset on process restart; layer 1 persists on disk.

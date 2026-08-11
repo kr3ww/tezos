@@ -36,6 +36,12 @@ DEFAULT_MIN_PARTICIPATION = 2
 DEFAULT_EXCLUDE = {"nomadic-margebot", "marge-bot"}
 DEFAULT_REVIEW_LAG_WINDOW_DAYS = 30
 
+# Process-lifetime memo for _discover_team, keyed on window_days.
+# value = (computed_at: datetime, team: list[dict]). TTL keeps a routine
+# session (many tool calls) to a single team-discovery fetch.
+_TEAM_CACHE: dict[int, tuple] = {}
+_TEAM_TTL = 300.0  # seconds
+
 STALE_DAYS = 14
 LONG_BEHIND_TARGET = 50  # commits-behind threshold for "rebase recommended"
 
@@ -255,19 +261,57 @@ def _max_retries() -> int:
         return 5
 
 
+# ── Conditional-request (ETag) cache ─────────────────────────────────
+# Process-lifetime cache of GET responses keyed on URL+params. When an
+# entry exists we send `If-None-Match`; a 304 reply (which doesn't count
+# against most GitLab quotas and ships no body) is served from here.
+# GitLab returns 200 + a fresh ETag where it doesn't support conditional
+# GETs, so this is a pure win — no behaviour change where unsupported.
+_ETAG_CACHE: dict[str, dict] = {}
+_ETAG_CACHE_MAX = 1000
+
+
+class _CachedResponse:
+    """Minimal stand-in for httpx.Response on a 304 hit: exposes the
+    subset callers use — `.json()` and `.headers.get(...)`."""
+
+    def __init__(self, payload, headers: dict):
+        self._payload = payload
+        self.headers = headers
+        self.status_code = 304
+
+    def json(self):
+        return self._payload
+
+
+def _etag_key(path: str, params: dict | None) -> str:
+    if not params:
+        return path
+    items = sorted((str(k), str(v)) for k, v in params.items())
+    return path + "?" + "&".join(f"{k}={v}" for k, v in items)
+
+
 async def _gitlab_get(
     client: httpx.AsyncClient, path: str, params: dict | None = None
-) -> httpx.Response:
-    """GET against the GitLab API with global rate limiting and
-    Retry-After-aware backoff on 429s and transient 5xx."""
+):
+    """GET against the GitLab API with global rate limiting,
+    Retry-After-aware backoff on 429s/transient 5xx, and ETag-based
+    conditional requests. Returns an httpx.Response on 200 or a
+    `_CachedResponse` on a 304 cache hit; both expose `.json()` and
+    `.headers`."""
     attempts = _max_retries()
     last_exc: Exception | None = None
+    key = _etag_key(path, params)
+    cached = _ETAG_CACHE.get(key)
     for attempt in range(attempts):
         await _rate_limiter.acquire()
+        headers = {"Private-Token": _token()}
+        if cached and cached.get("etag"):
+            headers["If-None-Match"] = cached["etag"]
         try:
             r = await client.get(
                 f"{GITLAB_API}{path}",
-                headers={"Private-Token": _token()},
+                headers=headers,
                 params=params or {},
                 timeout=_HTTP_TIMEOUT,
             )
@@ -275,6 +319,9 @@ async def _gitlab_get(
             last_exc = e
             await asyncio.sleep(min(2 ** attempt, 30))
             continue
+
+        if r.status_code == 304 and cached is not None:
+            return _CachedResponse(cached["json"], cached["headers"])
 
         if r.status_code == 429 or r.status_code in (502, 503, 504):
             retry_after = r.headers.get("Retry-After")
@@ -291,6 +338,16 @@ async def _gitlab_get(
             continue
 
         r.raise_for_status()
+        etag = r.headers.get("ETag") or r.headers.get("etag")
+        if etag:
+            if len(_ETAG_CACHE) >= _ETAG_CACHE_MAX:
+                _ETAG_CACHE.clear()
+            _ETAG_CACHE[key] = {
+                "etag": etag,
+                "json": r.json(),
+                # Preserve only the headers callers read off a cached hit.
+                "headers": {"x-next-page": r.headers.get("x-next-page", "")},
+            }
         return r
 
     if last_exc is not None:
@@ -479,7 +536,11 @@ def _closes_issue_from_description(mr: dict) -> dict | None:
 async def _discover_team(
     client: httpx.AsyncClient, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[dict]:
-    """Discover the PE team from MRs labelled platform-engineering."""
+    """Discover the PE team from MRs labelled platform-engineering.
+
+    Memoized per `window_days` for `_TEAM_TTL` seconds so the team-list
+    fetch happens once per routine session instead of once per tool that
+    needs the team (report_daily, mrs_list, links_audit, …)."""
     override = _team_override()
     if override:
         return [
@@ -490,6 +551,12 @@ async def _discover_team(
             }
             for u in override
         ]
+
+    cached = _TEAM_CACHE.get(window_days)
+    if cached is not None:
+        ts, team_cached = cached
+        if (_now() - ts).total_seconds() < _TEAM_TTL:
+            return team_cached
 
     since = (_now() - dt.timedelta(days=window_days)).isoformat()
     mrs = await _paginated(
@@ -521,6 +588,7 @@ async def _discover_team(
         team.append({"username": username, "role_counts": c, "source": "auto"})
 
     team.sort(key=lambda x: (-sum(x["role_counts"].values()), x["username"]))
+    _TEAM_CACHE[window_days] = (_now(), team)
     return team
 
 
@@ -2638,6 +2706,189 @@ async def links_audit() -> list[dict]:
         mrs_s = [m for m in mrs if _in_scope_mr(m, team_u)]
         wis_s = [w for w in wis if _in_scope_wi(w, team_u)]
         return await _links_audit(c, mrs_s, wis_s)
+
+
+# Files whose diff body is elided from the review bundle (review them in
+# GitLab if needed): lockfiles, vendored code, generated CI YAML.
+_REVIEW_NOISE_RE = re.compile(
+    r"(^|/)(package-lock\.json|Cargo\.lock|dune-project)$"
+    r"|\.opam$"
+    r"|^vendors/"
+    r"|^opam/"
+)
+_CI_OCAML_RE = re.compile(r"^ci/.*\.mli?$")
+_GENERATED_CI_YAML_RE = re.compile(r"^\.gitlab/ci/.*\.yml$")
+
+
+@mcp.tool()
+async def review_bundle(iid: int, max_diff_chars: int = 60000) -> dict:
+    """One-call review context for an MR. Read-only — assembles
+    everything a reviewer needs but does NOT produce the review.
+
+    Returns: metadata (title/author/draft/branches/labels/merge_status),
+    approval summary, unresolved **human** discussion threads, latest
+    pipeline + classified failed jobs, linked `Closes` issue, commit
+    subjects, the changed-file list, a noise-filtered diff (lockfiles,
+    vendored code and generated `.gitlab/ci/*.yml` bodies are elided),
+    and a `ci_drift_hint` flagging when `ci/**.ml` changed without the
+    matching generated YAML (or vice versa).
+
+    Caching: reuses `cache.json` to cut GitLab calls. State (approvals,
+    threads, pipeline) is reused when the MR's `updated_at` matches —
+    including entries written by `report_daily` minutes earlier. The diff
+    and commit list are reused when the head `sha` is unchanged. Only the
+    single `/merge_requests/:iid` head check is unavoidable per call.
+    Persists into a separate `review` blob so it never disturbs the
+    report's own cache-hit logic."""
+    cache = _load_cache()
+    entry = (cache.get("mrs") or {}).get(str(iid)) or {}
+    report_enriched = entry.get("enriched") or {}
+    report_ok = bool(report_enriched) and entry.get("updated_at") is not None
+    review_blob = entry.get("review") or {}
+
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        updated_at = mr.get("updated_at")
+        sha = mr.get("sha")
+
+        # State source (approvals/threads/pipeline): prefer the report's
+        # enriched entry, then a prior review blob — both gated on a
+        # matching updated_at. Otherwise fetch fresh.
+        state_src = None
+        if report_ok and entry.get("updated_at") == updated_at:
+            state_src = report_enriched
+        elif review_blob.get("updated_at") == updated_at:
+            state_src = review_blob
+        state_hit = state_src is not None
+
+        if state_src and "_approvals" in state_src:
+            appr = state_src["_approvals"]
+        else:
+            appr = _summarise_approvals(await _mr_approval_state(c, iid))
+        if state_src and "_unresolved_threads" in state_src:
+            threads = state_src["_unresolved_threads"]
+        else:
+            threads = await _mr_discussions(c, iid, only_unresolved=True)
+        if state_src and state_src.get("_pipeline"):
+            pipeline = state_src["_pipeline"]
+        else:
+            pipeline = await _mr_pipeline_status(c, mr, fetch_log_tails=False)
+
+        # Diff + commits keyed on head sha.
+        diff_hit = (
+            review_blob.get("sha") == sha
+            and "diffs" in review_blob
+            and "commits" in review_blob
+        )
+        if diff_hit:
+            diffs = review_blob["diffs"]
+            commits = review_blob["commits"]
+        else:
+            try:
+                commits = await _paginated(
+                    c, f"/projects/{PROJECT_ID}/merge_requests/{iid}/commits"
+                )
+            except httpx.HTTPError:
+                commits = []
+            try:
+                diffs = await _paginated(
+                    c, f"/projects/{PROJECT_ID}/merge_requests/{iid}/diffs"
+                )
+            except httpx.HTTPError:
+                changes = await _gitlab_json(
+                    c, f"/projects/{PROJECT_ID}/merge_requests/{iid}/changes"
+                )
+                diffs = changes.get("changes") or []
+        closes = _closes_issue_from_description(mr)
+
+    changed_files: list[str] = []
+    ci_ocaml_changed = False
+    generated_yaml_changed = False
+    parts: list[str] = []
+    budget = 0
+    truncated = False
+    for d in diffs:
+        path = d.get("new_path") or d.get("old_path") or "?"
+        changed_files.append(path)
+        if _CI_OCAML_RE.match(path):
+            ci_ocaml_changed = True
+        if _GENERATED_CI_YAML_RE.match(path):
+            generated_yaml_changed = True
+        body = d.get("diff") or ""
+        if _REVIEW_NOISE_RE.search(path) or _GENERATED_CI_YAML_RE.match(path):
+            parts.append(f"--- {path} ({len(body)} chars elided) ---")
+            continue
+        if budget + len(body) > max_diff_chars:
+            parts.append(f"--- {path} (elided: diff budget exceeded) ---")
+            truncated = True
+            continue
+        budget += len(body)
+        parts.append(f"--- {path} ---\n{body}")
+
+    ci_drift_hint = None
+    if ci_ocaml_changed and not generated_yaml_changed:
+        ci_drift_hint = (
+            "ci/ OCaml changed but no generated .gitlab/ci/*.yml in the diff "
+            "— was `make -C ci` run?"
+        )
+    elif generated_yaml_changed and not ci_ocaml_changed:
+        ci_drift_hint = (
+            "generated .gitlab/ci/*.yml changed but no ci/ OCaml source — "
+            "possible hand-edit of an auto-generated file."
+        )
+
+    # Persist a review blob (merged into the entry; never touches the
+    # report's top-level `updated_at`/`enriched`, so report_daily's
+    # cache-hit logic is unaffected).
+    if updated_at and sha:
+        e = cache.setdefault("mrs", {}).setdefault(str(iid), {})
+        e["review"] = {
+            "updated_at": updated_at,
+            "sha": sha,
+            "_approvals": appr,
+            "_unresolved_threads": threads,
+            "_pipeline": pipeline,
+            "diffs": diffs,
+            "commits": commits,
+        }
+        try:
+            _save_cache(cache)
+        except Exception:  # noqa: BLE001
+            pass
+
+    return {
+        "iid": iid,
+        "cache": {"state_hit": state_hit, "diff_hit": diff_hit},
+        "title": mr.get("title"),
+        "author": (mr.get("author") or {}).get("username"),
+        "draft": bool(mr.get("draft") or mr.get("work_in_progress")),
+        "web_url": mr.get("web_url"),
+        "source_branch": mr.get("source_branch"),
+        "target_branch": mr.get("target_branch"),
+        "labels": mr.get("labels") or [],
+        "merge_status": mr.get("detailed_merge_status") or mr.get("merge_status"),
+        "has_conflicts": bool(mr.get("has_conflicts")),
+        "diverged_commits_count": mr.get("diverged_commits_count"),
+        "approvals": appr,
+        "reviewers": [
+            (r or {}).get("username") for r in mr.get("reviewers") or []
+        ],
+        "assignees": [
+            (a or {}).get("username") for a in mr.get("assignees") or []
+        ],
+        "unresolved_thread_count": len(threads),
+        "unresolved_threads": threads,
+        "pipeline": pipeline,
+        "linked_issue": closes,
+        "commits": [
+            {"short_id": cm.get("short_id"), "title": cm.get("title")}
+            for cm in commits
+        ],
+        "changed_files": changed_files,
+        "ci_drift_hint": ci_drift_hint,
+        "diff": "\n".join(parts),
+        "diff_truncated": truncated,
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────
