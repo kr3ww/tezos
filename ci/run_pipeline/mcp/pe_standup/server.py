@@ -3135,22 +3135,81 @@ async def mrs_create_draft_note(
     body: str,
     *,
     in_reply_to_discussion_id: str | None = None,
+    path: str | None = None,
+    new_line: int | None = None,
+    old_line: int | None = None,
+    old_path: str | None = None,
 ) -> dict:
     """Create a draft note on an MR (GitLab "Start a review" flow).
 
     Draft notes are visible only to the author until published. Use
     `mrs_publish_draft_notes` to submit them all at once as a review.
 
-    To reply to an existing discussion thread as a draft, pass
-    `in_reply_to_discussion_id` (the `thread_id` from `mrs_discussions`).
-    Omit it for a new top-level draft comment.
+    Three shapes, mutually exclusive:
 
-    Returns the created draft note's id."""
+    - **Top-level draft** — pass just `body`.
+    - **Threaded reply draft** — pass `in_reply_to_discussion_id` (the
+      `thread_id` from `mrs_discussions`).
+    - **Line-anchored inline draft** — pass `path` plus `new_line`
+      (comment on the post-change / right side of the diff) and/or
+      `old_line` (pre-change / left side). For a pure rename also pass
+      `old_path`; otherwise `old_path` defaults to `path`. The diff SHAs
+      GitLab requires (`base_sha`, `head_sha`, `start_sha`) are read from
+      the MR's `diff_refs` automatically.
+
+    Returns the created draft note's id and, for inline notes, the
+    resolved `position`."""
     _check_mr_allowed(iid)
+    anchored = (
+        path is not None
+        or new_line is not None
+        or old_line is not None
+        or old_path is not None
+    )
+    if anchored and in_reply_to_discussion_id:
+        raise ValueError(
+            "in_reply_to_discussion_id cannot be combined with a line "
+            "position (a threaded reply is not line-anchored)"
+        )
+    if anchored and path is None:
+        raise ValueError(
+            "path is required to anchor a draft note to a line "
+            "(got new_line/old_line/old_path without path)"
+        )
+    if path is not None and new_line is None and old_line is None:
+        raise ValueError(
+            "an inline draft note needs new_line and/or old_line "
+            f"(anchoring on {path!r})"
+        )
     payload: dict = {"note": body}
     if in_reply_to_discussion_id:
         payload["in_reply_to_discussion_id"] = in_reply_to_discussion_id
     async with _new_client() as c:
+        position: dict | None = None
+        if path is not None:
+            mr = await _mr_full(c, iid)
+            refs = mr.get("diff_refs") or {}
+            missing = [
+                k for k in ("base_sha", "head_sha", "start_sha") if not refs.get(k)
+            ]
+            if missing:
+                raise ValueError(
+                    f"MR !{iid} has no {', '.join(missing)} in diff_refs; cannot "
+                    "anchor an inline note (is the MR open with a computed diff?)"
+                )
+            position = {
+                "position_type": "text",
+                "base_sha": refs["base_sha"],
+                "head_sha": refs["head_sha"],
+                "start_sha": refs["start_sha"],
+                "new_path": path,
+                "old_path": old_path or path,
+            }
+            if new_line is not None:
+                position["new_line"] = new_line
+            if old_line is not None:
+                position["old_line"] = old_line
+            payload["position"] = position
         r = await _gitlab_write(
             c,
             "POST",
@@ -3163,6 +3222,7 @@ async def mrs_create_draft_note(
             "noop": False,
             "draft_note_id": draft.get("id"),
             "in_reply_to_discussion_id": in_reply_to_discussion_id,
+            "position": position,
         }
 
 
@@ -3670,6 +3730,103 @@ async def issues_add_comment(iid: int, body: str) -> dict:
             "ok": True,
             "noop": False,
             "note_id": note.get("id"),
+        }
+
+
+@mcp.tool()
+async def issues_update(
+    iid: int,
+    title: str | None = None,
+    description: str | None = None,
+    add_labels: list[str] | None = None,
+    remove_labels: list[str] | None = None,
+    state_event: str | None = None,
+    assignees: list[str] | None = None,
+) -> dict:
+    """Modify an existing issue's fields in a single call.
+
+    Pass `None` (default) for a field to leave it unchanged:
+
+    - `title` / `description` — replace the text.
+    - `add_labels` / `remove_labels` — incremental label changes
+      (labels already present / already absent are skipped).
+    - `state_event` — `"close"` or `"reopen"` (checked against the
+      issue's current state).
+    - `assignees` — the full replacement set of assignee usernames; pass
+      `[]` to unassign everyone.
+
+    Idempotent — sends nothing (and reports `noop=True`) when the
+    requested values already match the current ones. Returns the previous
+    title, description, labels, state and assignees in `before` so the
+    caller can restore them on undo.
+
+    For a general description replacement `issues_edit_description` is a
+    focused alternative; label-only, state-only or assignee-only edits are
+    all expressible here too."""
+    _check_issue_allowed(iid)
+    if state_event is not None and state_event not in ("close", "reopen"):
+        raise ValueError(
+            f"invalid state_event: {state_event!r} (must be close|reopen)"
+        )
+    async with _new_client() as c:
+        issue = await _gitlab_json(c, f"/projects/{PROJECT_ID}/issues/{iid}")
+        cur_title = issue.get("title") or ""
+        cur_desc = issue.get("description") or ""
+        cur_labels = set(issue.get("labels") or [])
+        cur_state = issue.get("state") or ""  # "opened" | "closed"
+        cur_assignees = sorted(
+            (a or {}).get("username") for a in issue.get("assignees") or []
+        )
+        before = {
+            "title": cur_title,
+            "description": cur_desc,
+            "labels": sorted(cur_labels),
+            "state": cur_state,
+            "assignees": cur_assignees,
+        }
+        body: dict = {}
+        if title is not None and title != cur_title:
+            if not title.strip():
+                raise ValueError(
+                    f"Refusing to set an empty title on issue #{iid}"
+                )
+            body["title"] = title
+        if description is not None and description != cur_desc:
+            body["description"] = description
+        to_add = (set(add_labels) - cur_labels) if add_labels else set()
+        if to_add:
+            body["add_labels"] = ",".join(sorted(to_add))
+        to_remove = (cur_labels & set(remove_labels)) if remove_labels else set()
+        if to_remove:
+            body["remove_labels"] = ",".join(sorted(to_remove))
+        if state_event is not None:
+            is_open = cur_state == "opened"
+            want_open = state_event == "reopen"
+            if want_open != is_open:
+                body["state_event"] = state_event
+        new_assignees = cur_assignees
+        if assignees is not None:
+            new_assignees = sorted(set(assignees))
+            if new_assignees != cur_assignees:
+                body["assignee_ids"] = [
+                    await _resolve_user_id(c, u) for u in new_assignees
+                ]
+        if not body:
+            return {
+                "ok": True,
+                "noop": True,
+                "before": before,
+                "web_url": issue.get("web_url"),
+            }
+        await _gitlab_write(
+            c, "PUT", f"/projects/{PROJECT_ID}/issues/{iid}", json=body
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "updated": sorted(body.keys()),
+            "before": before,
+            "web_url": issue.get("web_url"),
         }
 
 

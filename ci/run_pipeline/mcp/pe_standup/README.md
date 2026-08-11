@@ -193,6 +193,12 @@ skip `before` because their undo is to delete/close the created
 - `mrs_add_comment(iid, body)` — POST a top-level note (not idempotent)
 - `mrs_reply_thread(iid, thread_id, body)` — POST a reply on an existing
   discussion thread; `thread_id` is from `mrs_discussions` (not idempotent)
+- `mrs_create_draft_note(iid, body, in_reply_to_discussion_id=None,
+  path=None, new_line=None, old_line=None, old_path=None)` — start-a-review
+  draft note (private until `mrs_publish_draft_notes`). Three shapes:
+  top-level (`body` only), threaded reply (`in_reply_to_discussion_id`), or
+  line-anchored inline (`path` + `new_line` and/or `old_line`; diff SHAs are
+  read from the MR's `diff_refs`). Not idempotent
 - `mrs_delete_note(iid, note_id)` — DELETE a note (top-level or thread
   reply); reads the note first and returns `before: {body, author,
   created_at}`; idempotent on 404 (already-deleted ⇒ noop)
@@ -209,6 +215,12 @@ skip `before` because their undo is to delete/close the created
   blocked while any allowlist is active
 - `issues_edit_description(iid, description)` — replace issue
   description; idempotent; returns `before: {description}`
+- `issues_update(iid, title=None, description=None, add_labels=None,
+  remove_labels=None, state_event=None, assignees=None)` — modify an
+  existing issue's title/description/labels/state/assignees in one call
+  (`state_event` is `close`|`reopen`; `assignees` is a full replacement set,
+  `[]` unassigns); idempotent per field; returns
+  `before: {title, description, labels, state, assignees}`
 - `issues_add_comment(iid, body)` — POST a note on an issue (not idempotent)
 - `links_create(mr_iid, issue_iid, kind)` — `kind="closes"` patches the
   MR description (returns `before: {description}`); `kind="relates_to"`
