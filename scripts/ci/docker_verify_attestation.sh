@@ -151,6 +151,32 @@ verify_attestation() {
     echo "    SBOM format: ${fmt}"
   done
 
+  # TEMP EXPERIMENT (do not merge): report what the SBOM actually contains,
+  # per SPDX document -- package/file counts, purl-type histogram, and the
+  # name@version of every non-apk package (i.e. what the scan-stage
+  # experiment adds beyond the runtime Alpine packages).
+  echo "    SBOM wrapper bytes: ${#SBOM}"
+  printf '%s' "${SBOM}" | jq -r '
+    [.. | objects | select(has("spdxVersion"))] as $docs
+    | "    SPDX documents: \($docs | length)",
+      ($docs[]
+       | "      doc \(.name // "?"): \((.packages // []) | length) packages, \((.files // []) | length) files"),
+      "    purl types:",
+      ($docs
+       | [ .[] | (.packages // [])[] | (.externalRefs // [])[]
+           | select(.referenceType == "purl") | .referenceLocator
+           | split("/")[0] ]
+       | group_by(.)[] | "      \(.[0]) x\(length)"),
+      "    non-apk packages (first 300):",
+      ($docs
+       | [ .[] | (.packages // [])[]
+           | select([(.externalRefs // [])[]
+                     | select(.referenceType == "purl"
+                              and (.referenceLocator | startswith("pkg:apk/")))]
+                    | length == 0)
+           | "      \(.name)@\(.versionInfo // "?")" ]
+       | unique | .[0:300] | .[])'
+
   echo "==> SLSA provenance and SBOM present and parseable on $1:$2"
 }
 
