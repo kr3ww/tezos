@@ -13,6 +13,12 @@ ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 
 FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} AS builder
+# TEMP EXPERIMENT (do not merge): ask BuildKit to run the SBOM scanner on
+# this intermediate stage too, not only on the exported variant rootfs. The
+# builder filesystem holds the full source tree (Cargo.lock files, *.opam)
+# and the opam switch, so this measures whether build-time OCaml/Rust
+# dependencies can be captured in .SBOM.AdditionalSPDXs.
+ARG BUILDKIT_SBOM_SCAN_STAGE=true
 
 
 # hadolint ignore=DL3006
