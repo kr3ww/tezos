@@ -199,9 +199,13 @@ skip `before` because their undo is to delete/close the created
   top-level (`body` only), threaded reply (`in_reply_to_discussion_id`), or
   line-anchored inline (`path` + `new_line` and/or `old_line`; diff SHAs are
   read from the MR's `diff_refs`). Not idempotent
-- `mrs_delete_note(iid, note_id)` — DELETE a note (top-level or thread
-  reply); reads the note first and returns `before: {body, author,
-  created_at}`; idempotent on 404 (already-deleted ⇒ noop)
+- `mrs_delete_note(iid, note_id)` — DELETE a note; handles both a
+  published note (top-level or thread reply) and an unpublished draft
+  note (created by `mrs_create_draft_note`, before publishing). Tries
+  the published-notes endpoint first, then falls back to `draft_notes`.
+  Reads the note first and returns `before` (with `kind` = `note` or
+  `draft_note`); `kind` is echoed at top level too. Idempotent — noop
+  when the id exists in neither place.
 - `mrs_set_draft(iid, draft)` — toggle MR draft state via title prefix;
   idempotent; returns `before: {draft, title}`
 - `mrs_update(iid, title=None, description=None)` — edit an existing MR's

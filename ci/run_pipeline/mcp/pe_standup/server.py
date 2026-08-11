@@ -3291,43 +3291,85 @@ async def mrs_resolve_thread(
 
 @mcp.tool()
 async def mrs_delete_note(iid: int, note_id: int) -> dict:
-    """Delete a note on an MR (top-level note or discussion reply).
+    """Delete a note on an MR — a published note or an unpublished draft.
 
-    Reads the note before deletion and returns its body in `before` so
-    the caller can recreate it via `mrs_add_comment` / `mrs_reply_thread`
-    if the delete was a mistake.
+    Tries the published-notes endpoint first (top-level note or discussion
+    reply). On a 404 there, falls back to the draft-notes endpoint so an
+    unpublished "start a review" draft (as created by
+    `mrs_create_draft_note` before `mrs_publish_draft_notes`) can be
+    discarded too.
 
-    Idempotent on a 404 — returns `noop=True` if the note is already
-    gone (no `before` data in that case). GitLab only allows deleting
-    your own non-system notes; a 403 is surfaced as a hard error."""
+    Reads the note before deletion and returns its body in `before` so the
+    caller can recreate it (`mrs_add_comment` / `mrs_reply_thread` for a
+    published note, `mrs_create_draft_note` for a draft) if the delete was
+    a mistake. `kind` reports which endpoint served the delete (`note` or
+    `draft_note`).
+
+    Idempotent — returns `noop=True` if the note exists in neither place.
+    GitLab only allows deleting your own non-system notes; a 403 is
+    surfaced as a hard error."""
     _check_mr_allowed(iid)
+    base = f"/projects/{PROJECT_ID}/merge_requests/{iid}"
     async with _new_client() as c:
+        # Published note first.
         try:
-            note = await _gitlab_json(
-                c, f"/projects/{PROJECT_ID}/merge_requests/{iid}/notes/{note_id}"
-            )
+            note = await _gitlab_json(c, f"{base}/notes/{note_id}")
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code != 404:
+                raise
+            note = None
+        if note is not None:
+            before = {
+                "kind": "note",
+                "body": note.get("body"),
+                "author": (note.get("author") or {}).get("username"),
+                "created_at": note.get("created_at"),
+            }
+            try:
+                await _gitlab_write(c, "DELETE", f"{base}/notes/{note_id}")
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 404:
+                    # Raced with another deleter — report the body we read.
+                    return {
+                        "ok": True,
+                        "noop": True,
+                        "note_id": note_id,
+                        "kind": "note",
+                        "before": before,
+                    }
+                raise
+            return {
+                "ok": True,
+                "noop": False,
+                "note_id": note_id,
+                "kind": "note",
+                "before": before,
+            }
+
+        # Fall back to an unpublished draft note (separate GitLab API;
+        # draft ids live in their own namespace, so a published-notes 404
+        # does not mean the id is gone).
+        try:
+            draft = await _gitlab_json(c, f"{base}/draft_notes/{note_id}")
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 return {"ok": True, "noop": True, "note_id": note_id}
             raise
         before = {
-            "body": note.get("body"),
-            "author": (note.get("author") or {}).get("username"),
-            "created_at": note.get("created_at"),
+            "kind": "draft_note",
+            "body": draft.get("note"),
+            "author_id": draft.get("author_id"),
+            "position": draft.get("position"),
         }
         try:
-            await _gitlab_write(
-                c,
-                "DELETE",
-                f"/projects/{PROJECT_ID}/merge_requests/{iid}/notes/{note_id}",
-            )
+            await _gitlab_write(c, "DELETE", f"{base}/draft_notes/{note_id}")
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                # Raced with another deleter — still report the body we read.
                 return {
                     "ok": True,
                     "noop": True,
                     "note_id": note_id,
+                    "kind": "draft_note",
                     "before": before,
                 }
             raise
@@ -3335,6 +3377,7 @@ async def mrs_delete_note(iid: int, note_id: int) -> dict:
             "ok": True,
             "noop": False,
             "note_id": note_id,
+            "kind": "draft_note",
             "before": before,
         }
 
