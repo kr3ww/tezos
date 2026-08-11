@@ -145,6 +145,66 @@ def _reports_dir() -> Path:
     return Path.cwd() / "reports" / "pe-standup"
 
 
+# ─── v2 write-tool safety rails ──────────────────────────────────────
+
+
+def _csv_int_env(name: str) -> set[int]:
+    raw = os.environ.get(name, "")
+    out: set[int] = set()
+    for tok in raw.split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        try:
+            out.add(int(tok))
+        except ValueError:
+            continue
+    return out
+
+
+def _allowed_mr_iids() -> set[int]:
+    """Restrict writes to these MR iids. Empty = no restriction."""
+    return _csv_int_env("PE_STANDUP_ALLOWED_MR_IIDS")
+
+
+def _allowed_issue_iids() -> set[int]:
+    """Restrict writes to these issue iids. Empty = no restriction."""
+    return _csv_int_env("PE_STANDUP_ALLOWED_ISSUE_IIDS")
+
+
+def _is_test_mode() -> bool:
+    """Any allowlist set → test mode. Used to block issues_create which
+    has no pre-existing iid to allowlist against."""
+    return bool(_allowed_mr_iids() or _allowed_issue_iids())
+
+
+def _check_mr_allowed(iid: int) -> None:
+    allowed = _allowed_mr_iids()
+    if allowed and iid not in allowed:
+        raise PermissionError(
+            f"MR !{iid} not in PE_STANDUP_ALLOWED_MR_IIDS={sorted(allowed)} "
+            "(write blocked by test-mode allowlist)"
+        )
+
+
+def _check_issue_allowed(iid: int) -> None:
+    allowed = _allowed_issue_iids()
+    if allowed and iid not in allowed:
+        raise PermissionError(
+            f"Issue #{iid} not in PE_STANDUP_ALLOWED_ISSUE_IIDS={sorted(allowed)} "
+            "(write blocked by test-mode allowlist)"
+        )
+
+
+def _apply_max() -> int:
+    raw = os.environ.get("PE_STANDUP_APPLY_MAX", "20")
+    try:
+        n = int(raw)
+        return n if n > 0 else 20
+    except ValueError:
+        return 20
+
+
 # ─────────────────────────────────────────────────────────────────────
 # GitLab HTTP helpers
 # ─────────────────────────────────────────────────────────────────────
@@ -270,6 +330,71 @@ async def _paginated(
 def _new_client() -> httpx.AsyncClient:
     """One client per `report_daily()` call. HTTP/2 + connection reuse."""
     return httpx.AsyncClient(http2=False, timeout=_HTTP_TIMEOUT)
+
+
+async def _gitlab_write(
+    client: httpx.AsyncClient,
+    method: str,
+    path: str,
+    *,
+    json: dict | None = None,
+) -> httpx.Response:
+    """POST/PUT/DELETE with conservative retry semantics.
+
+    Retries only on connection-level errors and 429 (rate limit). Never
+    retries on 5xx because the request may have been processed
+    server-side and a blind retry could double-write."""
+    attempts = _max_retries()
+    last_exc: Exception | None = None
+    for attempt in range(attempts):
+        await _rate_limiter.acquire()
+        try:
+            r = await client.request(
+                method,
+                f"{GITLAB_API}{path}",
+                headers={"Private-Token": _token()},
+                json=json,
+                timeout=_HTTP_TIMEOUT,
+            )
+        except (
+            httpx.ReadTimeout,
+            httpx.ConnectTimeout,
+            httpx.RemoteProtocolError,
+        ) as e:
+            last_exc = e
+            await asyncio.sleep(min(2 ** attempt, 30))
+            continue
+        if r.status_code == 429:
+            retry_after = r.headers.get("Retry-After")
+            try:
+                delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+            except ValueError:
+                delay = 5.0
+            await asyncio.sleep(min(delay, 60.0))
+            continue
+        r.raise_for_status()
+        return r
+    if last_exc is not None:
+        raise last_exc
+    raise httpx.HTTPError(
+        f"GitLab {method} {path} failed after {attempts} attempts."
+    )
+
+
+_USER_ID_CACHE: dict[str, int] = {}
+
+
+async def _resolve_user_id(client: httpx.AsyncClient, username: str) -> int:
+    """username → numeric GitLab user id. Cached for the process lifetime."""
+    if username in _USER_ID_CACHE:
+        return _USER_ID_CACHE[username]
+    r = await _gitlab_get(client, "/users", {"username": username})
+    matches = r.json() or []
+    if not matches:
+        raise ValueError(f"unknown GitLab user: {username!r}")
+    uid = int(matches[0]["id"])
+    _USER_ID_CACHE[username] = uid
+    return uid
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -823,6 +948,10 @@ def _metrics_path(date: dt.date) -> Path:
     return _reports_dir() / "metrics" / f"{date.isoformat()}.json"
 
 
+def _pending_writes_path(date: dt.date) -> Path:
+    return _reports_dir() / f"{date.isoformat()}.pending_writes.json"
+
+
 def _save_metrics(snapshot: dict) -> Path:
     p = _metrics_path(_now().date())
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -1007,6 +1136,50 @@ def _save_state(state: dict) -> Path:
     path = _state_path(_now().date())
     path.write_text(json.dumps(state, indent=2, default=str))
     return path
+
+
+def _save_pending_writes(actions: list[dict]) -> Path:
+    d = _reports_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    path = _pending_writes_path(_now().date())
+    payload = {
+        "generated_at": _now().isoformat(),
+        "actions": actions,
+    }
+    path.write_text(json.dumps(payload, indent=2, default=str))
+    return path
+
+
+def _audit_log_path(date: dt.date) -> Path:
+    return _reports_dir() / "applied" / f"{date.isoformat()}.jsonl"
+
+
+def _append_audit_log(record: dict) -> Path:
+    """Append a JSON-lines record of one apply attempt. Best-effort —
+    audit failures must not abort the apply batch."""
+    path = _audit_log_path(_now().date())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, default=str) + "\n"
+    with path.open("a", encoding="utf-8") as f:
+        f.write(line)
+    return path
+
+
+def _load_pending_writes(max_days_back: int = 7) -> tuple[list[dict], Path | None]:
+    """Load the most recent persisted pending_writes within `max_days_back` days.
+
+    Returns ([], None) if none found. The caller decides whether absence
+    is fatal."""
+    today = _now().date()
+    for back in range(max_days_back + 1):
+        path = _pending_writes_path(today - dt.timedelta(days=back))
+        if path.exists():
+            try:
+                data = json.loads(path.read_text())
+                return data.get("actions", []), path
+            except Exception:  # noqa: BLE001
+                continue
+    return [], None
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -1365,6 +1538,10 @@ async def _links_audit(
 
             results.append(
                 {
+                    "action_id": _action_id(
+                        "link", f"{mr['iid']}-{issue_iid}", kind
+                    ),
+                    "kind": "link_audit",
                     "mr_iid": mr["iid"],
                     "mr_title": mr.get("title"),
                     "mr_web_url": mr.get("web_url"),
@@ -1381,6 +1558,12 @@ async def _links_audit(
                         if kind == "closes"
                         else f"Add `/relate !{mr['iid']}` on issue #{issue_iid}."
                     ),
+                    "writable": True,
+                    "write_payload": {
+                        "mr_iid": mr["iid"],
+                        "issue_iid": issue_iid,
+                        "kind": kind,
+                    },
                 }
             )
     return results
@@ -1416,6 +1599,29 @@ def _truncate(s: str | None, n: int = 80) -> str:
 
 
 _MAX_REPLY_ACTIONS_PER_MR = 2
+
+
+# ─────────────────────────────────────────────────────────────────────
+# action_id contract — every emitted action carries a stable, shell-safe
+# id that the apply orchestrator (step 4) and skill use as a handle.
+# Format: <scope-kind>:<scope-id>:<verb>[:<discriminator>...]
+# Examples: mr:21942:fix_ci:build_compile, link:21942-8293:relate
+# ─────────────────────────────────────────────────────────────────────
+
+
+_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+
+
+def _slug(s: str | int | None) -> str:
+    if s is None:
+        return ""
+    return _SLUG_RE.sub("-", str(s).lower()).strip("-") or "x"
+
+
+def _action_id(scope_kind: str, scope_id: str | int, verb: str, *disc: str | int) -> str:
+    parts = [_slug(scope_kind), _slug(scope_id), _slug(verb)]
+    parts.extend(_slug(d) for d in disc if d not in (None, ""))
+    return ":".join(parts)
 
 
 def _author_actions(mr: dict) -> list[dict]:
@@ -1454,16 +1660,27 @@ def _author_actions(mr: dict) -> list[dict]:
                 f"{names}{more}. {sample['suggested_action']}"
             )
         out.append(
-            {"kind": "fix_ci", "mr_iid": iid, "category": category, "sentence": sentence}
+            {
+                "action_id": _action_id("mr", iid, "fix_ci", category),
+                "kind": "fix_ci",
+                "mr_iid": iid,
+                "category": category,
+                "sentence": sentence,
+                "writable": False,
+                "write_payload": None,
+            }
         )
 
     # ── Rebase ─────────────────────────────────────────────────────
     if rebase.get("suggested_action"):
         out.append(
             {
+                "action_id": _action_id("mr", iid, "rebase"),
                 "kind": "rebase",
                 "mr_iid": iid,
                 "sentence": f"!{iid} *{title}* — 🟡 {rebase['suggested_action']}",
+                "writable": False,
+                "write_payload": None,
             }
         )
 
@@ -1484,12 +1701,18 @@ def _author_actions(mr: dict) -> list[dict]:
         snippet = _truncate(last.get("body"), 100)
         out.append(
             {
+                "action_id": _action_id(
+                    "mr", iid, "reply_review", t.get("thread_id") or path
+                ),
                 "kind": "reply_review",
                 "mr_iid": iid,
+                "thread_id": t.get("thread_id"),
                 "sentence": (
                     f"!{iid} *{title}* — Reply to @{last['author']} on {path}: "
                     f"\"{snippet}\""
                 ),
+                "writable": False,
+                "write_payload": None,
             }
         )
 
@@ -1497,12 +1720,15 @@ def _author_actions(mr: dict) -> list[dict]:
         rest = len(reply_candidates) - _MAX_REPLY_ACTIONS_PER_MR
         out.append(
             {
+                "action_id": _action_id("mr", iid, "address_threads"),
                 "kind": "address_threads",
                 "mr_iid": iid,
                 "sentence": (
                     f"!{iid} *{title}* — {len(reply_candidates)} unresolved review "
                     f"threads total ({rest} more not listed above)."
                 ),
+                "writable": False,
+                "write_payload": None,
             }
         )
 
@@ -1512,12 +1738,15 @@ def _author_actions(mr: dict) -> list[dict]:
     ):
         out.append(
             {
+                "action_id": _action_id("mr", iid, "draft_stale"),
                 "kind": "draft_stale",
                 "mr_iid": iid,
                 "sentence": (
                     f"!{iid} *{title}* — Draft stale {mr.get('days_idle')}d. "
                     f"Decide: revive or close."
                 ),
+                "writable": False,
+                "write_payload": None,
             }
         )
 
@@ -1544,12 +1773,16 @@ def _reviewer_actions(mr: dict, member: str) -> list[dict]:
         d = mr.get("days_idle") or 0
         out.append(
             {
+                "action_id": _action_id("mr", iid, "review_owed", member),
                 "kind": "review_owed",
                 "mr_iid": iid,
+                "reviewer": member,
                 "sentence": (
                     f"!{iid} *{title}* (by @{(mr.get('author') or {}).get('username')}) "
                     f"— review owed, {d}d idle."
                 ),
+                "writable": False,
+                "write_payload": None,
             }
         )
 
@@ -1558,12 +1791,16 @@ def _reviewer_actions(mr: dict, member: str) -> list[dict]:
         if j["category"] in {"infra", "test_flake"}:
             out.append(
                 {
+                    "action_id": _action_id("mr", iid, "retry_job", j.get("name")),
                     "kind": "retry_job",
                     "mr_iid": iid,
+                    "job_name": j.get("name"),
                     "sentence": (
                         f"!{iid} *{title}* — Retry `{j['name']}` "
                         f"({j['category']}). {j['web_url']}"
                     ),
+                    "writable": False,
+                    "write_payload": None,
                 }
             )
 
@@ -1582,20 +1819,26 @@ def _work_item_actions(wi: dict, member: str) -> list[dict]:
     if prio in ("critical", "high") and days_idle > 30:
         out.append(
             {
+                "action_id": _action_id("wi", iid, "wi_status", member),
                 "kind": "wi_status",
                 "wi_iid": iid,
                 "sentence": (
                     f"#{iid} *{title}* — high-priority WI, no update {days_idle}d. "
                     f"Post status."
                 ),
+                "writable": False,
+                "write_payload": None,
             }
         )
     elif prio in ("critical", "high"):
         out.append(
             {
+                "action_id": _action_id("wi", iid, "wi_triage", member),
                 "kind": "wi_triage",
                 "wi_iid": iid,
                 "sentence": f"#{iid} *{title}* — high-priority WI assigned to you. Triage.",
+                "writable": False,
+                "write_payload": None,
             }
         )
     return out
@@ -1875,6 +2118,8 @@ def _ooo_handoffs(
             continue
         out.append(
             {
+                "action_id": _action_id("mr", mr["iid"], "ooo_handoff", candidate),
+                "kind": "ooo_handoff",
                 "mr_iid": mr["iid"],
                 "mr_title": _truncate(mr.get("title")),
                 "from": sorted(affected_ooo),
@@ -1884,6 +2129,12 @@ def _ooo_handoffs(
                     f"{', '.join('@' + u for u in sorted(affected_ooo))} OOO; "
                     f"reassign to @{candidate} (lightest review queue)."
                 ),
+                "writable": True,
+                "write_payload": {
+                    "mr_iid": mr["iid"],
+                    "remove_reviewers": sorted(affected_ooo),
+                    "add_reviewers": [candidate],
+                },
             }
         )
     return out
@@ -2159,10 +2410,12 @@ def _aggregate_per_member(
         )
         my_actions = [
             {
+                "action_id": a.get("action_id"),
                 "kind": a.get("kind"),
                 "mr_iid": a.get("mr_iid"),
                 "wi_iid": a.get("wi_iid"),
                 "sentence": a.get("sentence", ""),
+                "writable": a.get("writable", False),
             }
             for a in my_actions_raw
         ]
@@ -2473,6 +2726,496 @@ def _resolved_iids(today_mrs: list[dict], yesterday: dict) -> list[int]:
     return sorted(prev_iids - today_iids)
 
 
+# ─────────────────────────────────────────────────────────────────────
+# Write tools (v2). Each is a thin GitLab API wrapper. Apply-flow
+# dispatch by action_id lives in `apply_actions` (step 4).
+# Operator is responsible for granting `api` scope on PE_STANDUP_GITLAB_TOKEN;
+# write calls return 403 if scope is insufficient.
+# ─────────────────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+async def mrs_assign(
+    iid: int,
+    assignees: list[str] | None = None,
+    reviewers: list[str] | None = None,
+) -> dict:
+    """Set MR assignees and/or reviewers by username.
+
+    Idempotent — sends nothing when the requested set already matches.
+    Pass `None` (default) for a role to leave it unchanged; pass `[]` to
+    clear it explicitly."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        cur_a = sorted((a or {}).get("username") for a in mr.get("assignees") or [])
+        cur_r = sorted((r or {}).get("username") for r in mr.get("reviewers") or [])
+        body: dict = {}
+        new_a, new_r = cur_a, cur_r
+        if assignees is not None:
+            new_a = sorted(set(assignees))
+            if new_a != cur_a:
+                body["assignee_ids"] = [
+                    await _resolve_user_id(c, u) for u in new_a
+                ]
+        if reviewers is not None:
+            new_r = sorted(set(reviewers))
+            if new_r != cur_r:
+                body["reviewer_ids"] = [
+                    await _resolve_user_id(c, u) for u in new_r
+                ]
+        result = {
+            "ok": True,
+            "noop": not body,
+            "before": {"assignees": cur_a, "reviewers": cur_r},
+            "after": {"assignees": new_a, "reviewers": new_r},
+            "web_url": mr.get("web_url"),
+        }
+        if body:
+            await _gitlab_write(
+                c, "PUT", f"/projects/{PROJECT_ID}/merge_requests/{iid}", json=body
+            )
+        return result
+
+
+@mcp.tool()
+async def mrs_add_label(iid: int, labels: list[str]) -> dict:
+    """Add labels to an MR. Idempotent — labels already present are skipped."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        cur = set(mr.get("labels") or [])
+        new = cur | set(labels)
+        result = {
+            "ok": True,
+            "noop": new == cur,
+            "added": sorted(new - cur),
+            "labels": sorted(new),
+            "web_url": mr.get("web_url"),
+        }
+        if new != cur:
+            await _gitlab_write(
+                c,
+                "PUT",
+                f"/projects/{PROJECT_ID}/merge_requests/{iid}",
+                json={"add_labels": ",".join(sorted(new - cur))},
+            )
+        return result
+
+
+@mcp.tool()
+async def mrs_remove_label(iid: int, labels: list[str]) -> dict:
+    """Remove labels from an MR. Idempotent — labels not present are skipped."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        cur = set(mr.get("labels") or [])
+        to_remove = cur & set(labels)
+        result = {
+            "ok": True,
+            "noop": not to_remove,
+            "removed": sorted(to_remove),
+            "labels": sorted(cur - to_remove),
+            "web_url": mr.get("web_url"),
+        }
+        if to_remove:
+            await _gitlab_write(
+                c,
+                "PUT",
+                f"/projects/{PROJECT_ID}/merge_requests/{iid}",
+                json={"remove_labels": ",".join(sorted(to_remove))},
+            )
+        return result
+
+
+@mcp.tool()
+async def mrs_add_comment(iid: int, body: str) -> dict:
+    """Post a top-level note on an MR. Not idempotent — each call creates
+    a new note. Returns the created note's id."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        r = await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/notes",
+            json={"body": body},
+        )
+        note = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "note_id": note.get("id"),
+            "web_url": note.get("noteable_iid"),
+        }
+
+
+@mcp.tool()
+async def issues_create(
+    title: str,
+    description: str = "",
+    labels: list[str] | None = None,
+    assignees: list[str] | None = None,
+) -> dict:
+    """Create a new issue on the project. Not idempotent.
+
+    Blocked when either allowlist env (PE_STANDUP_ALLOWED_MR_IIDS /
+    PE_STANDUP_ALLOWED_ISSUE_IIDS) is set, because a not-yet-created
+    issue cannot be pre-checked against an iid allowlist."""
+    if _is_test_mode():
+        raise PermissionError(
+            "issues_create blocked while a write allowlist is active "
+            "(PE_STANDUP_ALLOWED_MR_IIDS or PE_STANDUP_ALLOWED_ISSUE_IIDS)."
+        )
+    body: dict = {"title": title, "description": description}
+    async with _new_client() as c:
+        if labels:
+            body["labels"] = ",".join(labels)
+        if assignees:
+            body["assignee_ids"] = [
+                await _resolve_user_id(c, u) for u in assignees
+            ]
+        r = await _gitlab_write(
+            c, "POST", f"/projects/{PROJECT_ID}/issues", json=body
+        )
+        issue = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "iid": issue.get("iid"),
+            "web_url": issue.get("web_url"),
+        }
+
+
+_DESC_CLOSES_RE = re.compile(
+    r"\b(?:closes|fixes|resolves)\s*#(\d+)\b", re.IGNORECASE
+)
+
+
+@mcp.tool()
+async def links_create(mr_iid: int, issue_iid: int, kind: str) -> dict:
+    """Create a formal MR↔issue link.
+
+    `kind="closes"` patches the MR description with `Closes #<issue_iid>`
+    (idempotent — checked against existing Closes/Fixes/Resolves markers).
+    `kind="relates_to"` posts a `/relate !<mr_iid>` quick-action comment
+    on the issue."""
+    if kind not in ("closes", "relates_to"):
+        raise ValueError(f"invalid kind: {kind!r} (must be closes|relates_to)")
+    _check_mr_allowed(mr_iid)
+    _check_issue_allowed(issue_iid)
+    async with _new_client() as c:
+        if kind == "closes":
+            mr = await _mr_full(c, mr_iid)
+            desc = mr.get("description") or ""
+            existing = {int(m) for m in _DESC_CLOSES_RE.findall(desc)}
+            if issue_iid in existing:
+                return {
+                    "ok": True,
+                    "noop": True,
+                    "kind": kind,
+                    "web_url": mr.get("web_url"),
+                }
+            marker = f"Closes #{issue_iid}"
+            new_desc = (desc.rstrip() + "\n\n" if desc.strip() else "") + marker + "\n"
+            await _gitlab_write(
+                c,
+                "PUT",
+                f"/projects/{PROJECT_ID}/merge_requests/{mr_iid}",
+                json={"description": new_desc},
+            )
+            return {
+                "ok": True,
+                "noop": False,
+                "kind": kind,
+                "web_url": mr.get("web_url"),
+            }
+        # relates_to → /relate quick action on the issue
+        r = await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/issues/{issue_iid}/notes",
+            json={"body": f"/relate !{mr_iid}"},
+        )
+        note = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "kind": kind,
+            "note_id": note.get("id"),
+        }
+
+
+def _strip_closes_marker(desc: str, issue_iid: int) -> str:
+    """Strip `Closes/Fixes/Resolves #<issue_iid>` occurrences from a
+    description.
+
+    Lines that consist only of the marker (with optional surrounding
+    whitespace) are dropped entirely. Inline occurrences are removed and
+    any resulting double-space is collapsed. Idempotent — no-op when the
+    marker is absent."""
+    line_only_pat = re.compile(
+        rf"(?im)^[ \t]*(?:closes|fixes|resolves)\s*#{issue_iid}\b[ \t]*\n?"
+    )
+    inline_pat = re.compile(
+        rf"\s*\b(?:closes|fixes|resolves)\s*#{issue_iid}\b\s*",
+        re.IGNORECASE,
+    )
+    new = line_only_pat.sub("", desc)
+    new = inline_pat.sub(" ", new)
+    out: list[str] = []
+    blanks = 0
+    for ln in new.splitlines():
+        stripped = ln.rstrip()
+        if stripped == "":
+            blanks += 1
+            if blanks <= 1:
+                out.append("")
+        else:
+            blanks = 0
+            out.append(stripped)
+    return "\n".join(out).rstrip() + ("\n" if out else "")
+
+
+@mcp.tool()
+async def links_remove(mr_iid: int, issue_iid: int) -> dict:
+    """Strip `Closes/Fixes/Resolves #<issue_iid>` markers from an MR's
+    description. Idempotent — noop when no marker is present.
+
+    Symmetric counterpart to `links_create(..., kind="closes")`."""
+    _check_mr_allowed(mr_iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, mr_iid)
+        desc = mr.get("description") or ""
+        new_desc = _strip_closes_marker(desc, issue_iid)
+        if new_desc.strip() == desc.strip():
+            return {
+                "ok": True,
+                "noop": True,
+                "web_url": mr.get("web_url"),
+            }
+        await _gitlab_write(
+            c,
+            "PUT",
+            f"/projects/{PROJECT_ID}/merge_requests/{mr_iid}",
+            json={"description": new_desc},
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "web_url": mr.get("web_url"),
+        }
+
+
+@mcp.tool()
+async def issues_edit_description(iid: int, description: str) -> dict:
+    """Replace an issue's description. Idempotent — sends nothing when
+    the requested description matches the current."""
+    _check_issue_allowed(iid)
+    async with _new_client() as c:
+        issue = await _gitlab_json(c, f"/projects/{PROJECT_ID}/issues/{iid}")
+        current = issue.get("description") or ""
+        if current == description:
+            return {
+                "ok": True,
+                "noop": True,
+                "web_url": issue.get("web_url"),
+            }
+        await _gitlab_write(
+            c,
+            "PUT",
+            f"/projects/{PROJECT_ID}/issues/{iid}",
+            json={"description": description},
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "web_url": issue.get("web_url"),
+        }
+
+
+@mcp.tool()
+async def issues_add_comment(iid: int, body: str) -> dict:
+    """Post a top-level note on an issue. Not idempotent — each call
+    creates a new note. Returns the created note's id."""
+    _check_issue_allowed(iid)
+    async with _new_client() as c:
+        r = await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/issues/{iid}/notes",
+            json={"body": body},
+        )
+        note = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "note_id": note.get("id"),
+        }
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Apply orchestrator (v2). Loads persisted pending_writes from the last
+# report_daily run and dispatches each requested action_id to the right
+# write tool. Per-action error containment — one failure does not abort
+# the batch.
+# ─────────────────────────────────────────────────────────────────────
+
+
+async def _dispatch_action(action: dict) -> dict:
+    """Route a single action to the appropriate write tool.
+
+    For `ooo_handoff` the current reviewer set is re-read so a
+    concurrent edit (someone else added/removed a reviewer between
+    report_daily and apply) is preserved rather than clobbered."""
+    kind = action.get("kind")
+    payload = action.get("write_payload") or {}
+    if kind == "ooo_handoff":
+        async with _new_client() as c:
+            mr = await _mr_full(c, payload["mr_iid"])
+            cur = {(r or {}).get("username") for r in mr.get("reviewers") or []}
+            cur.discard(None)
+        new_reviewers = sorted(
+            (cur - set(payload.get("remove_reviewers") or []))
+            | set(payload.get("add_reviewers") or [])
+        )
+        return await mrs_assign(iid=payload["mr_iid"], reviewers=new_reviewers)
+    if kind == "link_audit":
+        return await links_create(
+            mr_iid=payload["mr_iid"],
+            issue_iid=payload["issue_iid"],
+            kind=payload["kind"],
+        )
+    raise ValueError(f"no dispatcher for action kind: {kind!r}")
+
+
+@mcp.tool()
+async def apply_actions(
+    action_ids: list[str] | None = None,
+    bulk: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Apply writable actions from the most recent persisted report.
+
+    - `action_ids=[...]`: apply only those ids (per-action mode).
+    - `bulk=True`: apply every writable action in the persisted set.
+    - `dry_run=True`: return what would be called without executing.
+
+    Per-action errors are caught — one failure does not stop the batch.
+    Unknown ids return `ok: false` for that entry, never raise.
+
+    Source of truth is `<reports_dir>/<date>.pending_writes.json`, written
+    by `report_daily()`. If older than 7 days or missing, returns an
+    error result asking the user to re-run the report."""
+    actions, source_path = _load_pending_writes()
+    if source_path is None:
+        return {
+            "ok": False,
+            "error": (
+                "no pending_writes found in the last 7 days — "
+                "run report_daily first."
+            ),
+            "results": [],
+        }
+    by_id = {a["action_id"]: a for a in actions if a.get("action_id")}
+
+    if bulk:
+        target_ids = list(by_id.keys())
+    else:
+        if not action_ids:
+            return {
+                "ok": False,
+                "error": (
+                    "no action_ids provided — pass action_ids=[...] or bulk=True."
+                ),
+                "source": str(source_path),
+                "available_count": len(by_id),
+                "results": [],
+            }
+        target_ids = list(action_ids)
+
+    # Hard cap on the number of writes per batch. Skipped in dry_run.
+    cap = _apply_max()
+    if not dry_run and len(target_ids) > cap:
+        return {
+            "ok": False,
+            "error": (
+                f"requested {len(target_ids)} writes exceeds "
+                f"PE_STANDUP_APPLY_MAX={cap}. Split the batch or raise the cap."
+            ),
+            "source": str(source_path),
+            "results": [],
+        }
+
+    results: list[dict] = []
+    for aid in target_ids:
+        action = by_id.get(aid)
+        if action is None:
+            results.append(
+                {
+                    "action_id": aid,
+                    "ok": False,
+                    "error": "unknown action_id (not in current pending_writes)",
+                }
+            )
+            continue
+        if dry_run:
+            results.append(
+                {
+                    "action_id": aid,
+                    "ok": True,
+                    "dry_run": True,
+                    "kind": action.get("kind"),
+                    "write_payload": action.get("write_payload"),
+                    "sentence": action.get("sentence"),
+                }
+            )
+            continue
+        try:
+            r = await _dispatch_action(action)
+            results.append(
+                {
+                    "action_id": aid,
+                    "ok": True,
+                    "kind": action.get("kind"),
+                    "result": r,
+                }
+            )
+        except Exception as e:  # noqa: BLE001
+            results.append(
+                {
+                    "action_id": aid,
+                    "ok": False,
+                    "kind": action.get("kind"),
+                    "error": f"{type(e).__name__}: {e}",
+                }
+            )
+
+    # Audit log: one JSON-line per result, including dry-run previews.
+    audit_path: Path | None = None
+    for r in results:
+        try:
+            audit_path = _append_audit_log(
+                {"ts": _now().isoformat(), "dry_run": dry_run, **r}
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+    ok_n = sum(1 for r in results if r["ok"])
+    return {
+        "ok": True,
+        "source": str(source_path),
+        "applied": ok_n if not dry_run else 0,
+        "previewed": ok_n if dry_run else 0,
+        "failed": len(results) - ok_n,
+        "total": len(results),
+        "dry_run": dry_run,
+        "bulk": bulk,
+        "cap": cap,
+        "audit_log": str(audit_path) if audit_path else None,
+        "results": results,
+    }
+
+
 @mcp.tool()
 async def report_daily() -> dict:
     """Produce the daily PE standup report. Returns one JSON blob ready
@@ -2677,6 +3420,40 @@ async def report_daily() -> dict:
         history = _load_history(30)
         delta_summary = _compute_delta_summary(metrics_snapshot, history)
 
+        # --- Collate writable actions for the apply orchestrator ---
+        # Step 4 consumes this; the skill renders the action_ids next to
+        # each writable item so users can quote them in `/mr-triage apply`.
+        pending_writes: dict[str, dict] = {}
+
+        def _collect(action: dict) -> None:
+            if not action.get("writable"):
+                return
+            aid = action.get("action_id")
+            if not aid or aid in pending_writes:
+                return
+            pending_writes[aid] = {
+                "action_id": aid,
+                "kind": action.get("kind"),
+                "sentence": action.get("sentence"),
+                "write_payload": action.get("write_payload"),
+            }
+
+        for row in rows:
+            for bucket in ("author_actions", "reviewer_actions", "work_item_actions"):
+                for a in row.get(bucket, []) or []:
+                    _collect(a)
+        for a in handoffs:
+            _collect(a)
+        for a in links:
+            if "error" not in a:
+                _collect(a)
+
+        pending_writes_list = list(pending_writes.values())
+        try:
+            _save_pending_writes(pending_writes_list)
+        except Exception:  # noqa: BLE001
+            pass
+
         return {
             "generated_at": _now().isoformat(),
             "date": _now().date().isoformat(),
@@ -2728,6 +3505,7 @@ async def report_daily() -> dict:
             "history": history,
             "all_mrs": all_mrs_flat,
             "delta_summary": delta_summary,
+            "pending_writes": pending_writes_list,
         }
 
 

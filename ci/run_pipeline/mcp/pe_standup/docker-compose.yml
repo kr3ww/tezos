@@ -10,5 +10,13 @@ services:
       - PE_OOO_USERS=${PE_OOO_USERS:-}
       - PE_TEAM_OVERRIDE=${PE_TEAM_OVERRIDE:-}
       - PE_STANDUP_REPORTS_DIR=/reports/pe-standup
+      # v2 write-tool safety rails (all empty/unset = production mode):
+      #   PE_STANDUP_ALLOWED_MR_IIDS=12345,67890  → writes only on these MRs
+      #   PE_STANDUP_ALLOWED_ISSUE_IIDS=123,456   → writes only on these issues
+      #   (issues_create is blocked when either allowlist is set)
+      #   PE_STANDUP_APPLY_MAX=20                 → cap on writes per apply
+      - PE_STANDUP_ALLOWED_MR_IIDS=${PE_STANDUP_ALLOWED_MR_IIDS:-}
+      - PE_STANDUP_ALLOWED_ISSUE_IIDS=${PE_STANDUP_ALLOWED_ISSUE_IIDS:-}
+      - PE_STANDUP_APPLY_MAX=${PE_STANDUP_APPLY_MAX:-20}
     volumes:
       - ${PE_STANDUP_REPORTS_HOST_DIR:-../../../../reports/pe-standup}:/reports/pe-standup

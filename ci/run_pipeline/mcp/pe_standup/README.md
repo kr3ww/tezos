@@ -1,66 +1,111 @@
 # PE Standup MCP Server
 
-MCP server producing the PE Standup daily triage report for the
-Platform Engineering team in `tezos/tezos`. Built to be called by the
-`/pe-standup` skill, which renders the JSON response as Markdown.
+MCP server producing the daily MR triage report for the Platform
+Engineering team in `tezos/tezos`. Built to be called by the
+`/mr-triage` skill, which renders the JSON response as Markdown +
+self-contained HTML, and (v2) dispatches writable actions back to
+GitLab.
 
-The server is **read-only in v1**: it surfaces actions but never writes
-to GitLab. Write tools (`mrs.assign`, `issues.create`, …) come in v2.
+- **v1** — read-only report.
+- **v2** — write tools (`mrs_assign`, `mrs_add_label`, …,
+  `links_create`) + apply orchestrator (`apply_actions`). All writes
+  are opt-in via env-var allowlists.
 
 ## Image
 
-The image is built automatically by the `base_images` CI pipeline as
+The image is built by the `base_images` CI pipeline as
 `images.tezos-pe-standup-mcp` and pushed to the GCP registry:
 
 ```
 us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/tezos-pe-standup-mcp:3.13-slim-master
 ```
 
-To build locally from the repository root:
+Build locally from the repository root:
 
 ```bash
 docker build -t tezos-pe-standup-mcp:latest \
     -f images/tools/Dockerfile.debian-pe-standup-mcp .
 ```
 
-Override the image via `TEZOS_PE_STANDUP_MCP_IMAGE` in the env file used
-by docker-compose.
+Override via `TEZOS_PE_STANDUP_MCP_IMAGE` in the env file used by
+docker-compose.
 
 ## Architecture
 
 ```
-/pe-standup (skill)  →  report.daily()  →  GitLab REST API
-                            |
-                            +--→ reads reports/pe-standup/*.state.json
-                                 to compute delta-from-yesterday
-                                 and stuck_count
+/mr-triage (skill)
+  └─ report_daily()  → GitLab REST API
+         ├─ writes <date>.state.json          (delta-from-yesterday)
+         ├─ writes <date>.pending_writes.json (apply orchestrator source)
+         └─ returns JSON  → render.py  → md + html
+
+/mr-triage apply <ids>
+  └─ apply_actions(action_ids, bulk, dry_run)
+         ├─ loads <date>.pending_writes.json (latest within 7d)
+         ├─ dispatches each action → mrs_assign / links_create / …
+         └─ appends one line per result to applied/<date>.jsonl
 ```
 
-The MCP is the deterministic compute layer (fetch + classify + pivot
-by member + compose final action sentences). The LLM does no
-orchestration — it renders one JSON blob as Markdown.
+The MCP is the deterministic compute layer. The LLM never composes
+write payloads or reorders actions — it quotes action_ids verbatim.
 
 ## Setup
 
 ### 1. GitLab token
 
-Create a dedicated **PE Standup PAT** in GitLab (scope: `read_api`).
-**Do not reuse** the `gitlab-pipelines` MCP token.
+Create a dedicated **PE Standup PAT** in GitLab (**do not reuse** the
+`gitlab-pipelines` MCP token):
+
+- v1 read-only operation → `read_api` scope.
+- v2 with writes → `api` scope. The operator chooses; the MCP does not
+  validate. Write calls return 403 if the scope is insufficient.
 
 ```
 PE_STANDUP_GITLAB_TOKEN=glpat-xxx
 ```
 
-Optional env vars:
+### 2. Optional env vars
+
+#### Team discovery and scope
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PE_EXCLUDE_USERS` | `nomadic-margebot,marge-bot` | Bots / ex-members removed from auto-discovered team |
 | `PE_OOO_USERS` | _(empty)_ | Comma-separated usernames currently OOO; excluded from suggested-assignee picks; flagged for hand-off |
 | `PE_TEAM_OVERRIDE` | _(empty)_ | If set, comma-separated usernames used as the team list (bypasses 90d auto-discovery — useful for testing) |
-| `PE_STANDUP_REPORTS_DIR` | `<cwd>/reports/pe-standup` | Where the MCP writes/reads `*.state.json` for delta computation |
+| `PE_SCOPE_LABELS` | `platform-engineering` | CSV; an MR/WI is in scope when it carries any of these labels (or the author is on the team) |
+| `PE_STANDUP_REPORTS_DIR` | `<cwd>/reports/pe-standup` | Where state, pending_writes, audit logs are written |
 
-### 2. Run the server
+#### v2 write-tool safety rails
+
+All opt-in. When unset, the MCP runs in production mode and writes can
+touch any MR/issue the PAT scope permits.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PE_STANDUP_ALLOWED_MR_IIDS` | _(empty)_ | CSV of int iids. All MR-targeted writes refuse iids not on this list. |
+| `PE_STANDUP_ALLOWED_ISSUE_IIDS` | _(empty)_ | Same, for issue-targeted writes. |
+| `PE_STANDUP_APPLY_MAX` | `20` | Hard cap on writes per `apply_actions` batch. `dry_run` bypasses it. |
+
+`issues_create` is blocked outright while either allowlist is active —
+a not-yet-existing iid cannot be pre-checked.
+
+#### Testing recipe
+
+Pick 1–2 test MRs and at most one test issue you control. In the env
+file:
+
+```
+PE_STANDUP_GITLAB_TOKEN=glpat-xxx
+PE_STANDUP_ALLOWED_MR_IIDS=21942,21943
+PE_STANDUP_ALLOWED_ISSUE_IIDS=8293
+PE_STANDUP_APPLY_MAX=5
+```
+
+Any write targeting another MR/issue raises a `PermissionError` naming
+the env var.
+
+### 3. Run the server
 
 #### Docker (recommended)
 
@@ -69,14 +114,10 @@ docker compose -f ci/run_pipeline/mcp/pe_standup/docker-compose.yml \
   --env-file ~/.env.pe-standup up
 ```
 
-The env file should contain at minimum:
+The compose file passes the new safety-rail env vars through with the
+defaults listed above.
 
-```
-PE_STANDUP_GITLAB_TOKEN=glpat-xxx
-```
-
-To run against a locally-built image (instead of the CI one), build it
-first and set the image override:
+To run against a locally-built image:
 
 ```bash
 docker build -t tezos-pe-standup-mcp:latest \
@@ -96,7 +137,7 @@ PE_STANDUP_GITLAB_TOKEN=glpat-xxx \
   python server.py --transport streamable-http --port 8766
 ```
 
-### 3. Register with Claude
+### 4. Register with Claude
 
 Add to `.mcp.json`:
 
@@ -110,69 +151,103 @@ Add to `.mcp.json`:
 }
 ```
 
-### 4. Run the skill
-
-In Claude Code:
+### 5. Run the skill
 
 ```
-/pe-standup
+/mr-triage                              # generate today's report
+/mr-triage apply --dry-run              # preview every writable action
+/mr-triage apply mr:21942:ooo_handoff:onurb  # apply one
+/mr-triage apply                        # bulk-apply everything
 ```
-
-The skill calls `report.daily()`, renders the per-member layout, prints
-to terminal, and saves to `reports/pe-standup/YYYY-MM-DD.md`.
 
 ## Tools
 
 ### Primary
 
-- `report.daily()` — one structured JSON blob with everything pivoted
-  by team member, ready for verbatim rendering. **The skill only calls
-  this.**
+- `report_daily()` — one JSON blob with everything pivoted by team
+  member, ready for verbatim rendering. Persists `pending_writes` for
+  the apply flow. **The default skill mode only calls this.**
+- `apply_actions(action_ids=[...], bulk=False, dry_run=False)` —
+  dispatches writable actions persisted by the most recent
+  `report_daily()` run. Per-action errors are contained; one failure
+  does not abort the batch.
 
-### Granular (debugging only)
+### Write tools (v2)
 
-- `team.members(window_days=90)` — auto-discover PE team
-- `team.workload()` — open MR/WI counts per member
-- `mrs.list()` — open MRs in scope
-- `mrs.status(iid)` — approval state, unresolved threads, waiting_on
-- `mrs.pipeline_status(iid)` — failed jobs + classification
-- `mrs.rebase_status(iid)` — conflicts + project-specific hints
-- `mrs.discussions(iid, only_unresolved=true)` — human notes only
-- `work_items.list()` — open issues in scope
-- `schedules.list()` — active pipeline schedules
-- `schedules.recent_runs(since_hours=24)` — last-night failures
-- `issues.search_open(query, labels=[])` — for tracking-status lookup
-- `mrs.search_open(query, labels=[])` — same
-- `links.audit()` — MR ↔ issue cross-reference asymmetries
+Independently callable, but the primary consumer is `apply_actions`.
+
+- `mrs_assign(iid, assignees=None, reviewers=None)` — idempotent
+- `mrs_add_label(iid, labels)` — idempotent
+- `mrs_remove_label(iid, labels)` — idempotent
+- `mrs_add_comment(iid, body)` — POST a note (not idempotent)
+- `issues_create(title, description, labels=None, assignees=None)` —
+  blocked while any allowlist is active
+- `issues_edit_description(iid, description)` — replace issue
+  description; idempotent
+- `issues_add_comment(iid, body)` — POST a note on an issue (not idempotent)
+- `links_create(mr_iid, issue_iid, kind)` — `kind="closes"` patches the
+  MR description; `kind="relates_to"` posts `/relate !N` on the issue
+- `links_remove(mr_iid, issue_iid)` — strips `Closes/Fixes/Resolves
+  #<issue_iid>` markers from the MR description; idempotent. Symmetric
+  to `links_create(..., kind="closes")`.
+
+### Read tools (debugging)
+
+- `team_members(window_days=90)` — auto-discover PE team
+- `team_workload()` — open MR/WI counts per member
+- `mrs_list()` — open MRs in scope
+- `mrs_status(iid)` — approval state, unresolved threads, waiting_on
+- `mrs_pipeline_status(iid)` — failed jobs + classification
+- `mrs_rebase_status(iid)` — conflicts + project-specific hints
+- `mrs_discussions(iid, only_unresolved=True)` — human notes only
+- `work_items_list()` — open issues in scope
+- `schedules_list()` — active pipeline schedules
+- `schedules_recent_runs(since_hours=24)` — last-night failures
+- `issues_search_open(query, labels=[])`
+- `mrs_search_open(query, labels=[])`
+- `links_audit()` — MR ↔ issue cross-reference asymmetries
 
 ## Scope rule
 
 ```
-in_scope_mr(mr, team)        = "platform-engineering" in labels OR author ∈ team
-in_scope_work_item(wi, team) = "platform-engineering" in labels OR author ∈ team
+in_scope_mr(mr, team)        = scope-label intersects mr.labels OR author ∈ team
+in_scope_work_item(wi, team) = scope-label intersects wi.labels OR author ∈ team
 ```
 
 Cross-team MRs where a PE member is only reviewer/assignee but the MR
 isn't labelled `platform-engineering` are **out of scope** by design —
 they show up in that member's normal GitLab review queue.
 
-## State + cache files
+## Action contract (v2)
 
-`report_daily()` writes two files in `PE_STANDUP_REPORTS_DIR`:
+Every action emitted by `report_daily()` carries:
 
-- `YYYY-MM-DD.state.json` — minimal state needed for delta computation
-  (per-MR `stuck_count`). Read on the next day to flag
-  `resolved_since_yesterday` and increment `stuck_count`.
-- `cache.json` — per-MR enrichment cache (approvals, discussions,
-  pipeline, rebase, recent activity) keyed on `mr.updated_at`. On the
-  next run, MRs whose `updated_at` hasn't moved skip every per-MR API
-  call (4–6 calls per MR avoided). The response includes `cache_hits`
-  and `cache_misses` counts for visibility.
+| Field | Meaning |
+|-------|---------|
+| `action_id` | Deterministic slug, `<scope>:<id>:<verb>[:<disc>]` (e.g. `mr:21942:ooo_handoff:onurb`). Shell-safe `[a-z0-9_-:]` only. |
+| `kind` | One of `fix_ci`, `rebase`, `reply_review`, `address_threads`, `draft_stale`, `review_owed`, `retry_job`, `wi_status`, `wi_triage`, `ooo_handoff`, `link_audit`. |
+| `writable` | True iff `apply_actions` can dispatch it. |
+| `write_payload` | The data the dispatcher needs (e.g. for `ooo_handoff`: `{mr_iid, remove_reviewers, add_reviewers}`). |
+| `sentence` | Human-readable phrasing, composed by the MCP. |
 
-  **To force a full refetch:** delete `cache.json`.
+Today, `ooo_handoff` and `link_audit` are writable. Other kinds need
+extra metadata (thread_id, job_id, comment body templates) to become
+writable.
 
-  **Pipeline freshness caveat:** GitLab usually bumps `updated_at` when
-  `head_pipeline` changes, so cached pipeline state stays correct in
-  practice. If you ever see stale pipeline status, delete the cache.
+## Files written
 
-Both files are gitignored together with the markdown reports.
+In `PE_STANDUP_REPORTS_DIR`:
+
+| File | Written by | Purpose |
+|------|------------|---------|
+| `<date>.state.json` | `report_daily` | Per-MR stuck_count for delta-from-yesterday |
+| `<date>.pending_writes.json` | `report_daily` | Writable actions list, source-of-truth for `apply_actions` (TTL: 7 days) |
+| `metrics/<date>.json` | `report_daily` | Daily counts snapshot for history graphs |
+| `cache.json` | `report_daily` | Per-MR enrichment cache keyed on `updated_at` |
+| `applied/<date>.jsonl` | `apply_actions` | One line per attempted write (success, fail, dry-run) |
+
+To force a full refetch: delete `cache.json`. GitLab usually bumps
+`updated_at` when `head_pipeline` changes, so cached pipeline state
+stays correct in practice.
+
+All files are gitignored along with the rendered Markdown reports.

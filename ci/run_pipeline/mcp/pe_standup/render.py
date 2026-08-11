@@ -383,6 +383,34 @@ def render(data: dict) -> str:
             )
         P("")
 
+    # Pending writes — apply-able actions
+    pending = data.get("pending_writes") or []
+    if pending:
+        P("---")
+        P("")
+        P("## ✏️ Pending writes")
+        P("")
+        P(
+            f"{len(pending)} action(s) can be applied with "
+            f"`/mr-triage apply <action-id>` (per-action) or "
+            f"`/mr-triage apply` (all). Add `--dry-run` to preview."
+        )
+        P("")
+        by_kind: dict[str, list[dict]] = {}
+        for a in pending:
+            by_kind.setdefault(a.get("kind") or "other", []).append(a)
+        for kind in sorted(by_kind):
+            actions = by_kind[kind]
+            P(f"### {kind} ({len(actions)})")
+            P("")
+            for a in actions:
+                aid = a.get("action_id") or "?"
+                sentence = a.get("sentence") or ""
+                P(f"- `{aid}`")
+                if sentence:
+                    P(f"  {sentence}")
+            P("")
+
     # Delta
     P("---")
     P("")
@@ -1536,6 +1564,7 @@ def render_html(data: dict) -> str:
         "cache_path": data.get("cache_path"),
         "history": data.get("history") or [],
         "delta_summary": data.get("delta_summary") or {},
+        "pending_writes": data.get("pending_writes") or [],
     }
     payload_json = json.dumps(payload, ensure_ascii=False, default=str)
     payload_json = payload_json.replace("</", "<\\/")
