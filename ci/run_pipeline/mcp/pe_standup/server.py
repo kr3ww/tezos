@@ -3130,6 +3130,106 @@ async def mrs_reply_thread(iid: int, thread_id: str, body: str) -> dict:
 
 
 @mcp.tool()
+async def mrs_create_draft_note(
+    iid: int,
+    body: str,
+    *,
+    in_reply_to_discussion_id: str | None = None,
+) -> dict:
+    """Create a draft note on an MR (GitLab "Start a review" flow).
+
+    Draft notes are visible only to the author until published. Use
+    `mrs_publish_draft_notes` to submit them all at once as a review.
+
+    To reply to an existing discussion thread as a draft, pass
+    `in_reply_to_discussion_id` (the `thread_id` from `mrs_discussions`).
+    Omit it for a new top-level draft comment.
+
+    Returns the created draft note's id."""
+    _check_mr_allowed(iid)
+    payload: dict = {"note": body}
+    if in_reply_to_discussion_id:
+        payload["in_reply_to_discussion_id"] = in_reply_to_discussion_id
+    async with _new_client() as c:
+        r = await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/draft_notes",
+            json=payload,
+        )
+        draft = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "draft_note_id": draft.get("id"),
+            "in_reply_to_discussion_id": in_reply_to_discussion_id,
+        }
+
+
+@mcp.tool()
+async def mrs_publish_draft_notes(iid: int) -> dict:
+    """Publish all pending draft notes on an MR as a single review.
+
+    This is the equivalent of clicking "Submit review" in the GitLab UI.
+    Returns the count of published drafts. Idempotent — returns
+    `noop=True` when there are no drafts to publish."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        # List existing drafts first to report count.
+        drafts = await _gitlab_json(
+            c,
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/draft_notes",
+        )
+        if not drafts:
+            return {"ok": True, "noop": True, "published_count": 0}
+        await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/draft_notes/bulk_publish",
+            json={},
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "published_count": len(drafts),
+        }
+
+
+@mcp.tool()
+async def mrs_resolve_thread(
+    iid: int, thread_id: str, resolved: bool = True
+) -> dict:
+    """Resolve or unresolve a discussion thread on an MR.
+
+    `resolved=True` (default) resolves the thread; `resolved=False`
+    reopens it.  Idempotent — returns `noop=True` when the thread is
+    already in the requested state.
+
+    To resolve a thread as a follow-up (reply + resolve in one step),
+    first call `mrs_reply_thread` then `mrs_resolve_thread`."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        r = await _gitlab_write(
+            c,
+            "PUT",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/discussions/{thread_id}",
+            json={"resolved": resolved},
+        )
+        disc = r.json()
+        # Check if any resolvable note matches the target state.
+        notes = disc.get("notes") or []
+        actual = all(
+            n.get("resolved", False) for n in notes if n.get("resolvable")
+        )
+        return {
+            "ok": True,
+            "noop": actual == resolved,
+            "thread_id": thread_id,
+            "resolved": actual,
+        }
+
+
+@mcp.tool()
 async def mrs_delete_note(iid: int, note_id: int) -> dict:
     """Delete a note on an MR (top-level note or discussion reply).
 
