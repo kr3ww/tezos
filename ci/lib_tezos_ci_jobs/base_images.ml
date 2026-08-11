@@ -164,6 +164,13 @@ module Files = struct
       "images/scripts/install_datadog_static.sh";
       "images/common/install-nvm.sh";
     ]
+
+  let pe_standup_mcp =
+    [
+      "images/tools/Dockerfile.debian-pe-standup-mcp";
+      "ci/run_pipeline/mcp/pe_standup/server.py";
+    ]
+    @ build_script
 end
 
 let release_matrix distro = [("RELEASE", Distro.supported_releases distro)]
@@ -590,6 +597,22 @@ let job_alpine_ci_merge =
       ]
     "images.alpine-ci-all.merge"
 
+(* ── Cacio: tezos-pe-standup-mcp ─────────────────────────────────────────── *)
+
+(* MCP server image for the PE Standup daily report. Built on the upstream
+   [python] image, so it has no in-pipeline base dependency. *)
+let job_pe_standup_mcp =
+  base_image_job
+    ~image_name:"tezos-pe-standup-mcp"
+    ~base_name:(Upstream "python")
+    ~matrix:[("RELEASE", ["3.13-slim"])]
+    ~compilation:Amd64_only
+    "images/tools/Dockerfile.debian-pe-standup-mcp"
+    ~__POS__
+    ~description:"Build tezos-pe-standup-mcp base image"
+    ~only_if_changed:Files.pe_standup_mcp
+    "images.tezos-pe-standup-mcp"
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
@@ -613,6 +636,7 @@ let () =
       (Cacio.Auto, job_alpine_ci Runner.Arch.Amd64);
       (Cacio.Auto, job_alpine_ci Runner.Arch.Arm64);
       (Cacio.Auto, job_alpine_ci_merge);
+      (Cacio.Auto, job_pe_standup_mcp);
     ]
   in
   Cacio.register_merge_request_jobs jobs ;

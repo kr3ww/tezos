@@ -222,3 +222,6 @@ node_modules/
 !.claude/skills/
 .opencode/
 .cue-store/
+
+# PE Standup reports (per-developer output of the /mr-triage skill)
+/reports/

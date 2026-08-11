@@ -1,0 +1,9 @@
+[project]
+name = "pe-standup-mcp"
+version = "0.1.0"
+description = "MCP server producing the PE Standup daily triage report (tezos/tezos)"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp[cli]>=1.0.0",
+    "httpx>=0.27.0",
+]

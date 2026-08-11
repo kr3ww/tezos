@@ -1,0 +1,27 @@
+# Base image for the PE Standup MCP server.
+#
+# Bakes ci/run_pipeline/mcp/pe_standup/server.py with its Python deps.
+# No pipeline shell scripts are bundled — pe-standup uses only the
+# GitLab REST API via httpx.
+#
+# Build (from repo root):
+#   docker build -t tezos-pe-standup-mcp:latest \
+#       -f images/tools/Dockerfile.debian-pe-standup-mcp .
+#
+# Run via docker compose:
+#   docker compose -f ci/run_pipeline/mcp/pe_standup/docker-compose.yml \
+#       --env-file ~/.env.pe-standup up
+
+FROM python:3.13-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+# Install Python dependencies
+RUN uv pip install --system "mcp[cli]>=1.0.0" "httpx>=0.27.0"
+
+# Copy MCP server
+COPY ci/run_pipeline/mcp/pe_standup/server.py .
+
+ENTRYPOINT ["python", "server.py"]

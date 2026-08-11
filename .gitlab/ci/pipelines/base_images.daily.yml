@@ -554,6 +554,37 @@ images.debian-systemd:
       - bookworm
       - trixie
 
+images.tezos-pe-standup-mcp:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
+  stage: build
+  tags:
+  - gcp_very_high_cpu
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/docker_initialize.sh
+  - scripts/ci/build-base-images.sh images/tools/Dockerfile.debian-pe-standup-mcp
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
+  variables:
+    DISTRIBUTION: tezos-pe-standup-mcp
+    DOCKER_VERSION: 28.5.1
+    IMAGE_PATH: python:$RELEASE
+    PLATFORM: linux/amd64
+  parallel:
+    matrix:
+    - RELEASE:
+      - 3.13-slim
+
 images.ubuntu:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-e92d4ade
   stage: build

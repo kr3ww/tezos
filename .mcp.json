@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "gitlab-pipelines": {
+      "url": "http://localhost:8765/mcp"
+    },
+    "pe-standup": {
+      "url": "http://localhost:8766/mcp"
+    }
+  }
+}

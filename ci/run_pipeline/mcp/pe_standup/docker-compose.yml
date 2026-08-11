@@ -1,0 +1,14 @@
+services:
+  pe-standup-mcp:
+    image: ${TEZOS_PE_STANDUP_MCP_IMAGE:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/tezos-pe-standup-mcp:3.13-slim-master}
+    command: ["--transport", "streamable-http", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8766:8000"
+    environment:
+      - PE_STANDUP_GITLAB_TOKEN=${PE_STANDUP_GITLAB_TOKEN}
+      - PE_EXCLUDE_USERS=${PE_EXCLUDE_USERS:-nomadic-margebot,marge-bot}
+      - PE_OOO_USERS=${PE_OOO_USERS:-}
+      - PE_TEAM_OVERRIDE=${PE_TEAM_OVERRIDE:-}
+      - PE_STANDUP_REPORTS_DIR=/reports/pe-standup
+    volumes:
+      - ${PE_STANDUP_REPORTS_HOST_DIR:-../../../../reports/pe-standup}:/reports/pe-standup
