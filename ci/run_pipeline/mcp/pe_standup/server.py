@@ -442,15 +442,60 @@ _USER_ID_CACHE: dict[str, int] = {}
 
 
 async def _resolve_user_id(client: httpx.AsyncClient, username: str) -> int:
-    """username → numeric GitLab user id. Cached for the process lifetime."""
-    if username in _USER_ID_CACHE:
-        return _USER_ID_CACHE[username]
-    r = await _gitlab_get(client, "/users", {"username": username})
-    matches = r.json() or []
-    if not matches:
-        raise ValueError(f"unknown GitLab user: {username!r}")
-    uid = int(matches[0]["id"])
-    _USER_ID_CACHE[username] = uid
+    """username → numeric GitLab user id. Cached for the process lifetime.
+
+    Resolves via the project-members endpoint
+    (`/projects/:id/members/all`, which includes inherited group
+    members). This is both semantically correct — an assignee/reviewer
+    must be a project member — and avoids the global `/users?username=`
+    lookup, which GitLab.com answers with **403** for fine-grained
+    personal access tokens. That 403 was the root cause of the recurrent
+    "cannot set reviewers/assignees" failures, since resolution threw
+    before the assign request was ever sent.
+
+    Falls back to `/users?username=` only when the member search yields
+    no match (e.g. a self-managed instance where the endpoint is
+    permitted). Raises a descriptive error if neither path resolves."""
+    key = username.lstrip("@")
+    if key in _USER_ID_CACHE:
+        return _USER_ID_CACHE[key]
+
+    uid: int | None = None
+    # Primary: project members (scoped; permitted for the project's members).
+    try:
+        r = await _gitlab_get(
+            client,
+            f"/projects/{PROJECT_ID}/members/all",
+            {"query": key, "per_page": 100},
+        )
+        for m in r.json() or []:
+            if (m.get("username") or "").lower() == key.lower():
+                uid = int(m["id"])
+                break
+    except httpx.HTTPStatusError:
+        uid = None
+
+    # Fallback: global user lookup (403 on gitlab.com for fine-grained PATs).
+    if uid is None:
+        try:
+            r = await _gitlab_get(client, "/users", {"username": key})
+            matches = r.json() or []
+            if matches:
+                uid = int(matches[0]["id"])
+        except httpx.HTTPStatusError as e:
+            raise ValueError(
+                f"could not resolve GitLab user {username!r}: no matching "
+                f"project member, and /users returned {e.response.status_code} "
+                f"(gitlab.com restricts /users for fine-grained tokens). "
+                f"Check that the user is a member of the project."
+            ) from e
+
+    if uid is None:
+        raise ValueError(
+            f"unknown GitLab user {username!r}: not a member of the project "
+            f"and not found via /users."
+        )
+    _USER_ID_CACHE[key] = uid
     return uid
 
 
