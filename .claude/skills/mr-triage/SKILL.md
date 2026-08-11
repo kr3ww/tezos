@@ -96,6 +96,23 @@ Do NOT batch-summarise or skip failed actions — each action_id the user passed
 
 If `ok: false` at the top level (e.g. no pending_writes file found), print the `error` field verbatim and stop.
 
+## Undo
+
+Every modifying / removing write tool returns a `before` snapshot in its result. The renderer of apply-mode output MUST surface the `before` payload for each successful action so the user can reverse it if it was wrong. The same payload is persisted in the audit log at `reports/pe-standup/applied/<date>.jsonl` (one JSON-line per result).
+
+Per-action display: after `✅ <action-id>`, if `result.before` is present, print a one-line summary of what changed and a short undo hint. Examples:
+
+- `mrs_set_draft` → `before: draft=<bool>, title="<truncated>"` · undo: `mrs_set_draft(iid, draft=<before.draft>)`
+- `mrs_delete_note` → `before.body` (first ~120 chars) · undo: `mrs_add_comment(iid, body=<before.body>)` (top-level) or `mrs_reply_thread(iid, thread_id=..., body=<before.body>)` if you know the thread
+- `mrs_assign` → `before: {assignees, reviewers}` · undo: `mrs_assign(iid, assignees=before.assignees, reviewers=before.reviewers)`
+- `mrs_add_label` → `added: [...]` · undo: `mrs_remove_label(iid, labels=added)`
+- `mrs_remove_label` → `removed: [...]` · undo: `mrs_add_label(iid, labels=removed)`
+- `links_create kind=closes` / `links_remove` / `issues_edit_description` → `before.description` · undo: set the description back via the symmetric tool (`issues_edit_description(iid, description=before.description)` for issues; `mrs_add_comment` is not the right inverse for MR description — use the GitLab API directly or extend the MCP)
+
+Do not invent undo for tools that don't return `before` (e.g. `mrs_add_comment`, `mrs_reply_thread`, `issues_create`, `links_create kind=relates_to`) — for those, undo is to delete the resulting `note_id`/`iid` (`mrs_delete_note` for MR notes; no MCP wrapper for issue notes / issue deletion yet, so call those out as "manual undo: delete in GitLab UI" instead of fabricating a recipe).
+
+Never invoke the undo on the user's behalf without an explicit `undo <action-id>` instruction; the `before` payload is there to be *shown*, not auto-rolled-back.
+
 ## Why delegate to render.py
 
 The renderer is plain Python that knows the JSON schema in lockstep with the MCP. The Markdown the user sees in chat matches the HTML they open in a browser — same template, same data. Schema changes to `report_daily()` only need an update in one place.

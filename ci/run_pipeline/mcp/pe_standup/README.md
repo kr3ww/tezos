@@ -176,20 +176,39 @@ Add to `.mcp.json`:
 
 Independently callable, but the primary consumer is `apply_actions`.
 
-- `mrs_assign(iid, assignees=None, reviewers=None)` — idempotent
-- `mrs_add_label(iid, labels)` — idempotent
-- `mrs_remove_label(iid, labels)` — idempotent
-- `mrs_add_comment(iid, body)` — POST a note (not idempotent)
+Every modifying / removing write tool returns a `before` snapshot in
+its result (the state observed immediately prior to the change). The
+`apply_actions` audit log at `<reports_dir>/applied/<date>.jsonl`
+captures the full result — so any apply call is undoable from the
+audit trail, and one-off calls return enough to undo by hand. Pure
+"add" tools (`mrs_add_comment`, `mrs_reply_thread`, `issues_create`,
+`issues_add_comment`, `links_create kind=relates_to`) skip `before`
+because their undo is to delete the created `note_id`/`iid`.
+
+- `mrs_assign(iid, assignees=None, reviewers=None)` — idempotent;
+  returns `before: {assignees, reviewers}`
+- `mrs_add_label(iid, labels)` — idempotent; returns `added`
+- `mrs_remove_label(iid, labels)` — idempotent; returns `removed`
+- `mrs_add_comment(iid, body)` — POST a top-level note (not idempotent)
+- `mrs_reply_thread(iid, thread_id, body)` — POST a reply on an existing
+  discussion thread; `thread_id` is from `mrs_discussions` (not idempotent)
+- `mrs_delete_note(iid, note_id)` — DELETE a note (top-level or thread
+  reply); reads the note first and returns `before: {body, author,
+  created_at}`; idempotent on 404 (already-deleted ⇒ noop)
+- `mrs_set_draft(iid, draft)` — toggle MR draft state via title prefix;
+  idempotent; returns `before: {draft, title}`
 - `issues_create(title, description, labels=None, assignees=None)` —
   blocked while any allowlist is active
 - `issues_edit_description(iid, description)` — replace issue
-  description; idempotent
+  description; idempotent; returns `before: {description}`
 - `issues_add_comment(iid, body)` — POST a note on an issue (not idempotent)
 - `links_create(mr_iid, issue_iid, kind)` — `kind="closes"` patches the
-  MR description; `kind="relates_to"` posts `/relate !N` on the issue
+  MR description (returns `before: {description}`); `kind="relates_to"`
+  posts `/relate !N` on the issue (no `before` — undo via `mrs_delete_note`
+  using the returned `note_id`)
 - `links_remove(mr_iid, issue_iid)` — strips `Closes/Fixes/Resolves
-  #<issue_iid>` markers from the MR description; idempotent. Symmetric
-  to `links_create(..., kind="closes")`.
+  #<issue_iid>` markers from the MR description; idempotent; returns
+  `before: {description}`. Symmetric to `links_create(..., kind="closes")`.
 
 ### Read tools (debugging)
 

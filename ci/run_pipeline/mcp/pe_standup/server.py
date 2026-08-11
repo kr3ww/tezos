@@ -3082,7 +3082,11 @@ async def mrs_remove_label(iid: int, labels: list[str]) -> dict:
 @mcp.tool()
 async def mrs_add_comment(iid: int, body: str) -> dict:
     """Post a top-level note on an MR. Not idempotent — each call creates
-    a new note. Returns the created note's id."""
+    a new note. Returns the created note's id.
+
+    For a reply on an existing discussion thread (so it shows up under the
+    reviewer's comment instead of as a new top-level note), use
+    `mrs_reply_thread` with the `thread_id` from `mrs_discussions`."""
     _check_mr_allowed(iid)
     async with _new_client() as c:
         r = await _gitlab_write(
@@ -3097,6 +3101,152 @@ async def mrs_add_comment(iid: int, body: str) -> dict:
             "noop": False,
             "note_id": note.get("id"),
             "web_url": note.get("noteable_iid"),
+        }
+
+
+@mcp.tool()
+async def mrs_reply_thread(iid: int, thread_id: str, body: str) -> dict:
+    """Reply to an existing MR discussion thread. Not idempotent — each
+    call creates a new note in the thread. `thread_id` is the `thread_id`
+    returned by `mrs_discussions` (a hex-string discussion id).
+
+    Returns the created note's id and the parent thread id."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        r = await _gitlab_write(
+            c,
+            "POST",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}/discussions/{thread_id}/notes",
+            json={"body": body},
+        )
+        note = r.json()
+        return {
+            "ok": True,
+            "noop": False,
+            "note_id": note.get("id"),
+            "thread_id": thread_id,
+            "web_url": note.get("noteable_iid"),
+        }
+
+
+@mcp.tool()
+async def mrs_delete_note(iid: int, note_id: int) -> dict:
+    """Delete a note on an MR (top-level note or discussion reply).
+
+    Reads the note before deletion and returns its body in `before` so
+    the caller can recreate it via `mrs_add_comment` / `mrs_reply_thread`
+    if the delete was a mistake.
+
+    Idempotent on a 404 — returns `noop=True` if the note is already
+    gone (no `before` data in that case). GitLab only allows deleting
+    your own non-system notes; a 403 is surfaced as a hard error."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        try:
+            note = await _gitlab_json(
+                c, f"/projects/{PROJECT_ID}/merge_requests/{iid}/notes/{note_id}"
+            )
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                return {"ok": True, "noop": True, "note_id": note_id}
+            raise
+        before = {
+            "body": note.get("body"),
+            "author": (note.get("author") or {}).get("username"),
+            "created_at": note.get("created_at"),
+        }
+        try:
+            await _gitlab_write(
+                c,
+                "DELETE",
+                f"/projects/{PROJECT_ID}/merge_requests/{iid}/notes/{note_id}",
+            )
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                # Raced with another deleter — still report the body we read.
+                return {
+                    "ok": True,
+                    "noop": True,
+                    "note_id": note_id,
+                    "before": before,
+                }
+            raise
+        return {
+            "ok": True,
+            "noop": False,
+            "note_id": note_id,
+            "before": before,
+        }
+
+
+# Matches the GitLab draft/WIP title prefix that GitLab actually
+# recognises: `Draft:`, `WIP:`, `[Draft]`, `[WIP]`, `(Draft)`, `(WIP)`.
+# Bare `Draft` or `WIP` without bracket/paren/colon is NOT a prefix —
+# `Drafting a new feature` must be left alone.
+_DRAFT_PREFIX_RE = re.compile(
+    r"^\s*(?:\[\s*(?:wip|draft)\s*\]"
+    r"|\(\s*(?:wip|draft)\s*\)"
+    r"|(?:wip|draft)\s*:)\s*",
+    re.IGNORECASE,
+)
+
+
+def _strip_draft_prefix(title: str) -> str:
+    """Strip any leading Draft/WIP marker from a title (idempotent)."""
+    prev = None
+    out = title
+    while prev != out:
+        prev = out
+        out = _DRAFT_PREFIX_RE.sub("", out, count=1)
+    return out
+
+
+@mcp.tool()
+async def mrs_set_draft(iid: int, draft: bool) -> dict:
+    """Mark an MR as draft (`draft=True`) or ready (`draft=False`).
+
+    Idempotent — returns `noop=True` when the MR is already in the
+    requested state. Toggling is done via the title prefix (`Draft: `),
+    which is the canonical mechanism in current GitLab versions."""
+    _check_mr_allowed(iid)
+    async with _new_client() as c:
+        mr = await _mr_full(c, iid)
+        cur_draft = bool(mr.get("draft") or mr.get("work_in_progress"))
+        cur_title = mr.get("title") or ""
+        before = {"draft": cur_draft, "title": cur_title}
+        if cur_draft == draft:
+            return {
+                "ok": True,
+                "noop": True,
+                "draft": cur_draft,
+                "title": cur_title,
+                "before": before,
+                "web_url": mr.get("web_url"),
+            }
+        if draft:
+            # cur_draft is False here; no existing prefix to strip.
+            new_title = f"Draft: {cur_title.lstrip()}"
+        else:
+            new_title = _strip_draft_prefix(cur_title)
+            # Guard against a title that was *only* the prefix.
+            if not new_title.strip():
+                raise ValueError(
+                    f"Refusing to clear draft on MR !{iid}: title would be empty "
+                    f"after stripping the draft prefix (current title: {cur_title!r})"
+                )
+        await _gitlab_write(
+            c,
+            "PUT",
+            f"/projects/{PROJECT_ID}/merge_requests/{iid}",
+            json={"title": new_title},
+        )
+        return {
+            "ok": True,
+            "noop": False,
+            "draft": draft,
+            "title": new_title,
+            "before": before,
+            "web_url": mr.get("web_url"),
         }
 
 
@@ -3164,6 +3314,7 @@ async def links_create(mr_iid: int, issue_iid: int, kind: str) -> dict:
                     "ok": True,
                     "noop": True,
                     "kind": kind,
+                    "before": {"description": desc},
                     "web_url": mr.get("web_url"),
                 }
             marker = f"Closes #{issue_iid}"
@@ -3178,9 +3329,12 @@ async def links_create(mr_iid: int, issue_iid: int, kind: str) -> dict:
                 "ok": True,
                 "noop": False,
                 "kind": kind,
+                "before": {"description": desc},
                 "web_url": mr.get("web_url"),
             }
-        # relates_to → /relate quick action on the issue
+        # relates_to → /relate quick action on the issue.
+        # No `before` snapshot — undo is to delete the note via the
+        # returned `note_id` (issues_delete_note is not exposed yet).
         r = await _gitlab_write(
             c,
             "POST",
@@ -3242,6 +3396,7 @@ async def links_remove(mr_iid: int, issue_iid: int) -> dict:
             return {
                 "ok": True,
                 "noop": True,
+                "before": {"description": desc},
                 "web_url": mr.get("web_url"),
             }
         await _gitlab_write(
@@ -3253,6 +3408,7 @@ async def links_remove(mr_iid: int, issue_iid: int) -> dict:
         return {
             "ok": True,
             "noop": False,
+            "before": {"description": desc},
             "web_url": mr.get("web_url"),
         }
 
@@ -3260,7 +3416,8 @@ async def links_remove(mr_iid: int, issue_iid: int) -> dict:
 @mcp.tool()
 async def issues_edit_description(iid: int, description: str) -> dict:
     """Replace an issue's description. Idempotent — sends nothing when
-    the requested description matches the current."""
+    the requested description matches the current. Returns the previous
+    description in `before` so the caller can restore it on undo."""
     _check_issue_allowed(iid)
     async with _new_client() as c:
         issue = await _gitlab_json(c, f"/projects/{PROJECT_ID}/issues/{iid}")
@@ -3269,6 +3426,7 @@ async def issues_edit_description(iid: int, description: str) -> dict:
             return {
                 "ok": True,
                 "noop": True,
+                "before": {"description": current},
                 "web_url": issue.get("web_url"),
             }
         await _gitlab_write(
@@ -3280,6 +3438,7 @@ async def issues_edit_description(iid: int, description: str) -> dict:
         return {
             "ok": True,
             "noop": False,
+            "before": {"description": current},
             "web_url": issue.get("web_url"),
         }
 
