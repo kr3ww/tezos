@@ -4146,7 +4146,6 @@ oc.docker:amd64:
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
-    - scripts/ci/docker_push_all.sh
     - scripts/ci/docker_registry.inc.sh
     - scripts/ci/docker_registry_auth.sh
     - scripts/ci/docker_release.sh
@@ -4205,7 +4204,6 @@ oc.docker:arm64:
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
-    - scripts/ci/docker_push_all.sh
     - scripts/ci/docker_registry.inc.sh
     - scripts/ci/docker_registry_auth.sh
     - scripts/ci/docker_release.sh
@@ -4574,7 +4572,6 @@ oc.script.docker_verify_image_amd64:
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
-    - scripts/ci/docker_push_all.sh
     - scripts/ci/docker_registry.inc.sh
     - scripts/ci/docker_registry_auth.sh
     - scripts/ci/docker_release.sh
@@ -4626,7 +4623,6 @@ oc.script.docker_verify_image_arm64:
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
-    - scripts/ci/docker_push_all.sh
     - scripts/ci/docker_registry.inc.sh
     - scripts/ci/docker_registry_auth.sh
     - scripts/ci/docker_release.sh
