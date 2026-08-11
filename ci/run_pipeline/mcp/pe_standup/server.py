@@ -3503,13 +3503,19 @@ async def mrs_update(
     iid: int,
     title: str | None = None,
     description: str | None = None,
+    target_branch: str | None = None,
 ) -> dict:
-    """Update an existing MR's title and/or description.
+    """Update an existing MR's title, description and/or target branch.
 
     Pass `None` (default) for a field to leave it unchanged. Idempotent —
     sends nothing (and reports `noop=True`) when the requested values
-    already match the current ones. Returns the previous title and
-    description in `before` so the caller can restore them on undo.
+    already match the current ones. Returns the previous title,
+    description and target branch in `before` so the caller can restore
+    them on undo.
+
+    `target_branch` retargets the MR (e.g. onto the parent branch of a
+    stacked MR, or back to `master`). GitLab rejects the call with a 4xx
+    if the branch does not exist.
 
     Editing assignees/reviewers, labels, or the draft flag is done with the
     dedicated tools (`mrs_assign`, `mrs_add_label` / `mrs_remove_label`,
@@ -3521,7 +3527,12 @@ async def mrs_update(
         mr = await _mr_full(c, iid)
         cur_title = mr.get("title") or ""
         cur_desc = mr.get("description") or ""
-        before = {"title": cur_title, "description": cur_desc}
+        cur_target = mr.get("target_branch") or ""
+        before = {
+            "title": cur_title,
+            "description": cur_desc,
+            "target_branch": cur_target,
+        }
         body: dict = {}
         if title is not None and title != cur_title:
             if not title.strip():
@@ -3529,6 +3540,12 @@ async def mrs_update(
             body["title"] = title
         if description is not None and description != cur_desc:
             body["description"] = description
+        if target_branch is not None and target_branch != cur_target:
+            if not target_branch.strip():
+                raise ValueError(
+                    f"Refusing to set an empty target branch on MR !{iid}"
+                )
+            body["target_branch"] = target_branch
         if not body:
             return {
                 "ok": True,
