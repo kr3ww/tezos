@@ -493,7 +493,7 @@ etherlink.tezt:
       junit: $JUNIT
     when: always
   retry: 2
-  parallel: 36
+  parallel: 50
 
 etherlink.tezt-extra:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-e2etest:master-e92d4ade
