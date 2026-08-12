@@ -77,6 +77,18 @@ def _require_token() -> str:
     return token
 
 
+def _token_env(token: str) -> dict[str, str]:
+    """Environment carrying the token under the name the scripts read.
+
+    post_pipeline.sh reads GITLAB_TOKEN, the variable glab uses, while the
+    container is configured with GITLAB_PRIVATE_TOKEN. Without this mapping
+    the scripts fall through to their interactive prompt and, having no
+    terminal, exit with an error naming GITLAB_PRIVATE_TOKEN -- which is set,
+    making the failure read like a missing token.
+    """
+    return {"GITLAB_TOKEN": token}
+
+
 def _validate_namespace(namespace: str) -> None:
     if namespace not in PROJECT_IDS:
         raise ValueError(
@@ -126,13 +138,13 @@ async def _run_script(
     args: list[str] | None = None,
 ) -> str:
     """Run a bash script from ci/run_pipeline/ and return its output."""
-    _require_token()
+    token = _require_token()
 
     script = SCRIPTS_DIR / script_name
     if not script.exists():
         raise FileNotFoundError(f"Script not found: {script}")
 
-    env = {**os.environ}
+    env = {**os.environ, **_token_env(token)}
     if env_overrides:
         env.update(env_overrides)
 
