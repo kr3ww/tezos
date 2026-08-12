@@ -60,7 +60,7 @@ _SCHEDULE_KIND_MAP = {
     "test_release": "TEST_RELEASE",
 }
 
-mcp = FastMCP("Octez GitLab Pipelines")
+mcp = FastMCP("Octez GitLab Pipelines", stateless_http=True)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
@@ -154,6 +154,22 @@ async def _run_script(
     return _parse_pipeline_output(output)
 
 
+async def _get_merge_base(
+    project_id: int, branch: str, target_branch: str, token: str,
+) -> str:
+    """Get the merge base SHA via GitLab API.
+
+    Replaces the local ``git merge-base`` call so the server works
+    without a local git checkout (e.g. inside a Docker container).
+    """
+    resp = await _gitlab_get(
+        f"/projects/{project_id}/repository/merge_base",
+        token,
+        params={"refs[]": [branch, target_branch]},
+    )
+    return resp.json()["id"]
+
+
 # ── Pipeline triggers (delegate to bash scripts) ────────────────────
 
 
@@ -168,27 +184,39 @@ async def trigger_merge_request_pipeline(
     """Trigger a before_merging (merge request) pipeline.
 
     This is the most common pipeline type — use it to test a branch
-    the same way the CI tests merge requests.
+    the same way the CI tests merge requests.  No local git repository
+    is required: diff_base_sha is resolved automatically via the GitLab
+    API when omitted.
 
     Args:
-        branch: Git branch to run the pipeline on (e.g. 'user@feature').
-        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs' (internal).
-        target_branch: Target branch for the merge request (usually 'master').
-        diff_base_sha: Merge base SHA for change detection. Leave empty to
-            let the script auto-detect it via 'git merge-base'.
+        branch: Git branch name as it exists on the GitLab remote
+            (e.g. 'user@feature').  Must already be pushed.
+        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs'
+            (internal).  Defaults to 'tezos'.
+        target_branch: Target branch for the merge request (usually
+            'master').
+        diff_base_sha: Merge base SHA for change detection.  Leave empty
+            (recommended) to auto-detect via the GitLab repository
+            merge_base API.  Only set this if you need to override the
+            merge base (rare).
         docker_force_build: Set to true to force Docker image rebuild
             instead of using cached images.
     """
     _validate_namespace(namespace)
     _validate_branch(branch)
+    if not diff_base_sha:
+        token = _require_token()
+        project_id = _project_id(namespace)
+        diff_base_sha = await _get_merge_base(
+            project_id, branch, target_branch, token,
+        )
     env = {
         "BRANCH": branch,
         "CI_PROJECT_NAMESPACE": namespace,
         "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": target_branch,
+        "CI_MERGE_REQUEST_DIFF_BASE_SHA": diff_base_sha,
         "DOCKER_FORCE_BUILD": str(docker_force_build).lower(),
     }
-    if diff_base_sha:
-        env["CI_MERGE_REQUEST_DIFF_BASE_SHA"] = diff_base_sha
     return await _run_script("merge_request.sh", env)
 
 
@@ -199,12 +227,15 @@ async def trigger_master_branch_pipeline(
 ) -> str:
     """Trigger a master_branch pipeline (simulates a push to master).
 
-    Runs the full post-merge CI pipeline on the given branch. Use this
-    to validate that a branch would pass the master pipeline.
+    Runs the full post-merge CI pipeline on the given branch.  Use this
+    to validate that a branch would pass the master pipeline.  No local
+    git repository is required.
 
     Args:
-        branch: Git branch to run the pipeline on (e.g. 'user@feature').
-        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs' (internal).
+        branch: Git branch name as it exists on the GitLab remote
+            (e.g. 'user@feature').  Must already be pushed.
+        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs'
+            (internal).  Defaults to 'tezos'.
     """
     _validate_namespace(namespace)
     _validate_branch(branch)
@@ -225,16 +256,19 @@ async def trigger_scheduled_pipeline(
     """Trigger a scheduled pipeline.
 
     Scheduled pipelines run specialized job sets (extended tests, daily
-    builds for specific products, etc.).
+    builds for specific products, etc.).  No local git repository is
+    required.
 
     Args:
-        branch: Git branch to run the pipeline on (e.g. 'master').
-        schedule_kind: Schedule kind. One of: base_images.daily,
+        branch: Git branch name as it exists on the GitLab remote
+            (e.g. 'master').  Must already be pushed.
+        schedule_kind: Schedule kind.  One of: base_images.daily,
             debian.daily, documentation.daily, documentation.update,
             etherlink.daily, extended_tests, grafazos.daily,
             homebrew.daily, opam.daily, rpm.daily, test_release,
             teztale.daily, tezos_x.build.
-        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs' (internal).
+        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs'
+            (internal).  Defaults to 'tezos'.
         docker_force_build: Set to true to force Docker image rebuild
             instead of using cached images.
     """
@@ -263,11 +297,14 @@ async def trigger_api_pipeline(
 ) -> str:
     """Trigger an API pipeline.
 
-    API pipelines are used for release-related operations.
+    API pipelines are used for release-related operations.  No local
+    git repository is required.
 
     Args:
-        branch: Git branch to run the pipeline on.
-        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs' (internal).
+        branch: Git branch name as it exists on the GitLab remote.
+            Must already be pushed.
+        namespace: GitLab namespace: 'tezos' (public) or 'nomadic-labs'
+            (internal).  Defaults to 'tezos'.
         api_kind: API pipeline kind (default: RELEASE_PAGE).
     """
     _validate_namespace(namespace)
@@ -306,48 +343,57 @@ async def run_pipeline_script(
 # ── GitLab API helpers ───────────────────────────────────────────────
 
 
-def _gitlab_get(path: str, token: str, params: dict | None = None):
+async def _gitlab_get(path: str, token: str, params: dict | None = None):
     """GET request to the GitLab API. Returns parsed JSON."""
-    response = httpx.get(
-        f"{GITLAB_API}{path}",
-        headers={"Private-Token": token},
-        params=params or {},
-        timeout=30,
-    )
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{GITLAB_API}{path}",
+            headers={"Private-Token": token},
+            params=params or {},
+            timeout=30,
+        )
     response.raise_for_status()
     return response
 
 
-def _gitlab_post(path: str, token: str, json: dict | None = None):
+async def _gitlab_post(path: str, token: str, json: dict | None = None):
     """POST request to the GitLab API. Returns parsed JSON."""
-    response = httpx.post(
-        f"{GITLAB_API}{path}",
-        headers={"Private-Token": token},
-        json=json,
-        timeout=30,
-    )
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{GITLAB_API}{path}",
+            headers={"Private-Token": token},
+            json=json,
+            timeout=30,
+        )
     response.raise_for_status()
     return response
 
 
-def _paginated_get(
+async def _paginated_get(
     path: str, token: str, params: dict | None = None,
 ) -> list:
     """GET all pages from a paginated GitLab API endpoint."""
     params = {**(params or {}), "per_page": 100}
     items: list = []
     page = 1
-    while True:
-        params["page"] = page
-        resp = _gitlab_get(path, token, params)
-        batch = resp.json()
-        if not batch:
-            break
-        items.extend(batch)
-        # Stop if no next page
-        if "x-next-page" not in resp.headers or not resp.headers["x-next-page"]:
-            break
-        page = int(resp.headers["x-next-page"])
+    async with httpx.AsyncClient() as client:
+        while True:
+            params["page"] = page
+            resp = await client.get(
+                f"{GITLAB_API}{path}",
+                headers={"Private-Token": token},
+                params=params,
+                timeout=30,
+            )
+            resp.raise_for_status()
+            batch = resp.json()
+            if not batch:
+                break
+            items.extend(batch)
+            # Stop if no next page
+            if "x-next-page" not in resp.headers or not resp.headers["x-next-page"]:
+                break
+            page = int(resp.headers["x-next-page"])
     return items
 
 
@@ -355,7 +401,7 @@ def _paginated_get(
 
 
 @mcp.tool()
-def get_pipeline_status(
+async def get_pipeline_status(
     pipeline_id: int,
     namespace: str = "tezos",
 ) -> str:
@@ -369,9 +415,9 @@ def get_pipeline_status(
     """
     token = _require_token()
     project_id = _project_id(namespace)
-    data = _gitlab_get(
+    data = (await _gitlab_get(
         f"/projects/{project_id}/pipelines/{pipeline_id}", token,
-    ).json()
+    )).json()
     return (
         f"Pipeline {data['id']}\n"
         f"  Status: {data['status']}\n"
@@ -383,7 +429,7 @@ def get_pipeline_status(
 
 
 @mcp.tool()
-def list_pipelines(
+async def list_pipelines(
     branch: str = "",
     status: str = "",
     namespace: str = "tezos",
@@ -412,9 +458,9 @@ def list_pipelines(
         params["ref"] = branch
     if status:
         params["status"] = status
-    data = _gitlab_get(
+    data = (await _gitlab_get(
         f"/projects/{project_id}/pipelines", token, params,
-    ).json()
+    )).json()
     if not data:
         parts = []
         if branch:
@@ -433,7 +479,7 @@ def list_pipelines(
 
 
 @mcp.tool()
-def list_pipeline_jobs(
+async def list_pipeline_jobs(
     pipeline_id: int,
     scope: str = "",
     namespace: str = "tezos",
@@ -455,7 +501,7 @@ def list_pipeline_jobs(
     params: dict[str, str] = {}
     if scope:
         params["scope[]"] = scope
-    jobs = _paginated_get(
+    jobs = await _paginated_get(
         f"/projects/{project_id}/pipelines/{pipeline_id}/jobs",
         token, params,
     )
@@ -472,7 +518,7 @@ def list_pipeline_jobs(
 
 
 @mcp.tool()
-def get_job_log(
+async def get_job_log(
     job_id: int,
     namespace: str = "tezos",
     tail: int = 200,
@@ -492,11 +538,12 @@ def get_job_log(
     """
     token = _require_token()
     project_id = _project_id(namespace)
-    response = httpx.get(
-        f"{GITLAB_API}/projects/{project_id}/jobs/{job_id}/trace",
-        headers={"Private-Token": token},
-        timeout=60,
-    )
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{GITLAB_API}/projects/{project_id}/jobs/{job_id}/trace",
+            headers={"Private-Token": token},
+            timeout=60,
+        )
     response.raise_for_status()
     log = response.text
     if tail > 0:
@@ -511,7 +558,7 @@ def get_job_log(
 
 
 @mcp.tool()
-def retry_job(
+async def retry_job(
     job_id: int,
     namespace: str = "tezos",
 ) -> str:
@@ -523,9 +570,9 @@ def retry_job(
     """
     token = _require_token()
     project_id = _project_id(namespace)
-    data = _gitlab_post(
+    data = (await _gitlab_post(
         f"/projects/{project_id}/jobs/{job_id}/retry", token,
-    ).json()
+    )).json()
     return (
         f"Job retried: {data['name']}\n"
         f"  New status: {data['status']}\n"
@@ -536,7 +583,7 @@ def retry_job(
 
 
 @mcp.tool()
-def cancel_pipeline(
+async def cancel_pipeline(
     pipeline_id: int,
     namespace: str = "tezos",
 ) -> str:
@@ -548,9 +595,9 @@ def cancel_pipeline(
     """
     token = _require_token()
     project_id = _project_id(namespace)
-    data = _gitlab_post(
+    data = (await _gitlab_post(
         f"/projects/{project_id}/pipelines/{pipeline_id}/cancel", token,
-    ).json()
+    )).json()
     return (
         f"Pipeline {data['id']} canceled.\n"
         f"  Status: {data['status']}\n"
@@ -603,4 +650,9 @@ if __name__ == "__main__":
     if args.transport in ("streamable-http", "sse"):
         mcp.settings.host = "0.0.0.0"
         mcp.settings.port = args.port
+    if args.transport == "streamable-http":
+        # All tools are stateless (independent API calls), so disable
+        # session management.  This avoids "Session not found" errors
+        # when the server restarts while a client holds a stale session.
+        mcp.settings.stateless_http = True
     mcp.run(transport=args.transport)

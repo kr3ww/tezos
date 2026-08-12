@@ -25,13 +25,16 @@ Please double check that this environment variable was not stored
 in your shell history file (e.g. ~/.bash_history or ~/.histfile).
 Note that it may only be written there after you close your terminal.
 EOF
-else
-  # Ask for the API token without echoing it.
+elif [ -t 0 ]; then
+  # Interactive terminal: ask for the API token without echoing it.
   stty -echo
   printf "Confirm by entering your GitLab API token: "
   read -r GITLAB_TOKEN
   stty echo
   printf "\n"
+else
+  echo "Error: GITLAB_PRIVATE_TOKEN is not set and stdin is not a terminal." >&2
+  exit 1
 fi
 
 # Perform the API request.
