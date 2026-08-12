@@ -164,6 +164,14 @@ module Files = struct
       "images/scripts/install_datadog_static.sh";
       "images/common/install-nvm.sh";
     ]
+
+  let tezos_ci_mcp =
+    [
+      "images/tools/Dockerfile.debian-ci-mcp";
+      "ci/run_pipeline/mcp/server.py";
+      "ci/run_pipeline/*.sh";
+    ]
+    @ build_script
 end
 
 let release_matrix distro = [("RELEASE", Distro.supported_releases distro)]
@@ -590,6 +598,23 @@ let job_alpine_ci_merge =
       ]
     "images.alpine-ci-all.merge"
 
+(* ── tezos-ci-mcp ────────────────────────────────────────────────────────── *)
+
+(* ── Cacio: tezos-ci-mcp ─────────────────────────────────────────────────── *)
+
+(* MCP server for triggering GitLab pipelines. *)
+let job_tezos_ci_mcp_based_images =
+  base_image_job
+    ~image_name:"tezos-ci-mcp"
+    ~base_name:(Upstream "python:$RELEASE")
+    ~matrix:[("RELEASE", ["3.13-slim"])]
+    ~compilation:Amd64_only
+    "images/tools/Dockerfile.debian-ci-mcp"
+    ~__POS__
+    ~description:"Build tezos-ci-mcp base images"
+    ~only_if_changed:Files.tezos_ci_mcp
+    "images.tezos-ci-mcp"
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
@@ -613,6 +638,7 @@ let () =
       (Cacio.Auto, job_alpine_ci Runner.Arch.Amd64);
       (Cacio.Auto, job_alpine_ci Runner.Arch.Arm64);
       (Cacio.Auto, job_alpine_ci_merge);
+      (Cacio.Auto, job_tezos_ci_mcp_based_images);
     ]
   in
   Cacio.register_merge_request_jobs jobs ;
