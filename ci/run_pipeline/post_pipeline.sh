@@ -33,7 +33,7 @@ elif [ -t 0 ]; then
   stty echo
   printf "\n"
 else
-  echo "Error: GITLAB_PRIVATE_TOKEN is not set and stdin is not a terminal." >&2
+  echo "Error: GITLAB_TOKEN is not set and stdin is not a terminal." >&2
   exit 1
 fi
 
