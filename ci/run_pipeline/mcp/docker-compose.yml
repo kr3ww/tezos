@@ -1,0 +1,8 @@
+services:
+  gitlab-pipeline-mcp:
+    image: ${TEZOS_CI_MCP_IMAGE:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/tezos-ci-mcp:3.13-slim-master}
+    command: ["--transport", "streamable-http", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8765:8000"
+    environment:
+      - GITLAB_PRIVATE_TOKEN=${GITLAB_PRIVATE_TOKEN}

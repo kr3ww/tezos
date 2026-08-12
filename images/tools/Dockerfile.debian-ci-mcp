@@ -1,0 +1,21 @@
+FROM python:3.13-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl jq git && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+# Install Python dependencies
+RUN uv pip install --system "mcp[cli]>=1.0.0" "httpx>=0.27.0"
+
+# Copy MCP server
+COPY ci/run_pipeline/mcp/server.py .
+
+# Embed the pipeline scripts
+COPY ci/run_pipeline/*.sh /app/scripts/
+RUN chmod +x /app/scripts/*.sh
+
+ENTRYPOINT ["python", "server.py"]
