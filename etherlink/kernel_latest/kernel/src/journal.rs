@@ -5,13 +5,14 @@
 use std::str::FromStr;
 
 use evm_inspectors::{get_tracer_configuration, TracerInput};
+use mir::ast::big_map::BigMapId;
 use revm::context::result::ExecutionResult;
 use revm::primitives::Address;
 use revm_etherlink::EvmRunError;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{
     log,
-    Level::{Debug, Fatal},
+    Level::{Debug, Error, Fatal},
 };
 use tezos_smart_rollup::host::StorageV1;
 use tezos_tezlink::operation::ManagerOperationField;
@@ -58,10 +59,9 @@ pub fn prepare_tezosx_journal(
     journal
 }
 
-/// Close the journal at the end of a transaction application, finalizing
-/// the attached tracer, if any. Must be called on every code path (error
-/// paths pass `result: None`) so extending the close logic cannot miss
-/// one; taking the journal by value prevents use after close.
+/// Close the journal at the end of a transaction application. Must be called on
+/// every code path (error paths pass `result: None`) so extending the close logic
+/// cannot miss one; taking the journal by value prevents use after close.
 ///
 /// Also reports a leaked EVM frame checkpoint, which mis-points the CRAC receipt
 /// watermarks. A log and not an assertion: `run_transaction` leaks one until
@@ -83,6 +83,12 @@ where
              receipt watermarks no longer match the receipts they index.",
             open_frames
         );
+    }
+    if let Err(err) = tezos_execution::mir_ctx::clear_temporary_big_maps(
+        host,
+        &mut BigMapId::from(journal.michelson.next_temporary_big_map_id),
+    ) {
+        log!(Error, "Failed to clear the temporary big maps: {err}");
     }
     if let (Some(mut tracer), Some(result)) = (journal.evm.take_tracer(), result) {
         Ok(tracer.finalize(host, result)?)

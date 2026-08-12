@@ -213,6 +213,7 @@ pub struct MichelsonJournal {
     /// [`set_internal_operation_counter`](Self::set_internal_operation_counter),
     /// rolled back on `revert_frame`, kept on `commit_frame`.
     internal_operation_counter: u128,
+    pub next_temporary_big_map_id: i64,
 }
 
 impl Default for MichelsonJournal {
@@ -227,6 +228,8 @@ impl Default for MichelsonJournal {
         Self::new(OperationHash::default())
     }
 }
+
+const FIRST_TEMPORARY_BIG_MAP_ID: i64 = -1;
 
 impl MichelsonJournal {
     /// Construct a fresh Michelson journal for one Michelson manager
@@ -250,6 +253,7 @@ impl MichelsonJournal {
             operation_hash,
             origination_index: 0,
             internal_operation_counter: 0,
+            next_temporary_big_map_id: FIRST_TEMPORARY_BIG_MAP_ID,
         }
     }
 

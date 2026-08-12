@@ -30,6 +30,7 @@ use num_bigint::{BigInt, BigUint};
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, OperationHash, ScriptExprHash};
 use tezos_data_encoding::types::{Narith, Zarith};
+use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::host::RuntimeError;
@@ -897,6 +898,42 @@ pub trait HasOperationGas {
     fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas;
 }
 
+/// Read and overwrite the next temporary [`BigMapId`] the frame would hand
+/// out, without allocating it. Temporary ids are owned by
+/// [`TcCtx::next_temporary_id`] and shared across the whole operation; this
+/// exposes the cursor to code that is generic over the context (enshrined
+/// contracts) and so cannot reach `TcCtx` directly.
+pub trait HasNextTemporaryBigMapId {
+    fn next_temporary_big_map_id(&self) -> &BigMapId;
+
+    /// Overwrite the cursor. Used by the gateway to re-adopt a cursor a
+    /// nested CRAC frame advanced, so this frame's next allocation does
+    /// not collide with ids the nested frame is still using. Not an
+    /// allocator: it does not consume an id.
+    fn set_next_temporary_big_map_id(&mut self, id: BigMapId);
+}
+
+/// Narrow a temporary big-map cursor to the `i64` the Michelson journal
+/// stores it as. The single conversion used at every
+/// `BigMapId -> MichelsonJournal::next_temporary_big_map_id` boundary; the
+/// other direction is `BigMapId::from(i64)`.
+///
+/// The narrowing cannot realistically fail: the cursor decrements once per
+/// temporary big-map allocation and gas bounds that far below 2^63. If it
+/// somehow did, saturating to [`i64::MIN`] is the safe direction — an
+/// over-advanced cursor only skips ids, it never hands out one that is still
+/// live — so this is deliberately infallible rather than pushing a dead
+/// error path onto every caller.
+pub fn temporary_big_map_id_to_i64(id: &BigMapId) -> i64 {
+    i64::try_from(&id.value.0).unwrap_or_else(|_| {
+        log!(
+            Error,
+            "temporary big-map cursor does not fit in i64, saturating"
+        );
+        i64::MIN
+    })
+}
+
 pub trait HasSourcePublicKey {
     fn source_public_key(&self) -> &[u8];
 }
@@ -1029,6 +1066,18 @@ impl<'operation, Host: StorageV1, KS> HasOriginLookup for TcCtx<'operation, Host
 impl<Host: StorageV1, KS, R: Registry> HasOperationGas for Ctx<'_, '_, Host, KS, R> {
     fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas {
         self.tc_ctx.operation_gas
+    }
+}
+
+impl<Host: StorageV1, KS, R: Registry> HasNextTemporaryBigMapId
+    for Ctx<'_, '_, Host, KS, R>
+{
+    fn next_temporary_big_map_id(&self) -> &BigMapId {
+        &*self.tc_ctx.next_temporary_id
+    }
+
+    fn set_next_temporary_big_map_id(&mut self, id: BigMapId) {
+        *self.tc_ctx.next_temporary_id = id;
     }
 }
 
@@ -3301,6 +3350,9 @@ pub(crate) mod mock {
         pub delegated_storage_cost: u64,
         /// In-memory registry mirroring the standalone [`super::Ctx`].
         pub address_registry: HashMap<AddressHash, BigUint>,
+        /// Owned stand-in for [`super::TcCtx::next_temporary_id`], which
+        /// `MockCtx` has no `TcCtx` to borrow from.
+        pub next_temporary_id: BigMapId,
     }
 
     impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> MockCtx<'h, 'j, 'r, Host, KS, R> {
@@ -3334,7 +3386,22 @@ pub(crate) mod mock {
                     AddressHash::default(),
                     BigUint::from(0u32),
                 )]),
+                // Same seed as the `TcCtx` builders: temporary ids start
+                // at -1 and go down.
+                next_temporary_id: BigMapId::from(-1i64),
             }
+        }
+    }
+
+    impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> HasNextTemporaryBigMapId
+        for MockCtx<'h, 'j, 'r, Host, KS, R>
+    {
+        fn next_temporary_big_map_id(&self) -> &BigMapId {
+            &self.next_temporary_id
+        }
+
+        fn set_next_temporary_big_map_id(&mut self, id: BigMapId) {
+            self.next_temporary_id = id;
         }
     }
 

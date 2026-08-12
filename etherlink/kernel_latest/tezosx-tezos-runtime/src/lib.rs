@@ -23,7 +23,7 @@ use tezos_execution::{
     account_storage::TezosAccount,
     context, cross_runtime_transfer,
     enshrined_contracts::CracError,
-    mir_ctx::{clear_temporary_big_maps, InterpretContext, OperationCtx, TcCtx},
+    mir_ctx::{temporary_big_map_id_to_i64, InterpretContext, OperationCtx, TcCtx},
     originate_contract, storage_fees, typecheck_code_and_storage, CracTransferError,
     TezlinkOperationGas,
 };
@@ -757,15 +757,18 @@ where
             TezosXRuntimeError::Custom(format!("Failed to fetch source account: {e:?}"))
         })?;
 
-    // Seed the per-operation temporary big-map id to -1 (negative =
-    // temporary, per `BigMapId::is_temporary`), matching the native
-    // batch path (`tezos_execution::apply_operations`) and the
-    // alias-origination path below. A non-negative seed (e.g. 0) is
-    // NOT recognized as temporary, so transient big-maps would be
-    // written to — and leak into — the durable `/big_map/<id>`
-    // namespace.
+    // Resume the temporary big-map cursor from the journal rather than
+    // restarting at -1, so reentrant Michelson frames of the same transaction
+    // do not allocate over each other's still-live transient big-maps. The
+    // post-execution value is written back below.
+    //
+    // The cursor is negative by construction: `BigMapId::is_temporary` keys
+    // off the sign, and a non-negative id is not recognized as temporary, so
+    // transient big-maps would be written to — and leak into — the durable
+    // `/big_map/<id>` namespace. The journal seeds it at
+    // `FIRST_TEMPORARY_BIG_MAP_ID` (-1) and it only ever decreases.
     let mut next_temp_id = BigMapId {
-        value: Zarith((-1).into()),
+        value: Zarith(journal.michelson.next_temporary_big_map_id.into()),
     };
     let mut tc_ctx = TcCtx {
         rk: &mut *rk,
@@ -923,6 +926,15 @@ where
     journal
         .michelson
         .set_internal_operation_counter(final_internal_operation_counter);
+    // Persist the post-execution temporary big-map cursor the same way, and
+    // for the same reason: this frame is the only owner of `next_temp_id`,
+    // and a leaf frame (one that allocates temporary big maps but makes no
+    // outbound CRAC of its own) never reaches the publish in
+    // `dispatch_crac_call`. Without this, the next inbound frame of the same
+    // transaction — sibling or parent — resumes from a stale cursor and
+    // allocates over big maps that are still live.
+    journal.michelson.next_temporary_big_map_id =
+        temporary_big_map_id_to_i64(&next_temp_id);
     let result = match transfer_result {
         Ok(r) => r,
         Err(CracTransferError {
@@ -1000,21 +1012,6 @@ where
             });
         }
     };
-
-    // Clear the temporary big-maps allocated during this CRAC's
-    // Michelson execution, mirroring the native batch path
-    // (`tezos_execution::apply_operations`). Without this, the
-    // transient big-maps persist in durable storage after the
-    // operation. Only the success path needs it: every failure path in
-    // `cross_runtime_transfer` reverts the world-state checkpoint,
-    // which already removes any temp big-maps written during the
-    // reverted execution.
-    if let Err(e) = clear_temporary_big_maps(rk.host_mut(), &mut next_temp_id) {
-        log!(
-            Error,
-            "Failed to clear temporary big-maps after cross-runtime call: {e}"
-        );
-    }
 
     if is_crac {
         let source_contract = hdrs.crac_origin_contract.as_ref().ok_or_else(|| {
@@ -1296,6 +1293,14 @@ impl RuntimeInterface for TezosRuntime {
                 TezlinkOperationGas::start_milligas(remaining).map_err(|e| {
                     TezosXRuntimeError::Custom(format!("Failed to start gas: {e:?}"))
                 })?;
+            // Unlike the inbound-CRAC cursor above, this one does not resume
+            // from the journal, and must not: the alias forwarder is a fixed
+            // script (`parameter unit ; storage string`, see
+            // `alias_forwarder`) whose storage is the native EVM address, so
+            // neither its code nor its storage can contain a big map and this
+            // typecheck cannot allocate a temporary id. Seeding from the
+            // journal would only risk writing an unchanged cursor back over a
+            // live one.
             let mut next_temp_id = BigMapId {
                 value: Zarith((-1).into()),
             };

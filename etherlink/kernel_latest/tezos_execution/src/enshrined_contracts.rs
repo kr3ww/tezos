@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use mir::ast::big_map::BigMapId;
 use mir::ast::{
     Address, AddressHash, BinWriter, ByteReprTrait, Operation, OperationInfo,
     TransferTokens, TypedValue,
@@ -41,8 +42,9 @@ use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezosAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasDelegatedStorageCost,
-    HasHost, HasOperationGas, HasOriginLookup, HasSourcePublicKey,
+    temporary_big_map_id_to_i64, HasContractAccount, HasCracChainDepth, HasCrossRuntime,
+    HasDelegatedStorageCost, HasHost, HasNextTemporaryBigMapId, HasOperationGas,
+    HasOriginLookup, HasSourcePublicKey,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -233,7 +235,8 @@ pub(crate) fn execute_enshrined_contract<'a, Host, KS>(
               + HasOriginLookup
               + HasCrossRuntime<Host, KS>
               + HasCracChainDepth
-              + HasDelegatedStorageCost),
+              + HasDelegatedStorageCost
+              + HasNextTemporaryBigMapId),
 ) -> Result<Vec<OperationInfo<'a>>, CracError>
 where
     Host: StorageV1,
@@ -1481,7 +1484,8 @@ fn dispatch_crac_call<'a, Host, KS>(
               + HasOriginLookup
               + HasCrossRuntime<Host, KS>
               + HasCracChainDepth
-              + HasDelegatedStorageCost),
+              + HasDelegatedStorageCost
+              + HasNextTemporaryBigMapId),
     request: http::Request<Vec<u8>>,
 ) -> Result<Vec<u8>, CracError>
 where
@@ -1493,6 +1497,11 @@ where
 
     let target_host = request.uri().host().map(str::to_string);
     let request = inject_context_headers(request, ctx)?;
+
+    // We are about to leave the Michelson world. Extract the next temporary big map
+    // id to save it in the journal.
+    let next_temp_id = temporary_big_map_id_to_i64(ctx.next_temporary_big_map_id());
+    ctx.journal().michelson.next_temporary_big_map_id = next_temp_id;
 
     let response = {
         let (rk, journal, registry) = ctx.cross_runtime_split();
@@ -1521,6 +1530,13 @@ where
             .set_balance(host, &0u64.into())
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     }
+
+    // New temporary big maps may have been created within a nested
+    // CRAC frame, so we read it from the journal and put it back to
+    // to the context.
+    let next_temp_id = ctx.journal().michelson.next_temporary_big_map_id;
+    ctx.set_next_temporary_big_map_id(BigMapId::from(next_temp_id));
+
     Ok(response_body)
 }
 
