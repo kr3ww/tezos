@@ -12,7 +12,7 @@ use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
 use mir::{
-    ast::{big_map::BigMapId, IntoMicheline, Micheline},
+    ast::{IntoMicheline, Micheline},
     context::CtxTrait,
     gas::{Gas, OutOfGas},
     interpreter::compute_contract_address,
@@ -61,8 +61,7 @@ use crate::account_storage::{
 use crate::gas::Cost;
 pub use crate::gas::TezlinkOperationGas;
 use crate::mir_ctx::{
-    clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx,
-    InterpretContext, OperationCtx, TcCtx,
+    convert_big_map_diff, BlockCtx, Ctx, ExecCtx, InterpretContext, OperationCtx, TcCtx,
 };
 
 /// Result of applying a single operation within a batch.
@@ -2693,7 +2692,6 @@ where
     } = validation_info;
     let mut first_failure: Option<usize> = None;
     let mut processed_ops = Vec::with_capacity(validated_operations.len());
-    let mut next_temporary_id = BigMapId { value: (-1).into() };
     for (index, validated_operation) in validated_operations.into_iter().enumerate() {
         log!(
             Debug,
@@ -2721,7 +2719,6 @@ where
                 &source_account,
                 &source_public_key,
                 validated_operation,
-                &mut next_temporary_id,
                 block_ctx,
                 nonce_counter,
             )?
@@ -2734,16 +2731,6 @@ where
         }
 
         processed_ops.push(processed);
-    }
-
-    // Clear all the temporaries big_map after the application of the batch
-    let cleared = clear_temporary_big_maps(host, &mut next_temporary_id);
-
-    if let Err(lazy_storage_err) = cleared {
-        log!(
-            Error,
-            "Cleaning the temporary big_map in the storage failed: {lazy_storage_err}"
-        )
     }
 
     if let Some(failure_idx) = first_failure {
@@ -2777,7 +2764,6 @@ fn apply_operation<Host>(
     source_account: &TezosImplicitAccount,
     source_public_key: &[u8],
     validated_operation: validate::ValidatedOperation,
-    next_temporary_id: &mut BigMapId,
     block_ctx: &BlockCtx,
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
@@ -2791,7 +2777,9 @@ where
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         interpret_context: InterpretContext::new(),
-        next_temporary_id,
+        temporary_big_map_id_allocator: journal
+            .michelson
+            .temporary_big_map_id_allocator(),
     };
     let parser = Parser::new();
     // Block-cumulative internal-operation counter: the block's prior count
@@ -2979,7 +2967,7 @@ mod tests {
     use crate::context;
     use crate::{
         account_storage::TezosOriginatedAccount, address::OriginationNonce,
-        mir_ctx::BlockCtx,
+        mir_ctx::clear_temporary_big_maps, mir_ctx::BlockCtx,
     };
     use mir::ast::big_map::BigMapId;
     use mir::ast::{Address, Entrypoint, IntoMicheline, Micheline, Type, TypedValue};
@@ -9482,11 +9470,12 @@ mod tests {
             },
         );
 
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
         let receipts = ProcessedOperation::into_receipts(
             validate_and_apply_operation(
                 ctx.host,
                 &NotWiredRegistry,
-                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                &mut journal,
                 operation,
                 &block_ctx!(),
                 false,
@@ -9498,6 +9487,11 @@ mod tests {
                 "validate_and_apply_operation should not have failed with a kernel error",
             ),
         );
+        clear_temporary_big_maps(
+            ctx.host,
+            &journal.michelson.temporary_big_map_id_allocator(),
+        )
+        .expect("clearing the temporary big maps should not have failed");
 
         BigMapTransfer {
             sender: sender_contract,
@@ -11352,7 +11346,8 @@ mod tests {
             operation_gas: &mut operation_gas,
             big_map_diff: std::collections::BTreeMap::new(),
             interpret_context: crate::mir_ctx::InterpretContext::new(),
-            next_temporary_id: &mut mir::ast::big_map::BigMapId { value: (-1).into() },
+            temporary_big_map_id_allocator:
+                tezosx_journal::TemporaryBigMapIdAllocator::new(),
         };
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
@@ -11591,7 +11586,8 @@ mod tests {
             operation_gas: &mut operation_gas,
             big_map_diff: std::collections::BTreeMap::new(),
             interpret_context: crate::mir_ctx::InterpretContext::new(),
-            next_temporary_id: &mut mir::ast::big_map::BigMapId { value: (-1).into() },
+            temporary_big_map_id_allocator:
+                tezosx_journal::TemporaryBigMapIdAllocator::new(),
         };
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
