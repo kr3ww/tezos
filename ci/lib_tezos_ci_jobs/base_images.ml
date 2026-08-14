@@ -527,8 +527,8 @@ let job_alpine_ci =
         "docker buildx create --driver docker-container --use --name tezos";
         Format.sprintf
           "docker buildx bake --allow=fs.read=/tmp/npm_token.txt --push --set \
-           \"*.platform=linux/%s\" $(if [ \"${DOCKER_FORCE_BUILD:-false}\" = \
-           \"true\" ]; then echo \"--no-cache\"; fi) -f \
+           \"*.platform=linux/%s\" $(case \"${DOCKER_FORCE_BUILD:-false}\" in \
+           true | True) echo \"--no-cache\" ;; esac) -f \
            images/ci/ci-images.hcl"
           arch_str;
       ]

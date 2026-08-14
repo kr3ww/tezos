@@ -71,8 +71,12 @@ echo "ci_image_tag=$image_tag" > ci_image_tag.env
 exists="true"
 
 # Enforce image rebuild ignoring inputs changes (i.e. rebuild the image
-# for security updates purposes)
+# for security updates purposes). Accept both "true" and "True", matching
+# Rules.force_rebuild in ci/lib_tezos_ci/rules.ml.
 skip_registry_cache_check=${DOCKER_FORCE_BUILD:-"false"}
+case "$skip_registry_cache_check" in
+True) skip_registry_cache_check="true" ;;
+esac
 docker_no_cache_option_placeholder="--no-cache"
 
 if [ "$skip_registry_cache_check" != "true" ]; then

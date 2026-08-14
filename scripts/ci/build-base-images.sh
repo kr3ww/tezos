@@ -89,5 +89,5 @@ docker buildx build --push \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \
-  $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi) \
+  $(case "${DOCKER_FORCE_BUILD:-false}" in true | True) echo "--no-cache" ;; esac) \
   -f "$DOCKERFILE" .
