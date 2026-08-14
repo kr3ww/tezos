@@ -26,6 +26,8 @@ use crate::storage::{
     EVM_TRANSACTIONS_RECEIPTS, SEQUENCER_GOVERNANCE,
 };
 use crate::transaction::{Transaction, TransactionContent};
+use crate::upgrade::{store_kernel_upgrade, KernelUpgrade};
+use mir::ast::big_map::BigMapId;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::helpers::legacy::FaDeposit;
 use revm_etherlink::storage::block::BLOCKS_STORED;
@@ -1226,6 +1228,9 @@ where
     }
 }
 
+const PREVIEWNET_BIG_MAPS_FIX: RefPath =
+    RefPath::assert_from(b"/__previewnet_big_maps_fix");
+
 // The workflow for migration is the following:
 //
 // - add a new variant to `storage::StorageVersion`, update `STORAGE_VERSION`
@@ -1249,6 +1254,35 @@ fn migration<Host>(host: &mut Host) -> anyhow::Result<MigrationStatus>
 where
     Host: StorageV1 + IsEvmNode,
 {
+    if host.store_has(&PREVIEWNET_BIG_MAPS_FIX)?.is_none() {
+        use tezos_execution::context::big_maps::next_id_path;
+        use tezos_storage::read_nom_value;
+        let next_id: BigMapId =
+            read_nom_value(host, &next_id_path()?).unwrap_or(0.into());
+        let mut id = BigMapId::from(0i64);
+        while id < next_id {
+            if let Err(e) = tezos_execution::mir_ctx::init_total_bytes(host, &id) {
+                log!(
+                    Error,
+                    "Could not initialize total_bytes for big map {id}, error: {e}"
+                )
+            }
+            id.incr();
+        }
+
+        // Revert back to v0.9
+        store_kernel_upgrade(
+            host,
+            &KernelUpgrade {
+                preimage_hash:
+                    *b"\x00\x74\x91\xe3\x90\xec\x04\x7f\xfa\x4e\xdb\x87\x7c\x25\xb4\x1c\xc4\x6d\x72\x88\x4a\xaa\x8f\xa3\x67\xb9\x52\xf0\xc5\x7b\x85\x14\x0f",
+                activation_timestamp: 0.into(),
+            },
+        )?;
+
+        host.store_write_all(&PREVIEWNET_BIG_MAPS_FIX, b"")?;
+    }
+
     match read_storage_version(host)?.next() {
         Some(next_version) => {
             let status = migrate_to(host, next_version)?;

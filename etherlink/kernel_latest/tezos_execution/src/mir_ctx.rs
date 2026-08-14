@@ -1292,6 +1292,28 @@ fn set_total_bytes(
     Ok(())
 }
 
+/// Give a pre-existing big-map a `total_bytes` counter initialized at 0 when
+/// it has none, and leave an existing counter untouched. A no-op when no
+/// big-map lives at `id`.
+///
+/// Big-maps allocated through [LazyStorage::big_map_new] always carry the
+/// counter, but a big-map materialized in the durable storage by an old kernel
+/// may not, and every read of it would fail with.
+/// [LazyStorageError::MissingTotalBytes].
+pub fn init_total_bytes(
+    host: &mut impl StorageV1,
+    id: &BigMapId,
+) -> Result<(), LazyStorageError> {
+    if host.store_has(&key_type_path(id)?)?.is_none() {
+        return Ok(());
+    }
+    let path = total_bytes_path(id)?;
+    if host.store_has(&path)?.is_none() {
+        set_total_bytes(host, id, &Zarith(BigInt::from(0)))?;
+    }
+    Ok(())
+}
+
 impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
     /// The kernel's metered implementation: this is the one that has to bite,
     /// since the end-of-execution walk runs here over an attacker-shaped value
