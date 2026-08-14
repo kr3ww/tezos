@@ -1984,165 +1984,6 @@ impl From<ScriptError<'_>> for RunCodeError {
     }
 }
 
-/// Run a Michelson script against the current state without originating
-/// it, and return its resulting storage. The operations it emits are
-/// discarded.
-///
-/// # Precondition
-///
-/// **Callers must run this against a state they discard.** Interpreting a
-/// script writes through to durable storage — big-map contents and
-/// metadata, the global big-map id counter, the address registry — and a
-/// caller-supplied storage that drops an existing big-map id makes
-/// `interpret` *delete* that big map. Nothing in this crate enforces
-/// this; `tezosx_run_code_fn` does, with a reverted `SafeStorage`.
-pub fn run_code<
-    Host: StorageV1,
-    KS,
-    R: Registry<Journal = tezosx_journal::TezosXJournal>,
->(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
-    registry: &R,
-    journal: &mut TezosXJournal,
-    params: &RunCodeParams,
-) -> Result<RunCodeOutput, RunCodeError> {
-    // Declared first so it outlives every `Micheline` borrowed from its
-    // arena, including the ones held by `ctx` below.
-    let parser = Parser::new();
-    let arena = &parser.arena;
-
-    let host_err = |e: tezos_storage::error::Error| RunCodeError::Host(e.to_string());
-
-    let account = context::originated_from_kt1(&params.self_address).map_err(host_err)?;
-
-    let mut operation_gas = TezlinkOperationGas::start_milligas(params.milligas)
-        .map_err(|e| RunCodeError::Execution(e.to_string()))?;
-
-    let balance = match params.balance {
-        Some(balance) => balance,
-        None => account
-            .balance(rk.host())
-            .map_err(host_err)?
-            .0
-            .try_into()
-            .map_err(|_| {
-                RunCodeError::Execution("Contract balance overflows u64".to_string())
-            })?,
-    };
-    let balance: i64 = balance
-        .try_into()
-        .map_err(|_| RunCodeError::Execution("Balance overflows i64".to_string()))?;
-    let amount: i64 = params
-        .amount
-        .try_into()
-        .map_err(|_| RunCodeError::Execution("Amount overflows i64".to_string()))?;
-
-    // L1 defaults `SOURCE` to `Implicit_account_repr.zero` — the all-zero
-    // `tz1`, which is what `ContractTz1Hash::default()` yields.
-    let payer_pkh = params
-        .payer
-        .clone()
-        .unwrap_or_else(|| PublicKeyHash::Ed25519(ContractTz1Hash::default()));
-    let payer_account =
-        context::implicit_from_public_key_hash(&payer_pkh).map_err(host_err)?;
-
-    let self_address = AddressHash::Kt1(params.self_address.clone());
-    // L1 resolves `sender` and `payer` together: a `payer` given without a
-    // `sender` becomes the sender too. `SENDER` falls back to `self` only
-    // when neither is given (`sender_and_payer`, `lib_plugin/RPC.ml`).
-    let sender = params.sender.clone().unwrap_or_else(|| {
-        params
-            .payer
-            .clone()
-            .map_or_else(|| self_address.clone(), AddressHash::Implicit)
-    });
-    let contract_account = account_storage::TezosOriginatedAccount {
-        path: account.path().clone(),
-        kt1: account.kt1().clone(),
-    };
-
-    let mut counter = 0u128;
-
-    let mut tc_ctx = TcCtx {
-        rk,
-        operation_gas: &mut operation_gas,
-        big_map_diff: BTreeMap::new(),
-        interpret_context: InterpretContext::new(),
-        temporary_big_map_id_allocator: TemporaryBigMapIdAllocator::new(),
-    };
-    let mut operation_ctx = OperationCtx {
-        source: &payer_account,
-        counter: &mut counter,
-        applied_counters: BTreeSet::new(),
-        level: &params.level,
-        now: &params.now,
-        chain_id: &params.chain_id,
-        source_public_key: &[],
-        crac_chain_depth: 0,
-        crac_origin: None,
-        delegated_storage_cost: 0,
-    };
-    let mut ctx = Ctx {
-        tc_ctx: &mut tc_ctx,
-        exec_ctx: ExecCtx {
-            sender,
-            amount,
-            self_address,
-            balance,
-            contract_account,
-        },
-        operation_ctx: &mut operation_ctx,
-        journal,
-        registry,
-        address_registry_diff: Vec::new(),
-    };
-
-    // Wrapped so the temporary big_maps this run allocated are cleared on
-    // the failure paths too, not only on the way out.
-    let result: Result<Vec<u8>, RunCodeError> = (|| {
-        let parameter = Micheline::decode_raw(arena, &params.input, ctx.gas())
-            .map_err(|_: OutOfGas| RunCodeError::Execution(GAS_EXHAUSTED.to_string()))?
-            .map_err(|e| RunCodeError::Execution(bounded_render(&e)))?;
-
-        // Forged big-map ids are allowed, as on L1 (`~internal:true`, and
-        // the storage side has no knob anyway); rejecting them in the
-        // parameter would not contain anything — the storage can name the
-        // same id — and would break legitimate dry runs. Views are not
-        // typechecked either, as on L1, which validates them at
-        // origination and `CREATE_CONTRACT` instead. Both are covered by
-        // this function's precondition.
-        let (_operations, storage) = interpret_encoded_script(
-            &params.script,
-            &params.storage,
-            &params.entrypoint,
-            parameter,
-            &parser,
-            &mut ctx,
-            AllowForgedLazyStorageId::Yes,
-        )
-        .map_err(RunCodeError::from)?;
-        Ok(storage)
-    })();
-
-    // Release the `&mut` borrow on `tc_ctx` before clearing through it.
-    drop(ctx);
-
-    // Clear the temporary range so a second run against the same state
-    // does not restart allocation at -1 and collide. It does *not* make
-    // the run clean — see the precondition.
-    if let Err(err) = clear_temporary_big_maps(
-        tc_ctx.rk.host_mut(),
-        &tc_ctx.temporary_big_map_id_allocator,
-    ) {
-        log!(
-            Error,
-            "Cleaning the temporary big_map in the storage failed: {err}"
-        );
-    }
-
-    Ok(RunCodeOutput { storage: result? })
-}
-
 // Handles manager transfer operations.
 #[allow(clippy::too_many_arguments)]
 fn transfer_external<'a, Host, KS>(
@@ -3320,6 +3161,162 @@ where
         },
         operation_consumed_milligas,
     })
+}
+
+/// Primitives and functions not intended to be executed by the kernel main entrypoint.
+pub mod offchain_execution {
+    /// Run a Michelson script against the current state without originating
+    /// it, and return its resulting storage. The operations it emits are
+    /// discarded.
+    pub fn run_code<
+        Host: StorageV1,
+        KS,
+        R: Registry<Journal = tezosx_journal::TezosXJournal>,
+    >(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+        registry: &R,
+        journal: &mut TezosXJournal,
+        params: &RunCodeParams,
+    ) -> Result<RunCodeOutput, RunCodeError> {
+        // Declared first so it outlives every `Micheline` borrowed from its
+        // arena, including the ones held by `ctx` below.
+        let parser = Parser::new();
+        let arena = &parser.arena;
+
+        let host_err = |e: tezos_storage::error::Error| RunCodeError::Host(e.to_string());
+
+        let account =
+            context::originated_from_kt1(&params.self_address).map_err(host_err)?;
+
+        let mut operation_gas = TezlinkOperationGas::start_milligas(params.milligas)
+            .map_err(|e| RunCodeError::Execution(e.to_string()))?;
+
+        let balance = match params.balance {
+            Some(balance) => balance,
+            None => account
+                .balance(rk.host())
+                .map_err(host_err)?
+                .0
+                .try_into()
+                .map_err(|_| {
+                    RunCodeError::Execution("Contract balance overflows u64".to_string())
+                })?,
+        };
+        let balance: i64 = balance
+            .try_into()
+            .map_err(|_| RunCodeError::Execution("Balance overflows i64".to_string()))?;
+        let amount: i64 = params
+            .amount
+            .try_into()
+            .map_err(|_| RunCodeError::Execution("Amount overflows i64".to_string()))?;
+
+        // L1 defaults `SOURCE` to `Implicit_account_repr.zero` — the all-zero
+        // `tz1`, which is what `ContractTz1Hash::default()` yields.
+        let payer_pkh = params
+            .payer
+            .clone()
+            .unwrap_or_else(|| PublicKeyHash::Ed25519(ContractTz1Hash::default()));
+        let payer_account =
+            context::implicit_from_public_key_hash(&payer_pkh).map_err(host_err)?;
+
+        let self_address = AddressHash::Kt1(params.self_address.clone());
+        // L1 resolves `sender` and `payer` together: a `payer` given without a
+        // `sender` becomes the sender too. `SENDER` falls back to `self` only
+        // when neither is given (`sender_and_payer`, `lib_plugin/RPC.ml`).
+        let sender = params.sender.clone().unwrap_or_else(|| {
+            params
+                .payer
+                .clone()
+                .map_or_else(|| self_address.clone(), AddressHash::Implicit)
+        });
+        let contract_account = account_storage::TezosOriginatedAccount {
+            path: account.path().clone(),
+            kt1: account.kt1().clone(),
+        };
+
+        let mut counter = 0u128;
+
+        let mut tc_ctx = TcCtx {
+            rk,
+            operation_gas: &mut operation_gas,
+            big_map_diff: BTreeMap::new(),
+            interpret_context: InterpretContext::new(),
+            temporary_big_map_id_allocator: TemporaryBigMapIdAllocator::new(),
+        };
+        let mut operation_ctx = OperationCtx {
+            source: &payer_account,
+            counter: &mut counter,
+            applied_counters: BTreeSet::new(),
+            level: &params.level,
+            now: &params.now,
+            chain_id: &params.chain_id,
+            source_public_key: &[],
+            crac_chain_depth: 0,
+            crac_origin: None,
+            delegated_storage_cost: 0,
+        };
+        let mut ctx = Ctx {
+            tc_ctx: &mut tc_ctx,
+            exec_ctx: ExecCtx {
+                sender,
+                amount,
+                self_address,
+                balance,
+                contract_account,
+            },
+            operation_ctx: &mut operation_ctx,
+            journal,
+            registry,
+            address_registry_diff: Vec::new(),
+        };
+
+        // Wrapped so the temporary big_maps this run allocated are cleared on
+        // the failure paths too, not only on the way out.
+        let result: Result<Vec<u8>, RunCodeError> = (|| {
+            let parameter = Micheline::decode_raw(arena, &params.input, ctx.gas())
+                .map_err(|_: OutOfGas| {
+                    RunCodeError::Execution(GAS_EXHAUSTED.to_string())
+                })?
+                .map_err(|e| RunCodeError::Execution(bounded_render(&e)))?;
+
+            // Forged big-map ids are allowed, as on L1 (`~internal:true`, and
+            // the storage side has no knob anyway); rejecting them in the
+            // parameter would not contain anything — the storage can name the
+            // same id — and would break legitimate dry runs. Views are not
+            // typechecked either, as on L1, which validates them at
+            // origination and `CREATE_CONTRACT` instead. Both are covered by
+            // this function's precondition.
+            let (_operations, storage) = interpret_encoded_script(
+                &params.script,
+                &params.storage,
+                &params.entrypoint,
+                parameter,
+                &parser,
+                &mut ctx,
+                AllowForgedLazyStorageId::Yes,
+            )
+            .map_err(RunCodeError::from)?;
+            Ok(storage)
+        })();
+
+        // Release the `&mut` borrow on `tc_ctx` before clearing through it.
+        drop(ctx);
+
+        // Clear the temporary range so a second run against the same state
+        // does not restart allocation at -1 and collide. It does *not* make
+        // the run clean — see the precondition.
+        if let Err(err) = clear_temporary_big_maps(
+            tc_ctx.rk.host_mut(),
+            &tc_ctx.temporary_big_map_id_allocator,
+        ) {
+            log!(
+                Error,
+                "Cleaning the temporary big_map in the storage failed: {err}"
+            );
+        }
+
+        Ok(RunCodeOutput { storage: result? })
+    }
 }
 
 /// Shared test utilities for gateway testing

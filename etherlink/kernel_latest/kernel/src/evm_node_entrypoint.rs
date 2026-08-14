@@ -20,7 +20,7 @@ use crate::{
     chains::{self, TezosXChainConfig},
     configuration::{fetch_common_config, fetch_tezosx_configuration},
     delayed_inbox::DelayedInbox,
-    journal::{prepare_tezosx_journal, TezosXHashes},
+    journal::{close_tezosx_journal, prepare_tezosx_journal, TezosXHashes},
     sub_block,
     transaction::Transaction,
 };
@@ -830,40 +830,28 @@ where
     block_constants.evm_runtime_block_constants.timestamp =
         U256::from(params.now.as_u64());
     let crac_id = tezosx_journal::CracId::new(0, 0);
-    // There is no operation to seed the identities from, and the run is
-    // always reverted: no origination address it derives outlives the call.
-    let mut journal = tezosx_journal::TezosXJournal::new(
+
+    let mut journal = prepare_tezosx_journal(
         crac_id,
-        TezosXHashes::zero(),
-        block_constants.evm_runtime_block_constants.clone(),
+        &TezosXHashes::zero(),
+        &block_constants.evm_runtime_block_constants,
+        false,
+        &chain_config.debug_features,
+        0,
+        None,
     );
 
-    // The roots an applied Michelson operation snapshots, unnarrowed:
-    // nothing here proves the run touches accounts only.
-    let mut safe_rk = rk.to_safe_host(
-        block_constants
-            .michelson_runtime_block_constants
-            .safe_roots
-            .clone(),
+    let result = tezos_execution::offchain_execution::run_code(
+        rk,
+        &registry,
+        &mut journal,
+        &params,
     );
-    safe_rk.host_mut().start().map_err(|err| {
-        RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
-    })?;
 
-    let result =
-        tezos_execution::run_code(&mut safe_rk, &registry, &mut journal, &params);
+    close_tezosx_journal(rk.host_mut(), journal, None)
+        .map_err(|err| RunCodeError::Host(format!("cannot close the journal: {err}")))?;
 
-    match (result, safe_rk.host_mut().revert()) {
-        (result, Ok(())) => result,
-        (Ok(_), Err(err)) => Err(RunCodeError::Host(format!(
-            "cannot revert the simulation: {err:?}"
-        ))),
-        // The run's own error is the one the caller asked about.
-        (Err(run_err), Err(err)) => {
-            log!(Error, "Reverting the run_code simulation failed: {:?}", err);
-            Err(run_err)
-        }
-    }
+    result
 }
 
 /// Query the entrypoints and synthetic views of a contract and write
