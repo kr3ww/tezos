@@ -2166,17 +2166,17 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
             push_rc(rc, stack);
         }
         TV::List(l) => {
-            for rc in take(l) {
+            for rc in take(l).drain_owned() {
                 push_rc(rc, stack);
             }
         }
         TV::Set(s) => {
-            for rc in rb_set_into_vec(take(s)) {
+            for rc in take(s).drain_owned() {
                 push_rc(rc, stack);
             }
         }
         TV::Map(m) => {
-            for (k, v) in rb_map_into_vec(take(m)) {
+            for (k, v) in take(m).drain_owned() {
                 push_rc(k, stack);
                 push_rc(v, stack);
             }
@@ -2249,16 +2249,17 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<DropNode<'
         TV::BigMap(m) => {
             // The in-memory keys/values (and the lazy-storage overlay diff) are
             // held behind `Rc`; push the handles so a deep value drops
-            // iteratively without being cloned first.
+            // iteratively without being cloned first. Same ownership rule as the
+            // container arms above.
             match &mut m.content {
                 big_map::BigMapContent::InMemory(map) => {
-                    for (k, v) in rb_map_into_vec(take(map)) {
+                    for (k, v) in take(map).drain_owned() {
                         push_rc(k, stack);
                         push_rc(v, stack);
                     }
                 }
                 big_map::BigMapContent::FromId(from_id) => {
-                    for (k, v) in rb_map_into_vec(take(&mut from_id.overlay)) {
+                    for (k, v) in take(&mut from_id.overlay).drain_owned() {
                         push_rc(k, stack);
                         if let Some(v) = v {
                             push_rc(v, stack);
