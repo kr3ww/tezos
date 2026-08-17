@@ -97,39 +97,22 @@ pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
     Ok(false)
 }
 
-/// Unified SafeStorage root for all Tezos account state. Holds Michelson
-/// contract / big_map state directly (ex `/tezlink/context/`) and TezosX
-/// projected accounts under `tezosx/`. Re-exported from `tezos_execution` so
-/// the account path-builders and the SafeStorage root enumeration share a
-/// single source of truth.
-pub use tezos_execution::context::TEZOS_ACCOUNTS_ROOT;
-
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
 /// [validate_and_apply_operation] wraps each operation in a transactional
 /// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
-/// per root, twice — once for validation, once for application). Most
-/// operations only read or write account state under
-/// [TEZOS_ACCOUNTS_ROOT]; snapshotting the EVM roots and
-/// the Tez block/global-state root just to roll them back on failure is pure
-/// overhead. For batches that provably touch nothing else (see
-/// [Operation::touches_only_accounts]), narrow the snapshot to the accounts
-/// root alone; otherwise keep the full conservative set.
+/// per root, twice — once for validation, once for application). The whole
+/// `/tez/tez_accounts` root, big maps included, is covered by the accounts
+/// keyspace frame the operation opens alongside the mirror. For batches that
+/// provably write nothing else (see [Operation::touches_only_accounts]),
+/// the mirror has nothing left to snapshot; otherwise keep the full
+/// conservative set, for the cross-runtime calls that reach the EVM roots.
 fn operation_safe_roots(
     operation: &Operation,
     full_roots: &[OwnedPath],
 ) -> Vec<OwnedPath> {
     if operation.touches_only_accounts() {
-        let narrowed: Vec<OwnedPath> = full_roots
-            .iter()
-            .filter(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
-            .cloned()
-            .collect();
-        // Fall back to the full set if the accounts root is unexpectedly
-        // absent, so we never snapshot fewer roots than the operation needs.
-        if !narrowed.is_empty() {
-            return narrowed;
-        }
+        return vec![];
     }
     full_roots.to_vec()
 }
@@ -750,11 +733,7 @@ impl TezosXChainConfig {
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
         if self.is_tezos_runtime_enabled(block_number) {
-            vec![
-                ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                TEZ_SAFE_STORAGE_ROOT_PATH,
-                TEZOS_ACCOUNTS_ROOT,
-            ]
+            vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH]
         } else {
             vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH]
         }

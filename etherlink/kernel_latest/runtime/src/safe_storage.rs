@@ -212,7 +212,12 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_delete(&TMP_PATH)
+        match self.host.store_delete(&TMP_PATH) {
+            // Nothing was ever staged: a mirror with no shadowed root (an
+            // operation narrowed to none) has nothing to revert.
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            res => res,
+        }
     }
 }
 

@@ -472,19 +472,6 @@ where
             .unwrap();
     }
 
-    let tez_tez_accounts_subkeys = rk
-        .host()
-        .host
-        .store_count_subkeys(&chains::TEZOS_ACCOUNTS_ROOT)
-        .expect("The kernel failed to read the number of /tez/tez_accounts subkeys");
-
-    if tez_tez_accounts_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(&chains::TEZOS_ACCOUNTS_ROOT, b"Un carnaval de foncteur", 0)
-            .unwrap();
-    }
-
     if is_revealed_storage(rk.base()) {
         reveal_storage(
             &mut rk,

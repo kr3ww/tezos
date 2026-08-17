@@ -17,8 +17,11 @@ use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Origin;
 
-/// SafeStorage root for the Michelson account state. Re-exported as
-/// `chains::TEZOS_ACCOUNTS_ROOT`.
+/// Root of the Michelson account state.
+///
+/// Kept outside the SafeStorage mirror: the accounts keyspace carries its
+/// own transaction over this root, and its frames back up the whole
+/// prefix, big maps included.
 pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
 
 // Account resolution helpers.

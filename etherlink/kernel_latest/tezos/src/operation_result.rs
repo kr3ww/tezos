@@ -25,6 +25,7 @@ use tezos_data_encoding::nom::error::DecodeError;
 use tezos_data_encoding::types::Narith;
 use tezos_data_encoding::types::Zarith;
 use tezos_enc::BinWriter;
+use tezos_evm_runtime::snapshot::SnapshotError;
 use tezos_nom::NomReader;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
@@ -375,6 +376,12 @@ pub enum OperationError {
     RuntimeError(#[from] RuntimeError),
     #[error("Block abort: {0}")]
     BlockAbort(String),
+}
+
+impl From<SnapshotError> for OperationError {
+    fn from(e: SnapshotError) -> Self {
+        OperationError::BlockAbort(format!("Snapshot error: {e:?}"))
+    }
 }
 
 fn elements_to_bson(elts: &[(&[u8], &[u8])]) -> Vec<u8> {
