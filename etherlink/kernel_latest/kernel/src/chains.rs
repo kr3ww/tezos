@@ -97,6 +97,11 @@ pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
     Ok(false)
 }
 
+/// Live root of the SafeStorage mirror: the big-map subtree. A whole big map's
+/// copy or delete speaks raw [StorageV1], so the mirror routes them to the
+/// live root the accounts keyspace frames protect.
+pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
+
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
 /// [validate_and_apply_operation] wraps each operation in a transactional
@@ -727,8 +732,13 @@ impl TezosXChainConfig {
     /// The durable roots the failsafe mirror routes to the live storage:
     /// subtrees the accounts keyspace transaction protects, whose accessors
     /// still speak raw [StorageV1].
-    pub fn live_roots(&self, _block_number: U256) -> &'static [RefPath<'static>] {
-        &[]
+    pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
+        const LIVE_ROOTS: [RefPath<'static>; 1] = [TEZ_BIG_MAPS_LIVE_ROOT_PATH];
+        if self.is_tezos_runtime_enabled(block_number) {
+            &LIVE_ROOTS
+        } else {
+            &[]
+        }
     }
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {

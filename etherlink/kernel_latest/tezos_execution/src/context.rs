@@ -149,6 +149,13 @@ pub mod big_maps {
 
     const BIG_MAP_PATH: RefPath = RefPath::assert_from(b"/big_map");
 
+    /// The big-map subtree, as a live root of the SafeStorage mirror: a whole
+    /// big map's copy or delete cannot be expressed in the flat KeySpace API,
+    /// so those two speak raw [StorageV1] and the mirror routes the whole
+    /// subtree to the live storage the accounts keyspace frames protect.
+    /// Must stay equal to [root()]: see `big_maps_root_matches_the_builders`.
+    pub const ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts/big_map");
+
     const KEY_TYPE_PATH: RefPath = RefPath::assert_from(b"/key_type");
 
     const VALUE_TYPE_PATH: RefPath = RefPath::assert_from(b"/value_type");
@@ -157,7 +164,7 @@ pub mod big_maps {
 
     const TOTAL_BYTES_PATH: RefPath = RefPath::assert_from(b"/total_bytes");
 
-    fn root() -> Result<OwnedPath, PathError> {
+    pub(crate) fn root() -> Result<OwnedPath, PathError> {
         concat(&TEZOS_ACCOUNTS_ROOT, &BIG_MAP_PATH)
     }
 
@@ -260,6 +267,14 @@ mod tests {
     use super::*;
     use tezos_crypto_rs::blake2b;
     use tezos_evm_runtime::runtime::MockKernelHost;
+
+    /// [big_maps::ROOT] is spelled out so it can name a live root of the
+    /// mirror, while the path builders derive the same prefix by
+    /// concatenation: the two must never drift apart.
+    #[test]
+    fn big_maps_root_matches_the_builders() {
+        assert_eq!(big_maps::root().unwrap(), OwnedPath::from(&big_maps::ROOT));
+    }
 
     #[test]
     fn read_origin_for_address_implicit_is_native_by_construction() {
