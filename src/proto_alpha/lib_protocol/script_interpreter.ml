@@ -182,7 +182,7 @@ module Raw = struct
       | Bls _ ->
           tzfail
             (Script_tc_errors.Non_quantum_resistant_signature_algorithm "Bls")
-      | Mldsa44 _ -> return_unit
+      | Mldsa44 _ | Xmss _ -> return_unit
     else return_unit
 
   let rec kmap_exit : type a b c e f m n o.

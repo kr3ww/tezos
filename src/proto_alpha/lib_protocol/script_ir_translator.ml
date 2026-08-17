@@ -2141,7 +2141,7 @@ let check_non_quantum_resistant_public_key ctxt ~legacy
         tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
     | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
     | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
-    | Mldsa44 _ -> return_unit
+    | Mldsa44 _ | Xmss _ -> return_unit
   else return_unit
 
 (* Same for a signature literal whose algorithm is known; a raw ([Unknown])
@@ -2156,7 +2156,7 @@ let check_non_quantum_resistant_signature ctxt ~legacy
         tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
     | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
     | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
-    | Mldsa44 _ | Unknown _ -> return_unit
+    | Mldsa44 _ | Xmss _ | Unknown _ -> return_unit
   else return_unit
 
 let rec parse_data : type a ac.
