@@ -32,6 +32,10 @@ pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
 /// account state.
 pub const ETH_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/evm/eth_accounts");
 
+/// Name of the `/tez/tez_accounts` keyspace, holding the Michelson runtime's
+/// account state.
+pub const TEZ_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/tez/tez_accounts");
+
 /// Storage handle threaded through kernel execution.
 pub struct RuntimeKeyspaces<Host, KS> {
     host: Host,
@@ -58,6 +62,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
     /// The `/evm/eth_accounts` keyspace, for the writers.
     pub fn eth_accounts_mut(&mut self) -> &mut KS {
         &mut self.keyspaces.eth_accounts
+    }
+
+    /// The `/tez/tez_accounts` keyspace.
+    pub fn tez_accounts(&self) -> &KS {
+        &self.keyspaces.tez_accounts
+    }
+
+    /// The `/tez/tez_accounts` keyspace, for the writers.
+    pub fn tez_accounts_mut(&mut self) -> &mut KS {
+        &mut self.keyspaces.tez_accounts
     }
 
     /// The host, for the durable accesses that have no keyspace yet.
@@ -170,6 +184,7 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
             base: &mut self.base,
             keyspaces: Keyspaces {
                 eth_accounts: &mut self.keyspaces.eth_accounts,
+                tez_accounts: &mut self.keyspaces.tez_accounts,
             },
         }
     }
@@ -237,10 +252,15 @@ where
         let base = SnapshottedKeySpace::start(&mut host, base, PreviousRun::Complete)?;
         let eth_accounts = host.load_or_create(ETH_ACCOUNTS_KEYSPACE_NAME)?;
         let eth_accounts = SnapshottedKeySpace::start(&mut host, eth_accounts, previous)?;
+        let tez_accounts = host.load_or_create(TEZ_ACCOUNTS_KEYSPACE_NAME)?;
+        let tez_accounts = SnapshottedKeySpace::start(&mut host, tez_accounts, previous)?;
         Ok(Self {
             host,
             base,
-            keyspaces: Keyspaces { eth_accounts },
+            keyspaces: Keyspaces {
+                eth_accounts,
+                tez_accounts,
+            },
         })
     }
 }
@@ -251,13 +271,14 @@ where
 /// borrowed at the same time.
 struct Keyspaces<KS> {
     eth_accounts: KS,
+    tez_accounts: KS,
 }
 
 impl<KS> Keyspaces<KS> {
     /// Lends each keyspace in turn. Putting a keyspace under transactional
     /// control means adding an entry here.
     fn iter_mut(&mut self) -> impl Iterator<Item = &mut KS> {
-        [&mut self.eth_accounts].into_iter()
+        [&mut self.eth_accounts, &mut self.tez_accounts].into_iter()
     }
 }
 
@@ -280,31 +301,54 @@ mod tests {
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
 
-    const PROBE: RefPath = RefPath::assert_from(b"/evm/eth_accounts/probe");
+    const ETH_PROBE: RefPath = RefPath::assert_from(b"/evm/eth_accounts/probe");
+    const TEZ_PROBE: RefPath = RefPath::assert_from(b"/tez/tez_accounts/probe");
 
     #[test]
-    fn frames_cover_the_eth_accounts_keyspace() {
+    fn frames_cover_the_accounts_keyspaces() {
         let mut rk = MockRuntimeKeyspaces::default();
-        rk.host_mut().store_write_all(&PROBE, b"before").unwrap();
+        rk.host_mut()
+            .store_write_all(&ETH_PROBE, b"before")
+            .unwrap();
+        rk.host_mut()
+            .store_write_all(&TEZ_PROBE, b"before")
+            .unwrap();
 
         rk.checkpoint().unwrap();
-        rk.host_mut().store_write_all(&PROBE, b"inside").unwrap();
+        rk.host_mut()
+            .store_write_all(&ETH_PROBE, b"inside")
+            .unwrap();
+        rk.host_mut()
+            .store_write_all(&TEZ_PROBE, b"inside")
+            .unwrap();
         rk.revert_inner().unwrap();
 
-        assert_eq!(rk.host_mut().store_read_all(&PROBE).unwrap(), b"before");
+        assert_eq!(rk.host_mut().store_read_all(&ETH_PROBE).unwrap(), b"before");
+        assert_eq!(rk.host_mut().store_read_all(&TEZ_PROBE).unwrap(), b"before");
     }
 
     #[test]
-    fn end_kernel_run_restores_the_eth_accounts_bedrock() {
+    fn end_kernel_run_restores_the_accounts_bedrock() {
         let mut rk = MockRuntimeKeyspaces::default();
-        rk.host_mut().store_write_all(&PROBE, b"before").unwrap();
+        rk.host_mut()
+            .store_write_all(&ETH_PROBE, b"before")
+            .unwrap();
+        rk.host_mut()
+            .store_write_all(&TEZ_PROBE, b"before")
+            .unwrap();
 
         rk.checkpoint().unwrap();
-        rk.host_mut().store_write_all(&PROBE, b"inside").unwrap();
+        rk.host_mut()
+            .store_write_all(&ETH_PROBE, b"inside")
+            .unwrap();
+        rk.host_mut()
+            .store_write_all(&TEZ_PROBE, b"inside")
+            .unwrap();
         rk.end_kernel_run();
 
         // The bedrock was taken at `init`, before any write: the whole run's
         // writes are gone.
-        assert!(rk.host_mut().store_read_all(&PROBE).is_err());
+        assert!(rk.host_mut().store_read_all(&ETH_PROBE).is_err());
+        assert!(rk.host_mut().store_read_all(&TEZ_PROBE).is_err());
     }
 }
