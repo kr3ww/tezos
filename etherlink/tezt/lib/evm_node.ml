@@ -1056,6 +1056,20 @@ let run_args evm_node =
 
 let run ?(wait = true) ?(end_test_on_failure = false) ?(extra_arguments = [])
     evm_node =
+  let () =
+    let is_producer =
+      match evm_node.persistent_state.mode with
+      | Sequencer _ | Sandbox _ -> true
+      | Observer _ | Rpc _ -> false
+    in
+    Xtzkt.on_evm_node_run
+      ~name:evm_node.name
+      ~is_producer
+      ~local:(Option.is_none evm_node.persistent_state.runner)
+      ~rpc_host:evm_node.persistent_state.rpc_addr
+      ~rpc_port:evm_node.persistent_state.rpc_port
+      ~private_rpc_port:evm_node.persistent_state.private_rpc_port
+  in
   on_event evm_node (handle_is_ready_event evm_node) ;
   on_event evm_node (handle_blueprint_injected_event evm_node) ;
   on_event evm_node (handle_blueprint_applied_event evm_node) ;
