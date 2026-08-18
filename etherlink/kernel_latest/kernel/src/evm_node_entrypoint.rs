@@ -846,6 +846,7 @@ where
             .michelson_runtime_block_constants
             .safe_roots
             .clone(),
+        block_constants.michelson_runtime_block_constants.live_roots,
     );
     safe_rk.host_mut().start().map_err(|err| {
         RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))

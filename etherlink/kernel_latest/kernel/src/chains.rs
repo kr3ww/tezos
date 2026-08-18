@@ -484,6 +484,7 @@ impl TezosXChainConfig {
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(host);
         let safe_roots = self.world_states(level.into());
+        let live_roots = self.live_roots(level.into());
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.evm_chain_id,
@@ -499,6 +500,7 @@ impl TezosXChainConfig {
                 da_fee_per_byte_mutez,
                 michelson_to_evm_gas_multiplier,
                 safe_roots,
+                live_roots,
             },
         })
     }
@@ -739,6 +741,13 @@ impl TezosXChainConfig {
             .collect()
     }
 
+    /// The durable roots the failsafe mirror routes to the live storage:
+    /// subtrees the accounts keyspace transaction protects, whose accessors
+    /// still speak raw [StorageV1].
+    pub fn live_roots(&self, _block_number: U256) -> &'static [RefPath<'static>] {
+        &[]
+    }
+
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
         if self.is_tezos_runtime_enabled(block_number) {
             vec![
@@ -939,6 +948,9 @@ pub struct TezlinkBlockConstants {
     /// inner transactional wrap covers every subtree that a Tezos operation
     /// may read or write.
     pub safe_roots: Vec<OwnedPath>,
+    /// Roots the inner mirror routes to the live storage. Mirrors
+    /// `TezosXChainConfig::live_roots`.
+    pub live_roots: &'static [RefPath<'static>],
 }
 
 enum CreditDaFees {
@@ -1190,6 +1202,7 @@ where
                 fees,
                 fee_refund_config,
                 &safe_roots,
+                block_constants.live_roots,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {

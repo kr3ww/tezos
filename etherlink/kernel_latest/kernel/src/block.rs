@@ -580,6 +580,7 @@ where
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(rk.base());
 
     let world_states = chain_config.world_states(next_bip_number);
+    let live_roots = chain_config.live_roots(next_bip_number);
 
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
@@ -590,7 +591,7 @@ where
     // failsafe mirror. The mirror borrows the handle and the blueprint branch
     // below works on the live host, so its borrow is scoped to the read.
     let resumed = {
-        let safe_rk = rk.to_safe_host(world_states.clone());
+        let safe_rk = rk.to_safe_host(world_states.clone(), live_roots);
         read_block_in_progress(safe_rk.host())?
     };
 
@@ -637,7 +638,7 @@ where
         }
     };
 
-    let mut safe_rk = rk.to_safe_host(world_states);
+    let mut safe_rk = rk.to_safe_host(world_states, live_roots);
     if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
         // We are going to execute a new block, we copy the storage to allow
         // to revert if the block fails.
@@ -2453,6 +2454,7 @@ mod tests {
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
                 safe_roots: vec![],
+                live_roots: &[],
             },
         }
     }
@@ -2926,7 +2928,10 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(chain_config.world_states(U256::zero()));
+        let safe_rk = rk.to_safe_host(
+            chain_config.world_states(U256::zero()),
+            chain_config.live_roots(U256::zero()),
+        );
         let bip = read_block_in_progress(safe_rk.host())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
@@ -3021,7 +3026,10 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(chain_config.world_states(U256::zero()));
+        let safe_rk = rk.to_safe_host(
+            chain_config.world_states(U256::zero()),
+            chain_config.live_roots(U256::zero()),
+        );
         let bip = read_block_in_progress(safe_rk.host())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");

@@ -163,11 +163,13 @@ where
     let michelson_to_evm_gas_multiplier = read_michelson_to_evm_gas_multiplier(host)
         .unwrap_or(DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER);
     let safe_roots = config.world_states(number);
+    let live_roots = config.live_roots(number);
     let michelson_runtime_block_constants = TezlinkBlockConstants {
         level: number.try_into()?,
         da_fee_per_byte_mutez,
         michelson_to_evm_gas_multiplier,
         safe_roots,
+        live_roots,
     };
     Ok(TezosXBlockConstants {
         evm_runtime_block_constants: BlockConstants {
@@ -230,7 +232,10 @@ where
     // [SafeStorage] — see [block::produce] for the rationale.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
 
-    let mut safe_rk = rk.to_safe_host(config.world_states(input_data.block_number));
+    let mut safe_rk = rk.to_safe_host(
+        config.world_states(input_data.block_number),
+        config.live_roots(input_data.block_number),
+    );
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
@@ -364,7 +369,10 @@ where
     )?;
 
     let mut configuration = fetch_configuration(rk);
-    let mut safe_rk = rk.to_safe_host(config.world_states(input_data.block_number));
+    let mut safe_rk = rk.to_safe_host(
+        config.world_states(input_data.block_number),
+        config.live_roots(input_data.block_number),
+    );
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;

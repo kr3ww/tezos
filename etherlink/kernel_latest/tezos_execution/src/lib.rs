@@ -2875,6 +2875,7 @@ pub fn validate_and_apply_operation<Host, KS>(
     required_fees: Option<u64>,
     fee_refund_config: Option<FeeRefundConfig>,
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
+    live_roots: &[tezos_smart_rollup_host::path::RefPath<'_>],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
     Host: KeyspaceHost<KS>,
@@ -2897,7 +2898,7 @@ where
         None
     };
 
-    let mut safe_rk = rk.to_safe_host(safe_roots.to_vec());
+    let mut safe_rk = rk.to_safe_host(safe_roots.to_vec(), live_roots);
 
     safe_rk.host_mut().start()?;
     // Open a keyspace frame alongside the `/tmp` copy.
@@ -3554,8 +3555,10 @@ mod tests {
                 .store_write_all(&probe, b"before")
                 .expect("the probe is written");
 
-            let mut safe_rk = rk
-                .to_safe_host(vec![OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT)]);
+            let mut safe_rk = rk.to_safe_host(
+                vec![OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT)],
+                &[],
+            );
             safe_rk.host_mut().start().expect("the snapshot is taken");
             safe_rk.checkpoint().expect("the frame is opened");
             run_code(
@@ -4315,6 +4318,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         let expected_error =
@@ -4351,6 +4355,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         let expected_error =
@@ -4387,6 +4392,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         let expected_error =
@@ -4437,6 +4443,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4519,6 +4526,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4588,6 +4596,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         // The mismatch between the payload key and the source is caught in
@@ -4652,6 +4661,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         assert_eq!(
@@ -4707,6 +4717,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4786,6 +4797,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4872,6 +4884,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4969,6 +4982,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5093,6 +5107,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0)
@@ -5244,6 +5259,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5341,6 +5357,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5484,6 +5501,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5549,6 +5567,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect("kernel error not expected — burn failure routes through Backtracked");
         let receipts = ProcessedOperation::into_receipts(processed);
@@ -5658,6 +5677,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5765,6 +5785,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5891,6 +5912,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5982,6 +6004,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6055,6 +6078,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6142,6 +6166,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .unwrap(),
         );
@@ -6329,6 +6354,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         let expected_error =
@@ -6437,6 +6463,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .unwrap(),
         );
@@ -6557,6 +6584,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6787,6 +6815,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6887,6 +6916,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7004,6 +7034,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7204,6 +7235,7 @@ mod tests {
                         None,
                         None,
                         &test_safe_roots(),
+            &[],
                     )
                     .expect(
                         "validate_and_apply_operation should not have failed with a kernel error",
@@ -7302,6 +7334,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7493,6 +7526,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7654,6 +7688,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7811,6 +7846,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7934,6 +7970,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8052,6 +8089,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8164,6 +8202,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8238,6 +8277,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8314,6 +8354,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8389,6 +8430,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "kernel error not expected — burn failure routes through Backtracked",
@@ -8545,6 +8587,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8741,6 +8784,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
         };
         let applied = |result| {
@@ -8826,6 +8870,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8966,6 +9011,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9235,6 +9281,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .unwrap(),
         );
@@ -9525,6 +9572,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9583,6 +9631,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9666,6 +9715,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9745,6 +9795,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9794,6 +9845,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9844,6 +9896,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9902,6 +9955,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10007,6 +10061,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10105,6 +10160,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10220,6 +10276,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10534,6 +10591,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10804,6 +10862,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10909,6 +10968,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11041,6 +11101,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11142,6 +11203,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11218,6 +11280,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         );
 
         assert!(
@@ -11270,6 +11333,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &[],
         );
 
         assert!(result.is_ok(), "Batch with sufficient fees should succeed");
@@ -11323,6 +11387,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &[],
         );
 
         assert!(
@@ -11377,6 +11442,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &[],
         );
 
         assert_eq!(
@@ -11439,6 +11505,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11528,6 +11595,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11595,6 +11663,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation should not fail at the protocol level"),
         );
@@ -11701,6 +11770,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &[],
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11841,6 +11911,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("should not fail with a kernel error")
         };
@@ -12601,6 +12672,7 @@ mod tests {
             None,
             refund_config,
             &test_safe_roots(),
+            &[],
         )
         .expect("validate_and_apply_operation should succeed");
 
@@ -12829,6 +12901,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("first indexing operation should apply"),
         );
@@ -12898,6 +12971,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("second idempotent indexing operation should apply"),
         );
@@ -13029,6 +13103,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("parent operation should apply"),
         );
@@ -13171,6 +13246,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("operation should produce backtracked receipts"),
         );
@@ -13306,6 +13382,7 @@ mod tests {
                     None,
                     None,
                     &test_safe_roots(),
+                    &[],
                 )
                 .expect("indexing operation should apply"),
             )
@@ -13417,6 +13494,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("sr1 indexing operation should apply"),
         );
@@ -13514,6 +13592,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );
@@ -13557,6 +13636,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("baseline origination must not fail"),
         );
@@ -13640,6 +13720,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &[],
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );

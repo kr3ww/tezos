@@ -13,7 +13,7 @@ use std::borrow::{Borrow, BorrowMut};
 use tezos_evm_logging::{log, set_global_verbosity, Level};
 use thiserror::Error;
 
-use tezos_smart_rollup_host::path::OwnedPath;
+use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
@@ -154,16 +154,18 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         Ok(())
     }
 
-    /// Wrap the host in the failsafe mirror
+    /// Wrap the host in the failsafe mirror. `live_roots` are the roots the
+    /// mirror routes to the live storage instead of shadowing them.
     pub fn to_safe_host(
         &mut self,
         world_states: Vec<OwnedPath>,
+        live_roots: &[RefPath<'_>],
     ) -> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS> {
         RuntimeKeyspaces {
             host: SafeStorage {
                 host: &mut self.host,
                 world_states,
-                live_roots: vec![],
+                live_roots: live_roots.iter().map(OwnedPath::from).collect(),
             },
             base: &mut self.base,
             keyspaces: Keyspaces {
