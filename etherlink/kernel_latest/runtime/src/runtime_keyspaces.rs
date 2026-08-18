@@ -163,6 +163,7 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
             host: SafeStorage {
                 host: &mut self.host,
                 world_states,
+                live_roots: vec![],
             },
             base: &mut self.base,
             keyspaces: Keyspaces {

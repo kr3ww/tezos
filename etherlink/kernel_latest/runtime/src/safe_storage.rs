@@ -23,16 +23,40 @@ pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
     concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
+/// Whether `path` is either `root`, or sits below it.
+fn is_under(path: &impl Path, root: &OwnedPath) -> bool {
+    let (path, root) = (path.as_bytes(), root.as_bytes());
+    path.starts_with(root) && (path.len() == root.len() || path[root.len()] == b'/')
+}
+
 pub struct SafeStorage<Runtime> {
     pub host: Runtime,
     /// Invariant: paths must not overlap (no path is a prefix of another)
     pub world_states: Vec<OwnedPath>,
+    /// The roots the mirror does not shadow: an access under one reaches the
+    /// wrapped host unprefixed. They carry subtrees a keyspace transaction
+    /// already protects, whose accessors still speak raw [StorageV1]. Must
+    /// not overlap [Self::world_states].
+    pub live_roots: Vec<OwnedPath>,
+}
+
+impl<Runtime> SafeStorage<Runtime> {
+    /// Route an access: a path under a live root reaches the wrapped host as
+    /// it is, everything else goes to its `/tmp` shadow.
+    fn route<T: Path>(&self, path: &T) -> Result<OwnedPath, RuntimeError> {
+        if self.live_roots.iter().any(|root| is_under(path, root)) {
+            OwnedPath::try_from(path.as_bytes().to_vec())
+                .map_err(|_| RuntimeError::PathNotFound)
+        } else {
+            safe_path(path)
+        }
+    }
 }
 
 impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_has(&path)
     }
 
@@ -43,7 +67,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_read(&path, from_offset, max_bytes)
     }
 
@@ -54,13 +78,13 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_read_slice(&path, from_offset, buffer)
     }
 
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_read_all(&path)
     }
 
@@ -71,7 +95,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_write(&path, src, at_offset)
     }
 
@@ -81,25 +105,25 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_write_all(&path, src)
     }
 
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_delete(&path)
     }
 
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_delete_value(&path)
     }
 
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
-        let prefix = safe_path(prefix)?;
+        let prefix = self.route(prefix)?;
         self.host.store_count_subkeys(&prefix)
     }
 
@@ -109,8 +133,8 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
+        let from_path = self.route(from_path)?;
+        let to_path = self.route(to_path)?;
         self.host.store_move(&from_path, &to_path)
     }
 
@@ -120,14 +144,14 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
+        let from_path = self.route(from_path)?;
+        let to_path = self.route(to_path)?;
         self.host.store_copy(&from_path, &to_path)
     }
 
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_value_size(&path)
     }
 
@@ -136,7 +160,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         &self,
         path: &impl Path,
     ) -> Result<[u8; tezos_smart_rollup_core::STORE_HASH_SIZE], RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.route(path)?;
         self.host.store_get_hash(&path)
     }
 }
@@ -260,6 +284,7 @@ mod tests {
 
         let mut safe = SafeStorage {
             host: &mut host,
+            live_roots: vec![],
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
@@ -317,6 +342,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut safe = SafeStorage {
             host: &mut host,
+            live_roots: vec![],
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
@@ -353,6 +379,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut safe = SafeStorage {
             host: &mut host,
+            live_roots: vec![],
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
@@ -373,6 +400,7 @@ mod tests {
 
         let mut safe = SafeStorage {
             host: &mut host,
+            live_roots: vec![],
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
@@ -406,6 +434,7 @@ mod tests {
 
         let mut safe = SafeStorage {
             host: &mut host,
+            live_roots: vec![],
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
@@ -417,5 +446,65 @@ mod tests {
             safe.host.store_read_all(&tmp_accounts).unwrap(),
             b"account_data"
         );
+    }
+
+    #[test]
+    fn live_roots_reach_the_wrapped_host_unprefixed() {
+        let mut host = MockKernelHost::default();
+        let live_root = OwnedPath::try_from("/tez/tez_accounts/big_map".to_string())
+            .expect("valid path");
+        let inside = RefPath::assert_from(b"/tez/tez_accounts/big_map/1/value");
+        // A sibling sharing the byte prefix without the path boundary.
+        let sibling = RefPath::assert_from(b"/tez/tez_accounts/big_mapped");
+
+        let mut safe = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![live_root],
+        };
+        safe.store_write_all(&inside, b"live").unwrap();
+        safe.store_write_all(&sibling, b"shadowed").unwrap();
+
+        // The live root's write landed on the real path, not under /tmp.
+        assert_eq!(host.store_read_all(&inside).unwrap(), b"live");
+        assert!(host.store_read_all(&safe_path(&inside).unwrap()).is_err());
+        // The sibling stays shadowed: only the exact subtree is routed.
+        assert!(host.store_read_all(&sibling).is_err());
+        assert_eq!(
+            host.store_read_all(&safe_path(&sibling).unwrap()).unwrap(),
+            b"shadowed"
+        );
+    }
+
+    #[test]
+    fn live_roots_route_through_nested_mirrors() {
+        let mut host = MockKernelHost::default();
+        let live_root = OwnedPath::try_from("/tez/tez_accounts/big_map".to_string())
+            .expect("valid path");
+        let inside = RefPath::assert_from(b"/tez/tez_accounts/big_map/1/value");
+
+        let mut outer = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![live_root.clone()],
+        };
+        let mut inner = SafeStorage {
+            host: &mut outer,
+            world_states: vec![],
+            live_roots: vec![live_root],
+        };
+        // A subtree copy through both mirrors operates on the live paths.
+        inner.store_write_all(&inside, b"live").unwrap();
+        inner
+            .store_copy(
+                &RefPath::assert_from(b"/tez/tez_accounts/big_map/1"),
+                &RefPath::assert_from(b"/tez/tez_accounts/big_map/2"),
+            )
+            .unwrap();
+
+        let copied = RefPath::assert_from(b"/tez/tez_accounts/big_map/2/value");
+        assert_eq!(host.store_read_all(&inside).unwrap(), b"live");
+        assert_eq!(host.store_read_all(&copied).unwrap(), b"live");
+        assert!(host.store_read_all(&safe_path(&inside).unwrap()).is_err());
     }
 }
