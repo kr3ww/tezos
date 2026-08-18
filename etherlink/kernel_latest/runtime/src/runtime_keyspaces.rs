@@ -99,6 +99,18 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         Ok(())
     }
 
+    /// Open a frame on the accounts keyspace alone.
+    ///
+    /// The Michelson journal frames that root by itself: its watermarks are
+    /// depths of this keyspace, so a close must not reach any other.
+    pub fn checkpoint_tez_accounts(&mut self) -> Result<(), SnapshotError>
+    where
+        KS: SafeKeyspace,
+        Host: KeySpaceLoader<KeySpace = KS::Live>,
+    {
+        self.keyspaces.tez_accounts.checkpoint(&mut self.host)
+    }
+
     /// Commit the innermost frame of every keyspace.
     pub fn commit_inner(&mut self) -> Result<(), SnapshotError>
     where

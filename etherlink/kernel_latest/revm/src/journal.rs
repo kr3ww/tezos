@@ -41,8 +41,7 @@ use evm_types::{
 use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
-use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace, SnapshotError};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
@@ -69,7 +68,7 @@ pub struct Journal<
     /// Deferred error from michelson journal checkpoint operations.
     /// The `JournalTr` trait methods `checkpoint_commit` and `checkpoint_revert`
     /// cannot return errors, so we store them here for later retrieval.
-    deferred_error: Option<RuntimeError>,
+    deferred_error: Option<SnapshotError>,
 }
 
 impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
@@ -87,7 +86,7 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
     }
 
     /// Take any deferred error from michelson journal checkpoint operations.
-    pub fn take_deferred_error(&mut self) -> Option<RuntimeError> {
+    pub fn take_deferred_error(&mut self) -> Option<SnapshotError> {
         self.deferred_error.take()
     }
 }
@@ -351,14 +350,14 @@ impl<
 
     #[inline]
     fn checkpoint(&mut self) -> JournalCheckpoint {
-        self.journal.global_checkpoint();
+        self.journal.global_checkpoint(self.database.rk);
         self.journal.evm.inner.checkpoint()
     }
 
     #[inline]
     fn checkpoint_commit(&mut self) {
         self.journal.evm.inner.checkpoint_commit();
-        if let Err(e) = self.journal.global_commit(self.database.rk.host_mut()) {
+        if let Err(e) = self.journal.global_commit(self.database.rk) {
             self.deferred_error.get_or_insert(e);
         }
     }
@@ -366,11 +365,9 @@ impl<
     #[inline]
     fn checkpoint_revert(&mut self, checkpoint: JournalCheckpoint) {
         self.journal.evm.inner.checkpoint_revert(checkpoint);
-        // `global_revert` rolls back every runtime's durable overlay. The
-        // Michelson side recovers each snapshot's revert target from the
-        // snapshot itself (see `MichelsonJournal`), so no path is supplied
-        // — CRACs may snapshot subtrees other than `/evm/world_state`.
-        if let Err(e) = self.journal.global_revert(self.database.rk.host_mut()) {
+        // `global_revert` rolls back every runtime's frame: the in-memory EVM
+        // overlay, and the accounts keyspace down to the frame's watermark.
+        if let Err(e) = self.journal.global_revert(self.database.rk) {
             self.deferred_error.get_or_insert(e);
         }
     }
@@ -406,7 +403,7 @@ impl<
         // inside a constructor survives the constructor's revert. Done only
         // after the inner checkpoint succeeds, so a failed account creation
         // (which never enters the frame) leaves the stack untouched.
-        self.journal.global_checkpoint();
+        self.journal.global_checkpoint(self.database.rk);
         Ok(checkpoint)
     }
 

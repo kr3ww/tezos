@@ -33,7 +33,7 @@ use tezos_smart_rollup_keyspace::{
     NameError,
 };
 
-#[derive(Debug, PartialEq, Eq, Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum SnapshotError {
     #[error(transparent)]
     Loader(#[from] KeySpaceLoaderError),

@@ -5,11 +5,10 @@
 use std::{cell::Cell, rc::Rc};
 
 use tezos_crypto_rs::hash::OperationHash;
-use tezos_smart_rollup_host::{
-    path::{concat, OwnedPath, Path, RefPath},
-    runtime::RuntimeError,
-    storage::StorageV1,
-};
+use tezos_evm_logging::{log, Level::Error};
+use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::{SafeKeyspace, SnapshotError};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::{
     block::AppliedOperation,
     operation_result::{
@@ -42,7 +41,7 @@ fn backtrack_receipt(receipt: &mut AppliedOperation) {
 
 #[derive(Debug, PartialEq, Eq)]
 struct ExternalCheckpoint {
-    /// Index into `snapshots` at the time the checkpoint was created.
+    /// Accounts-keyspace depth at the time the checkpoint was created.
     snapshot_watermark: usize,
     /// Length of `pending_crac_receipts` at the time the checkpoint was
     /// created.  On revert, receipts are truncated back to this count.
@@ -107,22 +106,8 @@ struct DispatchSlot {
 
 impl std::error::Error for DispatchSlotError {}
 
-/// A pending revert target: the indexed location where the world-state
-/// subtree was copied at checkpoint time, paired with the original path
-/// it was copied from. On revert we [`store_move`] the snapshot back to
-/// `from_path`, so each snapshot must remember its own origin — different
-/// CRACs may snapshot different subtrees (e.g. `/tez/tez_accounts`
-/// for the Michelson context), and the EVM frame revert path must not
-/// hard-code one of them.
-#[derive(Debug, PartialEq, Eq)]
-struct Snapshot {
-    snapshot_path: OwnedPath,
-    from_path: OwnedPath,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct MichelsonJournal {
-    snapshots: Vec<Snapshot>,
     external_checkpoints: Vec<ExternalCheckpoint>,
     /// Per-Michelson-dispatch slot stack for the `%collect_result`
     /// payload.  Pushed and popped exclusively by `TezosRuntime::serve`,
@@ -283,7 +268,6 @@ impl MichelsonJournal {
     /// [`crate::TezosXJournal::synthetic_operation_hash`].
     pub fn new(operation_hash: OperationHash) -> Self {
         Self {
-            snapshots: Vec::new(),
             external_checkpoints: Vec::new(),
             dispatch_result_slots: Vec::new(),
             pending_crac_receipts: Vec::new(),
@@ -448,20 +432,17 @@ impl MichelsonJournal {
     }
 }
 
-pub fn indexed_path<T: Path>(depth: usize, path: &T) -> Result<OwnedPath, RuntimeError> {
-    let path_bytes = format!("/{depth}");
-    let indexed_path = RefPath::assert_from(path_bytes.as_bytes());
-    concat(&indexed_path, path).map_err(|_| RuntimeError::PathNotFound)
-}
-
 impl MichelsonJournal {
     // Called by an external journal on checkpoint creation.
-    // Records the current snapshot count, receipt count and
+    // Records the current frame depth, receipt count and
     // origination-nonce index as the lower boundary for this call
     // frame.
-    pub fn push_external_checkpoint(&mut self) {
+    pub fn push_external_checkpoint<Host, KS>(&mut self, rk: &RuntimeKeyspaces<Host, KS>)
+    where
+        KS: SafeKeyspace,
+    {
         self.external_checkpoints.push(ExternalCheckpoint {
-            snapshot_watermark: self.snapshots.len(),
+            snapshot_watermark: rk.tez_accounts().depth(),
             receipt_count: self.pending_crac_receipts.len(),
             origination_index: self.origination_index,
             internal_operation_counter: self.internal_operation_counter,
@@ -553,23 +534,26 @@ impl MichelsonJournal {
     // Called by EVM journal on checkpoint commit.
     //
     // Pops the current frame's watermark. If a parent EVM frame exists,
-    // leaves the snapshot at watermark for the parent's potential revert.
-    // If this is the outermost frame, deletes it too.
+    // leaves the frame at watermark for the parent's potential revert.
+    // If this is the outermost frame, closes it too.
     // Receipts are kept (commit preserves them).
-    pub fn commit_frame<Host>(&mut self, host: &mut Host) -> Result<(), RuntimeError>
+    pub fn commit_frame<Host, KS>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+    ) -> Result<(), SnapshotError>
     where
-        Host: StorageV1,
+        KS: SafeKeyspace,
     {
-        let checkpoint = self
-            .external_checkpoints
-            .pop()
-            .unwrap_or(ExternalCheckpoint {
+        let checkpoint = self.external_checkpoints.pop().unwrap_or_else(|| {
+            log!(Error, "commit_frame without an external checkpoint");
+            ExternalCheckpoint {
                 snapshot_watermark: 0,
                 receipt_count: 0,
                 origination_index: 0,
                 internal_operation_counter: 0,
                 alias_internals_count: 0,
-            });
+            }
+        });
         // The saved origination index is dropped on commit: any
         // increments performed during this frame are kept, so a later
         // CRAC in the same synthetic op continues from the post-frame
@@ -581,15 +565,15 @@ impl MichelsonJournal {
         // replay identity (L2-1676).
         let _ = checkpoint.internal_operation_counter;
         let _ = checkpoint.alias_internals_count;
-        // Clamp both branches. The `+ 1` overshoots on purpose: the snapshot
-        // at the watermark is left for the parent.
-        let drain_from = if self.external_checkpoints.is_empty() {
-            checkpoint.snapshot_watermark.min(self.snapshots.len())
+        // The `+ 1` overshoots on purpose: the frame at the watermark is
+        // left for the parent.
+        let release_from = if self.external_checkpoints.is_empty() {
+            checkpoint.snapshot_watermark
         } else {
-            (checkpoint.snapshot_watermark + 1).min(self.snapshots.len())
+            checkpoint.snapshot_watermark + 1
         };
-        for snapshot in self.snapshots.drain(drain_from..) {
-            host.store_delete(&snapshot.snapshot_path)?;
+        while rk.tez_accounts().depth() > release_from {
+            rk.tez_accounts_mut().commit_inner()?;
         }
         Ok(())
     }
@@ -604,28 +588,29 @@ impl MichelsonJournal {
     // snapshot mechanism — the receipt is kept purely as an indexer
     // record of what was attempted (matching L1 manager-op semantics
     // where applied internals reverted by a later failure appear as
-    // `backtracked` rather than vanishing). The revert target is
-    // recovered from the snapshot itself — see [`Snapshot`] for why
-    // this must not be a caller-supplied parameter.
-    pub fn revert_frame<Host>(&mut self, host: &mut Host) -> Result<(), RuntimeError>
+    // `backtracked` rather than vanishing).
+    pub fn revert_frame<Host, KS>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+    ) -> Result<(), SnapshotError>
     where
-        Host: StorageV1,
+        KS: SafeKeyspace,
     {
-        let checkpoint = self
-            .external_checkpoints
-            .pop()
-            .unwrap_or(ExternalCheckpoint {
+        let checkpoint = self.external_checkpoints.pop().unwrap_or_else(|| {
+            log!(Error, "revert_frame without an external checkpoint");
+            ExternalCheckpoint {
                 snapshot_watermark: 0,
                 receipt_count: 0,
                 origination_index: 0,
                 internal_operation_counter: 0,
                 alias_internals_count: 0,
-            });
+            }
+        });
         // Roll the origination-nonce index back to its value at
         // checkpoint entry: any `CREATE_CONTRACT` performed inside the
         // reverted EVM frame is undone (the child KT1 was never
         // durably written, since Michelson is all-or-nothing inside a
-        // CRAC and the snapshot mechanism above also reverts the
+        // CRAC and the frame the caller rolls back also reverts the
         // durable state), and the freed indices are reusable by the
         // next CRAC.  Done unconditionally so a partial inbound CRAC
         // followed by a caller-side EVM revert does not leak burned
@@ -645,7 +630,7 @@ impl MichelsonJournal {
         // `failed_crac_receipts`, the backtracked list is NOT subject
         // to further revert: once migrated, a subsequent inner revert
         // does not re-delete the entry.
-        // Clamped like `commit_frame`: `receipt_count` can outlive the list.
+        // Clamped: `receipt_count` can outlive the list.
         let drain_from = checkpoint
             .receipt_count
             .min(self.pending_crac_receipts.len());
@@ -655,78 +640,61 @@ impl MichelsonJournal {
             backtrack_receipt(&mut receipt);
             self.backtracked_crac_receipts.push((seq, receipt));
         }
-        if checkpoint.snapshot_watermark >= self.snapshots.len() {
-            return Ok(());
-        }
-        for snapshot in self.snapshots.drain(checkpoint.snapshot_watermark + 1..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        if let Some(snapshot) = self.snapshots.pop() {
-            host.store_move(&snapshot.snapshot_path, &snapshot.from_path)?;
+        while rk.tez_accounts().depth() > checkpoint.snapshot_watermark {
+            rk.tez_accounts_mut().revert_inner()?;
         }
         Ok(())
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Creates a temporary copy of the provided path before execution
-    // and returns an index used to commit or revert.
-    pub fn checkpoint<Host>(
+    // Opens a frame on the accounts keyspace before execution and returns
+    // the depth used to commit or revert.
+    pub fn checkpoint<Host, KS>(
         &mut self,
-        host: &mut Host,
-        from_path: &OwnedPath,
-    ) -> Result<usize, RuntimeError>
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+    ) -> Result<usize, SnapshotError>
     where
-        Host: StorageV1,
+        KS: SafeKeyspace,
+        Host: KeySpaceLoader<KeySpace = KS::Live>,
     {
-        let new_index = self.snapshots.len();
-        let snapshot_path = indexed_path(new_index, from_path)?;
-        host.store_copy(from_path, &snapshot_path)?;
-        self.snapshots.push(Snapshot {
-            snapshot_path,
-            from_path: from_path.clone(),
-        });
-        Ok(new_index)
+        let checkpoint_index = rk.tez_accounts().depth();
+        rk.checkpoint_tez_accounts()?;
+        Ok(checkpoint_index)
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Removes snapshots taken after checkpoint_index, keeping the snapshot at
+    // Closes frames opened after checkpoint_index, keeping the frame at
     // checkpoint_index so a parent caller can still revert through it.
-    pub fn checkpoint_commit<Host>(
+    pub fn checkpoint_commit<Host, KS>(
         &mut self,
-        host: &mut Host,
+        rk: &mut RuntimeKeyspaces<Host, KS>,
         checkpoint_index: usize,
-    ) -> Result<(), RuntimeError>
+    ) -> Result<(), SnapshotError>
     where
-        Host: StorageV1,
+        KS: SafeKeyspace,
     {
-        let start = (checkpoint_index + 1).min(self.snapshots.len());
-        for snapshot in self.snapshots.drain(start..) {
-            host.store_delete(&snapshot.snapshot_path)?;
+        while rk.tez_accounts().depth() > checkpoint_index + 1 {
+            rk.tez_accounts_mut().commit_inner()?;
         }
         Ok(())
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Removes snapshots taken after checkpoint_index, then restores durable
-    // storage from the snapshot at checkpoint_index. The revert target is
-    // recovered from the snapshot itself.
-    pub fn checkpoint_revert<Host>(
+    // Closes frames opened after checkpoint_index, then restores durable
+    // storage from the frame at checkpoint_index.
+    pub fn checkpoint_revert<Host, KS>(
         &mut self,
-        host: &mut Host,
+        rk: &mut RuntimeKeyspaces<Host, KS>,
         checkpoint_index: usize,
-    ) -> Result<(), RuntimeError>
+    ) -> Result<(), SnapshotError>
     where
-        Host: StorageV1,
+        KS: SafeKeyspace,
     {
-        let start = (checkpoint_index + 1).min(self.snapshots.len());
-        for snapshot in self.snapshots.drain(start..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        if let Some(snapshot) = self.snapshots.pop() {
-            host.store_move(&snapshot.snapshot_path, &snapshot.from_path)?;
+        while rk.tez_accounts().depth() > checkpoint_index {
+            rk.tez_accounts_mut().revert_inner()?;
         }
         Ok(())
     }
@@ -735,330 +703,339 @@ impl MichelsonJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tezos_smart_rollup_mock::MockHost;
+    use tezos_evm_runtime::runtime_keyspaces::{MockRuntimeKeyspaces, RuntimeKeyspaces};
+    use tezos_smart_rollup_host::path::OwnedPath;
+    use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
-    fn world_path() -> OwnedPath {
-        OwnedPath::try_from("/world".to_string()).unwrap()
+    fn world_path() -> Key {
+        Key::from_static(b"/world")
     }
 
-    fn write_data(host: &mut MockHost, path: &OwnedPath, data: &[u8]) {
-        host.store_write(path, data, 0).unwrap();
+    fn write_data(rk: &mut MockRuntimeKeyspaces, key: &Key, data: &[u8]) {
+        rk.tez_accounts_mut().set(key, data).unwrap();
     }
 
-    fn read_data(host: &MockHost, path: &OwnedPath) -> Vec<u8> {
-        host.store_read(path, 0, 1024).unwrap()
+    fn read_data(rk: &MockRuntimeKeyspaces, key: &Key) -> Vec<u8> {
+        rk.tez_accounts().get(key).unwrap()
     }
 
-    fn has_snap(host: &MockHost, i: usize, world: &OwnedPath) -> bool {
-        let path = indexed_path(i, world).unwrap();
-        host.store_has(&path).map(|v| v.is_some()).unwrap_or(false)
+    /// Whether a savepoint backup of the accounts keyspace exists at `depth`,
+    /// probed on the raw host: the open savepoint owns the backup handle, so it
+    /// cannot be reloaded while the frame is live.
+    fn has_snapshot(rk: &MockRuntimeKeyspaces, depth: usize) -> bool {
+        let path = format!("/__snapshot/frame/{depth:08x}/tez/tez_accounts/world");
+        rk.host()
+            .store_has(&OwnedPath::try_from(path).unwrap())
+            .map(|v| v.is_some())
+            .unwrap_or(false)
     }
 
     // US-1: EVM(A), Mich(B), FAILWITH
     // B reverts its own changes, A catches and sees the pre-B state
     #[test]
     fn test_us1_evm_calls_mich_failwith() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters: watermark=0, no snapshots
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
         // B FAILWITH: snap 0 consumed, world restored to v0
-        journal.checkpoint_revert(&mut host, idx_b).unwrap();
+        journal.checkpoint_revert(&mut rk, idx_b).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
 
         // A catches: no snapshots in A's frame, commit is noop
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
+        assert_eq!(read_data(&rk, &world), b"v0");
     }
 
     // US-2: EVM(A), Mich(B), Mich(C), Mich(D), FAILWITH
     // D fails, C and B propagate: native Michelson all-or-nothing, A catches
     #[test]
     fn test_us2_evm_calls_deep_mich_chain_all_revert() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters: watermark=0
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
         // C starts: snap 1 captures vb, C writes vc
-        let idx_c = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
+        let idx_c = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
         // D starts: snap 2 captures vc, D writes vd
-        let idx_d = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vd");
+        let idx_d = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vd");
 
         // D FAILWITH: snap 2 consumed, world restored to vc
-        journal.checkpoint_revert(&mut host, idx_d).unwrap();
-        assert_eq!(read_data(&host, &world), b"vc");
+        journal.checkpoint_revert(&mut rk, idx_d).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vc");
 
         // C propagates: snap 1 consumed, world restored to vb
-        journal.checkpoint_revert(&mut host, idx_c).unwrap();
-        assert_eq!(read_data(&host, &world), b"vb");
+        journal.checkpoint_revert(&mut rk, idx_c).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vb");
 
         // B propagates: snap 0 consumed, world restored to v0
-        journal.checkpoint_revert(&mut host, idx_b).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
+        journal.checkpoint_revert(&mut rk, idx_b).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
 
         // A catches: no snapshots remain, commit is noop
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
-        assert!(!has_snap(&host, 0, &world));
-        assert!(!has_snap(&host, 1, &world));
-        assert!(!has_snap(&host, 2, &world));
+        assert!(!has_snapshot(&rk, 0));
+        assert!(!has_snapshot(&rk, 1));
+        assert!(!has_snapshot(&rk, 2));
     }
 
     // US-3: EVM(A), Mich(B), EVM(C, try-catch), Mich(D), FAILWITH
     // D fails, C catches and commits, B is unaffected, A commits
     #[test]
     fn test_us3_mich_nested_in_inner_evm_failwith_caught() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters: watermark=0
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
 
         // C enters: watermark=1 (snap 0 exists)
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // D starts: snap 1 captures vb, D writes vd
-        let idx_d = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vd");
+        let idx_d = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vd");
         // D FAILWITH: snap 1 consumed, world restored to vb
-        journal.checkpoint_revert(&mut host, idx_d).unwrap();
-        assert_eq!(read_data(&host, &world), b"vb");
+        journal.checkpoint_revert(&mut rk, idx_d).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vb");
 
         // C catches: sub-call (A still on stack), drains snaps[2..], nothing to drain
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
         // snap 0 from B is intact
-        assert!(has_snap(&host, 0, &world));
+        assert!(has_snapshot(&rk, 0));
 
         // B commits: snaps above idx_b drained (none), snap 0 remains
-        journal.checkpoint_commit(&mut host, idx_b).unwrap();
+        journal.checkpoint_commit(&mut rk, idx_b).unwrap();
 
         // A commits: outermost, snap 0 deleted
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
-        assert!(!has_snap(&host, 0, &world));
-        assert_eq!(read_data(&host, &world), b"vb");
+        assert!(!has_snapshot(&rk, 0));
+        assert_eq!(read_data(&rk, &world), b"vb");
     }
 
     // US-4: Mich(A), EVM(B, no catch), Mich(C), FAILWITH
     // C reverts, B's EVM revert is noop on the journal, A reverts all
     #[test]
     fn test_us4_mich_outer_evm_no_catch_mich_failwith_all_revert() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A starts: snap 0 captures v0, A writes va
-        let idx_a = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"va");
+        let idx_a = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"va");
 
         // B enters: watermark=1 (snap 0 exists)
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // C starts: snap 1 captures va, C writes vc
-        let idx_c = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
+        let idx_c = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
         // C FAILWITH: snap 1 consumed, world restored to va
-        journal.checkpoint_revert(&mut host, idx_c).unwrap();
-        assert_eq!(read_data(&host, &world), b"va");
+        journal.checkpoint_revert(&mut rk, idx_c).unwrap();
+        assert_eq!(read_data(&rk, &world), b"va");
 
         // B has no catch: revert_frame is noop (no snaps at watermark or above remain)
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"va");
-        assert!(has_snap(&host, 0, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"va");
+        assert!(has_snapshot(&rk, 0));
 
         // A propagates failure: snap 0 consumed, world restored to v0
-        journal.checkpoint_revert(&mut host, idx_a).unwrap();
+        journal.checkpoint_revert(&mut rk, idx_a).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // US-5: EVM(A, try-catch): Mich(B) succeeds, then EVM op fails
     // try block reverts: B's pending snapshot is consumed, catch runs on clean state
     #[test]
     fn test_us5_evm_try_mich_succeeds_then_evm_op_fails() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters try block: watermark=0
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb, B commits (snap 0 remains)
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx_b).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx_b).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // EVM op fails: try block reverts, snap 0 consumed, world restored to v0
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // US-6: EVM(A), Mich(B), EVM(C), Mich(D), EVM(E), Mich(F), FAILWITH
     // only F reverts, E's revert is noop, C is sub-call (snap 1 deferred to A's commit)
     #[test]
     fn test_us6_deep_alternating_stack_innermost_failwith() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters: watermark=0
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb, B commits
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx_b).unwrap();
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx_b).unwrap();
 
         // C enters: watermark=1
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // D starts: snap 1 captures vb, D writes vd, D commits
-        let idx_d = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vd");
-        journal.checkpoint_commit(&mut host, idx_d).unwrap();
+        let idx_d = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vd");
+        journal.checkpoint_commit(&mut rk, idx_d).unwrap();
 
         // E enters: watermark=2
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // F starts: snap 2 captures vd, F writes vf
-        let idx_f = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vf");
+        let idx_f = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vf");
         // F FAILWITH: snap 2 consumed, world restored to vd
-        journal.checkpoint_revert(&mut host, idx_f).unwrap();
-        assert_eq!(read_data(&host, &world), b"vd");
+        journal.checkpoint_revert(&mut rk, idx_f).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vd");
 
         // E reverts: noop (no snaps at watermark=2 or above remain)
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"vd");
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vd");
 
         // snaps 0 and 1 are intact: only F's snap was consumed
-        assert!(has_snap(&host, 0, &world));
-        assert!(has_snap(&host, 1, &world));
+        assert!(has_snapshot(&rk, 0));
+        assert!(has_snapshot(&rk, 1));
 
         // C commits: sub-call (A still on stack), snap 1 deferred to A's commit
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // A commits: outermost, snaps 0 and 1 deleted
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 0, &world));
-        assert!(!has_snap(&host, 1, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 0));
+        assert!(!has_snapshot(&rk, 1));
 
-        assert_eq!(read_data(&host, &world), b"vd");
+        assert_eq!(read_data(&rk, &world), b"vd");
     }
 
     // US-7: EVM(A), Mich(B), EVM(C): B and C succeed (pending), then A reverts
     // B's committed snapshot is consumed by A's revert, neither B nor C takes effect
     #[test]
     fn test_us7_mich_evm_succeed_then_outer_evm_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A enters: watermark=0
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B starts: snap 0 captures v0, B writes vb, B commits
-        let idx_b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx_b).unwrap();
+        let idx_b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx_b).unwrap();
 
         // C enters: watermark=1, no Michelson CRACs
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         // C commits: sub-call (A still on stack), drains snaps[2..], nothing to drain
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
         // snap 0 from B is still present
-        assert!(has_snap(&host, 0, &world));
+        assert!(has_snapshot(&rk, 0));
 
         // A reverts: outermost, snap 0 consumed, world restored to v0
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // US-8: Mich(A), EVM(B), Mich(C) succeed, then Mich(A), EVM(D) REVERT
     // all-or-nothing: A reverts everything including B and C's committed changes
     #[test]
     fn test_us8_mich_outer_second_evm_call_reverts_all() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A starts: snap 0 captures v0, A writes va
-        let idx_a = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"va");
+        let idx_a = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"va");
 
         // B enters: watermark=1
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // C starts: snap 1 captures va, C writes vc, C commits
-        let idx_c = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx_c).unwrap();
+        let idx_c = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx_c).unwrap();
 
         // B commits: outermost EVM frame, snap 1 deleted
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 1, &world));
-        assert!(has_snap(&host, 0, &world));
-        assert_eq!(read_data(&host, &world), b"vc");
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 1));
+        assert!(has_snapshot(&rk, 0));
+        assert_eq!(read_data(&rk, &world), b"vc");
 
         // A makes a second EVM call: D enters, no Michelson CRACs
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         // D reverts: outermost, noop (no snaps at watermark=1 or above)
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"vc");
-        assert!(has_snap(&host, 0, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"vc");
+        assert!(has_snapshot(&rk, 0));
 
         // A reverts all-or-nothing: snap 0 consumed, world restored to v0
-        journal.checkpoint_revert(&mut host, idx_a).unwrap();
+        journal.checkpoint_revert(&mut rk, idx_a).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // US-9: EVM(top) -> EVM(1) ~CRAC~> Mich -> REVERT
@@ -1066,140 +1043,140 @@ mod tests {
     // The CRAC snapshot must survive EVM(1)'s sub-call commit so EVM(top) can restore.
     #[test]
     fn test_us9_evm_subcall_crac_commits_then_outer_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // EVM(top) enters
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // EVM(1) enters
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // Michelson CRAC inside EVM(1): snap 0 captures v0, writes vb, commits
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // EVM(1) commits: sub-call (EVM(top) is still on the stack)
         // snap 0 must survive for EVM(top)'s potential revert
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // EVM(top) reverts: outermost, snap 0 consumed, world restored to v0
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // edge case: revert with no snapshots is a noop
     #[test]
     fn test_edge_revert_on_empty_journal() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.revert_frame(&mut host).unwrap();
+        journal.push_external_checkpoint(&rk);
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v0");
+        assert_eq!(read_data(&rk, &world), b"v0");
     }
 
     // edge case: external frame with no Michelson CRACs, revert is noop
     #[test]
     fn test_edge_external_frame_no_cracs_revert_noop() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // a CRAC committed outside the frame: snap 0 remains
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v1");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v1");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
 
         // frame with no CRACs: watermark=1, revert is noop
-        journal.push_external_checkpoint();
-        journal.revert_frame(&mut host).unwrap();
+        journal.push_external_checkpoint(&rk);
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v1");
-        assert!(has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v1");
+        assert!(has_snapshot(&rk, 0));
     }
 
     // edge case: external frame with no Michelson CRACs, commit is noop
     #[test]
     fn test_edge_external_frame_no_cracs_commit_noop() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // a CRAC committed outside the frame: snap 0 remains
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v1");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v1");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
 
         // frame with no CRACs: watermark=1, commit is noop
-        journal.push_external_checkpoint();
-        journal.commit_frame(&mut host).unwrap();
+        journal.push_external_checkpoint(&rk);
+        journal.commit_frame(&mut rk).unwrap();
 
-        assert_eq!(read_data(&host, &world), b"v1");
-        assert!(has_snap(&host, 0, &world));
+        assert_eq!(read_data(&rk, &world), b"v1");
+        assert!(has_snapshot(&rk, 0));
     }
 
     // edge case: commit and revert scoped to watermark do not touch earlier snapshots
     #[test]
     fn test_edge_watermark_isolates_earlier_snapshots() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // two CRACs committed before the frame: snaps 0 and 1 belong to an outer context
-        let idx0 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v1");
-        journal.checkpoint_commit(&mut host, idx0).unwrap();
+        let idx0 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v1");
+        journal.checkpoint_commit(&mut rk, idx0).unwrap();
 
-        let idx1 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v2");
-        journal.checkpoint_commit(&mut host, idx1).unwrap();
+        let idx1 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v2");
+        journal.checkpoint_commit(&mut rk, idx1).unwrap();
 
         // inner frame adds one more CRAC: snap 2 belongs to this frame
-        journal.push_external_checkpoint();
-        let idx2 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v3");
-        journal.checkpoint_commit(&mut host, idx2).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let idx2 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v3");
+        journal.checkpoint_commit(&mut rk, idx2).unwrap();
 
         // commit: outermost, only snap 2 deleted, snaps 0 and 1 untouched
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
-        assert!(!has_snap(&host, 2, &world));
-        assert!(has_snap(&host, 0, &world));
-        assert!(has_snap(&host, 1, &world));
-        assert_eq!(read_data(&host, &world), b"v3");
+        assert!(!has_snapshot(&rk, 2));
+        assert!(has_snapshot(&rk, 0));
+        assert!(has_snapshot(&rk, 1));
+        assert_eq!(read_data(&rk, &world), b"v3");
 
         // inner frame adds another CRAC: snap 2 again (index reused after deletion)
-        journal.push_external_checkpoint();
-        let idx2b = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"v4");
-        journal.checkpoint_commit(&mut host, idx2b).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let idx2b = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"v4");
+        journal.checkpoint_commit(&mut rk, idx2b).unwrap();
 
         // revert: outermost, only snap 2 consumed, snaps 0 and 1 untouched, world restored to v3
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
 
-        assert!(!has_snap(&host, 2, &world));
-        assert!(has_snap(&host, 0, &world));
-        assert!(has_snap(&host, 1, &world));
-        assert_eq!(read_data(&host, &world), b"v3");
+        assert!(!has_snapshot(&rk, 2));
+        assert!(has_snapshot(&rk, 0));
+        assert!(has_snapshot(&rk, 1));
+        assert_eq!(read_data(&rk, &world), b"v3");
     }
 
     // US-9b: EVM(top) -> EVM(1) ~CRAC~> Mich -> COMMIT (complement of US-9)
@@ -1207,28 +1184,28 @@ mod tests {
     // Changes must persist; the deferred snapshot is deleted at outermost commit.
     #[test]
     fn test_us9b_evm_subcall_crac_commits_then_outer_commits() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // EVM(1) commits: sub-call, snap 0 deferred
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // EVM(top) commits: outermost, snap 0 deleted, vb persists
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 0, &world));
-        assert_eq!(read_data(&host, &world), b"vb");
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 0));
+        assert_eq!(read_data(&rk, &world), b"vb");
     }
 
     // EVM(top) -> EVM(B1) ~CRAC~> [commits] -> EVM(B2) ~CRAC~> [commits] -> REVERT
@@ -1236,66 +1213,66 @@ mod tests {
     // oldest (snap 0, v0) and delete the later one (snap 1).
     #[test]
     fn test_sequential_subcalls_with_cracs_outer_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
         // B1: CRAC v0->vb, commits as sub-call
-        journal.push_external_checkpoint();
-        let idx_b1 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx_b1).unwrap();
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.push_external_checkpoint(&rk);
+        let idx_b1 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx_b1).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // B2: CRAC vb->vc, commits as sub-call
-        journal.push_external_checkpoint();
-        let idx_b2 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx_b2).unwrap();
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
-        assert!(has_snap(&host, 1, &world));
+        journal.push_external_checkpoint(&rk);
+        let idx_b2 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx_b2).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
+        assert!(has_snapshot(&rk, 1));
 
         // EVM(top) reverts: snap 1 deleted, snap 0 restores v0
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
-        assert!(!has_snap(&host, 1, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
+        assert!(!has_snapshot(&rk, 1));
     }
 
     // Same as above but outer commits: both sub-calls' changes persist.
     #[test]
     fn test_sequential_subcalls_with_cracs_outer_commits() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
 
-        journal.push_external_checkpoint();
-        let idx_b1 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx_b1).unwrap();
-        journal.commit_frame(&mut host).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let idx_b1 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx_b1).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
-        journal.push_external_checkpoint();
-        let idx_b2 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx_b2).unwrap();
-        journal.commit_frame(&mut host).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let idx_b2 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx_b2).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
         // EVM(top) commits: all snaps deleted, vc persists
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 0, &world));
-        assert!(!has_snap(&host, 1, &world));
-        assert_eq!(read_data(&host, &world), b"vc");
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 0));
+        assert!(!has_snapshot(&rk, 1));
+        assert_eq!(read_data(&rk, &world), b"vc");
     }
 
     // EVM(top) -> EVM(B) with two CRACs inside -> B commits -> REVERT
@@ -1303,146 +1280,146 @@ mod tests {
     // (first CRAC, at watermark) for top's revert.
     #[test]
     fn test_subcall_two_cracs_outer_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx1 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx1).unwrap();
+        let idx1 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx1).unwrap();
 
-        let idx2 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx2).unwrap();
+        let idx2 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx2).unwrap();
 
         // B commits: sub-call, snap 1 pruned, snap 0 deferred
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
-        assert!(!has_snap(&host, 1, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
+        assert!(!has_snapshot(&rk, 1));
 
         // EVM(top) reverts: snap 0 restores v0
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // Same as above but outer commits: both CRACs' net effect (vc) persists.
     #[test]
     fn test_subcall_two_cracs_outer_commits() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx1 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx1).unwrap();
+        let idx1 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx1).unwrap();
 
-        let idx2 = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx2).unwrap();
+        let idx2 = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx2).unwrap();
 
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 0, &world));
-        assert_eq!(read_data(&host, &world), b"vc");
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 0));
+        assert_eq!(read_data(&rk, &world), b"vc");
     }
 
     // EVM(A) -> EVM(B) -> EVM(C) ~CRAC~> [commits] -> C commits -> B commits -> A reverts
     // Three-level nesting: snap 0 propagates up through two sub-call commits.
     #[test]
     fn test_three_nested_evm_frames_outer_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vc");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vc");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
 
         // C commits: sub-call (B, A still on stack)
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // B commits: sub-call (A still on stack)
-        journal.commit_frame(&mut host).unwrap();
-        assert!(has_snap(&host, 0, &world));
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(has_snapshot(&rk, 0));
 
         // A reverts: outermost, snap 0 restores v0
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
     }
 
     // EVM(top) -> EVM(B) ~CRAC~> [B reverts via revert_frame] -> EVM(top) reverts
     // B's revert consumes the snapshot; top's revert finds nothing and is a noop.
     #[test]
     fn test_subcall_reverts_then_outer_reverts() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
 
         // B reverts: restores v0, snap 0 consumed
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
-        assert!(!has_snap(&host, 0, &world));
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
+        assert!(!has_snapshot(&rk, 0));
 
         // EVM(top) reverts: no snaps, noop
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
     }
 
     // EVM(top) -> EVM(B) ~CRAC~> [B reverts] -> EVM(top) commits
     // B reverted its CRAC; top commits with no net Michelson change.
     #[test]
     fn test_subcall_reverts_then_outer_commits() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
-        journal.push_external_checkpoint();
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
+        journal.push_external_checkpoint(&rk);
 
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        write_data(&mut host, &world, b"vb");
-        journal.checkpoint_commit(&mut host, idx).unwrap();
+        let idx = journal.checkpoint(&mut rk).unwrap();
+        write_data(&mut rk, &world, b"vb");
+        journal.checkpoint_commit(&mut rk, idx).unwrap();
 
         // B reverts: snap 0 consumed, world back to v0
-        journal.revert_frame(&mut host).unwrap();
-        assert_eq!(read_data(&host, &world), b"v0");
+        journal.revert_frame(&mut rk).unwrap();
+        assert_eq!(read_data(&rk, &world), b"v0");
 
         // EVM(top) commits: no snaps to clean up, v0 persists
-        journal.commit_frame(&mut host).unwrap();
-        assert!(!has_snap(&host, 0, &world));
-        assert_eq!(read_data(&host, &world), b"v0");
+        journal.commit_frame(&mut rk).unwrap();
+        assert!(!has_snapshot(&rk, 0));
+        assert_eq!(read_data(&rk, &world), b"v0");
     }
 
     /// Build a distinguishable dummy receipt whose top-level destination
@@ -1530,24 +1507,24 @@ mod tests {
     //   A commits → receipts = [0, 2]; backtracked = [1]
     #[test]
     fn test_revert_frame_migrates_receipts_to_backtracked() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A checkpoint
-        journal.push_external_checkpoint();
-        let _idx_a = journal.checkpoint(&mut host, &world).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let idx_a = journal.checkpoint(&mut rk).unwrap();
         journal.push_pending_crac_receipt(dummy_receipt(0));
 
         // B checkpoint
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_crac_receipt(dummy_receipt(1));
         assert_eq!(journal.pending_crac_receipts.len(), 2);
         assert_eq!(journal.backtracked_crac_receipts.len(), 0);
 
         // B reverts — receipt 1 migrated to backtracked, receipt 0 kept.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.pending_crac_receipts.len(), 1);
         assert_eq!(receipt_id(&journal.pending_crac_receipts[0].1), 0);
         assert_eq!(journal.backtracked_crac_receipts.len(), 1);
@@ -1561,8 +1538,8 @@ mod tests {
 
         // A commits — pending receipts preserved; backtracked list is
         // NOT subject to commit/revert so receipt 1 remains.
-        journal.checkpoint_commit(&mut host, 0).unwrap();
-        journal.commit_frame(&mut host).unwrap();
+        journal.checkpoint_commit(&mut rk, idx_a).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.pending_crac_receipts.len(), 2);
         assert_eq!(receipt_id(&journal.pending_crac_receipts[0].1), 0);
         assert_eq!(receipt_id(&journal.pending_crac_receipts[1].1), 2);
@@ -1576,22 +1553,22 @@ mod tests {
     // further revert").
     #[test]
     fn test_revert_frame_does_not_re_revert_backtracked() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let world = world_path();
         let mut journal = MichelsonJournal::new(OperationHash::default());
-        write_data(&mut host, &world, b"v0");
+        write_data(&mut rk, &world, b"v0");
 
         // A checkpoint
-        journal.push_external_checkpoint();
-        let _idx_a = journal.checkpoint(&mut host, &world).unwrap();
+        journal.push_external_checkpoint(&rk);
+        let _idx_a = journal.checkpoint(&mut rk).unwrap();
         // B checkpoint — push and revert: B's receipt migrates.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_crac_receipt(dummy_receipt(7));
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.backtracked_crac_receipts.len(), 1);
 
         // A reverts as well: must not affect the already-migrated entry.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.backtracked_crac_receipts.len(), 1);
         assert_eq!(receipt_id(&journal.backtracked_crac_receipts[0].1), 7);
     }
@@ -1680,8 +1657,9 @@ mod tests {
     // dispatch-slot invariant.
     #[test]
     fn test_dispatch_result_disjoint_from_external_checkpoint() {
+        let rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(OperationHash::default());
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         assert_eq!(
             journal.set_dispatch_result(vec![0x01]),
             Err(DispatchSlotError::NoSlot)
@@ -1800,16 +1778,16 @@ mod tests {
     // reverted frame are released for reuse.
     #[test]
     fn test_origination_index_rolls_back_on_revert_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
         // Outer EVM frame enters at index 0.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         // Inbound CRAC inside that frame originated two children.
         journal.next_origination_index();
         journal.next_origination_index();
         assert_eq!(journal.origination_index(), 2);
         // Outer frame reverts: index must drop back to 0.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.origination_index(), 0);
     }
 
@@ -1818,12 +1796,12 @@ mod tests {
     // index, never re-using already-burned KT1 slots.
     #[test]
     fn test_origination_index_persists_on_commit_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.next_origination_index();
         journal.next_origination_index();
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.origination_index(), 2);
     }
 
@@ -1831,23 +1809,23 @@ mod tests {
     // frame's increments; the outer's prior increments survive.
     #[test]
     fn test_origination_index_nested_revert_only_inner() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
         // Outer frame: outer CRAC originates 2.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.next_origination_index();
         journal.next_origination_index();
         // Inner frame: inner CRAC originates 3 more.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.next_origination_index();
         journal.next_origination_index();
         journal.next_origination_index();
         assert_eq!(journal.origination_index(), 5);
         // Inner reverts: index back to 2 (outer's tail), NOT to 0.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.origination_index(), 2);
         // Outer commits: index stays at 2.
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.origination_index(), 2);
     }
 
@@ -1891,15 +1869,15 @@ mod tests {
     // the next reentrant frame resumes from the pre-frame counter.
     #[test]
     fn test_internal_operation_counter_rolls_back_on_revert_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
         // Outer EVM frame enters at counter 0.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         // Inbound CRAC inside that frame emitted two internal ops.
         journal.set_internal_operation_counter(2);
         assert_eq!(journal.internal_operation_counter(), 2);
         // Outer frame reverts: counter must drop back to 0.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.internal_operation_counter(), 0);
     }
 
@@ -1908,11 +1886,11 @@ mod tests {
     // never re-using an already-assigned replay identity.
     #[test]
     fn test_internal_operation_counter_persists_on_commit_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.set_internal_operation_counter(2);
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.internal_operation_counter(), 2);
     }
 
@@ -1920,19 +1898,19 @@ mod tests {
     // increments; the outer frame's prior increments survive.
     #[test]
     fn test_internal_operation_counter_nested_revert_only_inner() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
         // Outer frame
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.set_internal_operation_counter(2); // outer frame emitted 2
                                                    // Inner frame
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.set_internal_operation_counter(5); // inner frame emitted 3 more
                                                    // Inner reverts: counter back to 2 (outer's tail), NOT to 0.
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert_eq!(journal.internal_operation_counter(), 2);
         // Outer commits: counter stays at 2.
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.internal_operation_counter(), 2);
     }
 
@@ -1962,11 +1940,11 @@ mod tests {
 
     #[test]
     fn test_pending_alias_originations_roll_back_on_revert_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_alias_origination_internal(dummy_alias_internal());
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
         assert!(journal
             .take_pending_alias_origination_internals()
             .is_empty());
@@ -1974,25 +1952,25 @@ mod tests {
 
     #[test]
     fn test_pending_alias_originations_persist_on_commit_frame() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_alias_origination_internal(dummy_alias_internal());
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.take_pending_alias_origination_internals().len(), 1);
     }
 
     #[test]
     fn test_pending_alias_originations_nested_revert_only_inner() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(dummy_hash(0x42));
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_alias_origination_internal(dummy_alias_internal());
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         journal.push_pending_alias_origination_internal(dummy_alias_internal());
         journal.push_pending_alias_origination_internal(dummy_alias_internal());
-        journal.revert_frame(&mut host).unwrap();
-        journal.commit_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
         assert_eq!(journal.take_pending_alias_origination_internals().len(), 1);
     }
 
@@ -2012,18 +1990,18 @@ mod tests {
     /// guards the derived drain, this one the drain at the source.
     #[test]
     fn revert_frame_with_a_receipt_count_past_the_end_does_not_trap() {
-        let mut host = MockHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
         journal.push_pending_crac_receipt(dummy_receipt(0));
         journal.push_pending_crac_receipt(dummy_receipt(1));
         // The checkpoint records `receipt_count = 2`.
-        journal.push_external_checkpoint();
+        journal.push_external_checkpoint(&rk);
         // The re-entrant drain empties the list before the frame closes, so
         // the recorded count now points past the end.
         journal.pending_crac_receipts.clear();
 
-        journal.revert_frame(&mut host).unwrap();
+        journal.revert_frame(&mut rk).unwrap();
 
         assert!(
             journal.pending_crac_receipts.is_empty(),
@@ -2038,27 +2016,25 @@ mod tests {
     /// `commit_frame`'s outermost-frame branch used to pass its watermark raw,
     /// so it trapped on the same imbalance the other branch already guarded.
     ///
-    /// Sequence: a snapshot is taken, a frame opens over it (watermark = 1), the
-    /// snapshot is consumed by a revert (length back to 0), then the frame
-    /// commits with an empty checkpoint stack — `drain(1..)` over no snapshots.
+    /// Sequence: a frame opens over an accounts frame (watermark = 1), that
+    /// frame is closed by someone else (depth back to 0), then the frame
+    /// commits — closing down to a depth the stack no longer reaches.
     #[test]
     fn commit_frame_with_a_snapshot_watermark_past_the_end_does_not_trap() {
-        let mut host = MockHost::default();
-        let world = world_path();
+        let mut rk = RuntimeKeyspaces::default();
         let mut journal = MichelsonJournal::new(OperationHash::default());
 
-        write_data(&mut host, &world, b"v0");
-        let idx = journal.checkpoint(&mut host, &world).unwrap();
-        journal.push_external_checkpoint(); // snapshot_watermark = 1
-        journal.checkpoint_revert(&mut host, idx).unwrap(); // snapshots back to 0
+        rk.checkpoint().unwrap();
+        journal.push_external_checkpoint(&rk); // snapshot_watermark = 1
+        rk.commit_inner().unwrap(); // depth back to 0
 
-        journal.commit_frame(&mut host).unwrap();
+        journal.commit_frame(&mut rk).unwrap();
 
         assert_eq!(
             journal.open_frame_count(),
             0,
-            "the frame was popped; reaching this line at all is the point, the \
-             unclamped drain panicked here"
+            "the frame was popped; reaching this line at all is the point, an \
+             unclamped release trapped here"
         );
     }
 }

@@ -2284,11 +2284,9 @@ where
         .map_err(|oog: OutOfGas| CracTransferError::from(TransferError::from(oog)))?
         .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
-    let world_state =
-        tezos_smart_rollup_host::path::OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
     let checkpoint_index = journal
         .michelson
-        .checkpoint(tc_ctx.rk.host_mut(), &world_state)
+        .checkpoint(tc_ctx.rk)
         .map_err(|e| CracTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
@@ -2324,7 +2322,7 @@ where
                 // promote: discard the snapshot, keep changes
                 journal
                     .michelson
-                    .checkpoint_commit(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_commit(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
 
                 let target: TransferTarget = success.into();
@@ -2347,7 +2345,7 @@ where
                 // revert: restore the snapshot
                 journal
                     .michelson
-                    .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
                 internal_receipts
                     .iter_mut()
@@ -2386,7 +2384,7 @@ where
         Err(e) => {
             journal
                 .michelson
-                .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                 .map_err(|e| CracTransferError::from(gw(e)))?;
             internal_receipts
                 .iter_mut()

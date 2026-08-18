@@ -652,7 +652,7 @@ where
             if let Some(cp) = credit_checkpoint {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
             }
-            return Err(EvmKernelError::Runtime(err).into());
+            return Err(EvmKernelError::KeyspaceFrame(err).into());
         }
 
         if let Some(cp) = credit_checkpoint {
@@ -725,7 +725,7 @@ where
             if let Some(cp) = credit_checkpoint {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
             }
-            return Err(EvmKernelError::Runtime(err).into());
+            return Err(EvmKernelError::KeyspaceFrame(err).into());
         }
 
         if let Some(cp) = credit_checkpoint {
@@ -5609,18 +5609,16 @@ mod test {
     fn create_frame_revert_drops_michelson_alias_snapshot() {
         use revm::context_interface::journaled_state::JournalTr;
         use revm::primitives::U256;
-        use tezos_smart_rollup_host::path::OwnedPath;
-        use tezos_smart_rollup_host::storage::StorageV1;
+        use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
         let mut rk = RuntimeKeyspaces::default();
         let registry = Registry::new();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
-        // A durable Michelson path standing in for the alias forwarder
-        // under /tez/tez_accounts. v0 = pre-forwarder state.
-        let world =
-            OwnedPath::try_from("/tez/tez_accounts/forwarder".to_string()).unwrap();
-        rk.host_mut().store_write_all(&world, b"v0").unwrap();
+        // A key of the accounts keyspace standing in for the alias
+        // forwarder. v0 = pre-forwarder state.
+        let forwarder = Key::from_static(b"/forwarder");
+        rk.tez_accounts_mut().set(&forwarder, b"v0").unwrap();
 
         let mut tjournal = TezosXJournal::mock(RuntimeId::Ethereum);
         let db = crate::database::EtherlinkVMDB::new(
@@ -5645,18 +5643,19 @@ mod test {
         // 2) Constructor CALLs the gateway precompile: CALL frame opens.
         let _gateway_call_cp = journal.checkpoint();
 
-        // 3) The gateway resolves an alias: ensure_alias snapshots the
-        //    world state, then writes the forwarder (v1).
-        journal
-            .journal
-            .michelson
-            .checkpoint(journal.database.rk.host_mut(), &world)
-            .expect("michelson world-state snapshot");
+        // 3) The gateway resolves an alias: ensure_alias opens its accounts
+        //    savepoint, then writes the forwarder (v1). It never closes that
+        //    savepoint, so this sequence leaves it open, as production does.
         journal
             .database
             .rk
-            .host_mut()
-            .store_write_all(&world, b"v1")
+            .checkpoint()
+            .expect("accounts savepoint");
+        journal
+            .database
+            .rk
+            .tez_accounts_mut()
+            .set(&forwarder, b"v1")
             .unwrap();
 
         // 4) The CRAC and the gateway CALL frame commit successfully.
@@ -5675,12 +5674,13 @@ mod test {
 
         // The forwarder write MUST be rolled back with the reverted
         // constructor.
-        let after = journal.database.rk.host().store_read_all(&world).unwrap();
+        let after = journal.database.rk.tez_accounts().get(&forwarder);
         assert_eq!(
-            after, b"v0",
+            after.as_deref(),
+            Some(b"v0".as_slice()),
             "BLOCKER: alias forwarder write survived the enclosing CREATE-frame \
              revert — create_account_checkpoint omits push_external_checkpoint, \
-             so the nested CRAC commit prematurely drops the snapshot"
+             so the nested savepoint is dropped instead of rolled back"
         );
     }
 

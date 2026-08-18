@@ -12,6 +12,7 @@ use revm::{
     interpreter::Gas,
     primitives::{B256, U256},
 };
+use tezos_evm_runtime::snapshot::SnapshotError;
 use tezos_indexable_storage::IndexableStorageError;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
@@ -23,6 +24,8 @@ use thiserror::Error;
 pub enum EvmDbError {
     #[error("Runtime error: {0}")]
     Runtime(#[from] RuntimeError),
+    #[error("Keyspace frame error: {0}")]
+    KeyspaceFrame(#[from] SnapshotError),
     #[error("Path error: {0}")]
     Path(#[from] PathError),
     #[error(transparent)]
@@ -72,6 +75,8 @@ impl IntoWithRemainder for EvmDbError {
 pub enum EvmKernelError {
     #[error("Runtime error: {0}")]
     Runtime(#[from] RuntimeError),
+    #[error("Keyspace frame error: {0}")]
+    KeyspaceFrame(#[from] SnapshotError),
     #[error("Path error: {0}")]
     Path(#[from] PathError),
     #[error("Base fee per gas does not fit in u64")]

@@ -141,7 +141,7 @@ impl core::fmt::Display for Key {
 }
 
 /// Name creation error
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NameError {
     /// Attempted to create a name that exceeds the maximum allowed size.
     #[error("name exceeds the maximum allowed size")]
@@ -403,7 +403,7 @@ impl<KS: KeySpace> KeySpace for &mut KS {
 }
 
 /// Error returned by [`KeySpaceLoader::load_or_create`].
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum KeySpaceLoaderError {
     /// A key space whose name overlaps (is a prefix of, or has as prefix) the
     /// requested name is already loaded. Only meaningful when names form a
