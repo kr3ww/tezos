@@ -18,10 +18,13 @@ stdlib only (postgres access via the psql CLI).
 """
 import argparse
 import fcntl
+import glob
 import json
 import os
+import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -96,6 +99,62 @@ class Pg:
         return {r[0] for r in rows}
 
 
+def start_pipe_drainer(db):
+    """While this checker runs, the tezt process is blocked in waitpid and
+    stops draining the daemons' event FIFOs (and stdout pipes). Once those
+    64KB kernel buffers fill, the evm-node blocks on event emission and its
+    whole RPC becomes unresponsive — poisoning the very checks we run. So
+    drain the test's event pipes (and daemon stdout via /proc) ourselves.
+    Stolen bytes are lost to tezt, which is fine: the test is over."""
+    fds = []
+    m = re.match(r"xtzkt_(\d+)_", db)
+    if m:
+        tezt_dir = f"/tmp/tezt-{m.group(1)}"
+        for p in glob.glob(f"{tezt_dir}/*/*-event-pipe") + glob.glob(
+            f"{tezt_dir}/*-event-pipe"
+        ):
+            try:
+                fds.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+            except OSError:
+                pass
+    # Also drain stdout/stderr pipes of octez daemons (RUST_LOG & logs go
+    # there; a full pipe blocks the writer just the same).
+    try:
+        out = subprocess.run(
+            ["pgrep", "-f", "octez-evm-node run|octez-node run|octez-smart-rollup-node"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout
+        for pid in out.split():
+            for fdno in ("1", "2"):
+                try:
+                    fd = os.open(f"/proc/{pid}/fd/{fdno}", os.O_RDONLY | os.O_NONBLOCK)
+                    if os.fstat(fd).st_mode & 0o170000 == 0o010000:  # FIFO only
+                        fds.append(fd)
+                    else:
+                        os.close(fd)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+    stop = threading.Event()
+
+    def loop():
+        while not stop.is_set():
+            for fd in fds:
+                try:
+                    while os.read(fd, 65536):
+                        pass
+                except OSError:
+                    pass
+            time.sleep(0.05)
+
+    threading.Thread(target=loop, daemon=True).start()
+    return stop
+
+
 def norm_hash(h):
     if h is None:
         return ""
@@ -124,6 +183,7 @@ def main():
     args = p.parse_args()
 
     t0 = time.time()
+    start_pipe_drainer(args.db)
     pg = Pg(args)
     verdict = "PASS"
     mismatches = []

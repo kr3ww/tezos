@@ -1492,6 +1492,7 @@ etherlink.tezt:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    RUST_LOG: octez_evm_node_wasm_runtime=error
     POSTGRES_USER: xtzkt
     POSTGRES_PASSWORD: "123"
     POSTGRES_DB: postgres
@@ -1599,6 +1600,7 @@ etherlink.tezt-extra:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    RUST_LOG: octez_evm_node_wasm_runtime=error
     POSTGRES_USER: xtzkt
     POSTGRES_PASSWORD: "123"
     POSTGRES_DB: postgres
@@ -1707,6 +1709,7 @@ etherlink.tezt-flaky:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    RUST_LOG: octez_evm_node_wasm_runtime=error
     POSTGRES_USER: xtzkt
     POSTGRES_PASSWORD: "123"
     POSTGRES_DB: postgres
@@ -1813,6 +1816,7 @@ etherlink.tezt-slow:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    RUST_LOG: octez_evm_node_wasm_runtime=error
     POSTGRES_USER: xtzkt
     POSTGRES_PASSWORD: "123"
     POSTGRES_DB: postgres
