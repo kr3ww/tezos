@@ -1417,6 +1417,9 @@ etherlink.test_revm_compatibility:
 etherlink.tezt:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-e2etest:master-e92d4ade
   stage: test
+  services:
+  - name: postgres:17
+    alias: postgres
   tags:
   - gcp_tezt
   rules:
@@ -1447,18 +1450,21 @@ etherlink.tezt:
   - trigger
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
-  timeout: 40 minutes
+  timeout: 60 minutes
   interruptible: true
   before_script:
+  - apk add --no-cache postgresql-client python3 curl bash icu-libs libgcc libstdc++
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1469,10 +1475,10 @@ etherlink.tezt:
   - ./scripts/ci/tezt.sh --tezt-exe 'etherlink/tezt/tests/main.exe' --with-select-tezts
     -- "${TESTS}" --from-record tezt/records/etherlink --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
     --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+  - ./scripts/ci/exit_code.sh timeout -k 60 3300 ./scripts/ci/tezt.sh --send-junit
     ${JUNIT} --datadog-service etherlink --tezt-exe 'etherlink/tezt/tests/main.exe'
     --with-select-tezts -- "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
-    --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
+    --global-timeout 3200 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records/etherlink
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results.json --job-count
     ${TEZT_PARALLEL} --retry ${TEZT_RETRY} --record-mem-peak --mem-warn 5_000_000_000
@@ -1481,10 +1487,18 @@ etherlink.tezt:
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+  - python3 etherlink/tezt/lib/xtzkt_summary.py $CI_PROJECT_DIR/xtzkt-report.jsonl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    POSTGRES_USER: xtzkt
+    POSTGRES_PASSWORD: "123"
+    POSTGRES_DB: postgres
+    XTZKT_DIR: $CI_PROJECT_DIR/xtzkt-indexer
+    XTZKT_PG_HOST: postgres
+    XTZKT_REPORT: $CI_PROJECT_DIR/xtzkt-report.jsonl
+    XTZKT_LOG_DIR: $CI_PROJECT_DIR/xtzkt-logs
     JUNIT: tezt-junit.xml
     TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
     TEZT_NO_NPX: "true"
@@ -1495,6 +1509,8 @@ etherlink.tezt:
     expire_in: 7 days
     paths:
     - selected_tezts.tsv
+    - xtzkt-report.jsonl
+    - xtzkt-logs/
     - tezt.log
     - tezt-*.log
     - tezt-results.json
@@ -1508,6 +1524,9 @@ etherlink.tezt:
 etherlink.tezt-extra:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-e2etest:master-e92d4ade
   stage: test
+  services:
+  - name: postgres:17
+    alias: postgres
   tags:
   - gcp_tezt
   rules:
@@ -1538,18 +1557,21 @@ etherlink.tezt-extra:
   needs:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
-  timeout: 40 minutes
+  timeout: 60 minutes
   interruptible: true
   before_script:
+  - apk add --no-cache postgresql-client python3 curl bash icu-libs libgcc libstdc++
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1560,10 +1582,10 @@ etherlink.tezt-extra:
   - ./scripts/ci/tezt.sh --tezt-exe 'etherlink/tezt/tests/main.exe' --with-select-tezts
     -- "${TESTS}" --from-record tezt/records/etherlink/extra --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
     --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+  - ./scripts/ci/exit_code.sh timeout -k 60 3300 ./scripts/ci/tezt.sh --send-junit
     ${JUNIT} --datadog-service etherlink --tezt-exe 'etherlink/tezt/tests/main.exe'
     --with-select-tezts -- "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
-    --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
+    --global-timeout 3200 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records/etherlink/extra
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results.json --job-count
     ${TEZT_PARALLEL} --retry ${TEZT_RETRY} --record-mem-peak --mem-warn 5_000_000_000
@@ -1572,10 +1594,18 @@ etherlink.tezt-extra:
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+  - python3 etherlink/tezt/lib/xtzkt_summary.py $CI_PROJECT_DIR/xtzkt-report.jsonl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    POSTGRES_USER: xtzkt
+    POSTGRES_PASSWORD: "123"
+    POSTGRES_DB: postgres
+    XTZKT_DIR: $CI_PROJECT_DIR/xtzkt-indexer
+    XTZKT_PG_HOST: postgres
+    XTZKT_REPORT: $CI_PROJECT_DIR/xtzkt-report.jsonl
+    XTZKT_LOG_DIR: $CI_PROJECT_DIR/xtzkt-logs
     JUNIT: tezt-junit.xml
     TESTS: extra && /ci_disabled && /time_sensitive && /slow && /cloud && /flaky
     TEZT_NO_NPX: "true"
@@ -1586,6 +1616,8 @@ etherlink.tezt-extra:
     expire_in: 7 days
     paths:
     - selected_tezts.tsv
+    - xtzkt-report.jsonl
+    - xtzkt-logs/
     - tezt.log
     - tezt-*.log
     - tezt-results.json
@@ -1599,6 +1631,9 @@ etherlink.tezt-extra:
 etherlink.tezt-flaky:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-e2etest:master-e92d4ade
   stage: test
+  services:
+  - name: postgres:17
+    alias: postgres
   tags:
   - gcp_tezt
   rules:
@@ -1629,19 +1664,22 @@ etherlink.tezt-flaky:
   needs:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   allow_failure: true
-  timeout: 40 minutes
+  timeout: 60 minutes
   interruptible: true
   before_script:
+  - apk add --no-cache postgresql-client python3 curl bash icu-libs libgcc libstdc++
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1652,10 +1690,10 @@ etherlink.tezt-flaky:
   - ./scripts/ci/tezt.sh --tezt-exe 'etherlink/tezt/tests/main.exe' --with-select-tezts
     -- "${TESTS}" --from-record tezt/records/etherlink/flaky --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
     --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+  - ./scripts/ci/exit_code.sh timeout -k 60 3300 ./scripts/ci/tezt.sh --send-junit
     ${JUNIT} --datadog-service etherlink --tezt-exe 'etherlink/tezt/tests/main.exe'
     --with-select-tezts -- "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
-    --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
+    --global-timeout 3200 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records/etherlink/flaky
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results.json --job-count
     ${TEZT_PARALLEL} --retry ${TEZT_RETRY} --record-mem-peak --mem-warn 5_000_000_000
@@ -1664,10 +1702,18 @@ etherlink.tezt-flaky:
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+  - python3 etherlink/tezt/lib/xtzkt_summary.py $CI_PROJECT_DIR/xtzkt-report.jsonl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    POSTGRES_USER: xtzkt
+    POSTGRES_PASSWORD: "123"
+    POSTGRES_DB: postgres
+    XTZKT_DIR: $CI_PROJECT_DIR/xtzkt-indexer
+    XTZKT_PG_HOST: postgres
+    XTZKT_REPORT: $CI_PROJECT_DIR/xtzkt-report.jsonl
+    XTZKT_LOG_DIR: $CI_PROJECT_DIR/xtzkt-logs
     JUNIT: tezt-junit.xml
     TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && flaky
     TEZT_NO_NPX: "true"
@@ -1678,6 +1724,8 @@ etherlink.tezt-flaky:
     expire_in: 7 days
     paths:
     - selected_tezts.tsv
+    - xtzkt-report.jsonl
+    - xtzkt-logs/
     - tezt.log
     - tezt-*.log
     - tezt-results.json
@@ -1691,6 +1739,9 @@ etherlink.tezt-flaky:
 etherlink.tezt-slow:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-e2etest:master-e92d4ade
   stage: test
+  services:
+  - name: postgres:17
+    alias: postgres
   tags:
   - gcp_tezt
   rules:
@@ -1721,18 +1772,21 @@ etherlink.tezt-slow:
   needs:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
   - select_tezts
   - etherlink.build_tezt
+  - xtzkt.build
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
-  timeout: 40 minutes
+  timeout: 60 minutes
   interruptible: true
   before_script:
+  - apk add --no-cache postgresql-client python3 curl bash icu-libs libgcc libstdc++
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1743,10 +1797,10 @@ etherlink.tezt-slow:
   - ./scripts/ci/tezt.sh --tezt-exe 'etherlink/tezt/tests/main.exe' --with-select-tezts
     -- "${TESTS}" --from-record tezt/records/etherlink/slow --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
     --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+  - ./scripts/ci/exit_code.sh timeout -k 60 3300 ./scripts/ci/tezt.sh --send-junit
     ${JUNIT} --datadog-service etherlink --tezt-exe 'etherlink/tezt/tests/main.exe'
     --with-select-tezts -- "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
-    --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --junit-mem-peak
+    --global-timeout 3200 --on-unknown-regression-files fail --junit ${JUNIT} --junit-mem-peak
     'dd_tags[memory.peak]' --from-record tezt/records/etherlink/slow --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
     --record tezt-results.json --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
     --record-mem-peak --mem-warn 5_000_000_000 --junit-tag 'dd_tags[tezt-tag.flaky]=flaky'
@@ -1754,10 +1808,18 @@ etherlink.tezt-slow:
     --junit-tag 'dd_tags[tezt-tag.extra]=extra' --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure'
     --junit-tag 'dd_tags[tezt-tag.layer1]=layer1' --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2'
     --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+  - python3 etherlink/tezt/lib/xtzkt_summary.py $CI_PROJECT_DIR/xtzkt-report.jsonl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
+    POSTGRES_USER: xtzkt
+    POSTGRES_PASSWORD: "123"
+    POSTGRES_DB: postgres
+    XTZKT_DIR: $CI_PROJECT_DIR/xtzkt-indexer
+    XTZKT_PG_HOST: postgres
+    XTZKT_REPORT: $CI_PROJECT_DIR/xtzkt-report.jsonl
+    XTZKT_LOG_DIR: $CI_PROJECT_DIR/xtzkt-logs
     JUNIT: tezt-junit.xml
     TESTS: slow && /ci_disabled && /time_sensitive && /extra && /cloud
     TEZT_NO_NPX: "true"
@@ -1768,6 +1830,8 @@ etherlink.tezt-slow:
     expire_in: 7 days
     paths:
     - selected_tezts.tsv
+    - xtzkt-report.jsonl
+    - xtzkt-logs/
     - tezt.log
     - tezt-*.log
     - tezt-results.json
@@ -6667,3 +6731,27 @@ trigger:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+
+xtzkt.build:
+  image: mcr.microsoft.com/dotnet/sdk:10.0-alpine
+  stage: build
+  tags:
+  - gcp
+  rules:
+  - when: on_success
+  needs:
+  - trigger
+  dependencies: []
+  timeout: 30 minutes
+  interruptible: true
+  script:
+  - apk add --no-cache git
+  - git clone --depth 1 https://github.com/baking-bad/xtzkt.git /tmp/xtzkt
+  - sed -i 's|_ => throw new NotImplementedException(.*|_ => services.GetRequiredService<Proto01Handler>()|'
+    /tmp/xtzkt/Xtzkt.Indexers.TezosX/Protocols/TezosProtocols.cs
+  - cd /tmp/xtzkt/Xtzkt.Indexers.TezosX && dotnet publish -r linux-musl-x64 --self-contained
+    true -o $CI_PROJECT_DIR/xtzkt-indexer
+  artifacts:
+    expire_in: 1 day
+    paths:
+    - xtzkt-indexer/
