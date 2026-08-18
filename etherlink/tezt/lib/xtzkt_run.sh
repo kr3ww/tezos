@@ -24,7 +24,10 @@ case "$R" in
 esac
 
 export PGPASSWORD="$XTZKT_PG_PASS"
-psql -h "$XTZKT_PG_HOST" -p "$XTZKT_PG_PORT" -U "$XTZKT_PG_USER" -d postgres \
+# In CI, psql is bundled in the xtzkt.build artifact (no root on e2etest).
+PSQL=psql
+[ -x "$XTZKT_DIR/tools/psql" ] && PSQL="$XTZKT_DIR/tools/psql"
+"$PSQL" -h "$XTZKT_PG_HOST" -p "$XTZKT_PG_PORT" -U "$XTZKT_PG_USER" -d postgres \
   -v ON_ERROR_STOP=1 \
   -c "DROP DATABASE IF EXISTS \"$XTZKT_DB\"" \
   -c "CREATE DATABASE \"$XTZKT_DB\"" > /dev/null

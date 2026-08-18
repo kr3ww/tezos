@@ -52,15 +52,24 @@ def rpc(ep, method, params=None):
     return d["result"]
 
 
+def psql_cmd():
+    # In CI the e2etest image has no psql and no root to install one: the
+    # xtzkt.build job bundles a psql + libs under $XTZKT_DIR/tools.
+    d = os.environ.get("XTZKT_DIR", "")
+    p = os.path.join(d, "tools", "psql")
+    return p if os.access(p, os.X_OK) else "psql"
+
+
 class Pg:
     def __init__(self, args):
         self.args = args
+        self.psql = psql_cmd()
 
     def sql(self, db, query):
         env = dict(os.environ, PGPASSWORD=self.args.pg_pass, LC_ALL="C")
         r = subprocess.run(
             [
-                "psql",
+                self.psql,
                 "-h", self.args.pg_host,
                 "-p", self.args.pg_port,
                 "-U", self.args.pg_user,
