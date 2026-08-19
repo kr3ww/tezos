@@ -53,6 +53,10 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
         (* build.Dockerfile COPYs and runs these via [make build-deps]. *)
         "scripts/install_build_deps.sh";
         "scripts/install_build_deps.rust.sh";
+        (* Scripts producing and attaching the dependency SBOM, called by
+           [docker_release.sh]. *)
+        "scripts/ci/generate_dependency_sbom.sh";
+        "scripts/ci/docker_attest_dependency_sbom.sh";
       ]
     ~allow_failure:No
     ~retry:Tezos_ci.dind_retry

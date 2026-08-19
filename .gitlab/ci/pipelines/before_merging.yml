@@ -4139,6 +4139,7 @@ oc.docker:amd64:
     - Dockerfile
     - build.Dockerfile
     - docker-bake.hcl
+    - scripts/ci/docker_attest_dependency_sbom.sh
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
@@ -4150,6 +4151,7 @@ oc.docker:amd64:
     - scripts/ci/docker_verify_attestation.sh
     - scripts/ci/docker_verify_signature.sh
     - scripts/ci/docker_wait_for_daemon.sh
+    - scripts/ci/generate_dependency_sbom.sh
     - scripts/create_docker_image.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
@@ -4197,6 +4199,7 @@ oc.docker:arm64:
     - Dockerfile
     - build.Dockerfile
     - docker-bake.hcl
+    - scripts/ci/docker_attest_dependency_sbom.sh
     - scripts/ci/docker_check_version.sh
     - scripts/ci/docker_image_names.sh
     - scripts/ci/docker_initialize.sh
@@ -4208,6 +4211,7 @@ oc.docker:arm64:
     - scripts/ci/docker_verify_attestation.sh
     - scripts/ci/docker_verify_signature.sh
     - scripts/ci/docker_wait_for_daemon.sh
+    - scripts/ci/generate_dependency_sbom.sh
     - scripts/create_docker_image.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh

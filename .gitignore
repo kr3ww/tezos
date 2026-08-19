@@ -222,3 +222,9 @@ node_modules/
 !.claude/skills/
 .opencode/
 .cue-store/
+
+# Credentials decoded by the Docker signing/attestation scripts
+# (scripts/ci/docker_sign.sh, docker-promote.sh,
+# docker_attest_dependency_sbom.sh). They remove it on exit, but an interrupted
+# job leaves it behind and it must never be committed.
+/signer_sa.json
