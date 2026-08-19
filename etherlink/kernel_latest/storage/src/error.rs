@@ -9,7 +9,8 @@ use tezos_data_encoding::nom::error::DecodeError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::Error as HostError;
-use tezos_smart_rollup_keyspace::KeySpaceWriteError;
+use tezos_smart_rollup_keyspace::extensions::{NomReadError, StoreBinError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
 use tezosx_types::{KernelStorageError, TezosXRuntimeError};
 use thiserror::Error;
 
@@ -17,6 +18,12 @@ use thiserror::Error;
 pub enum Error {
     #[error(transparent)]
     Path(PathError),
+    #[error(transparent)]
+    Key(#[from] KeyError),
+    #[error(transparent)]
+    KeySpaceNomReadError(#[from] NomReadError),
+    #[error(transparent)]
+    KeySpaceStoreBinError(#[from] StoreBinError),
     #[error(transparent)]
     Runtime(RuntimeError),
     #[error(transparent)]

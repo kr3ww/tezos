@@ -15,6 +15,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeyError};
 use tezosx_interfaces::Origin;
 
 /// Root of the Michelson account state.
@@ -205,22 +206,18 @@ pub mod address_registry {
 
     use super::*;
 
-    const ROOT: RefPath = RefPath::assert_from(b"/address_registry");
+    /// The registry, as a key of the accounts keyspace.
+    const ROOT: Key = Key::from_static(b"/address_registry");
 
-    const COUNTER: RefPath = RefPath::assert_from(b"/counter");
-
-    fn root() -> Result<OwnedPath, PathError> {
-        concat(&TEZOS_ACCOUNTS_ROOT, &ROOT)
-    }
-
-    pub fn entry_path(address: &AddressHash) -> Result<OwnedPath, PathError> {
+    /// Key of an address's registry entry, relative to the accounts keyspace.
+    pub fn entry_key(address: &AddressHash) -> Result<Key, KeyError> {
         let addr_hex = hex::encode(address.to_bytes_vec());
-        concat(&root()?, &OwnedPath::try_from(format!("/{addr_hex}"))?)
+        ROOT.concat(format!("/{addr_hex}"))
     }
 
-    pub fn counter_path() -> Result<OwnedPath, PathError> {
-        concat(&root()?, &COUNTER)
-    }
+    /// Key of the registry counter. Constant, so it is spelled out: no
+    /// allocation and no error to handle.
+    pub const COUNTER_KEY: Key = Key::from_static(b"/address_registry/counter");
 }
 
 pub mod code {
@@ -265,8 +262,36 @@ pub mod code {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mir::ast::ByteReprTrait;
     use tezos_crypto_rs::blake2b;
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::path::Path;
+
+    /// The durable path a key of the accounts keyspace resolves to: the
+    /// keyspace prepends its own name to every key it is handed.
+    fn durable(key: &Key) -> Vec<u8> {
+        [TEZOS_ACCOUNTS_ROOT.as_bytes(), key.as_bytes()].concat()
+    }
+
+    /// Every key of the address registry resolves to the path the raw host
+    /// used, so the cut-over moved no byte. The old paths are spelled out
+    /// rather than rebuilt, so no shared builder can drift and hide a move.
+    #[test]
+    fn address_registry_keys_keep_their_durable_paths() {
+        assert_eq!(
+            durable(&address_registry::COUNTER_KEY),
+            b"/tez/tez_accounts/address_registry/counter"
+        );
+        let zero = AddressHash::default();
+        assert_eq!(
+            durable(&address_registry::entry_key(&zero).unwrap()),
+            format!(
+                "/tez/tez_accounts/address_registry/{}",
+                hex::encode(zero.to_bytes_vec())
+            )
+            .into_bytes()
+        );
+    }
 
     /// [big_maps::ROOT] is spelled out so it can name a live root of the
     /// mirror, while the path builders derive the same prefix by

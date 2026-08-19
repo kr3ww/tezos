@@ -66,6 +66,7 @@ impl From<GenStorageError> for IndexableStorageError {
         match e {
             GenStorageError::Path(e) => IndexableStorageError::Path(e),
             GenStorageError::Runtime(e) => IndexableStorageError::Runtime(e),
+            GenStorageError::Key(e) => IndexableStorageError::KeySpaceKey(e),
             GenStorageError::Storage(e) => IndexableStorageError::Storage(e),
             GenStorageError::RlpDecoderError(e) => {
                 IndexableStorageError::RlpDecoderError(e)
@@ -75,6 +76,12 @@ impl From<GenStorageError> for IndexableStorageError {
             }
             GenStorageError::NomReadError(msg) => {
                 IndexableStorageError::NomReadError(msg)
+            }
+            GenStorageError::KeySpaceNomReadError(error) => {
+                IndexableStorageError::NomReadError(error.to_string())
+            }
+            GenStorageError::KeySpaceStoreBinError(error) => {
+                IndexableStorageError::BinWriteError(error.to_string())
             }
             GenStorageError::BinWriteError(msg) => {
                 IndexableStorageError::BinWriteError(msg)

@@ -59,9 +59,9 @@ pub enum StorageError {
     #[error("Storage error: storing the current block hash failed")]
     BlockHashStorageFailed,
     #[error(transparent)]
-    KeySpaceWrite(KeySpaceWriteError),
-    #[error("Invalid keyspace key: {0}")]
-    KeySpaceKey(KeyError),
+    KeySpaceWrite(#[from] KeySpaceWriteError),
+    #[error(transparent)]
+    KeySpaceKey(#[from] KeyError),
 }
 
 #[derive(Error, Debug)]
@@ -164,18 +164,6 @@ impl From<PathError> for StorageError {
 impl From<RuntimeError> for StorageError {
     fn from(e: RuntimeError) -> Self {
         Self::Runtime(e)
-    }
-}
-
-impl From<KeySpaceWriteError> for StorageError {
-    fn from(e: KeySpaceWriteError) -> Self {
-        Self::KeySpaceWrite(e)
-    }
-}
-
-impl From<KeyError> for StorageError {
-    fn from(e: KeyError) -> Self {
-        Self::KeySpaceKey(e)
     }
 }
 
@@ -288,6 +276,7 @@ impl From<GenStorageError> for Error {
     fn from(e: GenStorageError) -> Self {
         match e {
             GenStorageError::Path(e) => Error::Storage(StorageError::Path(e)),
+            GenStorageError::Key(e) => Error::Storage(StorageError::KeySpaceKey(e)),
             GenStorageError::Runtime(e) => Error::Storage(StorageError::Runtime(e)),
             GenStorageError::Storage(e) => Error::Storage(StorageError::Storage(e)),
             GenStorageError::RlpDecoderError(e) => Error::RlpDecoderError(e),
@@ -298,6 +287,12 @@ impl From<GenStorageError> for Error {
                 Error::Encoding(EncodingError::BinWriterError(msg))
             }
             GenStorageError::NomReadError(msg) => Error::NomReadError(msg),
+            GenStorageError::KeySpaceNomReadError(error) => {
+                Error::NomReadError(error.to_string())
+            }
+            GenStorageError::KeySpaceStoreBinError(error) => {
+                Error::Encoding(EncodingError::BinWriterError(error.to_string()))
+            }
             GenStorageError::ImplicitToOriginated => Error::ImplicitToOriginated,
             GenStorageError::OriginatedToImplicit => Error::OriginatedToImplicit,
             GenStorageError::TcError(msg) => Error::TcError(msg),

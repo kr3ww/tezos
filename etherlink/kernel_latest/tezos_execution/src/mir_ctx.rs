@@ -37,6 +37,8 @@ use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
+use tezos_smart_rollup_keyspace::extensions::KeySpaceExtBin;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -334,29 +336,33 @@ fn registry_error(e: impl std::fmt::Display) -> AddressRegistryError {
 /// presence marks the registry as seeded, so a second call errors with
 /// [`AddressRegistryError::AlreadySeeded`] rather than overwriting it. Fresh
 /// networks seed at runtime activation; that is the only seeding point.
-pub fn init_address_registry<Host: StorageV1>(
-    host: &mut Host,
+pub fn init_address_registry(
+    tez_accounts: &mut impl KeySpace,
 ) -> Result<(), AddressRegistryError> {
-    let counter_path = address_registry::counter_path().map_err(registry_error)?;
-    if let Some(counter) =
-        read_optional_nom_value::<Narith>(host, &counter_path).map_err(registry_error)?
+    if let Some(counter) = tez_accounts
+        .read_nom::<Narith>(&address_registry::COUNTER_KEY)
+        .map_err(registry_error)?
     {
         return Err(AddressRegistryError::AlreadySeeded(counter.0));
     }
     let zero_entry =
-        address_registry::entry_path(&AddressHash::default()).map_err(registry_error)?;
-    store_bin(&Narith(BigUint::from(0u32)), host, &zero_entry).map_err(registry_error)?;
-    store_bin(&Narith(BigUint::from(1u32)), host, &counter_path)
+        address_registry::entry_key(&AddressHash::default()).map_err(registry_error)?;
+    tez_accounts
+        .store_bin(&zero_entry, &Narith(BigUint::from(0u32)))
+        .map_err(registry_error)?;
+    tez_accounts
+        .store_bin(&address_registry::COUNTER_KEY, &Narith(BigUint::from(1u32)))
         .map_err(registry_error)?;
     Ok(())
 }
 
-pub fn read_address_counter<Host: StorageV1>(
-    host: &mut Host,
+pub fn read_address_counter(
+    tez_accounts: &impl KeySpace,
 ) -> Result<BigUint, AddressRegistryError> {
-    let counter_path = address_registry::counter_path().map_err(registry_error)?;
-    Ok(read_nom_value::<Narith>(host, &counter_path)
+    Ok(tez_accounts
+        .read_nom::<Narith>(&address_registry::COUNTER_KEY)
         .map_err(registry_error)?
+        .ok_or_else(|| registry_error("address registry counter is missing"))?
         .0)
 }
 
@@ -607,18 +613,20 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
             WASM_CHUNK_SIZE as u64,
         )?;
 
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
-        let counter = read_address_counter(self.tc_ctx.rk.host_mut())?;
+        let entry = address_registry::entry_key(address).map_err(registry_error)?;
+        let counter = read_address_counter(self.tc_ctx.rk.tez_accounts())?;
         let current = Narith(counter);
-        store_bin(&current, self.tc_ctx.rk.host_mut(), &entry).map_err(registry_error)?;
+        self.tc_ctx
+            .rk
+            .tez_accounts_mut()
+            .store_bin(&entry, &current)
+            .map_err(registry_error)?;
 
-        let counter_path = address_registry::counter_path().map_err(registry_error)?;
-        store_bin(
-            &Narith(&current.0 + 1u32),
-            self.tc_ctx.rk.host_mut(),
-            &counter_path,
-        )
-        .map_err(registry_error)?;
+        self.tc_ctx
+            .rk
+            .tez_accounts_mut()
+            .store_bin(&address_registry::COUNTER_KEY, &Narith(&current.0 + 1u32))
+            .map_err(registry_error)?;
         // Emit the (address, index) pair on the frame's receipt, like L1's
         // address_registry_diff.
         // Sr1 addresses consume an index but are skipped here: the receipt's
@@ -640,13 +648,15 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
         &mut self,
         address: &AddressHash,
     ) -> Result<Option<BigUint>, AddressRegistryError> {
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
+        let entry = address_registry::entry_key(address).map_err(registry_error)?;
         consume_storage_read_milligas(self.tc_ctx.operation_gas, 1, COUNTER_SIZE)?;
-        Ok(
-            read_optional_nom_value::<Narith>(self.tc_ctx.rk.host(), &entry)
-                .map_err(registry_error)?
-                .map(|n| n.0),
-        )
+        Ok(self
+            .tc_ctx
+            .rk
+            .tez_accounts()
+            .read_nom::<Narith>(&entry)
+            .map_err(registry_error)?
+            .map(|n| n.0))
     }
 }
 
@@ -3305,23 +3315,23 @@ pub mod tests {
         let mut rk = RuntimeKeyspaces::default();
         // An unseeded registry has no counter: the read errors rather than
         // seeding on demand.
-        assert!(super::read_address_counter(rk.host_mut()).is_err());
+        assert!(super::read_address_counter(rk.tez_accounts()).is_err());
 
         // Seeding installs null@0 and the next-free counter at 1.
-        super::init_address_registry(rk.host_mut()).unwrap();
+        super::init_address_registry(rk.tez_accounts_mut()).unwrap();
         assert_eq!(
             rk.host_mut().store_read_all(&NULL_ENTRY_PATH).unwrap(),
             [0x00]
         );
         assert_eq!(rk.host_mut().store_read_all(&COUNTER_PATH).unwrap(), [0x01]);
         assert_eq!(
-            super::read_address_counter(rk.host_mut()).unwrap(),
+            super::read_address_counter(rk.tez_accounts()).unwrap(),
             BigUint::from(1u32)
         );
 
         // Seeding is one-shot: a second call errors instead of overwriting.
         assert_eq!(
-            super::init_address_registry(rk.host_mut()),
+            super::init_address_registry(rk.tez_accounts_mut()),
             Err(AddressRegistryError::AlreadySeeded(BigUint::from(1u32)))
         );
         assert_eq!(rk.host_mut().store_read_all(&COUNTER_PATH).unwrap(), [0x01]);
