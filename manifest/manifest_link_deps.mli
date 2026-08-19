@@ -15,6 +15,11 @@ module LinkTypes : sig
     | Nds_on_disk
 
   type t = RustDep of rust_dep
+
+  (** Every Rust workspace linked into the Octez binaries, as repository-relative
+      paths. Written to [script-inputs/rust-workspaces] and consumed by
+      [scripts/ci/generate_dependency_sbom.sh]. *)
+  val linked_rust_lib_paths : string list
 end
 
 (** Type used to specify [link_deps] when declaring manifest targets. *)

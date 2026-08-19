@@ -1,0 +1,5 @@
+src/rustzcash_deps
+src/rust_deps
+etherlink/lib_wasm_runtime
+src/rollup_node_rust_deps
+src/rust_libcrux
