@@ -16,6 +16,7 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_data_encoding::types::Zarith;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
+use tezos_smart_rollup_keyspace::KeyError;
 use typed_arena::Arena;
 
 use super::{
@@ -277,6 +278,9 @@ pub enum LazyStorageError {
     /// Runtime error while manipulating storage
     #[error("Runtime error: {0}")]
     RuntimeError(#[from] RuntimeError),
+    /// Error when composing a key of the storage keyspace
+    #[error("Error composing key: {0}")]
+    KeyError(#[from] KeyError),
     /// Typecheck error when returning value from storage
     #[error("Error typechecking stored value: {0}")]
     TcError(#[from] TcError),

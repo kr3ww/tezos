@@ -255,16 +255,6 @@ fn decode_nom_value<T: for<'a> NomReader<'a>>(bytes: &[u8]) -> Result<T, Error> 
     Ok(value)
 }
 
-/// Return a potential decoded value using NomReader
-/// at the given `path`
-pub fn read_nom_value<T: for<'a> NomReader<'a>>(
-    host: &impl StorageV1,
-    path: &impl Path,
-) -> Result<T, Error> {
-    let bytes = host.store_read_all(path)?;
-    decode_nom_value(&bytes)
-}
-
 /// Return an optional decoded value using NomReader
 /// at the given `path`
 pub fn read_optional_nom_value<T: for<'a> NomReader<'a>>(

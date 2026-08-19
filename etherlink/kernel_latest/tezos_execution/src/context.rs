@@ -155,47 +155,56 @@ pub mod big_maps {
     /// Must stay equal to [root()]: see `big_maps_root_matches_the_builders`.
     pub const ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts/big_map");
 
-    const KEY_TYPE_PATH: RefPath = RefPath::assert_from(b"/key_type");
+    const KEY_TYPE: Key = Key::from_static(b"/key_type");
 
-    const VALUE_TYPE_PATH: RefPath = RefPath::assert_from(b"/value_type");
+    const VALUE_TYPE: Key = Key::from_static(b"/value_type");
 
-    const NEXT_ID_PATH: RefPath = RefPath::assert_from(b"/next_id");
+    const TOTAL_BYTES: Key = Key::from_static(b"/total_bytes");
 
-    const TOTAL_BYTES_PATH: RefPath = RefPath::assert_from(b"/total_bytes");
+    /// The big-map subtree, as a key of the accounts keyspace. Spelled out
+    /// rather than derived from [BIG_MAP_PATH]: see
+    /// `big_map_keys_match_the_path_builders`.
+    const BIG_MAP_KEY: Key = Key::from_static(b"/big_map");
 
     pub(crate) fn root() -> Result<OwnedPath, PathError> {
         concat(&TEZOS_ACCOUNTS_ROOT, &BIG_MAP_PATH)
     }
 
-    pub fn next_id_path() -> Result<OwnedPath, PathError> {
-        concat(&root()?, &NEXT_ID_PATH)
-    }
+    /// Key of the big-map allocation counter. Constant, so it is spelled out:
+    /// no allocation and no error to handle.
+    pub const NEXT_ID_KEY: Key = Key::from_static(b"/big_map/next_id");
 
+    /// Path of a big map's subtree, for its copy and its delete. Per-key
+    /// access goes through the `*_key` builders below.
     pub fn big_map_path(id: &BigMapId) -> Result<OwnedPath, PathError> {
         concat(&root()?, &OwnedPath::try_from(format!("/{id}"))?)
     }
-
-    pub fn key_type_path(id: &BigMapId) -> Result<OwnedPath, PathError> {
-        concat(&big_map_path(id)?, &KEY_TYPE_PATH)
+    /// Key of a big map's subtree. The `*_key` builders suffix it.
+    fn big_map_key(id: &BigMapId) -> Result<Key, KeyError> {
+        BIG_MAP_KEY.concat(format!("/{id}"))
+    }
+    /// Key of a big map's key type, relative to the accounts keyspace.
+    pub fn key_type_key(id: &BigMapId) -> Result<Key, KeyError> {
+        big_map_key(id)?.concat(&KEY_TYPE)
     }
 
-    pub fn value_type_path(id: &BigMapId) -> Result<OwnedPath, PathError> {
-        concat(&big_map_path(id)?, &VALUE_TYPE_PATH)
+    /// Key of a big map's value type, relative to the accounts keyspace.
+    pub fn value_type_key(id: &BigMapId) -> Result<Key, KeyError> {
+        big_map_key(id)?.concat(&VALUE_TYPE)
     }
 
-    pub fn total_bytes_path(id: &BigMapId) -> Result<OwnedPath, PathError> {
-        concat(&big_map_path(id)?, &TOTAL_BYTES_PATH)
+    /// Key of a big map's `total_bytes` counter, relative to the accounts
+    /// keyspace.
+    pub fn total_bytes_key(id: &BigMapId) -> Result<Key, KeyError> {
+        big_map_key(id)?.concat(&TOTAL_BYTES)
     }
 
-    pub fn value_path(
+    /// Key of one big-map entry, relative to the accounts keyspace.
+    pub fn value_key(
         id: &BigMapId,
         key_hashed: &ScriptExprHash,
-    ) -> Result<OwnedPath, PathError> {
-        let key_hex = hex::encode(key_hashed);
-        concat(
-            &big_map_path(id)?,
-            &OwnedPath::try_from(format!("/{key_hex}"))?,
-        )
+    ) -> Result<Key, KeyError> {
+        big_map_key(id)?.concat(format!("/{}", hex::encode(key_hashed)))
     }
 }
 
@@ -276,6 +285,7 @@ mod tests {
     use super::*;
     use mir::ast::{BinWriter, ByteReprTrait};
     use tezos_crypto_rs::blake2b;
+    use tezos_crypto_rs::hash::ScriptExprHash;
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 
     /// The durable path a key of the accounts keyspace resolves to: the
@@ -344,6 +354,70 @@ mod tests {
     #[test]
     fn big_maps_root_matches_the_builders() {
         assert_eq!(big_maps::root().unwrap(), OwnedPath::from(&big_maps::ROOT));
+    }
+
+    /// The keyspace prepends its own name, so a key that repeats it lands one
+    /// level too deep.
+    #[test]
+    fn keys_never_repeat_the_keyspace_name() {
+        let keys = [
+            big_maps::NEXT_ID_KEY,
+            big_maps::total_bytes_key(&0.into()).unwrap(),
+            big_maps::value_key(&0.into(), &ScriptExprHash::from([0u8; 32])).unwrap(),
+            address_registry::COUNTER_KEY,
+            address_registry::entry_key(&AddressHash::default()).unwrap(),
+            contracts::account_key(&Contract::Implicit(
+                PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
+                    .unwrap(),
+            ))
+            .unwrap(),
+        ];
+        for key in keys {
+            assert!(
+                !key.as_bytes().starts_with(TEZOS_ACCOUNTS_ROOT.as_bytes()),
+                "{key} must not repeat the keyspace name"
+            );
+        }
+    }
+
+    /// Same guarantee for the big maps. Only the per-key accesses moved: a
+    /// whole big map's copy and delete still speak the path [big_maps::
+    /// big_map_path] builds, which this pins against the same prefix.
+    #[test]
+    fn big_map_keys_keep_their_durable_paths() {
+        let id = BigMapId::from(7);
+        let prefix = "/tez/tez_accounts/big_map/7";
+
+        assert_eq!(
+            durable(&big_maps::NEXT_ID_KEY),
+            b"/tez/tez_accounts/big_map/next_id"
+        );
+        for (key, segment) in [
+            (
+                big_maps::key_type_key(&id).unwrap(),
+                "/key_type".to_string(),
+            ),
+            (
+                big_maps::value_type_key(&id).unwrap(),
+                "/value_type".to_string(),
+            ),
+            (
+                big_maps::total_bytes_key(&id).unwrap(),
+                "/total_bytes".to_string(),
+            ),
+            (
+                big_maps::value_key(&id, &ScriptExprHash::from([0u8; 32])).unwrap(),
+                format!("/{}", hex::encode([0u8; 32])),
+            ),
+        ] {
+            assert_eq!(durable(&key), format!("{prefix}{segment}").into_bytes());
+        }
+
+        // The subtree the copy and the delete still address.
+        assert_eq!(
+            big_maps::big_map_path(&id).unwrap().as_bytes(),
+            prefix.as_bytes()
+        );
     }
 
     #[test]
