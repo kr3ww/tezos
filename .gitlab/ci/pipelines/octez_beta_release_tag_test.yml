@@ -155,6 +155,7 @@ docker:merge_manifests:
   variables:
     CI_DOCKER_HUB: "false"
     DOCKER_VERSION: 28.5.1
+    SBOM_PRODUCTS: octez
   retry: 0
 
 gitlab:release:
@@ -568,6 +569,7 @@ oc.docker:amd64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables
     IMAGE_ARCH_PREFIX: amd64_
+    SBOM_PRODUCTS: octez
   retry:
     max: 2
     when:
@@ -603,6 +605,7 @@ oc.docker:arm64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables
     IMAGE_ARCH_PREFIX: arm64_
+    SBOM_PRODUCTS: octez
   retry:
     max: 2
     when:
@@ -727,6 +730,7 @@ octez-smart-rollup-node.docker:amd64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
     IMAGE_ARCH_PREFIX: amd64_
+    SBOM_PRODUCTS: octez
 
 octez-smart-rollup-node.docker:arm64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-e92d4ade
@@ -756,6 +760,7 @@ octez-smart-rollup-node.docker:arm64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
     IMAGE_ARCH_PREFIX: arm64_
+    SBOM_PRODUCTS: octez
 
 octez-smart-rollup-node.docker:merge_manifests:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-e92d4ade
@@ -783,6 +788,7 @@ octez-smart-rollup-node.docker:merge_manifests:
   variables:
     CI_DOCKER_HUB: "false"
     DOCKER_VERSION: 28.5.1
+    SBOM_PRODUCTS: octez
   retry: 0
 
 octez-smart-rollup-node.release-page-deploy-assets:
