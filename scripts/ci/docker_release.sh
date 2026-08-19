@@ -102,9 +102,19 @@ REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${D
 # Exits non-zero if any of them is missing or malformed.
 ./scripts/ci/docker_verify_attestation.sh
 
-# Build the SBOM of the dependencies the binaries are compiled from (Rust
-# crates, OCaml packages) and attach it to every released image. It is
-# generated from the repository's lock files, so it does not depend on the
-# image build.
-./scripts/ci/generate_dependency_sbom.sh --output dependency-sbom.spdx.json
+# Build the SBOM of the Rust crates the binaries are compiled from and attach
+# it to every released image. It is generated from the repository's lock files,
+# so it does not depend on the image build.
+#
+# Which products' crates end up in the image follows from the executables it
+# ships: the Etherlink binaries (octez-evm-node) are in the experimental list
+# only, so images built from the released list alone carry Octez crates only.
+sbom_products="octez"
+case "${EXECUTABLE_FILES}" in
+*experimental-executables*) sbom_products="octez etherlink" ;;
+esac
+
+./scripts/ci/generate_dependency_sbom.sh \
+  --products "${sbom_products}" \
+  --output dependency-sbom.spdx.json
 ./scripts/ci/docker_attest_dependency_sbom.sh dependency-sbom.spdx.json

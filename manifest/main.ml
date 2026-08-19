@@ -185,14 +185,23 @@ let () =
   write "script-inputs/active_protocol_versions_without_number" @@ fun fmt ->
   List.iter (write_protocol fmt) Protocol.active
 
-(* Generate the list of Rust workspaces linked into the Octez binaries, for
+(* Generate the list of Rust workspaces linked into the binaries, for
    scripts/ci/generate_dependency_sbom.sh. Generating it keeps the SBOM's
    notion of "a dependency we ship" in sync with the build: a workspace added
-   to the manifest cannot be forgotten here. *)
+   to the manifest cannot be forgotten here.
+
+   Each line is [<product> <path>]: a Docker image variant ships the binaries
+   of some products only, so the SBOM of the crates it contains is the union
+   over the products it ships. *)
 let () =
   write "script-inputs/rust-workspaces" @@ fun fmt ->
   List.iter
-    (fun path -> Format.fprintf fmt "%s\n" path)
+    (fun (path, product) ->
+      Format.fprintf
+        fmt
+        "%s %s\n"
+        (Manifest_link_deps.LinkTypes.product_name product)
+        path)
     Manifest_link_deps.LinkTypes.linked_rust_lib_paths
 
 (* Generate documentation index for [octez-libs] *)
