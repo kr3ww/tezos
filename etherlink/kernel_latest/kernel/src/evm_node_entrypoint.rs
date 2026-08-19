@@ -861,7 +861,12 @@ where
 
     // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
     // both.
-    match (result, safe_rk.revert_both()) {
+    let reverted = safe_rk.revert_both();
+    // This entrypoint enters at depth 0 and owns the accounts transaction end
+    // to end, so a frame still open here is one the run never closed: it goes
+    // back to its bedrock rather than staying half written.
+    safe_rk.end_kernel_run();
+    match (result, reverted) {
         (result, Ok(())) => result,
         // A failed revert makes the simulation result unusable.
         (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
@@ -914,12 +919,13 @@ fn handle_query_entrypoints_to<Host, R, KS>(
     // would reject RPC calls that would succeed in an operation. Use
     // Gas::unmetered() instead.
     let entrypoints = tezos_execution::get_contract_entrypoint(
-        rk.host(),
+        rk.tez_accounts(),
         &address,
         &mut Gas::unmetered(),
     );
-    let views = tezos_execution::get_enshrined_contract_views(rk.host(), &address)
-        .unwrap_or_default();
+    let views =
+        tezos_execution::get_enshrined_contract_views(rk.tez_accounts(), &address)
+            .unwrap_or_default();
     let result = match encode_entrypoints_result(entrypoints, views) {
         Ok(bytes) => bytes,
         Err(err) => {

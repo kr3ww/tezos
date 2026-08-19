@@ -265,26 +265,6 @@ pub fn read_nom_value<T: for<'a> NomReader<'a>>(
     decode_nom_value(&bytes)
 }
 
-/// Like [`read_nom_value`], but reads at most `max_bytes` in a single
-/// `store_read` host call rather than first querying the value size and
-/// then reading the whole value. Saves one `store_value_size` host call
-/// per read.
-///
-/// `max_bytes` MUST be a proven upper bound on the encoded size of `T`
-/// at this path. The host truncates the read to `max_bytes`, so an
-/// undersized bound silently feeds a partial value to the decoder, which
-/// then errors as incomplete or as having trailing data — it never
-/// returns a wrong value, but it does turn a readable value into an
-/// error.
-pub fn read_nom_value_bounded<T: for<'a> NomReader<'a>>(
-    host: &impl StorageV1,
-    path: &impl Path,
-    max_bytes: usize,
-) -> Result<T, Error> {
-    let bytes = host.store_read(path, 0, max_bytes)?;
-    decode_nom_value(&bytes)
-}
-
 /// Return an optional decoded value using NomReader
 /// at the given `path`
 pub fn read_optional_nom_value<T: for<'a> NomReader<'a>>(
@@ -300,40 +280,40 @@ pub fn read_optional_nom_value<T: for<'a> NomReader<'a>>(
     }
 }
 
-/// Like [`read_optional_nom_value`], but reads at most `max_bytes` in a
-/// single `store_read` host call. A missing path yields `Ok(None)`,
-/// avoiding the extra `store_has` probe — so this is one host call where
-/// [`read_optional_nom_value`] needs two (or three, counting the
-/// `store_value_size` inside `store_read_all`).
+/// Returns the value at the given `key`, or `None` when the key is absent,
+/// reading at most `max_bytes`.
 ///
-/// See [`read_nom_value_bounded`] for the `max_bytes` contract.
-pub fn read_optional_nom_value_bounded<T: for<'a> NomReader<'a>>(
-    host: &impl StorageV1,
-    path: &impl Path,
+/// The keyspace counterpart of the bounded readers above, and the reason
+/// the keyspace accessor [`read_nom`] does not serve here: reading the whole
+/// value takes a second host call to learn its size, which this one saves.
+///
+/// `max_bytes` MUST be an upper bound on the encoded size of `T` at this key:
+/// a shorter bound feeds the decoder a partial value, which errors rather than
+/// returning a wrong one.
+///
+/// [`read_nom`]: tezos_smart_rollup_keyspace::extensions::KeySpaceExtBin::read_nom
+pub fn get_nom_bounded<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
     max_bytes: usize,
 ) -> Result<Option<T>, Error> {
-    Ok(
-        read_optional_nom_value_bounded_with_len(host, path, max_bytes)?
-            .map(|(value, _len)| value),
-    )
+    Ok(get_nom_bounded_with_len(ks, key, max_bytes)?.map(|(value, _len)| value))
 }
 
-/// Like [`read_optional_nom_value_bounded`], but also returns the number
-/// of bytes actually read from the store alongside the decoded value, so
-/// callers that need to size gas by the read length do not have to
-/// re-encode the value to recover it. A missing path yields `Ok(None)`.
-///
-/// See [`read_nom_value_bounded`] for the `max_bytes` contract.
-pub fn read_optional_nom_value_bounded_with_len<T: for<'a> NomReader<'a>>(
-    host: &impl StorageV1,
-    path: &impl Path,
+/// [`get_nom_bounded`], with the number of bytes the value took, for a caller
+/// that charges the read by it and would otherwise encode the value again to
+/// learn it.
+pub fn get_nom_bounded_with_len<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
     max_bytes: usize,
 ) -> Result<Option<(T, usize)>, Error> {
-    match host.store_read(path, 0, max_bytes) {
-        Ok(bytes) => decode_nom_value(&bytes).map(|value| Some((value, bytes.len()))),
-        Err(RuntimeError::PathNotFound) => Ok(None),
-        Err(err) => Err(err.into()),
-    }
+    let mut buffer = vec![0; max_bytes];
+    let Some(len) = ks.read(key, 0, &mut buffer) else {
+        return Ok(None);
+    };
+    buffer.truncate(len);
+    decode_nom_value(&buffer).map(|value| Some((value, len)))
 }
 
 #[cfg(test)]
@@ -349,34 +329,38 @@ mod tests {
 
     /// A value read back through a generous bound matches what was
     /// written — the bound being larger than the value is the normal
-    /// case and must not corrupt the read.
+    /// case and must not corrupt the read — and the length reported by
+    /// the `_with_len` variant is the value's encoded size, not the
+    /// bound.
     #[test]
     fn bounded_read_matches_written_value() {
         let mut host = MockKernelHost::default();
         let value: Narith = 123_456_u64.into();
         store_bin(&value, &mut host, &PATH).unwrap();
+        let mut encoded = Vec::new();
+        value.bin_write(&mut encoded).unwrap();
 
-        let read: Narith = read_nom_value_bounded(&host, &PATH, 32).unwrap();
-        assert_eq!(value, read);
+        let ks = host.load_or_create("/some".parse().unwrap()).unwrap();
+        let read: Option<Narith> = get_nom_bounded(&ks, &key(b"/value"), 32).unwrap();
+        assert_eq!(Some(value.clone()), read);
 
-        let read_opt: Option<Narith> =
-            read_optional_nom_value_bounded(&host, &PATH, 32).unwrap();
-        assert_eq!(Some(value), read_opt);
+        let read_with_len = get_nom_bounded_with_len(&ks, &key(b"/value"), 32).unwrap();
+        assert_eq!(Some((value, encoded.len())), read_with_len);
     }
 
-    /// A missing path yields `None` from the optional variant without a
-    /// separate `store_has` probe, and an error from the non-optional
-    /// variant.
+    /// A missing key yields `Ok(None)` from both getters — one host read,
+    /// no separate existence probe.
     #[test]
-    fn bounded_read_missing_path() {
-        let host = MockKernelHost::default();
+    fn bounded_read_missing_key() {
+        let mut host = MockKernelHost::default();
+        let ks = host.load_or_create("/some".parse().unwrap()).unwrap();
 
-        let read_opt: Option<Narith> =
-            read_optional_nom_value_bounded(&host, &PATH, 32).unwrap();
-        assert_eq!(None, read_opt);
+        let read: Option<Narith> = get_nom_bounded(&ks, &key(b"/value"), 32).unwrap();
+        assert_eq!(None, read);
 
-        let read: Result<Narith, _> = read_nom_value_bounded(&host, &PATH, 32);
-        assert!(read.is_err());
+        let read_with_len: Option<(Narith, usize)> =
+            get_nom_bounded_with_len(&ks, &key(b"/value"), 32).unwrap();
+        assert_eq!(None, read_with_len);
     }
 
     /// A bound smaller than the encoded value truncates the read, so the
@@ -390,12 +374,13 @@ mod tests {
         let value: Narith = 128_u64.into();
         store_bin(&value, &mut host, &PATH).unwrap();
 
-        let read: Result<Narith, _> = read_nom_value_bounded(&host, &PATH, 1);
+        let ks = host.load_or_create("/some".parse().unwrap()).unwrap();
+        let read: Result<Option<Narith>, _> = get_nom_bounded(&ks, &key(b"/value"), 1);
         assert!(read.is_err());
 
-        let read_opt: Result<Option<Narith>, _> =
-            read_optional_nom_value_bounded(&host, &PATH, 1);
-        assert!(read_opt.is_err());
+        let read_with_len: Result<Option<(Narith, usize)>, _> =
+            get_nom_bounded_with_len(&ks, &key(b"/value"), 1);
+        assert!(read_with_len.is_err());
     }
 
     const KT1: &str = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";

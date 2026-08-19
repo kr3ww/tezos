@@ -47,6 +47,7 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -289,20 +290,19 @@ fn finalize_statuses<M: OperationKind>(
 /// balance_updates survive. Host-side debits applied by `burn_tez`
 /// are rolled back out-of-band by the caller's `SafeStorage`
 /// transaction.
-fn burn_pass<Host, M, A>(
-    host: &mut Host,
+fn burn_pass<M, A>(
+    tez_accounts: &mut impl KeySpace,
     payer: &A,
     storage_limit_remaining: &mut BigUint,
     content: &mut ContentResult<M>,
     internal_operation_results: Vec<TaggedInternalOp>,
 ) -> (Vec<InternalOperationSum>, Result<(), ApplyOperationError>)
 where
-    Host: StorageV1,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
     let parent_outcome = storage_fees::burn_content_storage_fees::<_, M>(
-        host,
+        tez_accounts,
         payer,
         storage_limit_remaining,
         content,
@@ -321,7 +321,7 @@ where
                         delegated_storage_cost,
                     } => {
                         storage_fees::burn_internal_op_storage_fees(
-                            host,
+                            tez_accounts,
                             payer,
                             storage_limit_remaining,
                             &mut op,
@@ -352,8 +352,8 @@ where
 /// internal) to `BackTracked`, with the burn errors attached to
 /// the parent.
 #[allow(clippy::too_many_arguments)]
-fn finalize_and_burn<Host, M, A>(
-    host: &mut Host,
+fn finalize_and_burn<M, A>(
+    tez_accounts: &mut impl KeySpace,
     payer: &A,
     storage_limit: &Narith,
     balance_updates: Vec<BalanceUpdate>,
@@ -364,7 +364,6 @@ fn finalize_and_burn<Host, M, A>(
     internals: SubtreeStatus,
 ) -> OperationResult<M>
 where
-    Host: StorageV1,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
@@ -372,7 +371,7 @@ where
         finalize_statuses::<M>(result, &mut internal_operation_results, internals);
     let mut storage_limit_remaining: BigUint = storage_limit.0.clone();
     let (mut internals, burn_outcome) = burn_pass(
-        host,
+        tez_accounts,
         payer,
         &mut storage_limit_remaining,
         &mut content,
@@ -380,7 +379,7 @@ where
     );
     let burn_outcome = burn_outcome.and_then(|()| {
         storage_fees::burn_storage_cost(
-            host,
+            tez_accounts,
             payer,
             &mut storage_limit_remaining,
             delegated_storage_cost,
@@ -460,10 +459,11 @@ fn reveal<Host, KS>(
 ) -> Result<RevealSuccess, RevealError>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     log!(Debug, "Applying a reveal operation");
     let manager = source_account
-        .manager(tc_ctx.rk.host())
+        .manager(tc_ctx.rk.tez_accounts())
         .map_err(|_| RevealError::UnretrievableManager)?;
 
     let expected_hash = match manager {
@@ -484,7 +484,7 @@ where
 
     // Set the public key as the manager
     source_account
-        .set_manager_public_key(tc_ctx.rk.host_mut(), public_key)
+        .set_manager_public_key(tc_ctx.rk.tez_accounts_mut(), public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
 
     log!(Debug, "Reveal operation succeed");
@@ -505,20 +505,17 @@ fn contract_from_address(address: AddressHash) -> Result<Contract, TransferError
     }
 }
 
-fn transfer_tez<Host>(
-    host: &mut Host,
+fn transfer_tez(
+    tez_accounts: &mut impl KeySpace,
     giver_account: &impl TezosAccount,
     amount: &Narith,
     receiver_account: &impl TezosAccount,
-) -> Result<TransferSuccess, TransferError>
-where
-    Host: StorageV1,
-{
+) -> Result<TransferSuccess, TransferError> {
     let balance_updates =
         compute_balance_updates(giver_account, receiver_account, amount)
             .map_err(|e| TransferError::FailedToComputeBalanceUpdate(e.to_string()))?;
 
-    apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
+    apply_balance_changes(tez_accounts, giver_account, receiver_account, &amount.0)?;
     Ok(TransferSuccess {
         storage: None,
         lazy_storage_diff: None,
@@ -540,7 +537,7 @@ where
 /// Assumption: this path is enabled from a foreign calling runtime,
 /// and the sender was already debited in that runtime.
 fn credit_destination_without_debiting_sender(
-    host: &mut impl StorageV1,
+    tez_accounts: &mut impl KeySpace,
     amount: &Narith,
     receiver_account: &impl TezosAccount,
 ) -> Result<TransferSuccess, TransferError> {
@@ -559,12 +556,12 @@ fn credit_destination_without_debiting_sender(
         });
     }
     let receiver_balance = receiver_account
-        .balance(host)
+        .balance(tez_accounts)
         .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
         .0;
     let new_receiver_balance = (&receiver_balance + &amount.0).into();
     receiver_account
-        .set_balance(host, &new_receiver_balance)
+        .set_balance(tez_accounts, &new_receiver_balance)
         .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
     let receiver_delta = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
     Ok(TransferSuccess {
@@ -591,12 +588,12 @@ fn credit_destination_without_debiting_sender(
 }
 
 fn burn_tez(
-    host: &mut impl StorageV1,
+    tez_accounts: &mut impl KeySpace,
     account: &impl TezosAccount,
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
     let balance = account
-        .balance(host)
+        .balance(tez_accounts)
         .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
     let new_balance = match balance.0.checked_sub(amount) {
         None => {
@@ -609,7 +606,7 @@ fn burn_tez(
         Some(new_balance) => new_balance.into(),
     };
     account
-        .set_balance(host, &new_balance)
+        .set_balance(tez_accounts, &new_balance)
         .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     Ok(new_balance)
 }
@@ -1451,17 +1448,23 @@ where
 
             let dest_account = context::implicit_from_public_key_hash(pkh)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            let already_allocated = dest_account
-                .allocate(tc_ctx.rk.host_mut())
-                .map_err(|_| TransferError::FailedToAllocateDestination)?;
+            let already_allocated =
+                dest_account
+                    .allocate(tc_ctx.rk.tez_accounts_mut())
+                    .map_err(|_| TransferError::FailedToAllocateDestination)?;
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
-                    tc_ctx.rk.host_mut(),
+                    tc_ctx.rk.tez_accounts_mut(),
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.rk.host_mut(), sender_account, amount, &dest_account)?
+                transfer_tez(
+                    tc_ctx.rk.tez_accounts_mut(),
+                    sender_account,
+                    amount,
+                    &dest_account,
+                )?
             };
             Ok(TransferStep {
                 success: TransferSuccess {
@@ -1489,7 +1492,7 @@ where
             // — a user-controllable block-abort handle. Mirrors Tezos's
             // `Contract.Non_existing_contract`.
             if !dest_account
-                .exists(tc_ctx.rk.host())
+                .exists(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?
             {
                 return Err(TransferError::ContractDoesNotExist(Contract::Originated(
@@ -1499,15 +1502,20 @@ where
             }
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
-                    tc_ctx.rk.host_mut(),
+                    tc_ctx.rk.tez_accounts_mut(),
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.rk.host_mut(), sender_account, amount, &dest_account)?
+                transfer_tez(
+                    tc_ctx.rk.tez_accounts_mut(),
+                    sender_account,
+                    amount,
+                    &dest_account,
+                )?
             };
             let code = dest_account
-                .code(tc_ctx.rk.host())
+                .code(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchContractCode)?;
             let (code_read_count, code_size) = match &code {
                 Code::Code(code_bytes) => (1, code_bytes.len() as u64),
@@ -1520,12 +1528,12 @@ where
             )
             .map_err(TransferError::OutOfGas)?;
             let storage = dest_account
-                .storage(tc_ctx.rk.host())
+                .storage(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
             consume_storage_read_milligas(tc_ctx.operation_gas, 1, storage.len() as u64)
                 .map_err(TransferError::OutOfGas)?;
             let exec_ctx = ExecCtx::create(
-                tc_ctx.rk.host_mut(),
+                tc_ctx.rk.tez_accounts_mut(),
                 sender_account,
                 &dest_account,
                 amount,
@@ -1603,7 +1611,7 @@ where
                     )
                 } else {
                     let (prev_info, info_bytes_read) = dest_account
-                        .read_info_with_len(tc_ctx.rk.host())
+                        .read_info_with_len(tc_ctx.rk.tez_accounts())
                         .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
                     let (new_info, space) = prev_info.with_storage_size(
                         new_storage.len() as u64,
@@ -1652,7 +1660,11 @@ where
             // their gas has been charged (no-op for enshrined contracts).
             if let Some(info) = &info_to_write {
                 dest_account
-                    .write_storage_and_info(tc_ctx.rk.host_mut(), &new_storage, info)
+                    .write_storage_and_info(
+                        tc_ctx.rk.tez_accounts_mut(),
+                        &new_storage,
+                        info,
+                    )
                     .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
             }
             let StorageSpace {
@@ -1723,13 +1735,13 @@ fn get_originated_contract_entrypoint(
 }
 
 pub fn get_contract_entrypoint(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
     gas: &mut Gas,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account = context::originated_from_contract(&contract).ok()?;
-    let code = contract_account.code(host).ok()?;
+    let code = contract_account.code(tez_accounts).ok()?;
     match code {
         Code::Code(code) => get_originated_contract_entrypoint(code, gas),
         Code::Enshrined(contract) => get_enshrined_contract_entrypoint(contract),
@@ -1794,8 +1806,8 @@ impl From<StorageError> for AliasUpgradeError {
 // governance decision reaches the kernel is out of scope for L2-1528. When a
 // metered caller is wired, revisit gas accounting and distinguishing
 // out-of-gas from a genuinely invalid script.
-pub fn upgrade_alias_implementation<Host: StorageV1>(
-    host: &mut Host,
+pub fn upgrade_alias_implementation(
+    tez_accounts: &mut impl KeySpace,
     new_code: &[u8],
     gas: &mut Gas,
 ) -> Result<(), AliasUpgradeError> {
@@ -1805,7 +1817,7 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
 
     // Check invariants against the currently-installed implementation. An
     // absent slot (not seeded yet) means there is nothing to preserve.
-    if let Some(current_code) = account_storage::read_alias_implementation(host)? {
+    if let Some(current_code) = account_storage::read_alias_implementation(tez_accounts) {
         // The current implementation is already installed and trusted; typecheck
         // it with a fresh budget (it is small and known-good) so `new_code`'s
         // gas consumption cannot starve this check and misreport it as corrupt.
@@ -1835,7 +1847,7 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
     }
 
     // One write upgrades every alias.
-    account_storage::write_alias_implementation(host, new_code)?;
+    account_storage::write_alias_implementation(tez_accounts, new_code)?;
     Ok(())
 }
 
@@ -1849,12 +1861,12 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
 /// [`crate::mir_ctx::enshrined_synthetic_views`] for the source of
 /// truth.
 pub fn get_enshrined_contract_views(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
 ) -> Option<Vec<(&'static str, mir::ast::Type, mir::ast::Type)>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account = context::originated_from_contract(&contract).ok()?;
-    let code = contract_account.code(host).ok()?;
+    let code = contract_account.code(tez_accounts).ok()?;
     match code {
         Code::Code(_) => None,
         Code::Enshrined(contract) => {
@@ -2028,7 +2040,7 @@ where
     let balance = match params.balance {
         Some(balance) => balance,
         None => account
-            .balance(rk.host())
+            .balance(rk.tez_accounts())
             .map_err(host_err)?
             .0
             .try_into()
@@ -2063,10 +2075,7 @@ where
             .clone()
             .map_or_else(|| self_address.clone(), AddressHash::Implicit)
     });
-    let contract_account = account_storage::TezosOriginatedAccount {
-        path: account.path().clone(),
-        kt1: account.kt1().clone(),
-    };
+    let contract_account = account.clone();
 
     let mut counter = 0u128;
 
@@ -2435,7 +2444,7 @@ fn bounded_tc_error(e: &mir::typechecker::TcError) -> String {
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
+pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS: KeySpace>(
     ctx: &mut TcCtx<'a, Host, KS>,
     parser: &'a Parser<'a>,
     script: &Script,
@@ -2500,7 +2509,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
 /// storage with the other occurrences, so taking it by value would deep-copy
 /// it — unmetered, and before either the walk or the unparser charges
 /// anything (L2-1836).
-fn handle_storage_with_big_maps<'a, Host: StorageV1, KS>(
+fn handle_storage_with_big_maps<'a, Host: StorageV1, KS: KeySpace>(
     ctx: &mut TcCtx<'a, Host, KS>,
     storage: RcTypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
@@ -2551,6 +2560,7 @@ pub fn originate_contract<'a, Host, KS>(
 ) -> Result<OriginationSuccess, OriginationError>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
@@ -2606,7 +2616,7 @@ where
         allocated_bytes: paid_storage_size_diff,
     } = smart_contract
         .init(
-            ctx.rk.host_mut(),
+            ctx.rk.tez_accounts_mut(),
             script_code,
             &new_storage,
             lazy_storage_size_diff,
@@ -2641,7 +2651,7 @@ where
 
     // Apply the initial-balance transfer (sender → smart_contract).
     apply_balance_changes(
-        ctx.rk.host_mut(),
+        ctx.rk.tez_accounts_mut(),
         sender_account,
         &smart_contract,
         &initial_balance.0,
@@ -2652,7 +2662,7 @@ where
     // writer of the origin path for a freshly created KT1, so write it
     // unconditionally.
     smart_contract
-        .set_origin(ctx.rk.host_mut(), origin)
+        .set_origin(ctx.rk.tez_accounts_mut(), origin)
         .map_err(|_| OriginationError::CantInitContract)?;
 
     let origination_success = OriginationSuccess {
@@ -2695,17 +2705,14 @@ fn compute_balance_updates(
 }
 
 /// Applies balance changes by updating both source and destination accounts.
-fn apply_balance_changes<Host>(
-    host: &mut Host,
+fn apply_balance_changes(
+    tez_accounts: &mut impl KeySpace,
     giver_account: &impl TezosAccount,
     receiver_account: &impl TezosAccount,
     amount: &num_bigint::BigUint,
-) -> Result<(), TransferError>
-where
-    Host: StorageV1,
-{
+) -> Result<(), TransferError> {
     let giver_balance = giver_account
-        .balance(host)
+        .balance(tez_accounts)
         .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
     let new_giver_balance = match giver_balance.0.checked_sub(amount) {
         None => {
@@ -2718,15 +2725,15 @@ where
         Some(new_source_balance) => new_source_balance.into(),
     };
     giver_account
-        .set_balance(host, &new_giver_balance)
+        .set_balance(tez_accounts, &new_giver_balance)
         .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     let receiver_balance = receiver_account
-        .balance(host)
+        .balance(tez_accounts)
         .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
         .0;
     let new_receiver_balance = (&receiver_balance + amount).into();
     receiver_account
-        .set_balance(host, &new_receiver_balance)
+        .set_balance(tez_accounts, &new_receiver_balance)
         .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
 
     log!(Debug,
@@ -2899,7 +2906,7 @@ where
     log!(Debug, "Verifying that the batch is valid");
 
     let validation_info = match validate::execute_validation(
-        safe_rk.host_mut(),
+        safe_rk.tez_accounts_mut(),
         operation,
         skip_signature_check,
         required_fees,
@@ -2994,12 +3001,8 @@ where
     // being complete.
     if let Some((config, total_fees)) = fee_refund_config {
         let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
-        apply_fee_refund(
-            &mut *safe_rk.host_mut().host,
-            &mut processed_ops,
-            fee_refund,
-        )
-        .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
+        apply_fee_refund(safe_rk.tez_accounts_mut(), &mut processed_ops, fee_refund)
+            .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
     }
 
     Ok(processed_ops)
@@ -3008,14 +3011,11 @@ where
 /// Credit the source with a fee refund and record balance updates in the receipt.
 ///
 /// Returns Ok(()) with no effect when `fee_refund == 0`.
-fn apply_fee_refund<Host>(
-    host: &mut Host,
+fn apply_fee_refund(
+    tez_accounts: &mut impl KeySpace,
     processed_operations: &mut [ProcessedOperation],
     fee_refund: u64,
-) -> Result<(), anyhow::Error>
-where
-    Host: StorageV1,
-{
+) -> Result<(), anyhow::Error> {
     if fee_refund == 0 {
         return Ok(());
     }
@@ -3033,7 +3033,7 @@ where
 
     // Credit source account with the refund.
     let source_account = context::implicit_from_public_key_hash(&source_pkh)?;
-    source_account.add_balance(host, fee_refund)?;
+    source_account.add_balance(tez_accounts, fee_refund)?;
 
     log!(
         Debug,
@@ -3183,8 +3183,8 @@ where
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(&mut tc_ctx, source_account, pk);
             log_on_operation_failure("Reveal", &reveal_result);
-            OperationResultSum::Reveal(finalize_and_burn::<_, RevealContent, _>(
-                tc_ctx.rk.host_mut(),
+            OperationResultSum::Reveal(finalize_and_burn::<RevealContent, _>(
+                tc_ctx.rk.tez_accounts_mut(),
                 source_account,
                 storage_limit,
                 balance_updates,
@@ -3270,8 +3270,8 @@ where
                     Err(e)
                 }
             };
-            OperationResultSum::Transfer(finalize_and_burn::<_, TransferContent, _>(
-                tc_ctx.rk.host_mut(),
+            OperationResultSum::Transfer(finalize_and_burn::<TransferContent, _>(
+                tc_ctx.rk.tez_accounts_mut(),
                 source_account,
                 storage_limit,
                 balance_updates,
@@ -3309,20 +3309,18 @@ where
                 Err(err) => Err(err),
             };
             log_on_operation_failure("Origination", &origination_result);
-            OperationResultSum::Origination(
-                finalize_and_burn::<_, OriginationContent, _>(
-                    tc_ctx.rk.host_mut(),
-                    source_account,
-                    storage_limit,
-                    balance_updates,
-                    0,
-                    0,
-                    origination_result.map_err(|e| e.into()),
-                    internal_operations_receipts,
-                    // An origination emits no internal operation.
-                    SubtreeStatus::AllApplied,
-                ),
-            )
+            OperationResultSum::Origination(finalize_and_burn::<OriginationContent, _>(
+                tc_ctx.rk.tez_accounts_mut(),
+                source_account,
+                storage_limit,
+                balance_updates,
+                0,
+                0,
+                origination_result.map_err(|e| e.into()),
+                internal_operations_receipts,
+                // An origination emits no internal operation.
+                SubtreeStatus::AllApplied,
+            ))
         }
     };
 
@@ -3353,6 +3351,7 @@ mod tests {
 
     use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
     use tezos_smart_rollup_keyspace::extensions::KeySpaceExtBin;
+    use tezos_smart_rollup_keyspace::KeySpace;
 
     use crate::account_storage::TezosImplicitAccount;
     use crate::account_storage::{self, Code};
@@ -3426,12 +3425,6 @@ mod tests {
             TezosXHashes::from_michelson_operation(hash),
             tezos_ethereum::block::BlockConstants::dummy(),
         )
-    }
-
-    /// Test-only SafeStorage root matching the production Michelson accounts
-    /// root, used to build the account/big-map paths in tests.
-    fn test_root() -> OwnedPath {
-        OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT)
     }
 
     /// Pins [`run_code`](crate::run_code)'s step-constant semantics where
@@ -3676,11 +3669,20 @@ mod tests {
         }
     }
 
-    /// Test-only SafeStorage roots matching [`test_root`], so the inner
-    /// SafeStorage wrap inside `validate_and_apply_operation` covers the
-    /// test account subtree.
+    /// The mirror roots `validate_and_apply_operation` wraps in these tests.
+    ///
+    /// Empty: the accounts root is rolled back by its own frames, and
+    /// mirroring it would promote a stale `/tmp` copy over the live writes.
     fn test_safe_roots() -> Vec<OwnedPath> {
-        vec![test_root()]
+        vec![]
+    }
+
+    /// The big-map subtree, routed to the live root by the mirror, as in
+    /// production.
+    fn test_live_roots() -> &'static [tezos_smart_rollup_host::path::RefPath<'static>] {
+        const LIVE_ROOTS: [tezos_smart_rollup_host::path::RefPath<'static>; 1] =
+            [crate::context::big_maps::ROOT];
+        &LIVE_ROOTS
     }
     use crate::{get_required_da_fees, TcCtx};
     use primitive_types::U256;
@@ -3784,7 +3786,7 @@ mod tests {
     #[test]
     fn alias_entrypoints_resolve_via_shared_implementation() {
         use crate::account_storage::write_alias_implementation;
-        use crate::context::code::origin_path;
+        use crate::context::code::origin_key;
         use crate::get_contract_entrypoint;
         use mir::ast::{AddressHash, Entrypoint, Type};
         use tezosx_interfaces::{AliasInfo, Origin, RuntimeId};
@@ -3799,7 +3801,7 @@ mod tests {
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
-        write_alias_implementation(rk.host_mut(), &code).unwrap();
+        write_alias_implementation(rk.tez_accounts_mut(), &code).unwrap();
 
         // A code-less KT1 classified as an alias.
         let kt1 = ContractKt1Hash::from_b58check(CONTRACT_1).unwrap();
@@ -3810,12 +3812,12 @@ mod tests {
         });
         let mut buf = vec![];
         origin.bin_write(&mut buf).unwrap();
-        rk.host_mut()
-            .store_write_all(&origin_path(&account).unwrap(), &buf)
+        rk.tez_accounts_mut()
+            .set(&origin_key(&account).unwrap(), &buf)
             .unwrap();
 
         let entrypoints = get_contract_entrypoint(
-            rk.host(),
+            rk.tez_accounts(),
             &AddressHash::Kt1(kt1),
             &mut Gas::default(),
         )
@@ -3847,16 +3849,20 @@ mod tests {
     fn upgrade_accepts_entrypoint_superset() {
         let mut rk = RuntimeKeyspaces::default();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
 
         let superset = encode_script(UPGRADE_SUPERSET_SCRIPT);
-        upgrade_alias_implementation(rk.host_mut(), &superset, &mut Gas::default())
-            .expect("adding an entrypoint while keeping `default` must be accepted");
+        upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &superset,
+            &mut Gas::default(),
+        )
+        .expect("adding an entrypoint while keeping `default` must be accepted");
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(superset)
         );
     }
@@ -3866,20 +3872,23 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         // Start from the superset (default + foo)...
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_SUPERSET_SCRIPT),
         )
         .unwrap();
 
         // ...then try to drop `foo` by going back to the bare default script.
         let dropped = encode_script(UPGRADE_BASE_SCRIPT);
-        let err =
-            upgrade_alias_implementation(rk.host_mut(), &dropped, &mut Gas::default())
-                .expect_err("dropping an exposed entrypoint must be rejected");
+        let err = upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &dropped,
+            &mut Gas::default(),
+        )
+        .expect_err("dropping an exposed entrypoint must be rejected");
         assert!(matches!(err, AliasUpgradeError::EntrypointRemoved(_)));
         // The slot is left untouched.
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(encode_script(UPGRADE_SUPERSET_SCRIPT))
         );
     }
@@ -3888,7 +3897,7 @@ mod tests {
     fn upgrade_rejects_entrypoint_type_change() {
         let mut rk = RuntimeKeyspaces::default();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
@@ -3897,9 +3906,12 @@ mod tests {
         let retyped = encode_script(
             "parameter string; storage unit; code { CDR; NIL operation; PAIR }",
         );
-        let err =
-            upgrade_alias_implementation(rk.host_mut(), &retyped, &mut Gas::default())
-                .expect_err("changing an entrypoint's type must be rejected");
+        let err = upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &retyped,
+            &mut Gas::default(),
+        )
+        .expect_err("changing an entrypoint's type must be rejected");
         assert!(matches!(err, AliasUpgradeError::EntrypointTypeChanged(_)));
     }
 
@@ -3908,7 +3920,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         // Base storage is `string` (like the forwarder).
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_SUPERSET_SCRIPT),
         )
         .unwrap();
@@ -3920,7 +3932,7 @@ mod tests {
              NIL operation; PAIR }",
         );
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &retyped_storage,
             &mut Gas::default(),
         )
@@ -3937,7 +3949,7 @@ mod tests {
         // `(unit %default)` — exercised by `upgrade_accepts_entrypoint_superset`.
         let mut rk = RuntimeKeyspaces::default();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
@@ -3947,7 +3959,7 @@ mod tests {
              operation; PAIR }",
         );
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &widened_no_default,
             &mut Gas::default(),
         )
@@ -3959,13 +3971,13 @@ mod tests {
     fn upgrade_rejects_invalid_script() {
         let mut rk = RuntimeKeyspaces::default();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
 
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             b"not a michelson script",
             &mut Gas::default(),
         )
@@ -3973,7 +3985,7 @@ mod tests {
         assert!(matches!(err, AliasUpgradeError::InvalidScript));
         // The core safety property: the slot is left untouched on rejection.
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(encode_script(UPGRADE_BASE_SCRIPT))
         );
     }
@@ -3982,10 +3994,11 @@ mod tests {
     fn upgrade_rejects_corrupt_current_implementation() {
         // A non-typeable slot means the current implementation is corrupt.
         let mut rk = RuntimeKeyspaces::default();
-        account_storage::write_alias_implementation(rk.host_mut(), b"garbage").unwrap();
+        account_storage::write_alias_implementation(rk.tez_accounts_mut(), b"garbage")
+            .unwrap();
 
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
             &mut Gas::default(),
         )
@@ -4001,10 +4014,10 @@ mod tests {
         // No current implementation: nothing to preserve.
         let mut rk = RuntimeKeyspaces::default();
         let code = encode_script(UPGRADE_BASE_SCRIPT);
-        upgrade_alias_implementation(rk.host_mut(), &code, &mut Gas::default())
+        upgrade_alias_implementation(rk.tez_accounts_mut(), &code, &mut Gas::default())
             .expect("seeding an empty slot has no monotonicity constraint");
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(code)
         );
     }
@@ -4199,7 +4212,7 @@ mod tests {
 
     // This function setups an account that will pass the validity checks
     fn init_account(
-        host: &mut impl StorageV1,
+        tez_accounts: &mut impl KeySpace,
         src: &PublicKeyHash,
         amount: u64,
     ) -> TezosImplicitAccount {
@@ -4212,26 +4225,28 @@ mod tests {
 
         // Allocate the account
         account
-            .allocate(host)
+            .allocate(tez_accounts)
             .expect("Account allocation should have succeed");
 
         // Setting the balance to pass the validity check
         account
-            .set_balance(host, &amount.into())
+            .set_balance(tez_accounts, &amount.into())
             .expect("Set balance should have succeed");
 
         account
     }
 
-    fn reveal_account(host: &mut impl StorageV1, source: &Bootstrap) {
+    fn reveal_account(tez_accounts: &mut impl KeySpace, source: &Bootstrap) {
         let account = context::implicit_from_public_key_hash(&source.pkh)
             .expect("Account creation should have succeed");
-        account.set_manager_public_key(host, &source.pk).unwrap()
+        account
+            .set_manager_public_key(tez_accounts, &source.pk)
+            .unwrap()
     }
 
     // This function sets up an account that will pass the validity checks
-    fn init_contract(
-        host: &mut impl StorageV1,
+    fn init_contract<Host: StorageV1, KS: KeySpace>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
         src: &ContractKt1Hash,
         script: &str,
         storage_micheline: &Micheline,
@@ -4248,7 +4263,7 @@ mod tests {
 
         account
             .init(
-                host,
+                rk.tez_accounts_mut(),
                 Some(
                     &script_micheline
                         .encode(&mut Gas::default())
@@ -4264,7 +4279,7 @@ mod tests {
             .expect("Account initialisation should have succeeded");
 
         account
-            .set_balance(host, balance)
+            .set_balance(rk.tez_accounts_mut(), balance)
             .expect("Set balance should have succeeded");
 
         account
@@ -4297,7 +4312,7 @@ mod tests {
         // to avoid getting an error when initializing the safe_storage
         let other = bootstrap2();
 
-        let src_account = init_account(rk.host_mut(), &other.pkh, 50);
+        let src_account = init_account(rk.tez_accounts_mut(), &other.pkh, 50);
 
         let operation = make_reveal_operation(15, 1, 1000, 5, source);
 
@@ -4311,14 +4326,14 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         let expected_error =
             OperationError::Validation(ValidityError::EmptyImplicitContract);
 
         assert_eq!(
-            src_account.counter(rk.host()).unwrap(),
+            src_account.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Counter should not have been incremented"
         );
@@ -4333,7 +4348,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let src_account = init_account(rk.host_mut(), &source.pkh, 50);
+        let src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         // Fees are too high for source's balance
         let operation = make_reveal_operation(100, 1, 1000, 5, source);
@@ -4348,14 +4363,14 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         let expected_error =
             OperationError::Validation(ValidityError::CantPayFees(100_u64.into()));
 
         assert_eq!(
-            src_account.counter(rk.host()).unwrap(),
+            src_account.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Counter should not have been incremented"
         );
@@ -4370,7 +4385,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let src_account = init_account(rk.host_mut(), &source.pkh, 50);
+        let src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         // Counter is incoherent for source's counter
         let operation = make_reveal_operation(15, 15, 1000, 5, source);
@@ -4385,7 +4400,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         let expected_error =
@@ -4395,7 +4410,7 @@ mod tests {
             }));
 
         assert_eq!(
-            src_account.counter(rk.host()).unwrap(),
+            src_account.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Counter should not have been incremented"
         );
@@ -4411,7 +4426,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let account = init_account(rk.host_mut(), &source.pkh, 50);
+        let account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         // Setting the manager key of this account to its public_key, this account
         // will be considered as revealed and the reveal operation should fail
@@ -4421,7 +4436,7 @@ mod tests {
         .expect("Public key creation should have succeed");
 
         account
-            .set_manager_public_key(rk.host_mut(), &pk)
+            .set_manager_public_key(rk.tez_accounts_mut(), &pk)
             .expect("Setting manager field should have succeed");
 
         // Applying the operation
@@ -4436,7 +4451,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4467,7 +4482,7 @@ mod tests {
         }];
 
         assert_eq!(
-            account.counter(rk.host()).unwrap(),
+            account.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -4489,7 +4504,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let account = init_account(rk.host_mut(), &source.pkh, 50);
+        let account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         // Attempting to plant an inconsistent manager pkh is a no-op on the
         // live account: the manager stays `NotRevealed(source.pkh)`.
@@ -4498,11 +4513,11 @@ mod tests {
                 .expect("PublicKeyHash b58 conversion should have succeed");
 
         account
-            .force_set_manager_public_key_hash(rk.host_mut(), &inconsistent_pkh)
+            .force_set_manager_public_key_hash(rk.tez_accounts_mut(), &inconsistent_pkh)
             .expect("Setting manager field should have succeed");
 
         assert_eq!(
-            account.manager(rk.host()).unwrap(),
+            account.manager(rk.tez_accounts()).unwrap(),
             Manager::NotRevealed(source.pkh.clone()),
             "live account manager is derived from its own pkh, stays consistent"
         );
@@ -4519,7 +4534,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4550,12 +4565,12 @@ mod tests {
 
         assert_eq!(receipt, expected_receipt);
         assert_eq!(
-            account.manager(rk.host()).unwrap(),
+            account.manager(rk.tez_accounts()).unwrap(),
             Manager::Revealed(source.pk),
             "reveal records the source's public key as the manager"
         );
         assert_eq!(
-            account.counter(rk.host()).unwrap(),
+            account.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -4575,7 +4590,7 @@ mod tests {
         let source = Bootstrap { pk, ..bootstrap1() };
 
         // Even if we don't use it we need to init the account
-        let account = init_account(rk.host_mut(), &source.pkh, 50);
+        let account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
 
@@ -4589,7 +4604,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         // The mismatch between the payload key and the source is caught in
@@ -4599,7 +4614,7 @@ mod tests {
         );
 
         assert_eq!(
-            account.counter(rk.host()).unwrap(),
+            account.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Counter should not have been incremented"
         );
@@ -4619,7 +4634,7 @@ mod tests {
         let victim = bootstrap1();
         let attacker = bootstrap2();
 
-        let account = init_account(rk.host_mut(), &victim.pkh, 50);
+        let account = init_account(rk.tez_accounts_mut(), &victim.pkh, 50);
 
         // source = victim, but the Reveal payload key is the attacker's, and the
         // whole batch is signed by the attacker (so the signature check against
@@ -4654,7 +4669,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         assert_eq!(
@@ -4667,12 +4682,12 @@ mod tests {
 
         // The victim's fee must not be charged and its counter must not move.
         assert_eq!(
-            account.balance(rk.host()).unwrap(),
+            account.balance(rk.tez_accounts()).unwrap(),
             50_u64.into(),
             "Victim balance must not be debited"
         );
         assert_eq!(
-            account.counter(rk.host()).unwrap(),
+            account.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Victim counter must not be incremented"
         );
@@ -4685,10 +4700,10 @@ mod tests {
 
         let source = bootstrap1();
 
-        let account = init_account(rk.host_mut(), &source.pkh, 50);
+        let account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
 
         let manager = account
-            .manager(rk.host())
+            .manager(rk.tez_accounts())
             .expect("Read manager should have succeed");
 
         assert_eq!(manager, Manager::NotRevealed(source.pkh.clone()));
@@ -4710,7 +4725,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4742,13 +4757,13 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
 
         let manager = account
-            .manager(rk.host())
+            .manager(rk.tez_accounts())
             .expect("Read manager should have succeed");
 
         assert_eq!(manager, Manager::Revealed(pk));
 
         assert_eq!(
-            account.counter(rk.host()).unwrap(),
+            account.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -4764,10 +4779,10 @@ mod tests {
         let dest = bootstrap2();
 
         // Setup accounts with 50 mutez in their balance
-        let source_account = init_account(rk.host_mut(), &source.pkh, 50);
-        reveal_account(rk.host_mut(), &source);
+        let source_account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &source);
 
-        let destination_account = init_account(rk.host_mut(), &dest.pkh, 50);
+        let destination_account = init_account(rk.tez_accounts_mut(), &dest.pkh, 50);
 
         let operation = make_transfer_operation(
             15,
@@ -4790,7 +4805,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4828,14 +4843,17 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
 
         // Verify that source only paid the fees and the destination balance is unchanged
-        assert_eq!(source_account.balance(rk.host()).unwrap(), 35.into());
         assert_eq!(
-            destination_account.balance(rk.host()).unwrap(),
+            source_account.balance(rk.tez_accounts()).unwrap(),
+            35.into()
+        );
+        assert_eq!(
+            destination_account.balance(rk.tez_accounts()).unwrap(),
             50_u64.into()
         );
 
         assert_eq!(
-            source_account.counter(rk.host()).unwrap(),
+            source_account.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -4851,10 +4869,10 @@ mod tests {
         let dst = bootstrap2();
 
         // Setup accounts with 50 mutez in their balance and reveal the source
-        let source = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
-        let destination = init_account(rk.host_mut(), &dst.pkh, 50);
+        let destination = init_account(rk.tez_accounts_mut(), &dst.pkh, 50);
 
         let operation = make_transfer_operation(
             15,
@@ -4877,7 +4895,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4930,12 +4948,15 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
 
         // Verify that source and destination balances changed
-        assert_eq!(source.balance(rk.host()).unwrap(), 5_u64.into());
-        assert_eq!(destination.balance(rk.host()).unwrap(), 80_u64.into());
+        assert_eq!(source.balance(rk.tez_accounts()).unwrap(), 5_u64.into());
+        assert_eq!(
+            destination.balance(rk.tez_accounts()).unwrap(),
+            80_u64.into()
+        );
 
         // Verify that the source's counter has been incremented
         assert_eq!(
-            source.counter(rk.host()).unwrap(),
+            source.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -4951,8 +4972,8 @@ mod tests {
         let dest = src.clone();
 
         // Setup account with 50 mutez in its balance
-        let source = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let operation = make_transfer_operation(
             15,
@@ -4975,7 +4996,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5027,13 +5048,13 @@ mod tests {
         }];
 
         // Verify that balance was only debited for fees
-        assert_eq!(source.balance(rk.host()).unwrap(), 35_u64.into());
+        assert_eq!(source.balance(rk.tez_accounts()).unwrap(), 35_u64.into());
 
         assert_eq!(receipt, expected_receipt);
 
         // Verify that the source's counter has been incremented
         assert_eq!(
-            source.counter(rk.host()).unwrap(),
+            source.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -5048,8 +5069,8 @@ mod tests {
             ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
                 .expect("ContractKt1Hash b58 conversion should have succeeded");
         // Setup accounts with 50 mutez in their balance
-        let requester = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let requester = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let (code, storage) = (
             r#"
                         parameter (mutez %fund);
@@ -5071,7 +5092,7 @@ mod tests {
             "#,
             &Micheline::from(()),
         );
-        let faucet = init_contract(rk.host_mut(), &desthash, code, storage, &1000.into());
+        let faucet = init_contract(&mut rk, &desthash, code, storage, &1000.into());
         let requested_amount = 100;
         let operation = make_transfer_operation(
             fees,
@@ -5100,7 +5121,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0)
@@ -5194,16 +5215,16 @@ mod tests {
             }
         );
         assert_eq!(
-            faucet.balance(rk.host()).unwrap(),
+            faucet.balance(rk.tez_accounts()).unwrap(),
             (faucet_balance - requested_amount).into()
         );
         assert_eq!(
-            requester.balance(rk.host()).unwrap(),
+            requester.balance(rk.tez_accounts()).unwrap(),
             (requester_balance + requested_amount - fees).into()
         ); // The faucet should have transferred 100 mutez to the source
 
         assert_eq!(
-            requester.counter(rk.host()).unwrap(),
+            requester.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -5228,8 +5249,8 @@ mod tests {
             ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
                 .expect("ContractKt1Hash b58 conversion should have succeeded");
 
-        let requester = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let requester = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let operation = make_transfer_operation(
             15,
@@ -5252,7 +5273,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5282,18 +5303,20 @@ mod tests {
         // never-originated KT1 must remain absent from durable storage.
         let dest_account = context::originated_from_kt1(&desthash)
             .expect("originated_from_kt1 should have succeeded");
-        let balance_path = context::contracts::balance_path(&dest_account)
-            .expect("balance_path should have succeeded");
-        assert_eq!(
-            rk.host_mut().store_has(&balance_path).unwrap(),
-            None,
+        let balance_key = context::contracts::balance_key(&dest_account)
+            .expect("balance_key should have succeeded");
+        assert!(
+            !rk.tez_accounts().contains(&balance_key),
             "no balance entry should exist for a never-originated KT1"
         );
 
         // Source paid the manager fee but not the transfer amount.
-        assert_eq!(requester.balance(rk.host()).unwrap(), (50_u64 - 15).into());
         assert_eq!(
-            requester.counter(rk.host()).unwrap(),
+            requester.balance(rk.tez_accounts()).unwrap(),
+            (50_u64 - 15).into()
+        );
+        assert_eq!(
+            requester.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
@@ -5312,15 +5335,10 @@ mod tests {
 
         // Source funded with 54 mutez: 15 fee + 30 transfer + 4
         // storage burn (4 × COST_PER_BYTES) + 5 remaining balance.
-        let source = init_account(rk.host_mut(), &src.pkh, 54);
-        reveal_account(rk.host_mut(), &src);
-        let destination = init_contract(
-            rk.host_mut(),
-            &dest,
-            SCRIPT,
-            &initial_storage,
-            &50_u64.into(),
-        );
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 54);
+        reveal_account(rk.tez_accounts_mut(), &src);
+        let destination =
+            init_contract(&mut rk, &dest, SCRIPT, &initial_storage, &50_u64.into());
 
         let storage_value = Micheline::from("Hello world")
             .encode(&mut Gas::default())
@@ -5350,7 +5368,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5422,19 +5440,22 @@ mod tests {
 
         // Verify that source and destination balances changed:
         // 54 - 15 fee - 30 transfer - 4 burn (4 × COST_PER_BYTES) = 5.
-        assert_eq!(source.balance(rk.host()).unwrap(), 5_u64.into());
-        assert_eq!(destination.balance(rk.host()).unwrap(), 80_u64.into());
+        assert_eq!(source.balance(rk.tez_accounts()).unwrap(), 5_u64.into());
+        assert_eq!(
+            destination.balance(rk.tez_accounts()).unwrap(),
+            80_u64.into()
+        );
 
         assert_eq!(receipt, expected_receipt);
 
         assert_eq!(
-            source.counter(rk.host()).unwrap(),
+            source.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
 
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            destination.storage(rk.tez_accounts()).unwrap(),
             storage_value,
             "Storage has not been updated"
         )
@@ -5455,15 +5476,10 @@ mod tests {
         let initial_storage = Micheline::from("initial");
         // Source funded with 1050 mutez: 15 fee + 30 transfer + 1000
         // storage burn (4 × COST_PER_BYTES) + 5 remaining balance.
-        init_account(rk.host_mut(), &src.pkh, 1050);
-        reveal_account(rk.host_mut(), &src);
-        let destination = init_contract(
-            rk.host_mut(),
-            &dest,
-            SCRIPT,
-            &initial_storage,
-            &50_u64.into(),
-        );
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1050);
+        reveal_account(rk.tez_accounts_mut(), &src);
+        let destination =
+            init_contract(&mut rk, &dest, SCRIPT, &initial_storage, &50_u64.into());
 
         let storage_value = Micheline::from("Hello world")
             .encode(&mut Gas::default())
@@ -5494,7 +5510,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5504,11 +5520,17 @@ mod tests {
         // is `code_size + |encoded("Hello world")|`. Read `code_size`
         // from durable storage — the invariant under test is exactly
         // `used == code_size + storage_size`.
-        let code_size = destination.code_size(rk.host()).unwrap();
+        let code_size = destination.code_size(rk.tez_accounts()).unwrap();
         let expected_used = Zarith(code_size.0 + new_storage_size);
 
-        assert_eq!(destination.used_bytes(rk.host()).unwrap(), expected_used);
-        assert_eq!(destination.paid_bytes(rk.host()).unwrap(), expected_used);
+        assert_eq!(
+            destination.used_bytes(rk.tez_accounts()).unwrap(),
+            expected_used
+        );
+        assert_eq!(
+            destination.paid_bytes(rk.tez_accounts()).unwrap(),
+            expected_used
+        );
     }
 
     #[test]
@@ -5522,10 +5544,10 @@ mod tests {
         // Fund the source with 48 mutez: 15 fee + 30 transfer + 3
         // left.  The storage burn (4 × COST_PER_BYTES = 4 mutez)
         // does not fit; the operation must Backtrack.
-        let source = init_account(rk.host_mut(), &src.pkh, 48);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 48);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let destination = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             SCRIPT,
             &initial_storage.clone(),
@@ -5560,7 +5582,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect("kernel error not expected — burn failure routes through Backtracked");
         let receipts = ProcessedOperation::into_receipts(processed);
@@ -5626,9 +5648,12 @@ mod tests {
 
         // SafeStorage rollback: source paid the fee but neither the
         // transfer amount nor the burn. Destination storage untouched.
-        assert_eq!(source.balance(rk.host()).unwrap(), (48_u64 - 15).into());
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            source.balance(rk.tez_accounts()).unwrap(),
+            (48_u64 - 15).into()
+        );
+        assert_eq!(
+            destination.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -5644,8 +5669,8 @@ mod tests {
         let dest = bootstrap2();
         // Source funded for: 15 fee + 30 transfer + 257 slot burn
         // (ORIGINATION_SIZE × COST_PER_BYTES) + 5 mutez change.
-        let source = init_account(rk.host_mut(), &src.pkh, 307);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 307);
+        reveal_account(rk.tez_accounts_mut(), &src);
         // Note: dest is NOT pre-allocated (no init_account call).
 
         let operation = make_transfer_operation(
@@ -5670,7 +5695,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5741,9 +5766,12 @@ mod tests {
 
         let dest_account =
             context::implicit_from_public_key_hash(&dest.pkh).expect("dest account");
-        assert_eq!(dest_account.balance(rk.host()).unwrap(), 30_u64.into());
+        assert_eq!(
+            dest_account.balance(rk.tez_accounts()).unwrap(),
+            30_u64.into()
+        );
         // Source: 307 - 15 fee - 30 transfer - 257 slot burn = 5.
-        assert_eq!(source.balance(rk.host()).unwrap(), 5_u64.into());
+        assert_eq!(source.balance(rk.tez_accounts()).unwrap(), 5_u64.into());
     }
 
     #[test]
@@ -5753,8 +5781,8 @@ mod tests {
         let dest = bootstrap2();
         // 50 mutez covers fee (15) + transfer (30) but NOT the slot
         // burn (257).
-        let source = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let operation = make_transfer_operation(
             15,
@@ -5778,7 +5806,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5847,11 +5875,14 @@ mod tests {
 
         // SafeStorage rolled back the allocation: the destination
         // account is gone again, and the source paid only the fee.
-        assert_eq!(source.balance(rk.host()).unwrap(), (50_u64 - 15).into());
+        assert_eq!(
+            source.balance(rk.tez_accounts()).unwrap(),
+            (50_u64 - 15).into()
+        );
         let dest_account =
             context::implicit_from_public_key_hash(&dest.pkh).expect("dest account");
         assert!(
-            !dest_account.allocated(rk.host()).unwrap(),
+            !dest_account.allocated(rk.tez_accounts()).unwrap(),
             "implicit allocation must be rolled back"
         );
     }
@@ -5867,11 +5898,11 @@ mod tests {
 
         let initial_storage = Micheline::from(());
 
-        let source = init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let destination = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             FAILING_SCRIPT,
             &initial_storage,
@@ -5905,7 +5936,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5938,19 +5969,22 @@ mod tests {
 
         // Verify that source and destination balances changed
         // Transfer should be free as it got reverted + 15 for fees, 5 should be left
-        assert_eq!(source.balance(rk.host()).unwrap(), 35_u64.into());
-        assert_eq!(destination.balance(rk.host()).unwrap(), 50_u64.into());
+        assert_eq!(source.balance(rk.tez_accounts()).unwrap(), 35_u64.into());
+        assert_eq!(
+            destination.balance(rk.tez_accounts()).unwrap(),
+            50_u64.into()
+        );
 
         assert_eq!(receipt, expected_receipt);
 
         assert_eq!(
-            source.counter(rk.host()).unwrap(),
+            source.counter(rk.tez_accounts()).unwrap(),
             1.into(),
             "Counter should have been incremented"
         );
 
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            destination.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -5967,8 +6001,8 @@ mod tests {
 
         let dest = bootstrap2();
 
-        init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let operation = make_transfer_operation(
             15,
@@ -5997,7 +6031,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6040,8 +6074,8 @@ mod tests {
 
         let dest = bootstrap2();
 
-        init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let operation = make_transfer_operation(
             15,
@@ -6071,7 +6105,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6114,8 +6148,8 @@ mod tests {
         let dest = bootstrap2();
 
         // src & dest each credited with 50ꜩ
-        let src_acc = init_account(rk.host_mut(), &src.pkh, 50);
-        let dest_acc = init_account(rk.host_mut(), &dest.pkh, 50);
+        let src_acc = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        let dest_acc = init_account(rk.tez_accounts_mut(), &dest.pkh, 50);
 
         // op‑1: reveal
         let reveal_content = OperationContent::Reveal(RevealContent {
@@ -6123,7 +6157,7 @@ mod tests {
             proof: None,
         });
 
-        println!("Balance: {:?}", src_acc.balance(rk.host()).unwrap());
+        println!("Balance: {:?}", src_acc.balance(rk.tez_accounts()).unwrap());
 
         // op‑2: transfer 10ꜩ to dest
         let transfer_content_1 = OperationContent::Transfer(TransferContent {
@@ -6159,7 +6193,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .unwrap(),
         );
@@ -6287,18 +6321,18 @@ mod tests {
         // counter updated, balances moved
         // initial_balance: 50 tez, fee amount: (3*5)tez, transfer amount: (10 + 20)tez
         assert_eq!(
-            src_acc.balance(rk.host()).unwrap(),
+            src_acc.balance(rk.tez_accounts()).unwrap(),
             5u64.into(),
             "Source account should have 5ꜩ left after fees and transfers."
         );
         assert_eq!(
-            dest_acc.balance(rk.host()).unwrap(),
+            dest_acc.balance(rk.tez_accounts()).unwrap(),
             80u64.into(),
             "Destination account should have 80ꜩ after transfers."
         );
 
         assert_eq!(
-            src_acc.counter(rk.host()).unwrap(),
+            src_acc.counter(rk.tez_accounts()).unwrap(),
             3.into(),
             "Counter should have been incremented three times."
         );
@@ -6312,8 +6346,8 @@ mod tests {
         let dest = bootstrap2();
 
         // src & dest each credited with 50ꜩ
-        let src_acc = init_account(rk.host_mut(), &src.pkh, 50);
-        let _dst_acc = init_account(rk.host_mut(), &dest.pkh, 50);
+        let src_acc = init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        let _dst_acc = init_account(rk.tez_accounts_mut(), &dest.pkh, 50);
 
         // op‑1: reveal
         let reveal_content = OperationContent::Reveal(RevealContent {
@@ -6347,7 +6381,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         let expected_error =
@@ -6358,7 +6392,7 @@ mod tests {
         assert_eq!(
             context::implicit_from_public_key_hash(&src.pkh)
                 .unwrap()
-                .balance(rk.host())
+                .balance(rk.tez_accounts())
                 .unwrap(),
             50u64.into()
         );
@@ -6366,13 +6400,13 @@ mod tests {
         assert_eq!(
             context::implicit_from_public_key_hash(&src.pkh)
                 .unwrap()
-                .manager(rk.host())
+                .manager(rk.tez_accounts())
                 .unwrap(),
             Manager::NotRevealed(src.pkh.clone())
         );
 
         assert_eq!(
-            src_acc.counter(rk.host()).unwrap(),
+            src_acc.counter(rk.tez_accounts()).unwrap(),
             0.into(),
             "Counter should not have been incremented."
         );
@@ -6387,20 +6421,20 @@ mod tests {
         // (= 2) + storage burn for the second op (4 × COST_PER_BYTES = 1000) +
         // 18 mutez change. The batch reverts via FAILWITH; only the
         // fees survive, so final balance is 1050 - 30 = 1020.
-        let src_acc = init_account(rk.host_mut(), &src.pkh, 1050);
+        let src_acc = init_account(rk.tez_accounts_mut(), &src.pkh, 1050);
 
         let fail_dest = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         let succ_dest = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
 
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &fail_dest,
             FAILING_SCRIPT,
             &Micheline::from(()),
             &0_u64.into(),
         );
         let succ_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &succ_dest,
             SCRIPT,
             &Micheline::from("initial"),
@@ -6456,7 +6490,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .unwrap(),
         );
@@ -6498,7 +6532,7 @@ mod tests {
 
         // Storage must have reverted
         assert!(
-            succ_account.storage(rk.host()).unwrap()
+            succ_account.storage(rk.tez_accounts()).unwrap()
                 == Micheline::from("initial")
                     .encode(&mut Gas::default())
                     .unwrap()
@@ -6506,7 +6540,7 @@ mod tests {
         );
 
         assert_eq!(
-            src_acc.counter(rk.host()).unwrap(),
+            src_acc.counter(rk.tez_accounts()).unwrap(),
             3.into(),
             "Counter should have been incremented three times."
         );
@@ -6514,7 +6548,7 @@ mod tests {
         // Initial balance: 1050 tez, paid in fees: (3*10) tez,
         // transfer + storage burn reverted via SafeStorage.
         assert_eq!(
-            src_acc.balance(rk.host()).unwrap(),
+            src_acc.balance(rk.tez_accounts()).unwrap(),
             1020.into(),
             "Fees should have been paid for failed operation"
         );
@@ -6525,15 +6559,15 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
 
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1000000_u64);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000000_u64);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let src_account = context::implicit_from_public_key_hash(&src.pkh)
             .expect("Should have succeeded to create an account");
 
         // Retrieve initial balance for the end of the test
         let initial_balance = src_account
-            .balance(rk.host())
+            .balance(rk.tez_accounts())
             .expect("Should have found a balance");
 
         let fee = 15u64;
@@ -6577,7 +6611,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6664,7 +6698,7 @@ mod tests {
 
         // Balance of the source
         let current_balance = src_account
-            .balance(rk.host())
+            .balance(rk.tez_accounts())
             .expect("Should have found a balance for the source");
 
         let expected_balance = initial_balance
@@ -6689,7 +6723,7 @@ mod tests {
 
         // Balance of the smart contract
         let current_kt1_balance = smart_contract_account
-            .balance(rk.host())
+            .balance(rk.tez_accounts())
             .expect("Should have found a balance for the smart contract");
 
         assert_eq!(
@@ -6700,7 +6734,7 @@ mod tests {
 
         // Verify code and storage
         let smart_contract_code = smart_contract_account
-            .code(rk.host())
+            .code(rk.tez_accounts())
             .expect("Should have found a code for the KT1");
         assert_eq!(
             smart_contract_code,
@@ -6708,7 +6742,7 @@ mod tests {
             "Current code for smart contract is not the same as the one originated"
         );
         let smart_contract_storage = smart_contract_account
-            .storage(rk.host())
+            .storage(rk.tez_accounts())
             .expect("Should have found a code for the KT1");
         assert_eq!(
             smart_contract_storage, storage,
@@ -6750,14 +6784,14 @@ mod tests {
     fn test_internal_op_raise_after_applied_sibling_backtracks_top_level() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Fans out a single transfer to the contract below.
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -6767,7 +6801,7 @@ mod tests {
             .expect("ContractKt1Hash b58 conversion should have succeed");
         let initial_storage = Micheline::Bytes(vec![]);
         let raising_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &raising_hash,
             EMIT_THEN_SET_DELEGATE_SCRIPT,
             &initial_storage,
@@ -6808,7 +6842,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6859,7 +6893,7 @@ mod tests {
         // The state effect the `Applied` status used to commit: the callee's
         // storage write is rolled back with the rest of the operation.
         assert_eq!(
-            raising_account.storage(rk.host()).unwrap(),
+            raising_account.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -6877,8 +6911,8 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
 
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 50000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let code =
             hex::decode("02000000170500036805010368050202000000080316053d036d0342")
@@ -6909,7 +6943,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6943,13 +6977,13 @@ mod tests {
         let src = bootstrap1();
 
         // Initialize accounts with higher balances for the test
-        init_account(rk.host_mut(), &src.pkh, 100);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100);
 
         // Create a script that emits internal operations to multiple targets
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -6960,7 +6994,7 @@ mod tests {
         let internal_fail_contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &internal_fail_contract_hash,
             FAILING_SCRIPT,
             &Micheline::from(()),
@@ -6972,7 +7006,7 @@ mod tests {
             ContractKt1Hash::from_base58_check(CONTRACT_3)
                 .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &internal_success_contract_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7027,7 +7061,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7188,13 +7222,13 @@ mod tests {
             .spawn(|| {
                 let mut rk = RuntimeKeyspaces::default();
                 let src = bootstrap1();
-                init_account(rk.host_mut(), &src.pkh, 1_000_000);
-                reveal_account(rk.host_mut(), &src);
+                init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+                reveal_account(rk.tez_accounts_mut(), &src);
 
                 let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
                     .expect("ContractKt1Hash b58 conversion should have succeed");
                 init_contract(
-                    rk.host_mut(),
+                    &mut rk,
                     &contract_hash,
                     SELF_RECURSIVE_TRANSFER_SCRIPT,
                     &Micheline::from(()),
@@ -7228,7 +7262,7 @@ mod tests {
                         None,
                         None,
                         &test_safe_roots(),
-            &[],
+            test_live_roots(),
                     )
                     .expect(
                         "validate_and_apply_operation should not have failed with a kernel error",
@@ -7286,13 +7320,13 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SELF_RECURSIVE_TRANSFER_SCRIPT,
             &Micheline::from(()),
@@ -7327,7 +7361,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7448,14 +7482,14 @@ mod tests {
     fn test_internal_op_error_fails_the_emitting_transfer() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Fans out to [set-delegate emitter, benign contract].
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -7464,7 +7498,7 @@ mod tests {
         let set_delegate_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &set_delegate_hash,
             SET_DELEGATE_SCRIPT,
             &Micheline::from(()),
@@ -7473,7 +7507,7 @@ mod tests {
         let sibling_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &sibling_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7519,7 +7553,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7607,13 +7641,13 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -7622,7 +7656,7 @@ mod tests {
         let recursive_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &recursive_hash,
             SELF_RECURSIVE_FAILING_SCRIPT,
             &Micheline::from(()),
@@ -7633,7 +7667,7 @@ mod tests {
         let starter_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &starter_hash,
             CHAIN_STARTER_SCRIPT,
             &Micheline::Bytes(
@@ -7681,7 +7715,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7764,8 +7798,8 @@ mod tests {
     fn test_internal_transfer_replay_is_rejected() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 100000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Parent: build one internal transfer, DUP the resulting
         // `operation`, and emit both copies in the returned list.
@@ -7791,7 +7825,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_TRANSFER_SCRIPT,
             &Micheline::from(()),
@@ -7801,7 +7835,7 @@ mod tests {
         let receiver_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &receiver_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7839,7 +7873,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7903,8 +7937,8 @@ mod tests {
     fn test_internal_origination_replay_is_rejected() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 100000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Parent: one internal origination, DUP the `operation`, emit
         // both copies; store the (single) child address.
@@ -7928,7 +7962,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_ORIGINATION_SCRIPT,
             &Micheline::prim0(mir::lexer::Prim::None, &mut Gas::default()).unwrap(),
@@ -7963,7 +7997,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8023,8 +8057,8 @@ mod tests {
     fn test_internal_emit_replay_is_rejected() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 100000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Parent: build one internal EMIT operation, DUP the resulting
         // `operation`, and return both copies in the operation list.
@@ -8047,7 +8081,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_EMIT_SCRIPT,
             &Micheline::from(()),
@@ -8082,7 +8116,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8152,8 +8186,8 @@ mod tests {
         ";
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
@@ -8161,7 +8195,7 @@ mod tests {
         let initial_amount = 0;
         let transfer_amount = 30;
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT,
             &Micheline::from(initial_amount),
@@ -8195,14 +8229,14 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             Micheline::from(i128::from(transfer_amount))
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8228,8 +8262,8 @@ mod tests {
         let src = bootstrap1();
         // Fund source for fee + transfer + storage burn for
         // recording the contract balance into its storage.
-        init_account(rk.host_mut(), &src.pkh, 5_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 5_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
@@ -8237,7 +8271,7 @@ mod tests {
         let transfer_amount = 30;
         let initial_balance = 200;
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT,
             &Micheline::from(0),
@@ -8270,14 +8304,14 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             Micheline::from(i128::from(initial_balance + transfer_amount))
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8301,8 +8335,8 @@ mod tests {
         ";
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 50);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
@@ -8313,7 +8347,7 @@ mod tests {
                 .unwrap(),
         );
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT_ADDR,
             &micheline_address,
@@ -8347,14 +8381,14 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             micheline_address
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8384,8 +8418,8 @@ mod tests {
         // (code 28 bytes + storage 10 bytes = 38 bytes × COST_PER_BYTES)
         // + 200 leftover, insufficient for the 257 slot burn that follows.
         let funded = 283_u64;
-        init_account(rk.host_mut(), &src.pkh, funded);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, funded);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let fee = 15u64;
         let smart_contract_balance = 30u64;
@@ -8423,7 +8457,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "kernel error not expected — burn failure routes through Backtracked",
@@ -8498,7 +8532,7 @@ mod tests {
         let src_account =
             context::implicit_from_public_key_hash(&src.pkh).expect("source account");
         assert_eq!(
-            src_account.balance(rk.host()).unwrap(),
+            src_account.balance(rk.tez_accounts()).unwrap(),
             (funded - fee).into()
         );
 
@@ -8507,13 +8541,13 @@ mod tests {
         let originated_account = context::originated_from_kt1(&expected_kt1)
             .expect("originated account handle");
         assert!(
-            !originated_account.exists(rk.host()).unwrap(),
+            !originated_account.exists(rk.tez_accounts()).unwrap(),
             "originated contract must be rolled back"
         );
 
         // Initial-balance transfer rolled back too.
         assert_eq!(
-            originated_account.balance(rk.host()).unwrap(),
+            originated_account.balance(rk.tez_accounts()).unwrap(),
             0_u64.into(),
             "originated contract balance must be 0 (initial transfer rolled back)"
         );
@@ -8526,8 +8560,8 @@ mod tests {
         let src = bootstrap1();
         let init_src_balance = 100000;
         let expected_init_contract_balance = 1000000;
-        init_account(rk.host_mut(), &src.pkh, 100000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let mut gas = Gas::default();
 
         let originated_code = "CDR;
@@ -8544,7 +8578,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8580,7 +8614,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8701,17 +8735,17 @@ mod tests {
                  // (paid_storage_size_diff = 27 bytes × COST_PER_BYTES)
             - 1000; // amount sent to the originated contract
         assert_eq!(
-            src_account.balance(rk.host()).unwrap(),
+            src_account.balance(rk.tez_accounts()).unwrap(),
             expected_src_balance.into(),
             "Source balance should be correct"
         );
         assert_eq!(
-            init_contract_account.balance(rk.host()).unwrap(),
+            init_contract_account.balance(rk.tez_accounts()).unwrap(),
             expected_init_contract_balance.into(),
             "Init contract balance should be correct"
         );
         assert_eq!(
-            originated_account.balance(rk.host()).unwrap(),
+            originated_account.balance(rk.tez_accounts()).unwrap(),
             1000u64.into(),
             "Originated contract balance should be correct"
         );
@@ -8727,8 +8761,8 @@ mod tests {
         let run = |base: u128| {
             let mut rk = RuntimeKeyspaces::default();
             let src = bootstrap1();
-            init_account(rk.host_mut(), &src.pkh, 100000);
-            reveal_account(rk.host_mut(), &src);
+            init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+            reveal_account(rk.tez_accounts_mut(), &src);
             let mut gas = Gas::default();
             let originated_script =
                 make_create_contract_block("unit", "unit", "CDR; NIL operation; PAIR;");
@@ -8736,7 +8770,7 @@ mod tests {
                 make_script_emitting_internal_origination(&originated_script);
             let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
             init_contract(
-                rk.host_mut(),
+                &mut rk,
                 &contract_hash,
                 &init_script,
                 &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8777,7 +8811,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
         };
         let applied = |result| {
@@ -8811,8 +8845,8 @@ mod tests {
     fn test_create_contract_kt1_uses_l1_canonical_index_zero() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 100000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100000);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let mut gas = Gas::default();
 
         // A contract whose code performs exactly one CREATE_CONTRACT.
@@ -8824,7 +8858,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8863,7 +8897,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8924,7 +8958,7 @@ mod tests {
         let originated_account = context::originated_from_kt1(&l1_canonical)
             .expect("originated account handle");
         assert!(
-            originated_account.exists(rk.host()).unwrap(),
+            originated_account.exists(rk.tez_accounts()).unwrap(),
             "Contract must be stored at the L1-canonical KT1"
         );
     }
@@ -8940,8 +8974,8 @@ mod tests {
         let mut gas = Gas::default();
         let parser = mir::parser::Parser::new();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1000000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let originated_code = "CDR;
                         NIL operation;
@@ -8968,7 +9002,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -9004,7 +9038,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9177,7 +9211,7 @@ mod tests {
         let src = bootstrap1();
 
         // src & dest each credited with 400000ꜩ
-        let src_acc = init_account(rk.host_mut(), &src.pkh, 400000);
+        let src_acc = init_account(rk.tez_accounts_mut(), &src.pkh, 400000);
 
         // op‑1: reveal
         let reveal_content = OperationContent::Reveal(RevealContent {
@@ -9185,7 +9219,7 @@ mod tests {
             proof: None,
         });
 
-        println!("Balance: {:?}", src_acc.balance(rk.host()).unwrap());
+        println!("Balance: {:?}", src_acc.balance(rk.tez_accounts()).unwrap());
 
         // op‑2 orgination: create a contract with 15ꜩ balance successfully
         let origination_content_1 = OperationContent::Origination(OriginationContent {
@@ -9274,7 +9308,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .unwrap(),
         );
@@ -9494,14 +9528,14 @@ mod tests {
         );
         // Check the balances
         assert_eq!(
-            src_acc.balance(rk.host()).unwrap(),
+            src_acc.balance(rk.tez_accounts()).unwrap(),
             399975.into(),
             "Source account balance should be 399980ꜩ after the operations"
         );
 
         // Check the counters
         assert_eq!(
-            src_acc.counter(rk.host()).unwrap(),
+            src_acc.counter(rk.tez_accounts()).unwrap(),
             5.into(),
             "Source account counter should be 4 after the operations"
         );
@@ -9514,7 +9548,7 @@ mod tests {
             ))
             .unwrap();
             assert!(
-                account.code(rk.host()).is_err(),
+                account.code(rk.tez_accounts()).is_err(),
                 "Account {i} for KT1{expected_kt1} should not exist"
             );
         }
@@ -9526,8 +9560,8 @@ mod tests {
 
         let src = bootstrap1();
 
-        init_account(rk.host_mut(), &src.pkh, 50000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let balance = 10.into();
 
@@ -9565,7 +9599,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9595,8 +9629,8 @@ mod tests {
 
         let src = bootstrap1();
 
-        init_account(rk.host_mut(), &src.pkh, 50000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let code = vec![1u8; crate::MICHELSON_MAXIMUM_SCRIPT_SIZE + 1];
         let storage = vec![];
@@ -9624,7 +9658,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9659,8 +9693,8 @@ mod tests {
 
         let src = bootstrap1();
 
-        init_account(rk.host_mut(), &src.pkh, 50000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 50000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // 1001 `or` levels => 2003 type nodes > 2001 cap, but only ~8 kB.
         let mut param = String::from("unit");
@@ -9708,7 +9742,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9742,8 +9776,8 @@ mod tests {
             ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
                 .expect("ContractKt1Hash b58 conversion should have succeeded");
         // Setup accounts with 50 mutez in their balance
-        init_account(rk.host_mut(), &src.pkh, 1000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let (code, storage) = (
             r#"
                         parameter (or (unit %default) (address %call));
@@ -9764,7 +9798,7 @@ mod tests {
             "#,
             &Micheline::from(()),
         );
-        init_contract(rk.host_mut(), &kt1_addr, code, storage, &0.into());
+        init_contract(&mut rk, &kt1_addr, code, storage, &0.into());
 
         // An empty external transfer to an implicit account fails.
         let operation = make_transfer_operation(
@@ -9788,7 +9822,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9838,7 +9872,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9889,7 +9923,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9948,7 +9982,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9984,8 +10018,8 @@ mod tests {
 
         let arena = Arena::new();
 
-        init_account(rk.host_mut(), &src.pkh, 1000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000);
+        reveal_account(rk.tez_accounts_mut(), &src);
         let (code_view, storage_view) = (
             r#"
                 parameter unit ;
@@ -9995,13 +10029,7 @@ mod tests {
             "#,
             &Micheline::from(5),
         );
-        init_contract(
-            rk.host_mut(),
-            &view_addr,
-            code_view,
-            storage_view,
-            &0.into(),
-        );
+        init_contract(&mut rk, &view_addr, code_view, storage_view, &0.into());
 
         let mich_addr = TypedValue::Address(Address {
             hash: mir::ast::AddressHash::Kt1(view_addr),
@@ -10025,7 +10053,7 @@ mod tests {
         );
 
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &caller_addr,
             code_caller,
             storage_caller,
@@ -10054,7 +10082,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10088,13 +10116,13 @@ mod tests {
 
         let arena = Arena::new();
 
-        init_account(rk.host_mut(), &src.pkh, 1000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Contract with a view that returns its BALANCE
         let view_balance = 500;
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &view_addr,
             r#"
                 parameter unit ;
@@ -10115,7 +10143,7 @@ mod tests {
 
         // Caller invokes the view and asserts the result equals 500
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &caller_addr,
             r#"
                 parameter unit ;
@@ -10153,7 +10181,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10183,7 +10211,7 @@ mod tests {
             .unwrap_or_else(|_| panic!("Contract source code not found for {file}"))
     }
 
-    fn big_map_was_removed<Host: StorageV1, KS>(
+    fn big_map_was_removed<Host: StorageV1, KS: KeySpace>(
         ctx: &mut TcCtx<'_, Host, KS>,
         id: BigMapId,
     ) {
@@ -10215,13 +10243,13 @@ mod tests {
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let receiver_addr = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
-        init_account(ctx.rk.host_mut(), &tz1.pkh, 10_000_000);
-        reveal_account(ctx.rk.host_mut(), tz1);
+        init_account(ctx.rk.tez_accounts_mut(), &tz1.pkh, 10_000_000);
+        reveal_account(ctx.rk.tez_accounts_mut(), tz1);
 
         let parser = Parser::new();
 
         let sender_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &sender_addr,
             script_sender,
             &parser
@@ -10231,7 +10259,7 @@ mod tests {
         );
 
         let receiver_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &receiver_addr,
             script_receiver,
             &parser
@@ -10269,7 +10297,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10320,7 +10348,7 @@ mod tests {
         let receiver_contract = result.receiver;
 
         if let Some(expected_sender_big_map) = expected_sender_big_map {
-            let storage = sender_contract.storage(ctx.rk.host()).unwrap();
+            let storage = sender_contract.storage(ctx.rk.tez_accounts()).unwrap();
             let mich_storage =
                 Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
                     .unwrap()
@@ -10346,7 +10374,7 @@ mod tests {
         }
 
         if let Some(expected_receiver_big_map) = expected_receiver_big_map {
-            let storage = receiver_contract.storage(ctx.rk.host()).unwrap();
+            let storage = receiver_contract.storage(ctx.rk.tez_accounts()).unwrap();
             let mich_storage =
                 Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
                     .unwrap()
@@ -10548,12 +10576,12 @@ mod tests {
 
         let script_originator = read_script("originator.tz");
 
-        init_account(ctx.rk.host_mut(), &tz1.pkh, 100_000_000);
-        reveal_account(ctx.rk.host_mut(), &tz1);
+        init_account(ctx.rk.tez_accounts_mut(), &tz1.pkh, 100_000_000);
+        reveal_account(ctx.rk.tez_accounts_mut(), &tz1);
         let parser = Parser::new();
 
         let originator_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &originator_addr,
             &script_originator,
             &parser
@@ -10584,7 +10612,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10640,7 +10668,7 @@ mod tests {
             .expect("Failed to retrieve generated account");
 
         let storage_originator = originator_contract
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for originator");
         let mich_storage_originator = Micheline::decode_raw(
             &parser.arena,
@@ -10674,7 +10702,7 @@ mod tests {
         println!("Originator OK");
 
         let storage_0 = created_acount_0
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #0");
         let mich_storage_0 =
             Micheline::decode_raw(&parser.arena, &storage_0, &mut Gas::default())
@@ -10705,7 +10733,7 @@ mod tests {
         println!("Created_0 OK");
 
         let storage_1 = created_acount_1
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #1");
         let mich_storage_1 =
             Micheline::decode_raw(&parser.arena, &storage_1, &mut Gas::default())
@@ -10736,7 +10764,7 @@ mod tests {
         println!("Created_1 OK");
 
         let storage_2 = created_acount_2
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #2");
         let mich_storage_2 =
             Micheline::decode_raw(&parser.arena, &storage_2, &mut Gas::default())
@@ -10785,8 +10813,8 @@ mod tests {
         make_default_ctx!(ctx, rk);
 
         let tz1 = bootstrap1();
-        init_account(ctx.rk.host_mut(), &tz1.pkh, 10_000_000);
-        reveal_account(ctx.rk.host_mut(), &tz1);
+        init_account(ctx.rk.tez_accounts_mut(), &tz1.pkh, 10_000_000);
+        reveal_account(ctx.rk.tez_accounts_mut(), &tz1);
 
         // Victim: a contract owning a `big_map nat string` initialised with
         // `0 -> "genesis-42"`. We allocate the big_map directly in the lazy
@@ -10805,7 +10833,7 @@ mod tests {
         let victim_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _victim = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &victim_addr,
             "parameter unit ; storage (big_map nat string) ; \
              code { CDR ; NIL operation ; PAIR }",
@@ -10819,7 +10847,7 @@ mod tests {
         let writer_addr = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _writer = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &writer_addr,
             "parameter (big_map nat string) ; storage (big_map nat string) ; \
              code { CAR ; PUSH string \"Hacked-by-mi\" ; SOME ; PUSH nat 0 ; \
@@ -10855,7 +10883,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10898,8 +10926,8 @@ mod tests {
         make_default_ctx!(ctx, rk);
 
         let tz1 = bootstrap1();
-        init_account(ctx.rk.host_mut(), &tz1.pkh, 10_000_000);
-        reveal_account(ctx.rk.host_mut(), &tz1);
+        init_account(ctx.rk.tez_accounts_mut(), &tz1.pkh, 10_000_000);
+        reveal_account(ctx.rk.tez_accounts_mut(), &tz1);
 
         // Victim big_map { 0 -> "genesis-42" } owned by an existing contract.
         let victim_id = ctx
@@ -10914,7 +10942,7 @@ mod tests {
         let victim_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _victim = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &victim_addr,
             "parameter unit ; storage (big_map nat string) ; \
              code { CDR ; NIL operation ; PAIR }",
@@ -10961,7 +10989,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11035,7 +11063,7 @@ mod tests {
 
         // Checks that the storage of the receiver is true
         let storage = receiver
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Get storage should succeed");
         let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
             .unwrap()
@@ -11055,7 +11083,7 @@ mod tests {
             ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
 
         let _ = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &second_sender_contract,
             &script_sender,
             &parser
@@ -11094,7 +11122,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11107,7 +11135,7 @@ mod tests {
 
         // Checks that the storage of the receiver contract is 'False'
         let storage = receiver
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Get storage should succeed");
         let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
             .unwrap()
@@ -11153,8 +11181,8 @@ mod tests {
                 .expect("Gateway KT1 address should be valid");
 
         // Set up source with enough balance (100 mutez: 15 for fees + 50 for transfer + some extra)
-        let source_account = init_account(rk.host_mut(), &src.pkh, 100);
-        reveal_account(rk.host_mut(), &src);
+        let source_account = init_account(rk.tez_accounts_mut(), &src.pkh, 100);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Create Micheline parameters for the generic %call entrypoint:
         // a POST to the destination Ethereum address with an empty body.
@@ -11196,7 +11224,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11220,7 +11248,7 @@ mod tests {
         // Verify that source balance decreased by fee (15) + transfer amount (50)
         // Initial: 100, Final: 100 - 15 - 50 = 35
         assert_eq!(
-            source_account.balance(rk.host()).unwrap(),
+            source_account.balance(rk.tez_accounts()).unwrap(),
             35_u64.into(),
             "Source balance should have decreased by fee + transfer amount"
         );
@@ -11233,7 +11261,7 @@ mod tests {
         let gateway_account = context::originated_from_kt1(&gateway_kt1)
             .expect("Gateway account should exist");
         assert_eq!(
-            gateway_account.balance(rk.host()).unwrap(),
+            gateway_account.balance(rk.tez_accounts()).unwrap(),
             0_u64.into(),
             "Gateway balance should be 0 after successful serve call"
         );
@@ -11246,9 +11274,9 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         let source = bootstrap1();
         let dest = bootstrap2();
-        let _src_account = init_account(rk.host_mut(), &source.pkh, 1_000_000);
-        let _dst_account = init_account(rk.host_mut(), &dest.pkh, 0);
-        reveal_account(rk.host_mut(), &source);
+        let _src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 1_000_000);
+        let _dst_account = init_account(rk.tez_accounts_mut(), &dest.pkh, 0);
+        reveal_account(rk.tez_accounts_mut(), &source);
 
         // Transfer with fee = 0 mutez.
         let operation = make_transfer_operation(
@@ -11273,7 +11301,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         assert!(
@@ -11288,8 +11316,8 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         let source = bootstrap1();
         let dest = bootstrap2();
-        let src_account = init_account(rk.host_mut(), &source.pkh, 1_000_000);
-        let dst_account = init_account(rk.host_mut(), &dest.pkh, 0);
+        let src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 1_000_000);
+        let dst_account = init_account(rk.tez_accounts_mut(), &dest.pkh, 0);
 
         let reveal_content = OperationContent::Reveal(RevealContent {
             pk: source.pk.clone(),
@@ -11326,19 +11354,19 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         assert!(result.is_ok(), "Batch with sufficient fees should succeed");
 
         // Initial: 1_000_000, fee: 10_000 per op × 2 ops = 20_000, transfer: 10
         assert_eq!(
-            src_account.balance(rk.host()).unwrap(),
+            src_account.balance(rk.tez_accounts()).unwrap(),
             979_990_u64.into(),
             "Source balance should be 1_000_000 - 20_000 (fees) - 10 (amount)"
         );
         assert_eq!(
-            dst_account.balance(rk.host()).unwrap(),
+            dst_account.balance(rk.tez_accounts()).unwrap(),
             10_u64.into(),
             "Destination should have received 10 mutez"
         );
@@ -11350,9 +11378,9 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         let source = bootstrap1();
         let dest = bootstrap2();
-        let src_account = init_account(rk.host_mut(), &source.pkh, 1_000_000);
-        let dst_account = init_account(rk.host_mut(), &dest.pkh, 0);
-        reveal_account(rk.host_mut(), &source);
+        let src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 1_000_000);
+        let dst_account = init_account(rk.tez_accounts_mut(), &dest.pkh, 0);
+        reveal_account(rk.tez_accounts_mut(), &source);
 
         // Transfer with fee = 10_000 mutez, well above DA cost for any reasonable op size.
         let operation = make_transfer_operation(
@@ -11380,7 +11408,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         assert!(
@@ -11390,12 +11418,12 @@ mod tests {
 
         // Initial: 1_000_000, fee: 10_000, transfer: 10
         assert_eq!(
-            src_account.balance(rk.host()).unwrap(),
+            src_account.balance(rk.tez_accounts()).unwrap(),
             989_990_u64.into(),
             "Source balance should be 1_000_000 - 10_000 (fee) - 10 (amount)"
         );
         assert_eq!(
-            dst_account.balance(rk.host()).unwrap(),
+            dst_account.balance(rk.tez_accounts()).unwrap(),
             10_u64.into(),
             "Destination should have received 10 mutez"
         );
@@ -11406,8 +11434,8 @@ mod tests {
     fn da_fee_insufficient_fees_rejected() {
         let mut rk = RuntimeKeyspaces::default();
         let source = bootstrap1();
-        let _src_account = init_account(rk.host_mut(), &source.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &source);
+        let _src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &source);
 
         // Transfer with fee = 1 mutez, well below DA cost.
         let operation = make_transfer_operation(
@@ -11435,7 +11463,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         );
 
         assert_eq!(
@@ -11457,8 +11485,8 @@ mod tests {
         let gateway_kt1 =
             ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
                 .expect("Gateway KT1 address should be valid");
-        init_account(rk.host_mut(), &src.pkh, 100);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let arena = Arena::new();
         let operation = make_transfer_operation(
@@ -11498,7 +11526,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11529,8 +11557,8 @@ mod tests {
         let gateway_kt1 =
             ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
                 .expect("Gateway KT1 address should be valid");
-        init_account(rk.host_mut(), &src.pkh, 100);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Encode Pair(dest, Pair(method_sig, abi_params)) for the call entrypoint
         let arena = Arena::new();
@@ -11588,7 +11616,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11619,8 +11647,8 @@ mod tests {
         let gateway_kt1 =
             ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
                 .expect("Gateway KT1 address should be valid");
-        init_account(rk.host_mut(), &src.pkh, 100);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let registry = crate::test_utils::MockRegistry::new("KT1_mock_revert")
             .with_serve_response(400, b"reverted".to_vec());
@@ -11656,7 +11684,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail at the protocol level"),
         );
@@ -11724,7 +11752,7 @@ mod tests {
 
         let storage_micheline = Micheline::String(evm_address.to_string());
         let _alias_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &alias_kt1,
             forwarder_script,
             &storage_micheline,
@@ -11735,8 +11763,8 @@ mod tests {
 
         // Set up a source account with funds
         let src = bootstrap1();
-        let _src_account = init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        let _src_account = init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Transfer 50 mutez to the alias KT1
         let transfer_amount = 50_u64;
@@ -11763,7 +11791,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11807,7 +11835,7 @@ mod tests {
         let gateway_account = context::originated_from_kt1(&gateway_kt1)
             .expect("Gateway account should exist");
         assert_eq!(
-            gateway_account.balance(rk.host()).unwrap(),
+            gateway_account.balance(rk.tez_accounts()).unwrap(),
             0_u64.into(),
             "Gateway balance should be 0 after forwarding"
         );
@@ -11833,13 +11861,13 @@ mod tests {
     fn gas_tracking_with_internal_operations() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 100_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 100_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         // Chapo contract: emits internal transfers to each address in param
         let chapo = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &chapo,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -11849,7 +11877,7 @@ mod tests {
         // OK target: accepts unit, does nothing
         let ok_target = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &ok_target,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -11859,7 +11887,7 @@ mod tests {
         // Fail target: always FAILWITHs
         let fail_target = ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &fail_target,
             FAILING_SCRIPT,
             &Micheline::from(()),
@@ -11887,7 +11915,7 @@ mod tests {
          -> Vec<ProcessedOperation> {
             let counter = context::implicit_from_public_key_hash(&src.pkh)
                 .unwrap()
-                .counter(rk.host())
+                .counter(rk.tez_accounts())
                 .unwrap()
                 .0
                 .to_u64()
@@ -11904,7 +11932,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("should not fail with a kernel error")
         };
@@ -12119,12 +12147,12 @@ mod tests {
 
         // Sender: an implicit account (tz1).
         let src = bootstrap1();
-        let sender_account = init_account(rk.host_mut(), &src.pkh, 100_000);
+        let sender_account = init_account(rk.tez_accounts_mut(), &src.pkh, 100_000);
 
         // Destination: a KT1 contract with `PUSH string; FAILWITH`.
         let dest_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest_kt1,
             &push_failwith_script(n),
             &Micheline::from(()),
@@ -12341,13 +12369,13 @@ mod tests {
 
         // Sender: implicit account.
         let src = bootstrap1();
-        let sender_account = init_account(rk.host_mut(), &src.pkh, 100_000);
+        let sender_account = init_account(rk.tez_accounts_mut(), &src.pkh, 100_000);
 
         // Outer contract: issues TRANSFER_TOKENS to a list of addresses.
         // Balance 100 mutez so it can forward 10 mutez per internal op.
         let outer_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &outer_kt1,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -12357,7 +12385,7 @@ mod tests {
         // Inner contract: FAILWITHs with `n` bytes.
         let inner_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &inner_kt1,
             &push_failwith_script(n),
             &Micheline::from(()),
@@ -12634,9 +12662,9 @@ mod tests {
         let src = bootstrap1();
         let dst = bootstrap2();
 
-        let source = init_account(rk.host_mut(), &src.pkh, initial_src_balance);
-        reveal_account(rk.host_mut(), &src);
-        let destination = init_account(rk.host_mut(), &dst.pkh, 50);
+        let source = init_account(rk.tez_accounts_mut(), &src.pkh, initial_src_balance);
+        reveal_account(rk.tez_accounts_mut(), &src);
+        let destination = init_account(rk.tez_accounts_mut(), &dst.pkh, 50);
 
         let operation = make_transfer_operation(
             fee,
@@ -12665,7 +12693,7 @@ mod tests {
             None,
             refund_config,
             &test_safe_roots(),
-            &[],
+            test_live_roots(),
         )
         .expect("validate_and_apply_operation should succeed");
 
@@ -12712,12 +12740,12 @@ mod tests {
 
         // Verify final balances.
         assert_eq!(
-            ctx.source.balance(ctx.rk.host()).unwrap(),
+            ctx.source.balance(ctx.rk.tez_accounts()).unwrap(),
             (initial_balance - fee + expected_refund - amount).into(),
             "Source balance should reflect fee, refund, and transfer"
         );
         assert_eq!(
-            ctx.destination.balance(ctx.rk.host()).unwrap(),
+            ctx.destination.balance(ctx.rk.tez_accounts()).unwrap(),
             (50 + amount).into(),
             "Destination balance should increase by transfer amount"
         );
@@ -12740,7 +12768,7 @@ mod tests {
 
         // Source balance = initial - fee - amount (no refund).
         assert_eq!(
-            ctx.source.balance(ctx.rk.host()).unwrap(),
+            ctx.source.balance(ctx.rk.tez_accounts()).unwrap(),
             (100 - fee - amount).into(),
         );
     }
@@ -12759,7 +12787,7 @@ mod tests {
 
         // Source balance = initial - fee - amount.
         assert_eq!(
-            ctx.source.balance(ctx.rk.host()).unwrap(),
+            ctx.source.balance(ctx.rk.tez_accounts()).unwrap(),
             (2000 - fee - amount).into(),
         );
     }
@@ -12817,13 +12845,13 @@ mod tests {
 
         // Source paid fees but got refund; transfer was reverted so amount not deducted.
         assert_eq!(
-            ctx.source.balance(ctx.rk.host()).unwrap(),
+            ctx.source.balance(ctx.rk.tez_accounts()).unwrap(),
             (initial_balance - fee + expected_refund).into(),
             "Source should pay fee minus refund, transfer amount reverted"
         );
         // Destination unchanged: transfer was reverted.
         assert_eq!(
-            ctx.destination.balance(ctx.rk.host()).unwrap(),
+            ctx.destination.balance(ctx.rk.tez_accounts()).unwrap(),
             50_u64.into(),
             "Destination should be unchanged after failed transfer"
         );
@@ -12842,12 +12870,12 @@ mod tests {
         // Real networks seed the registry at activation; do the same here.
         crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
         let account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
@@ -12892,7 +12920,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("first indexing operation should apply"),
         );
@@ -12904,7 +12932,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(
-            account.storage(rk.host()).unwrap(),
+            account.storage(rk.tez_accounts()).unwrap(),
             first_storage,
             "contract storage must record the registered address index"
         );
@@ -12961,7 +12989,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("second idempotent indexing operation should apply"),
         );
@@ -13041,12 +13069,12 @@ mod tests {
         // Real networks seed the registry at activation; do the same here.
         crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &child,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
@@ -13054,7 +13082,7 @@ mod tests {
         );
         let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent,
             INDEX_THEN_CALL_CHILD_SCRIPT,
             &Micheline::from(999i128),
@@ -13091,7 +13119,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("parent operation should apply"),
         );
@@ -13176,12 +13204,12 @@ mod tests {
         // Real networks seed the registry at activation; do the same here.
         crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &child,
             r#"
                 parameter address;
@@ -13198,7 +13226,7 @@ mod tests {
         );
         let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent,
             INDEX_THEN_CALL_CHILD_SCRIPT,
             &Micheline::from(999i128),
@@ -13235,7 +13263,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("operation should produce backtracked receipts"),
         );
@@ -13317,14 +13345,14 @@ mod tests {
         // Real networks seed the registry at activation; do the same here.
         crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
         let parser = mir::parser::Parser::new();
         let empty_list = parser.parse("{}").unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             r#"
                 parameter (list address);
@@ -13370,7 +13398,7 @@ mod tests {
                     None,
                     None,
                     &test_safe_roots(),
-                    &[],
+                    test_live_roots(),
                 )
                 .expect("indexing operation should apply"),
             )
@@ -13441,12 +13469,12 @@ mod tests {
         // Real networks seed the registry at activation; do the same here.
         crate::mir_ctx::init_address_registry(rk.tez_accounts_mut()).unwrap();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 1_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
@@ -13483,7 +13511,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("sr1 indexing operation should apply"),
         );
@@ -13543,8 +13571,8 @@ mod tests {
     fn test_origination_bills_initial_big_map() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 10_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 10_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let parser = mir::parser::Parser::new();
         let code = parser
@@ -13584,7 +13612,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );
@@ -13601,8 +13629,8 @@ mod tests {
 
         let mut rk2 = RuntimeKeyspaces::default();
         let src2 = bootstrap2();
-        init_account(rk2.host_mut(), &src2.pkh, 10_000_000);
-        reveal_account(rk2.host_mut(), &src2);
+        init_account(rk2.tez_accounts_mut(), &src2.pkh, 10_000_000);
+        reveal_account(rk2.tez_accounts_mut(), &src2);
 
         let operation2 = make_origination_operation(
             15,
@@ -13628,7 +13656,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("baseline origination must not fail"),
         );
@@ -13652,8 +13680,8 @@ mod tests {
     fn test_origination_anti_contamination() {
         let mut rk = RuntimeKeyspaces::default();
         let src = bootstrap1();
-        init_account(rk.host_mut(), &src.pkh, 20_000_000);
-        reveal_account(rk.host_mut(), &src);
+        init_account(rk.tez_accounts_mut(), &src.pkh, 20_000_000);
+        reveal_account(rk.tez_accounts_mut(), &src);
 
         let parser = mir::parser::Parser::new();
         let code = parser
@@ -13712,7 +13740,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
-                &[],
+                test_live_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );
@@ -13741,7 +13769,7 @@ mod tests {
     fn burn_pass_internal_overshoot_returns_quota_exceeded() {
         let mut rk = RuntimeKeyspaces::default();
         let pkh = PublicKeyHash::from_b58check(PAYER_PKH).unwrap();
-        let payer = init_account(rk.host_mut(), &pkh, 10_000_000);
+        let payer = init_account(rk.tez_accounts_mut(), &pkh, 10_000_000);
         let internal = InternalOperationSum::Transfer(InternalContentWithMetadata {
             sender: payer.contract(),
             nonce: 0,
@@ -13761,8 +13789,8 @@ mod tests {
                 ..Default::default()
             }));
         let mut storage_limit_remaining = num_bigint::BigUint::from(8_u64);
-        let (internals, outcome) = burn_pass::<_, TransferContent, _>(
-            rk.host_mut(),
+        let (internals, outcome) = burn_pass::<TransferContent, _>(
+            rk.tez_accounts_mut(),
             &payer,
             &mut storage_limit_remaining,
             &mut content,
@@ -13795,7 +13823,7 @@ mod tests {
     fn burn_pass_two_internals_share_budget_with_rollback() {
         let mut rk = RuntimeKeyspaces::default();
         let pkh = PublicKeyHash::from_b58check(PAYER_PKH).unwrap();
-        let payer = init_account(rk.host_mut(), &pkh, 10_000_000);
+        let payer = init_account(rk.tez_accounts_mut(), &pkh, 10_000_000);
         let make_internal = || {
             TaggedInternalOp::own(
                 InternalOperationSum::Transfer(InternalContentWithMetadata {
@@ -13824,8 +13852,8 @@ mod tests {
         // and internal 1 needs 257.
         let mut storage_limit_remaining =
             num_bigint::BigUint::from(2 * ORIGINATION_SIZE - 1);
-        let (internals, outcome) = burn_pass::<_, TransferContent, _>(
-            rk.host_mut(),
+        let (internals, outcome) = burn_pass::<TransferContent, _>(
+            rk.tez_accounts_mut(),
             &payer,
             &mut storage_limit_remaining,
             &mut content,
@@ -13863,7 +13891,7 @@ mod tests {
     fn burn_pass_skips_crac_tagged_entries() {
         let mut rk = RuntimeKeyspaces::default();
         let pkh = PublicKeyHash::from_b58check(PAYER_PKH).unwrap();
-        let payer = init_account(rk.host_mut(), &pkh, 100_000);
+        let payer = init_account(rk.tez_accounts_mut(), &pkh, 100_000);
 
         let own_op = InternalOperationSum::Transfer(InternalContentWithMetadata {
             sender: payer.contract(),
@@ -13905,8 +13933,8 @@ mod tests {
         // the Own internal alone. A buggy burn that also charged the
         // Crac internal (7 bytes) would overshoot and return an error.
         let mut storage_limit_remaining = num_bigint::BigUint::from(4_u64);
-        let (internals, outcome) = burn_pass::<_, TransferContent, _>(
-            rk.host_mut(),
+        let (internals, outcome) = burn_pass::<TransferContent, _>(
+            rk.tez_accounts_mut(),
             &payer,
             &mut storage_limit_remaining,
             &mut content,
@@ -13918,7 +13946,7 @@ mod tests {
         // pair, charging 4 × COST_PER_BYTES against the payer's balance.
         let own_burn = 4 * COST_PER_BYTES;
         assert_eq!(
-            payer.balance(rk.host()).unwrap(),
+            payer.balance(rk.tez_accounts()).unwrap(),
             (100_000 - own_burn).into()
         );
 

@@ -697,7 +697,7 @@ where
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_rk.host_mut().host,
+                    safe_rk.tez_accounts_mut(),
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -1280,7 +1280,7 @@ mod tests {
         // Tezlink context is not empty and can thus be backed up
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeed");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1295,7 +1295,7 @@ mod tests {
             nonce: 0,
             pub_key: None,
         };
-        set_tezos_account_info(rk.host_mut(), &bootstrap.pkh, account_info)
+        set_tezos_account_info(rk.tez_accounts_mut(), &bootstrap.pkh, account_info)
             .expect("Should have set account info");
 
         // Create a Tezos reveal operation wrapped as TezosDelayed for EVM chain
@@ -1342,7 +1342,7 @@ mod tests {
         // Tezlink context is not empty and can thus be backed up
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeed");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1355,7 +1355,7 @@ mod tests {
             nonce: 0,
             pub_key: None,
         };
-        set_tezos_account_info(rk.host_mut(), &bootstrap.pkh, account_info)
+        set_tezos_account_info(rk.tez_accounts_mut(), &bootstrap.pkh, account_info)
             .expect("Should have set account info");
 
         // Block 0: reveal operation
@@ -1484,7 +1484,7 @@ mod tests {
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1497,7 +1497,7 @@ mod tests {
         // Seed bootstrap1 in the TezosX storage with a small balance and no
         // revealed public key.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &pkh,
             TezosAccountInfo {
                 balance: U256::from(10000),
@@ -1508,7 +1508,7 @@ mod tests {
         .expect("Should have set bootstrap1 account info");
 
         // Before the reveal, the manager is not revealed.
-        let info_before = get_tezos_account_info(rk.host(), &pkh)
+        let info_before = get_tezos_account_info(rk.tez_accounts(), &pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(
@@ -1530,7 +1530,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // After the reveal, the manager is the bootstrap's public key.
-        let info_after = get_tezos_account_info(rk.host(), &pkh)
+        let info_after = get_tezos_account_info(rk.tez_accounts(), &pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should still be allocated");
         assert_eq!(
@@ -1570,7 +1570,7 @@ mod tests {
         // (bootstrap2's TezosX balance is established below.)
         context::implicit_from_public_key_hash(&dst_pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         // Seed bootstrap1 with enough mutez to cover both fees and the
@@ -1579,7 +1579,7 @@ mod tests {
         // bootstrap1 pays 1000 (reveal fee) + 1000 (transfer fee) + 35 (transfer).
         let initial_balance = 10000_u64;
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(initial_balance),
@@ -1591,7 +1591,7 @@ mod tests {
 
         // bootstrap2 starts with a zero balance.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &dst_pkh,
             TezosAccountInfo {
                 balance: U256::zero(),
@@ -1602,7 +1602,7 @@ mod tests {
         .expect("Should have set bootstrap2 account info");
 
         // bootstrap1 is not revealed yet.
-        let info_before = get_tezos_account_info(rk.host(), &src_pkh)
+        let info_before = get_tezos_account_info(rk.tez_accounts(), &src_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(info_before.pub_key, None);
@@ -1639,7 +1639,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // bootstrap1 should be revealed.
-        let src_info = get_tezos_account_info(rk.host(), &src_pkh)
+        let src_info = get_tezos_account_info(rk.tez_accounts(), &src_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(
@@ -1658,7 +1658,7 @@ mod tests {
         );
 
         // bootstrap2 received exactly the transferred amount.
-        let dst_info = get_tezos_account_info(rk.host(), &dst_pkh)
+        let dst_info = get_tezos_account_info(rk.tez_accounts(), &dst_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap2 should be allocated");
         assert_eq!(
@@ -1693,12 +1693,12 @@ mod tests {
 
         context::implicit_from_public_key_hash(&dst_pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let initial_balance = 10000_u64;
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(initial_balance),
@@ -1708,7 +1708,7 @@ mod tests {
         )
         .expect("Should have set bootstrap1 account info");
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &dst_pkh,
             TezosAccountInfo {
                 balance: U256::zero(),
@@ -1753,7 +1753,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // The foreign-branch transfer was force-included and applied.
-        let dst_info = get_tezos_account_info(rk.host(), &dst_pkh)
+        let dst_info = get_tezos_account_info(rk.tez_accounts(), &dst_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap2 should be allocated");
         assert_eq!(
@@ -1786,7 +1786,7 @@ mod tests {
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1820,7 +1820,7 @@ mod tests {
         // Seed bootstrap1 with mutez and a revealed manager so it can
         // originate and call without a separate reveal operation.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(500_000u64),
@@ -1892,7 +1892,7 @@ mod tests {
 
         let stored = context::originated_from_contract(&generated_contract)
             .expect("originated account interface should be correct")
-            .storage(rk.host())
+            .storage(rk.tez_accounts())
             .expect("contract storage should be readable");
 
         assert_eq!(
@@ -1944,7 +1944,7 @@ mod tests {
             // accounts root succeeds.
             context::implicit_from_public_key_hash(&bootstrap2().pkh)
                 .unwrap()
-                .allocate(rk.host_mut())
+                .allocate(rk.tez_accounts_mut())
                 .unwrap();
 
             let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1952,7 +1952,7 @@ mod tests {
 
             let bootstrap = bootstrap1();
             set_tezos_account_info(
-                rk.host_mut(),
+                rk.tez_accounts_mut(),
                 &bootstrap.pkh,
                 TezosAccountInfo {
                     balance: U256::from(500_000u64),
@@ -2562,7 +2562,7 @@ mod tests {
         // mirroring `test_tezblock_stored_after_tezos_operation`.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -2577,7 +2577,7 @@ mod tests {
         // cover fees for both ops.
         let bootstrap = bootstrap1();
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &bootstrap.pkh,
             TezosAccountInfo {
                 balance: U256::from(1_000_000),

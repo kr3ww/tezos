@@ -33,7 +33,7 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_execution::account_storage::TezosAccount;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation::{
     ManagerOperation, ManagerOperationContent, Parameters, TransferContent,
@@ -538,35 +538,36 @@ where
 
             let depositor = Contract::Implicit(source.clone());
 
-            let (result, internal_operation_results) =
-                match TezosRuntime::add_balance(rk.host_mut(), pkh, U256::from(amount)) {
-                    Ok(()) => {
-                        let event = build_deposit_event(
-                            depositor.clone(),
-                            deposit.inbox_level,
-                            deposit.inbox_msg_id,
-                        )?;
-                        let success = TransferSuccess {
-                            balance_updates: BalanceUpdate::transfer(
-                                depositor, receiver, amount,
-                            ),
-                            ..TransferSuccess::default()
-                        };
-                        (
-                            ContentResult::Applied(TransferTarget::ToContract(success)),
-                            vec![event],
-                        )
-                    }
-                    Err(err) => {
-                        log!(Info, "Deposit failed because of {err}");
-                        (
-                            ContentResult::Failed(ApplyOperationErrors {
-                                errors: vec![],
-                            }),
-                            vec![],
-                        )
-                    }
-                };
+            let (result, internal_operation_results) = match TezosRuntime::add_balance(
+                rk.tez_accounts_mut(),
+                pkh,
+                U256::from(amount),
+            ) {
+                Ok(()) => {
+                    let event = build_deposit_event(
+                        depositor.clone(),
+                        deposit.inbox_level,
+                        deposit.inbox_msg_id,
+                    )?;
+                    let success = TransferSuccess {
+                        balance_updates: BalanceUpdate::transfer(
+                            depositor, receiver, amount,
+                        ),
+                        ..TransferSuccess::default()
+                    };
+                    (
+                        ContentResult::Applied(TransferTarget::ToContract(success)),
+                        vec![event],
+                    )
+                }
+                Err(err) => {
+                    log!(Info, "Deposit failed because of {err}");
+                    (
+                        ContentResult::Failed(ApplyOperationErrors { errors: vec![] }),
+                        vec![],
+                    )
+                }
+            };
 
             let applied_operation = AppliedOperation {
                 hash: transaction_hash.into(),
@@ -611,22 +612,19 @@ where
 
 pub const TEZLINK_DEPOSITOR: [u8; 22] = [0u8; 22];
 
-fn tezlink_deposit<Host>(
-    host: &mut Host,
+fn tezlink_deposit(
+    tez_accounts: &mut impl KeySpace,
     amount: u64,
     receiver: Contract,
-) -> Result<TransferSuccess, TransferError>
-where
-    Host: StorageV1,
-{
+) -> Result<TransferSuccess, TransferError> {
     let to_account = tezos_execution::context::implicit_from_contract(&receiver)
         .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
 
     let _was_allocated = to_account
-        .allocate(host)
+        .allocate(tez_accounts)
         .map_err(|_| TransferError::FailedToAllocateDestination)?;
 
-    match to_account.add_balance(host, amount) {
+    match to_account.add_balance(tez_accounts, amount) {
         Ok(()) => {
             let mut success = TransferSuccess::default();
             let depositor = Contract::nom_read_exact(&TEZLINK_DEPOSITOR).unwrap();
@@ -643,13 +641,10 @@ where
 
 type TezlinkOutcome = (ContentResult<TransferContent>, TransferContent);
 
-pub fn execute_tezlink_deposit<Host>(
-    host: &mut Host,
+pub fn execute_tezlink_deposit(
+    tez_accounts: &mut impl KeySpace,
     deposit: &Deposit,
-) -> Result<DepositResult<TezlinkOutcome>, BridgeError>
-where
-    Host: StorageV1,
-{
+) -> Result<DepositResult<TezlinkOutcome>, BridgeError> {
     // Deposits only resolve implicit accounts (whose path is derived from the
     // pkh), so the Tezos accounts root is not consulted here.
     // We should be able to obtain an account for arbitrary H160 address
@@ -665,7 +660,7 @@ where
         parameters: Parameters::default(),
     };
 
-    let result = match tezlink_deposit(host, amount, receiver) {
+    let result = match tezlink_deposit(tez_accounts, amount, receiver) {
         Ok(success) => ContentResult::Applied(TransferTarget::ToContract(success)),
         Err(err) => ContentResult::Failed(ApplyOperationErrors {
             errors: vec![err.into()],

@@ -23,6 +23,7 @@ use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, InternalOperationSum, TransferError,
@@ -41,7 +42,7 @@ use tezosx_journal::TezosXJournal;
 use crate::account_storage::TezosAccount;
 use crate::mir_ctx::{
     HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasDelegatedStorageCost,
-    HasHost, HasOperationGas, HasOriginLookup, HasSourcePublicKey,
+    HasHost, HasOperationGas, HasOriginLookup, HasSourcePublicKey, HasTezAccounts,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -87,7 +88,7 @@ impl From<TransferError> for CracError {
             // OriginatedToImplicit / TcError / TryFromBigIntError) — none
             // of these are recoverable user input. A non-existent
             // originated destination is caught upstream by the
-            // `dest_account.exists(host)` guard in `transfer` and
+            // `dest_account.exists(tez_accounts)` guard in `transfer` and
             // surfaces as the user-level TransferError::ContractDoesNotExist
             // instead, so FailedToFetchContractCode here can only fire
             // from genuine kernel-internal causes.
@@ -214,7 +215,8 @@ pub(crate) fn execute_enshrined_contract<'a, Host, KS>(
               + HasOriginLookup
               + HasCrossRuntime<Host, KS>
               + HasCracChainDepth
-              + HasDelegatedStorageCost),
+              + HasDelegatedStorageCost
+              + HasTezAccounts<KS>),
 ) -> Result<Vec<OperationInfo<'a>>, CracError>
 where
     Host: KeyspaceHost<KS>,
@@ -1016,7 +1018,8 @@ fn inject_context_headers<'a, Host, KS>(
               + HasOriginLookup
               + HasCrossRuntime<Host, KS>
               + HasCracChainDepth
-              + HasDelegatedStorageCost),
+              + HasDelegatedStorageCost
+              + HasTezAccounts<KS>),
 ) -> Result<http::Request<Vec<u8>>, TransferError>
 where
     Host: KeyspaceHost<KS>,
@@ -1347,7 +1350,8 @@ fn dispatch_crac_call<'a, Host, KS>(
               + HasOriginLookup
               + HasCrossRuntime<Host, KS>
               + HasCracChainDepth
-              + HasDelegatedStorageCost),
+              + HasDelegatedStorageCost
+              + HasTezAccounts<KS>),
     request: http::Request<Vec<u8>>,
 ) -> Result<Vec<u8>, CracError>
 where
@@ -1392,18 +1396,16 @@ where
     // when the balance is already zero — no state change will occur.
     let account = ctx.contract_account().clone();
     let current = {
-        let host = ctx.host();
         account
-            .balance(host)
+            .balance(ctx.tez_accounts())
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
     };
     if !current.0.is_zero() {
         ctx.operation_gas()
             .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
             .map_err(TransferError::OutOfGas)?;
-        let host = ctx.host();
         account
-            .set_balance(host, &0u64.into())
+            .set_balance(ctx.tez_accounts(), &0u64.into())
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     }
     Ok(response_body)
@@ -1829,23 +1831,23 @@ pub fn dispatch_staticcall_evm_get<'a, Host, KS, R>(
 ) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
 where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
+    KS: SafeKeyspace,
 {
     // Minimal `HasOriginLookup` adapter for the read-only alias
     // resolution path: needs only an immutable host, no operation gas / no
     // source public key. Defined locally so the helper has no extra
     // preconditions on its callers.
-    struct ViewOriginLookup<'a, H> {
-        host: &'a H,
+    struct ViewOriginLookup<'a, KS> {
+        tez_accounts: &'a KS,
     }
-    impl<H: StorageV1> HasOriginLookup for ViewOriginLookup<'_, H> {
+    impl<KS: KeySpace> HasOriginLookup for ViewOriginLookup<'_, KS> {
         fn read_origin_for_address(
             &self,
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(self.host, address)
+            crate::context::read_origin_for_address(self.tez_accounts, address)
         }
     }
 
@@ -1861,7 +1863,9 @@ where
     // reads (`ALIAS_LOOKUP_COST`); the read-only path skips only the
     // alias *generation* (write) cost. The target is always Ethereum here,
     // so the read always happens (no Tezos short-circuit to skip).
-    let lookup = ViewOriginLookup { host: rk.host() };
+    let lookup = ViewOriginLookup {
+        tez_accounts: rk.tez_accounts(),
+    };
     operation_gas
         .cast_and_consume_milligas(ALIAS_LOOKUP_COST)
         .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
@@ -2140,7 +2144,9 @@ pub(crate) mod tests {
     use num_bigint::BigInt;
     use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::{MockKeySpace, MockRuntimeKeyspaces};
+    use tezos_evm_runtime::runtime_keyspaces::{
+        MockKeySpace, MockRuntimeKeyspaces, RuntimeKeyspaces,
+    };
     use tezos_tezlink::operation_result::{ContentResult, InternalOperationSum};
     use tezosx_interfaces::{Origin, RuntimeId};
     use tezosx_journal::{DispatchSlotError, OriginalSource, TezosXJournal};
@@ -3509,7 +3515,8 @@ pub(crate) mod tests {
     /// The originator is taken straight from the journal, so NO durable
     /// origin record is consulted: the result is correct even when the
     /// originator's Michelson alias was never materialized (the empty
-    /// `MockKernelHost` here has no records). The test pins that the source
+    /// `tezos_evm_runtime::runtime::MockKernelHost` here has no records).
+    /// The test pins that the source
     /// is the captured originator's EVM alias verbatim — not the sender,
     /// and not an alias re-derived from a Michelson alias. Only the sender
     /// costs a durable read; the journal-sourced originator is free.
@@ -5767,6 +5774,7 @@ pub(crate) mod tests {
     fn make_marker_event(tag: &str, null_sender: bool) -> InternalOperationSum {
         use mir::ast::annotations::NO_ANNS;
         use mir::lexer;
+
         use tezos_protocol::contract::Contract;
         use tezos_smart_rollup::types::PublicKeyHash;
         use tezos_tezlink::operation_result::{

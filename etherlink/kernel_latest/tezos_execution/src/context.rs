@@ -6,16 +6,13 @@
 
 //! Account addressing, construction, and origin classification helpers.
 
-use crate::account_storage::{
-    path_to_tezos_account, TezosAccount, TezosImplicitAccount, TezosOriginatedAccount,
-};
+use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
 use mir::ast::{big_map::BigMapId, AddressHash};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
-use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
-use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{Key, KeyError};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
+use tezos_smart_rollup_keyspace::{Key, KeyError, KeySpace};
 use tezosx_interfaces::Origin;
 
 /// Root of the Michelson account state.
@@ -31,11 +28,11 @@ pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_account
 pub fn implicit_from_public_key_hash(
     pkh: &PublicKeyHash,
 ) -> Result<TezosImplicitAccount, tezos_storage::error::Error> {
-    let path = path_to_tezos_account(pkh)
-        .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
+    let key = crate::account_storage::key_to_tezos_account(pkh)
+        .map_err(|e| tezos_storage::error::Error::TcError(e.to_string()))?;
     Ok(TezosImplicitAccount {
-        path,
         pkh: pkh.clone(),
+        key,
     })
 }
 
@@ -54,12 +51,10 @@ pub fn implicit_from_contract(
 pub fn originated_from_kt1(
     kt1: &ContractKt1Hash,
 ) -> Result<TezosOriginatedAccount, tezos_storage::error::Error> {
-    let index = contracts::index()?;
-    let contract = Contract::Originated(kt1.clone());
-    let path = concat(&index, &contracts::account_path(&contract)?)?;
+    let key = contracts::account_key(&Contract::Originated(kt1.clone()))?;
     Ok(TezosOriginatedAccount {
-        path,
         kt1: kt1.clone(),
+        key,
     })
 }
 
@@ -76,7 +71,7 @@ pub fn originated_from_contract(
 
 /// Read the origin classification (native / alias) for the given address.
 pub fn read_origin_for_address(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
 ) -> Result<Option<Origin>, tezos_storage::error::Error> {
     match address {
@@ -87,7 +82,7 @@ pub fn read_origin_for_address(
         AddressHash::Implicit(_) => Ok(Some(Origin::Native)),
         AddressHash::Kt1(kt1) => {
             let originated = originated_from_kt1(kt1)?;
-            originated.origin(host)
+            originated.origin(tez_accounts)
         }
         AddressHash::Sr1(_) => Ok(None),
     }
@@ -100,18 +95,17 @@ pub mod contracts {
 
     const ROOT: RefPath = RefPath::assert_from(b"/contracts");
 
-    const INDEX: RefPath = RefPath::assert_from(b"/index");
-
     const GLOBAL_COUNTER: RefPath = RefPath::assert_from(b"/global_counter");
 
-    const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
+    const BALANCE: Key = Key::from_static(b"/balance");
+
+    /// The contract index, as a key of the accounts keyspace. Spelled out
+    /// rather than composed from [ROOT] and [INDEX]: see
+    /// `contracts_index_key_matches_the_path_builders`.
+    const INDEX_KEY: Key = Key::from_static(b"/contracts/index");
 
     pub fn root() -> Result<OwnedPath, PathError> {
         concat(&TEZOS_ACCOUNTS_ROOT, &ROOT)
-    }
-
-    pub fn index() -> Result<OwnedPath, PathError> {
-        concat(&root()?, &INDEX)
     }
 
     pub fn global_counter() -> Result<OwnedPath, PathError> {
@@ -133,13 +127,17 @@ pub mod contracts {
         Ok(OwnedPath::try_from(path_string)?)
     }
 
-    /// Path of an originated account's mutez balance. (Implicit accounts keep
-    /// their balance in the RLP `/info` record, so only originated accounts
-    /// use this path.)
-    pub fn balance_path(
+    /// Key of a contract's subtree in the accounts keyspace.
+    pub fn account_key(contract: &Contract) -> Result<Key, tezos_storage::error::Error> {
+        Ok(INDEX_KEY.concat(account_path(contract)?.as_bytes())?)
+    }
+
+    /// Key of an originated account's mutez balance. (Implicit accounts keep
+    /// their balance in the RLP `/info` record.)
+    pub fn balance_key(
         account: &TezosOriginatedAccount,
-    ) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &BALANCE_PATH)
+    ) -> Result<Key, tezos_storage::error::Error> {
+        Ok(account.key.concat(&BALANCE)?)
     }
 }
 
@@ -223,49 +221,62 @@ pub mod address_registry {
 pub mod code {
     use super::*;
 
-    const CODE_PATH: RefPath = RefPath::assert_from(b"/data/code");
+    const CODE: Key = Key::from_static(b"/data/code");
 
-    const STORAGE_PATH: RefPath = RefPath::assert_from(b"/data/storage");
+    const STORAGE: Key = Key::from_static(b"/data/storage");
 
-    /// Classification record (`Origin`) of an originated account, read here to
-    /// resolve a code-less alias to the shared implementation. This is the
-    /// canonical `/origin` segment: the `TezosOriginatedAccount::origin` /
-    /// `set_origin` methods build on it, so the reader and the writer of the
-    /// record share a single source of truth.
-    pub const ORIGIN_PATH: RefPath = RefPath::assert_from(b"/origin");
+    /// Classification record (`Origin`) of an originated account, read to
+    /// resolve a code-less alias to the shared implementation. [origin_key] is
+    /// the only way to reach it, so its reader and its writer share one
+    /// spelling.
+    const ORIGIN: Key = Key::from_static(b"/origin");
 
     /// Aggregated storage-accounting record: holds [code_size],
     /// [storage_size], [used_bytes] and [paid_bytes] in a single value, so
     /// they can be read and written with one host call. The code and storage
     /// *blobs* (`/data/code`, `/data/storage`) stay separate.
-    const INFO_PATH: RefPath = RefPath::assert_from(b"/info");
+    const INFO: Key = Key::from_static(b"/info");
 
-    pub fn info_path(account: &TezosOriginatedAccount) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &INFO_PATH)
-    }
-
-    pub fn code_path(account: &TezosOriginatedAccount) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &CODE_PATH)
-    }
-
-    pub fn storage_path(
+    /// Key of `segment` under an originated account, relative to the accounts
+    /// keyspace.
+    fn segment_key(
         account: &TezosOriginatedAccount,
-    ) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &STORAGE_PATH)
+        segment: &Key,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        Ok(account.key.concat(segment)?)
     }
 
-    pub fn origin_path(account: &TezosOriginatedAccount) -> Result<OwnedPath, PathError> {
-        concat(account.path(), &ORIGIN_PATH)
+    pub fn info_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &INFO)
+    }
+
+    pub fn code_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &CODE)
+    }
+
+    pub fn storage_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &STORAGE)
+    }
+
+    pub fn origin_key(
+        account: &TezosOriginatedAccount,
+    ) -> Result<Key, tezos_storage::error::Error> {
+        segment_key(account, &ORIGIN)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mir::ast::ByteReprTrait;
+    use mir::ast::{BinWriter, ByteReprTrait};
     use tezos_crypto_rs::blake2b;
-    use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_smart_rollup_host::path::Path;
+    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 
     /// The durable path a key of the accounts keyspace resolves to: the
     /// keyspace prepends its own name to every key it is handed.
@@ -293,6 +304,40 @@ mod tests {
         );
     }
 
+    /// Same guarantee for the Michelson account state.
+    #[test]
+    fn account_keys_keep_their_durable_paths() {
+        let contract =
+            Contract::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT").unwrap();
+        let account = originated_from_kt1(match &contract {
+            Contract::Originated(kt1) => kt1,
+            _ => unreachable!("KT1 parses as originated"),
+        })
+        .unwrap();
+        let index = format!(
+            "/tez/tez_accounts/contracts/index/{}",
+            hex::encode({
+                let mut bytes = Vec::new();
+                contract.bin_write(&mut bytes).unwrap();
+                bytes
+            })
+        );
+
+        assert_eq!(
+            durable(&contracts::account_key(&contract).unwrap()),
+            index.clone().into_bytes()
+        );
+        for (key, segment) in [
+            (contracts::balance_key(&account).unwrap(), "/balance"),
+            (code::info_key(&account).unwrap(), "/info"),
+            (code::code_key(&account).unwrap(), "/data/code"),
+            (code::storage_key(&account).unwrap(), "/data/storage"),
+            (code::origin_key(&account).unwrap(), "/origin"),
+        ] {
+            assert_eq!(durable(&key), format!("{index}{segment}").into_bytes());
+        }
+    }
+
     /// [big_maps::ROOT] is spelled out so it can name a live root of the
     /// mirror, while the path builders derive the same prefix by
     /// concatenation: the two must never drift apart.
@@ -303,7 +348,7 @@ mod tests {
 
     #[test]
     fn read_origin_for_address_implicit_is_native_by_construction() {
-        let host = MockKernelHost::default();
+        let rk = RuntimeKeyspaces::default();
         let pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let address = AddressHash::Implicit(pkh);
@@ -311,27 +356,29 @@ mod tests {
         // An implicit account is Native by construction: classification needs
         // no durable read and stores no `/origin` record.
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(rk.tez_accounts(), &address).unwrap(),
             Some(Origin::Native),
         );
     }
 
     #[test]
     fn read_origin_for_address_kt1_round_trips_classification() {
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(b"kt1-test-seed"));
         let address = AddressHash::Kt1(kt1.clone());
 
         // Unrecorded: returns None.
-        assert!(read_origin_for_address(&host, &address).unwrap().is_none());
+        assert!(read_origin_for_address(rk.tez_accounts(), &address)
+            .unwrap()
+            .is_none());
 
         // Native: returns Native.
         originated_from_kt1(&kt1)
             .unwrap()
-            .set_origin(&mut host, &Origin::Native)
+            .set_origin(rk.tez_accounts_mut(), &Origin::Native)
             .unwrap();
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(rk.tez_accounts(), &address).unwrap(),
             Some(Origin::Native),
         );
     }

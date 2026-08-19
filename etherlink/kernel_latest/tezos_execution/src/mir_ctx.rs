@@ -216,7 +216,7 @@ pub fn address_from_contract(contract: Contract) -> AddressHash {
 
 impl ExecCtx {
     pub fn create(
-        host: &mut impl StorageV1,
+        tez_accounts: &mut impl KeySpace,
         sender_account: &impl TezosAccount,
         dest_account: &TezosOriginatedAccount,
         amount: &Narith,
@@ -229,17 +229,14 @@ impl ExecCtx {
         )?;
         let self_address = address_from_contract(dest_account.contract());
         let balance = dest_account
-            .balance(host)
+            .balance(tez_accounts)
             .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
         let balance = balance.0.try_into().map_err(
             |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
                 TransferError::MirAmountToNarithError(err.to_string())
             },
         )?;
-        let contract_account = TezosOriginatedAccount {
-            path: dest_account.path().clone(),
-            kt1: dest_account.kt1().clone(),
-        };
+        let contract_account = dest_account.clone();
         Ok(Self {
             sender,
             amount,
@@ -250,7 +247,7 @@ impl ExecCtx {
     }
 }
 
-impl<'a, Host: StorageV1, KS> TypecheckingCtx<'a> for TcCtx<'a, Host, KS> {
+impl<'a, Host: StorageV1, KS: KeySpace> TypecheckingCtx<'a> for TcCtx<'a, Host, KS> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         &mut self.operation_gas.remaining
     }
@@ -260,7 +257,7 @@ impl<'a, Host: StorageV1, KS> TypecheckingCtx<'a> for TcCtx<'a, Host, KS> {
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
         get_contract_entrypoint(
-            self.rk.host(),
+            self.rk.tez_accounts(),
             address,
             &mut self.operation_gas.remaining,
         )
@@ -303,7 +300,7 @@ impl<'a, Host: StorageV1, KS> TypecheckingCtx<'a> for TcCtx<'a, Host, KS> {
     }
 }
 
-impl<'a, Host: StorageV1, KS, R: Registry> TypecheckingCtx<'a>
+impl<'a, Host: StorageV1, KS: KeySpace, R: Registry> TypecheckingCtx<'a>
     for Ctx<'_, '_, Host, KS, R>
 {
     fn gas(&mut self) -> &mut mir::gas::Gas {
@@ -451,23 +448,19 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
         mir::context::LookupViewError,
     > {
         use mir::context::LookupViewError;
-        // `originated_from_kt1` only builds the contract's durable path
-        // from the index; it does not check existence. Failures here
-        // mean a path/index corruption (or some host-layer issue) and
-        // are surfaced as host errors.
         let account = crate::context::originated_from_kt1(contract)
             .map_err(|e| LookupViewError::HostError(e.to_string()))?;
         // L1 VIEW semantics push `None` when the target KT1 does not
         // exist at all (cf. `script_interpreter.ml::iview`). Probe
         // existence explicitly here — if we skipped this and went
-        // straight to `account.code(host)`, a never-originated KT1
+        // straight to `account.code(tez_accounts)`, a never-originated KT1
         // would error out on the missing `code` path and we would
         // propagate that as a hard `HostError`, breaking parity with
         // L1 for any contract doing
         //   `VIEW addr "name"; IF_NONE { ... }`
         // against a possibly-missing KT1.
         if !account
-            .exists(self.tc_ctx.rk.host())
+            .exists(self.tc_ctx.rk.tez_accounts())
             .map_err(|e| LookupViewError::HostError(e.to_string()))?
         {
             return Ok(None);
@@ -477,7 +470,7 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
         // I/O on a known contract and must surface as an error rather
         // than impersonate "view not found".
         let serialized_script = account
-            .code(self.tc_ctx.rk.host())
+            .code(self.tc_ctx.rk.tez_accounts())
             .map_err(|e| LookupViewError::HostError(e.to_string()))?;
         match serialized_script {
             Code::Code(serialized_script) => {
@@ -501,10 +494,10 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
                     code: view.code.clone(),
                 };
                 let storage = account
-                    .storage(self.tc_ctx.rk.host())
+                    .storage(self.tc_ctx.rk.tez_accounts())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance = account
-                    .balance(self.tc_ctx.rk.host())
+                    .balance(self.tc_ctx.rk.tez_accounts())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance: i64 = balance
                     .0
@@ -898,6 +891,11 @@ pub trait HasHost<Host> {
     fn host(&mut self) -> &mut Host;
 }
 
+/// Access to the accounts keyspace.
+pub trait HasTezAccounts<KS> {
+    fn tez_accounts(&mut self) -> &mut KS;
+}
+
 pub trait HasContractAccount {
     fn contract_account(&self) -> &TezosOriginatedAccount;
 }
@@ -984,14 +982,22 @@ impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasHost<Host>
     }
 }
 
-impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasOriginLookup
+impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasTezAccounts<KS>
+    for Ctx<'a, 'operation, Host, KS, R>
+{
+    fn tez_accounts(&mut self) -> &mut KS {
+        self.tc_ctx.rk.tez_accounts_mut()
+    }
+}
+
+impl<'a, 'operation, Host: StorageV1, KS: KeySpace, R: Registry> HasOriginLookup
     for Ctx<'a, 'operation, Host, KS, R>
 {
     fn read_origin_for_address(
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.tc_ctx.rk.host(), address)
+        crate::context::read_origin_for_address(self.tc_ctx.rk.tez_accounts(), address)
     }
 }
 
@@ -1026,12 +1032,14 @@ impl<'a, 'operation, Host: StorageV1, KS, R: Registry> HasCrossRuntime<Host, KS>
     }
 }
 
-impl<'operation, Host: StorageV1, KS> HasOriginLookup for TcCtx<'operation, Host, KS> {
+impl<'operation, Host: StorageV1, KS: KeySpace> HasOriginLookup
+    for TcCtx<'operation, Host, KS>
+{
     fn read_origin_for_address(
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.rk.host(), address)
+        crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
     }
 }
 
@@ -1317,7 +1325,7 @@ fn set_total_bytes(
     Ok(())
 }
 
-impl<'a, Host: StorageV1, KS> LazyStorage<'a> for TcCtx<'a, Host, KS> {
+impl<'a, Host: StorageV1, KS: KeySpace> LazyStorage<'a> for TcCtx<'a, Host, KS> {
     /// The kernel's metered implementation: this is the one that has to bite,
     /// since the end-of-execution walk runs here over an attacker-shaped value
     /// inside a 4 GiB heap and against the PVM's tick ceiling.
@@ -1553,6 +1561,8 @@ pub mod tests {
     use mir::ast::{RcTypedValue, Type};
     use rpds::RedBlackTreeMap;
 
+    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+
     fn in_memory_entries<'a>(
         entries: impl IntoIterator<Item = (TypedValue<'a>, TypedValue<'a>)>,
     ) -> RedBlackTreeMap<RcTypedValue<'a>, RcTypedValue<'a>> {
@@ -1586,7 +1596,7 @@ pub mod tests {
 
     /// Dump a single standalone big map through [dump_big_map_updates] by
     /// wrapping it in a value, then unwrap the mutated map back out.
-    fn dump_one<'a, Host: StorageV1, KS>(
+    fn dump_one<'a, Host: StorageV1, KS: KeySpace>(
         ctx: &mut TcCtx<'a, Host, KS>,
         started: &[BigMapId],
         map: BigMap<'a>,
@@ -1628,7 +1638,7 @@ pub mod tests {
         };
     }
 
-    pub fn assert_big_map_eq<'a, Host: StorageV1, KS>(
+    pub fn assert_big_map_eq<'a, Host: StorageV1, KS: KeySpace>(
         ctx: &mut TcCtx<'a, Host, KS>,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
@@ -2344,10 +2354,9 @@ pub mod tests {
     /// missing-`code` durable read as a `LookupViewError::HostError`.
     #[test]
     fn lookup_view_storage_balance_returns_none_for_unoriginated_kt1() {
-        use crate::account_storage::TezosImplicitAccount;
-        use crate::account_storage::TezosOriginatedAccount;
+        use crate::context::implicit_from_public_key_hash;
+        use crate::context::originated_from_kt1;
         use mir::ast::michelson_address::AddressHash;
-        use tezos_smart_rollup_host::path::RefPath;
 
         let mut rk = RuntimeKeyspaces::default();
         make_default_ctx!(tc_ctx, rk);
@@ -2358,10 +2367,7 @@ pub mod tests {
         let bootstrap_pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let placeholder_kt1 = ContractKt1Hash::from([0u8; 20]);
-        let source = TezosImplicitAccount {
-            path: RefPath::assert_from(b"/mock_source").into(),
-            pkh: bootstrap_pkh.clone(),
-        };
+        let source = implicit_from_public_key_hash(&bootstrap_pkh).unwrap();
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
         let now = Timestamp::from(0);
@@ -2386,10 +2392,7 @@ pub mod tests {
             amount: 0,
             self_address: AddressHash::Kt1(placeholder_kt1.clone()),
             balance: 0,
-            contract_account: TezosOriginatedAccount {
-                path: RefPath::assert_from(b"/mock_self").into(),
-                kt1: placeholder_kt1,
-            },
+            contract_account: originated_from_kt1(&placeholder_kt1).unwrap(),
         };
 
         // The test exercises `lookup_view_storage_balance` directly,
@@ -2988,12 +2991,11 @@ pub mod tests {
     /// into a hard test failure.
     #[test]
     fn enshrined_synthetic_views_dispatch_in_sync() {
-        use crate::account_storage::TezosImplicitAccount;
-        use crate::account_storage::TezosOriginatedAccount;
+        use crate::context::implicit_from_public_key_hash;
+        use crate::context::originated_from_kt1;
         use crate::enshrined_contracts::EnshrinedContracts;
         use mir::ast::michelson_address::AddressHash;
         use tezos_crypto_rs::hash::HashTrait;
-        use tezos_smart_rollup_host::path::RefPath;
 
         let mut rk = RuntimeKeyspaces::default();
         make_default_ctx!(tc_ctx, rk);
@@ -3004,10 +3006,7 @@ pub mod tests {
         let bootstrap_pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let placeholder_kt1 = ContractKt1Hash::from([0u8; 20]);
-        let source = TezosImplicitAccount {
-            path: RefPath::assert_from(b"/mock_source").into(),
-            pkh: bootstrap_pkh.clone(),
-        };
+        let source = implicit_from_public_key_hash(&bootstrap_pkh).unwrap();
         let mut counter = 0u128;
         let level = BlockNumber { block_number: 0 };
         let now = Timestamp::from(0);
@@ -3032,10 +3031,7 @@ pub mod tests {
             amount: 0,
             self_address: AddressHash::Kt1(placeholder_kt1.clone()),
             balance: 0,
-            contract_account: TezosOriginatedAccount {
-                path: RefPath::assert_from(b"/mock_self").into(),
-                kt1: placeholder_kt1,
-            },
+            contract_account: originated_from_kt1(&placeholder_kt1).unwrap(),
         };
 
         let mut journal = tezosx_journal::TezosXJournal::new(
@@ -3368,11 +3364,11 @@ pub mod tests {
 #[cfg(test)]
 pub(crate) mod mock {
     use super::*;
+    use crate::context::originated_from_kt1;
     use mir::ast::{ByteReprTrait, Entrypoint};
     use num_bigint::BigInt;
     use std::collections::HashMap;
     use tezos_crypto_rs::hash::HashTrait;
-    use tezos_smart_rollup_host::path::RefPath;
 
     /// Mock execution context for testing enshrined contracts.
     /// Implements CtxTrait and HasHost with configurable values.
@@ -3419,10 +3415,8 @@ pub(crate) mod mock {
                 operation_group_hash: OperationHash::from([0u8; 32]),
                 operation_gas: crate::gas::TezlinkOperationGas::default(),
                 operation_counter: 0,
-                contract_account: TezosOriginatedAccount {
-                    path: RefPath::assert_from(b"/mock").into(),
-                    kt1: ContractKt1Hash::from([0u8; 20]),
-                },
+                contract_account: originated_from_kt1(&ContractKt1Hash::from([0u8; 20]))
+                    .unwrap(),
                 crac_chain_depth: 0,
                 crac_origin: None,
                 delegated_storage_cost: 0,
@@ -3490,7 +3484,7 @@ pub(crate) mod mock {
         }
     }
 
-    impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> HasOriginLookup
+    impl<'h, 'j, 'r, Host: StorageV1, KS: KeySpace, R: Registry> HasOriginLookup
         for MockCtx<'h, 'j, 'r, Host, KS, R>
     {
         fn read_origin_for_address(
@@ -3498,7 +3492,7 @@ pub(crate) mod mock {
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(self.rk.host(), address)
+            crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
         }
     }
 
@@ -3507,6 +3501,14 @@ pub(crate) mod mock {
     {
         fn host(&mut self) -> &mut Host {
             self.rk.host_mut()
+        }
+    }
+
+    impl<'h, 'j, 'r, Host: StorageV1, KS, R: Registry> HasTezAccounts<KS>
+        for MockCtx<'h, 'j, 'r, Host, KS, R>
+    {
+        fn tez_accounts(&mut self) -> &mut KS {
+            self.rk.tez_accounts_mut()
         }
     }
 
