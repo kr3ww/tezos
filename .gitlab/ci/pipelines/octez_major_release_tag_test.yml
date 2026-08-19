@@ -185,6 +185,7 @@ docker:promote_to_latest:
   variables:
     CI_DOCKER_HUB: "false"
     DOCKER_VERSION: 28.5.1
+    SBOM_PRODUCTS: octez
     VULN_PREDICATE: vuln-predicate.json
   retry: 0
 

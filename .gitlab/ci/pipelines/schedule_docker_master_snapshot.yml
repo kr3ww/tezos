@@ -87,6 +87,7 @@ docker:promote_weekly:
   variables:
     CI_DOCKER_HUB: "true"
     DOCKER_VERSION: 28.5.1
+    SBOM_PRODUCTS: octez etherlink
   environment:
     name: docker-publish
     action: access

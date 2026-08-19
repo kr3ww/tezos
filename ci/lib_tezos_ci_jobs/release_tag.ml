@@ -93,6 +93,10 @@ let job_docker_promote_to_latest =
          ("DOCKER_VERSION", Docker.version);
          ( "CI_DOCKER_HUB",
            match mode with `test | `test_wait -> "false" | `real -> "true" );
+         (* The promoted tags are new tags, so they need their own dependency
+            SBOM attestation. Release pipelines ship the released executables,
+            hence the Octez crates alone. *)
+         ("SBOM_PRODUCTS", Docker.sbom_products_of_contents `released);
        ]
       @
       match mode with

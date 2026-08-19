@@ -245,7 +245,13 @@ let job_docker_promote_weekly =
     ~needs:[(Job, job_docker_merge_manifests_snapshot `experimental_with_evm)]
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
-    ~variables:[("DOCKER_VERSION", version); ("CI_DOCKER_HUB", "true")]
+    ~variables:
+      [
+        ("DOCKER_VERSION", version);
+        ("CI_DOCKER_HUB", "true");
+        (* The [weekly] tag is a new tag, so it needs its own attestation. *)
+        ("SBOM_PRODUCTS", sbom_products_of_contents `experimental_with_evm);
+      ]
     ~environment:Gitlab_ci.Types.{name = "docker-publish"; action = Some Access}
     ~script:
       [
