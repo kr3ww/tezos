@@ -29,6 +29,8 @@ use tezos_ethereum::block::BlockConstants;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+#[cfg(feature = "testing")]
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{
     AliasInfo, AliasResolution, Classification, CrossRuntimeContext, Gas, Origin,
     Registry, RuntimeId, RuntimeInterface, TezosXRuntimeError, ALIAS_LOOKUP_COST,
@@ -818,7 +820,7 @@ impl RuntimeInterface for EthereumRuntime {
     #[cfg(feature = "testing")]
     fn get_balance(
         &self,
-        _host: &mut impl StorageV1,
+        _accounts: &impl KeySpace,
         _address: &[u8],
     ) -> Result<primitive_types::U256, TezosXRuntimeError> {
         unimplemented!("Use mocks if you are in tests")

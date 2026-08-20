@@ -23,6 +23,8 @@ use primitive_types::U256;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+#[cfg(feature = "testing")]
+use tezos_smart_rollup_keyspace::KeySpace;
 
 /// Result of an alias-resolution call.
 ///
@@ -240,7 +242,7 @@ pub trait RuntimeInterface {
     #[cfg(feature = "testing")]
     fn get_balance(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &impl KeySpace,
         address: &[u8],
     ) -> Result<U256, TezosXRuntimeError>;
 }

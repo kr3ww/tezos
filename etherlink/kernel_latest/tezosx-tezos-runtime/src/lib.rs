@@ -1445,7 +1445,7 @@ impl RuntimeInterface for TezosRuntime {
     #[cfg(feature = "testing")]
     fn get_balance(
         &self,
-        _host: &mut impl StorageV1,
+        _accounts: &impl KeySpace,
         _address: &[u8],
     ) -> Result<U256, TezosXRuntimeError> {
         unimplemented!("Use mocks if you are in tests")
