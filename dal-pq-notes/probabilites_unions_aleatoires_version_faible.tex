@@ -1,0 +1,609 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+
+\newtheorem{theorem}{Théorème}
+\newtheorem{lemma}{Lemme}
+\newtheorem{corollary}{Corollaire}
+\newtheorem{remark}{Remarque}
+
+\title{Une borne sur l'existence de coalitions à faible couverture}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Cadre du problème}
+
+Soient
+
+\[
+N,n,k \in \mathbb N,
+\]
+
+et
+
+\[
+s_1,\dots,s_n \in \mathbb N
+\]
+
+tels que
+
+\[
+S:=\sum_{i=1}^n s_i \le N.
+\]
+
+Pour chaque indice $i$, on pose
+
+\[
+m_i := k s_i.
+\]
+
+On considère des ensembles aléatoires indépendants
+
+\[
+A_i \subseteq \{1,\dots,N\}
+\]
+
+tirés uniformément parmi les sous-ensembles de cardinal $m_i$.
+
+Pour tout sous-ensemble
+
+\[
+X \subseteq \{1,\dots,n\},
+\]
+
+on définit
+
+\[
+W(X)
+=
+\left|
+\bigcup_{i\in X} A_i
+\right|.
+\]
+
+Étant donné un réel $\rho \in (0,1)$ et un entier $T$, nous étudions
+
+\[
+\mathcal E_T(\rho)
+=
+\left\{
+\exists X :
+\sum_{i\in X}s_i \ge T,
+\quad
+W(X)\le \rho N
+\right\}.
+\]
+
+Autrement dit, nous cherchons la probabilité qu'il existe une coalition de poids total au moins $T$ dont l'union couvre moins d'une fraction $\rho$ de l'univers.
+
+L'objectif est de construire un seuil
+
+\[
+T=T(\rho,\lambda,\ldots)
+\]
+
+garantissant
+
+\[
+\Pr(\mathcal E_T(\rho))
+\le
+2^{-\lambda}.
+\]
+
+\section{Reformulation}
+
+Le point clef est le lemme suivant.
+
+\begin{lemma}
+L'événement $\mathcal E_T(\rho)$ est équivalent à
+
+\[
+\exists B\subseteq \{1,\dots,N\},
+\qquad
+|B|\le \rho N,
+\]
+
+tel que
+
+\[
+\sum_{i:A_i\subseteq B} s_i
+\ge T.
+\]
+\end{lemma}
+
+\begin{proof}
+
+Supposons d'abord que
+
+\[
+\exists X,
+\qquad
+\sum_{i\in X}s_i\ge T,
+\qquad
+\left|
+\bigcup_{i\in X}A_i
+\right|
+\le \rho N.
+\]
+
+Posons
+
+\[
+B=\bigcup_{i\in X}A_i.
+\]
+
+Alors
+
+\[
+|B|\le \rho N
+\]
+
+et pour tout $i\in X$,
+
+\[
+A_i\subseteq B.
+\]
+
+Ainsi
+
+\[
+\sum_{i:A_i\subseteq B}s_i
+\ge
+\sum_{i\in X}s_i
+\ge T.
+\]
+
+Réciproquement, si un tel ensemble $B$ existe, il suffit de prendre
+
+\[
+X=\{i:A_i\subseteq B\}.
+\]
+
+Alors
+
+\[
+\bigcup_{i\in X}A_i
+\subseteq B,
+\]
+
+donc
+
+\[
+\left|
+\bigcup_{i\in X}A_i
+\right|
+\le |B|
+\le \rho N.
+\]
+
+\end{proof}
+
+\section{Probabilité qu'un ensemble soit contenu dans un domaine fixé}
+
+Fixons un ensemble
+
+\[
+B\subseteq\{1,\dots,N\},
+\qquad
+|B|=r.
+\]
+
+Pour chaque $i$,
+
+\[
+\Pr(A_i\subseteq B)
+=
+\frac{\binom r{m_i}}
+     {\binom N{m_i}}.
+\]
+
+Nous noterons
+
+\[
+p_i(r)
+=
+\frac{\binom r{m_i}}
+     {\binom N{m_i}}.
+\]
+
+Une borne simple est
+
+\[
+p_i(r)
+=
+\prod_{j=0}^{m_i-1}
+\frac{r-j}{N-j}
+\le
+\left(\frac rN\right)^{m_i}.
+\]
+
+Lorsque
+
+\[
+r=\lfloor \rho N\rfloor,
+\]
+
+on obtient
+
+\[
+p_i(r)
+\le
+\rho^{m_i}
+=
+\rho^{k s_i}.
+\]
+
+\section{Variables aléatoires associées}
+
+Pour un ensemble fixé $B$, définissons
+
+\[
+Y_i(B)
+=
+s_i\,\mathbf 1_{\{A_i\subseteq B\}}.
+\]
+
+Alors
+
+\[
+\sum_i Y_i(B)
+=
+\sum_{i:A_i\subseteq B}s_i.
+\]
+
+Les variables $Y_i(B)$ sont indépendantes.
+
+Leur espérance est
+
+\[
+\mu_B
+=
+\sum_i s_i p_i(r).
+\]
+
+Leur variance vérifie
+
+\[
+\operatorname{Var}(Y_i(B))
+=
+s_i^2 p_i(r)(1-p_i(r)).
+\]
+
+Posons
+
+\[
+V_B
+=
+\sum_i s_i^2 p_i(r)(1-p_i(r)).
+\]
+
+Enfin,
+
+\[
+|Y_i(B)-\mathbb E[Y_i(B)]|
+\le s_i.
+\]
+
+Nous introduisons
+
+\[
+s_{\max}
+=
+\max_i s_i.
+\]
+
+\section{Application de l'inégalité de Bernstein}
+
+L'inégalité de Bernstein donne
+
+\[
+\Pr\!\left(
+\sum_i Y_i(B)\ge T
+\right)
+\le
+\exp\!\left(
+-
+\frac{(T-\mu_B)^2}
+     {2V_B+\frac23 s_{\max}(T-\mu_B)}
+\right).
+\]
+
+Cette borne est valable pour tout ensemble fixé $B$.
+
+\section{Union bound}
+
+Par le lemme précédent,
+
+\[
+\mathcal E_T(\rho)
+\subseteq
+\bigcup_{|B|\le \rho N}
+\left\{
+\sum_i Y_i(B)\ge T
+\right\}.
+\]
+
+Par union bound,
+
+\[
+\Pr(\mathcal E_T(\rho))
+\le
+\sum_{r=0}^{\lfloor\rho N\rfloor}
+\binom Nr
+\exp\!\left(
+-
+\frac{(T-\mu_r)^2}
+     {2V_r+\frac23 s_{\max}(T-\mu_r)}
+\right),
+\]
+
+où
+
+\[
+\mu_r
+=
+\sum_i s_i p_i(r),
+\]
+
+et
+
+\[
+V_r
+=
+\sum_i s_i^2 p_i(r)(1-p_i(r)).
+\]
+
+Comme $\mu_r$ et $V_r$ croissent avec $r$, on obtient la majoration
+
+\[
+\Pr(\mathcal E_T(\rho))
+\le
+\left(
+\sum_{r=0}^{\lfloor\rho N\rfloor}
+\binom Nr
+\right)
+\exp\!\left(
+-
+\frac{(T-\mu_\rho)^2}
+     {2V_\rho+\frac23 s_{\max}(T-\mu_\rho)}
+\right),
+\]
+
+où
+
+\[
+\mu_\rho
+=
+\sum_i s_i
+\frac{\binom{\lfloor\rho N\rfloor}{k s_i}}
+     {\binom N{k s_i}},
+\]
+
+et
+
+\[
+V_\rho
+=
+\sum_i s_i^2
+\frac{\binom{\lfloor\rho N\rfloor}{k s_i}}
+     {\binom N{k s_i}}
+\left(
+1-
+\frac{\binom{\lfloor\rho N\rfloor}{k s_i}}
+     {\binom N{k s_i}}
+\right).
+\]
+
+\section{Seuil garantissant une sécurité $2^{-\lambda}$}
+
+Définissons
+
+\[
+L_\rho
+=
+\log\!\left(
+\sum_{r=0}^{\lfloor\rho N\rfloor}
+\binom Nr
+\right)
++
+\lambda \log 2.
+\]
+
+\begin{theorem}
+
+Si
+
+\[
+T
+\ge
+\mu_\rho
++
+\sqrt{2V_\rho L_\rho}
++
+\frac23 s_{\max}L_\rho,
+\]
+
+alors
+
+\[
+\Pr(\mathcal E_T(\rho))
+\le
+2^{-\lambda}.
+\]
+
+\end{theorem}
+
+\begin{proof}
+
+Il suffit de vérifier que
+
+\[
+\frac{(T-\mu_\rho)^2}
+     {2V_\rho+\frac23 s_{\max}(T-\mu_\rho)}
+\ge
+L_\rho.
+\]
+
+Le choix proposé est la résolution standard de cette inégalité quadratique.
+
+\end{proof}
+
+\section{Version simplifiée}
+
+Comme
+
+\[
+p_i(r)\le \rho^{k s_i},
+\]
+
+nous obtenons
+
+\[
+\mu_\rho
+\le
+\sum_i s_i \rho^{k s_i},
+\]
+
+et
+
+\[
+V_\rho
+\le
+\sum_i s_i^2 \rho^{k s_i}.
+\]
+
+Par conséquent, le choix
+
+\[
+T
+=
+\sum_i s_i \rho^{k s_i}
++
+\sqrt{
+2L_\rho
+\sum_i s_i^2 \rho^{k s_i}
+}
++
+\frac23 s_{\max}L_\rho
+\]
+
+est également suffisant.
+
+\section{Approximation entropique}
+
+Pour
+
+\[
+0<\rho\le \frac12,
+\]
+
+on dispose de l'estimation classique
+
+\[
+\sum_{r=0}^{\lfloor\rho N\rfloor}
+\binom Nr
+\le
+\exp(Nh(\rho)),
+\]
+
+où
+
+\[
+h(\rho)
+=
+-\rho\log\rho
+-(1-\rho)\log(1-\rho)
+\]
+
+est l'entropie binaire.
+
+Ainsi,
+
+\[
+L_\rho
+\le
+Nh(\rho)+\lambda\log 2.
+\]
+
+\section{Borne indépendante du détail des $s_i$}
+
+Supposons seulement
+
+\[
+\sum_i s_i\le N
+\]
+
+et
+
+\[
+s_i\le b.
+\]
+
+Alors
+
+\[
+\sum_i s_i\rho^{k s_i}
+\le
+N\rho^k,
+\]
+
+et
+
+\[
+\sum_i s_i^2\rho^{k s_i}
+\le
+Nb\rho^k.
+\]
+
+On obtient le seuil uniforme
+
+\[
+T
+=
+N\rho^k
++
+\sqrt{
+2Nb\rho^k\,L_\rho
+}
++
+\frac23 bL_\rho.
+\]
+
+\section{Discussion}
+
+La structure dominante du résultat est
+
+\[
+T
+\approx
+\sum_i s_i\rho^{k s_i}.
+\]
+
+Le terme principal correspond à l'espérance du poids total des ensembles pouvant être contenus dans un domaine de taille $\rho N$.
+
+Les termes supplémentaires proviennent :
+
+\begin{itemize}
+\item des fluctuations probabilistes (Bernstein),
+\item du nombre de domaines possibles (union bound).
+\end{itemize}
+
+Lorsque $k$ augmente, le facteur
+
+\[
+\rho^{k s_i}
+\]
+
+devient extrêmement petit et le seuil admissible décroît rapidement.
+
+\end{document}
