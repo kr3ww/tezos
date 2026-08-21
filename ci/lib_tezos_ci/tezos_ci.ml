@@ -1359,7 +1359,7 @@ module Base_images = struct
   (* Version tag shared by all base images below (built together by the
      [base_images.daily] pipeline). Current version created by
      https://gitlab.com/tezos/tezos/-/pipelines/2729110598 (commit e92d4ade). *)
-  let base_images_tag = "master-e92d4ade"
+  let base_images_tag = "alain-functori-libclang-trial"
 
   let make_img distro =
     Image.mk_external
