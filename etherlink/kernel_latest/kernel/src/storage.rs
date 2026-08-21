@@ -153,9 +153,10 @@ const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL_KEY: Key =
     Key::from_static(b"/michelson_runtime/target_sunrise_level");
 
 // EVM block number where the Michelson runtime first started producing
-// Tezos blocks. Written once by the kernel at the sunrise block.
-const MICHELSON_RUNTIME_SUNRISE_LEVEL: RefPath =
-    RefPath::assert_from(b"/tez/world_state/michelson_runtime/sunrise_level");
+// Tezos blocks. Written once by the kernel at the sunrise block, through
+// the `/tez/world_state` keyspace at this relative key.
+const MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY: Key =
+    Key::from_static(b"/michelson_runtime/sunrise_level");
 
 // Key to the Michelson gas-refund feature flag, inside the `/base` keyspace.
 // Written by the installer/node; the reader goes through the `/base` keyspace.
@@ -948,14 +949,18 @@ pub fn read_michelson_runtime_target_sunrise_level(
 }
 
 pub fn store_michelson_runtime_sunrise_level(
-    host: &mut impl StorageV1,
+    tez_world_state: &mut impl KeySpace,
     level: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL, level).map_err(Error::from)
+    tez_world_state
+        .store_u256_le(&MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY, level)
+        .map_err(Error::from)
 }
 
-pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<U256> {
-    read_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL).ok()
+pub fn read_michelson_runtime_sunrise_level(
+    tez_world_state: &impl KeySpace,
+) -> Option<U256> {
+    tez_world_state.get_u256_le(&MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY)
 }
 
 pub fn enable_debug_precompiles(base: &impl KeySpace) -> bool {
@@ -1348,6 +1353,42 @@ mod tests {
         assert_eq!(
             super::read_michelson_runtime_target_sunrise_level(rk.tez_world_state()),
             Some(U256::from(7))
+        );
+    }
+
+    // The Michelson runtime sunrise level goes through the `/tez/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn michelson_runtime_sunrise_level_resolves_to_absolute_path() {
+        use primitive_types::U256;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(
+            super::read_michelson_runtime_sunrise_level(rk.tez_world_state()),
+            None
+        );
+
+        super::store_michelson_runtime_sunrise_level(
+            rk.tez_world_state_mut(),
+            U256::from(11),
+        )
+        .unwrap();
+
+        let mut expected = [0u8; 32];
+        U256::from(11).to_little_endian(&mut expected);
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/tez/world_state/michelson_runtime/sunrise_level",
+                ))
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            super::read_michelson_runtime_sunrise_level(rk.tez_world_state()),
+            Some(U256::from(11))
         );
     }
 

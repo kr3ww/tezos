@@ -680,12 +680,12 @@ where
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
                 && crate::storage::read_michelson_runtime_sunrise_level(
-                    safe_rk.host().host,
+                    safe_rk.tez_world_state(),
                 )
                 .is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_rk.host_mut().host,
+                    safe_rk.tez_world_state_mut(),
                     processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
