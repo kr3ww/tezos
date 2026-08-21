@@ -38,6 +38,7 @@ use tezos_storage::{
 
 use crate::error::{Error, StorageError};
 use rlp::{Decodable, Encodable, Rlp};
+use tezos_ethereum::keyspace::KeySpaceExtU256;
 use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::TransactionHash;
 
@@ -146,9 +147,10 @@ const ENABLE_TEZOS_RUNTIME_KEY: Key =
     Key::from_static(b"/feature_flags/enable_tezos_runtime");
 
 // Target EVM block number for the Michelson runtime sunrise. Written by the
-// installer when scheduling a future activation.
-const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL: RefPath =
-    RefPath::assert_from(b"/tez/world_state/michelson_runtime/target_sunrise_level");
+// installer when scheduling a future activation; the kernel reads it through
+// the `/tez/world_state` keyspace at this relative key.
+const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL_KEY: Key =
+    Key::from_static(b"/michelson_runtime/target_sunrise_level");
 
 // EVM block number where the Michelson runtime first started producing
 // Tezos blocks. Written once by the kernel at the sunrise block.
@@ -940,9 +942,9 @@ pub fn enable_tezos_runtime(base: &impl KeySpace) -> bool {
 }
 
 pub fn read_michelson_runtime_target_sunrise_level(
-    host: &impl StorageV1,
+    tez_world_state: &impl KeySpace,
 ) -> Option<U256> {
-    read_u256_le(host, &MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL).ok()
+    tez_world_state.get_u256_le(&MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL_KEY)
 }
 
 pub fn store_michelson_runtime_sunrise_level(
@@ -1314,6 +1316,38 @@ mod tests {
                 .store_read_all(&RefPath::assert_from(b"/base/info_per_level/timestamp"))
                 .unwrap(),
             123i64.to_le_bytes()
+        );
+    }
+
+    // The Michelson runtime target sunrise level is written by the installer
+    // at its absolute path; the kernel reader goes through the
+    // `/tez/world_state` keyspace. This proves the relative key resolves to
+    // the historical durable location.
+    #[test]
+    fn michelson_runtime_target_sunrise_level_reads_the_installer_path() {
+        use primitive_types::U256;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(
+            super::read_michelson_runtime_target_sunrise_level(rk.tez_world_state()),
+            None
+        );
+
+        let mut bytes = [0u8; 32];
+        U256::from(7).to_little_endian(&mut bytes);
+        rk.host_mut()
+            .store_write_all(
+                &RefPath::assert_from(
+                    b"/tez/world_state/michelson_runtime/target_sunrise_level",
+                ),
+                &bytes,
+            )
+            .unwrap();
+
+        assert_eq!(
+            super::read_michelson_runtime_target_sunrise_level(rk.tez_world_state()),
+            Some(U256::from(7))
         );
     }
 

@@ -178,8 +178,10 @@ impl ExperimentalFeatures {
             // current deployment where only enable_tezos_runtime is set to still
             // activate the Michelson runtime.
             Some(
-                crate::storage::read_michelson_runtime_target_sunrise_level(rk.host())
-                    .unwrap_or(U256::zero()),
+                crate::storage::read_michelson_runtime_target_sunrise_level(
+                    rk.tez_world_state(),
+                )
+                .unwrap_or(U256::zero()),
             )
         } else {
             None
