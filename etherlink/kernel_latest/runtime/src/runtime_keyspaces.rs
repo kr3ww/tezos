@@ -36,6 +36,10 @@ pub const ETH_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/evm/eth_account
 /// account state.
 pub const TEZ_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/tez/tez_accounts");
 
+/// Name of the `/tez/world_state` keyspace, holding the Michelson runtime's
+/// block storage and chain-level scalars.
+pub const TEZ_WORLD_STATE_KEYSPACE_NAME: Name = Name::from_static("/tez/world_state");
+
 /// Storage handle threaded through kernel execution.
 pub struct RuntimeKeyspaces<Host, KS> {
     host: Host,
@@ -72,6 +76,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
     /// The `/tez/tez_accounts` keyspace, for the writers.
     pub fn tez_accounts_mut(&mut self) -> &mut KS {
         &mut self.keyspaces.tez_accounts
+    }
+
+    /// The `/tez/world_state` keyspace.
+    pub fn tez_world_state(&self) -> &KS {
+        &self.keyspaces.tez_world_state
+    }
+
+    /// The `/tez/world_state` keyspace, for the writers.
+    pub fn tez_world_state_mut(&mut self) -> &mut KS {
+        &mut self.keyspaces.tez_world_state
     }
 
     /// The host, for the durable accesses that have no keyspace yet.
@@ -197,6 +211,7 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
             keyspaces: Keyspaces {
                 eth_accounts: &mut self.keyspaces.eth_accounts,
                 tez_accounts: &mut self.keyspaces.tez_accounts,
+                tez_world_state: &mut self.keyspaces.tez_world_state,
             },
         }
     }
@@ -266,12 +281,16 @@ where
         let eth_accounts = SnapshottedKeySpace::start(&mut host, eth_accounts, previous)?;
         let tez_accounts = host.load_or_create(TEZ_ACCOUNTS_KEYSPACE_NAME)?;
         let tez_accounts = SnapshottedKeySpace::start(&mut host, tez_accounts, previous)?;
+        let tez_world_state = host.load_or_create(TEZ_WORLD_STATE_KEYSPACE_NAME)?;
+        let tez_world_state =
+            SnapshottedKeySpace::start(&mut host, tez_world_state, previous)?;
         Ok(Self {
             host,
             base,
             keyspaces: Keyspaces {
                 eth_accounts,
                 tez_accounts,
+                tez_world_state,
             },
         })
     }
@@ -284,13 +303,19 @@ where
 struct Keyspaces<KS> {
     eth_accounts: KS,
     tez_accounts: KS,
+    tez_world_state: KS,
 }
 
 impl<KS> Keyspaces<KS> {
     /// Lends each keyspace in turn. Putting a keyspace under transactional
     /// control means adding an entry here.
     fn iter_mut(&mut self) -> impl Iterator<Item = &mut KS> {
-        [&mut self.eth_accounts, &mut self.tez_accounts].into_iter()
+        [
+            &mut self.eth_accounts,
+            &mut self.tez_accounts,
+            &mut self.tez_world_state,
+        ]
+        .into_iter()
     }
 }
 
@@ -315,6 +340,7 @@ mod tests {
 
     const ETH_PROBE: RefPath = RefPath::assert_from(b"/evm/eth_accounts/probe");
     const TEZ_PROBE: RefPath = RefPath::assert_from(b"/tez/tez_accounts/probe");
+    const WORLD_STATE_PROBE: RefPath = RefPath::assert_from(b"/tez/world_state/probe");
 
     #[test]
     fn frames_cover_the_accounts_keyspaces() {
@@ -362,5 +388,42 @@ mod tests {
         // writes are gone.
         assert!(rk.host_mut().store_read_all(&ETH_PROBE).is_err());
         assert!(rk.host_mut().store_read_all(&TEZ_PROBE).is_err());
+    }
+
+    #[test]
+    fn frames_cover_the_tez_world_state_keyspace() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PROBE, b"before")
+            .unwrap();
+
+        rk.checkpoint().unwrap();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PROBE, b"inside")
+            .unwrap();
+        rk.revert_inner().unwrap();
+
+        assert_eq!(
+            rk.host_mut().store_read_all(&WORLD_STATE_PROBE).unwrap(),
+            b"before"
+        );
+    }
+
+    #[test]
+    fn end_kernel_run_restores_the_tez_world_state_bedrock() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PROBE, b"before")
+            .unwrap();
+
+        rk.checkpoint().unwrap();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PROBE, b"inside")
+            .unwrap();
+        rk.end_kernel_run();
+
+        // The bedrock was taken at `init`, before any write: the whole run's
+        // writes are gone.
+        assert!(rk.host_mut().store_read_all(&WORLD_STATE_PROBE).is_err());
     }
 }
