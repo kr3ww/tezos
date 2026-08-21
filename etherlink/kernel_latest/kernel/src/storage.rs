@@ -29,11 +29,11 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
+use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{
-    get_b58_kt1, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
-    store_bin, store_read_slice, write_u256_le, write_u64_le,
+    get_b58_kt1, read_b58_kt1, read_u256_le, read_u64_le, store_read_slice,
+    write_u256_le, write_u64_le,
 };
 
 use crate::error::{Error, StorageError};
@@ -133,8 +133,9 @@ const EVENTS_KEY: Key = Key::from_static(b"/rollup_events");
 
 const EVM_CHAIN_ID_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
 
-const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
-    RefPath::assert_from(b"/tez/world_state/chain_id");
+// The Michelson runtime's chain id is read and written through the
+// `/tez/world_state` keyspace at this relative key.
+const MICHELSON_RUNTIME_CHAIN_ID_KEY: Key = Key::from_static(b"/chain_id");
 
 // The absolute form remains for its writers (migrations and tests write the
 // flag through the raw host); the reader goes through the `/base` keyspace.
@@ -627,16 +628,20 @@ pub fn read_evm_chain_id(host: &impl StorageV1) -> Result<U256, Error> {
 }
 
 pub fn store_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    tez_world_state: &mut impl KeySpace,
     chain_id: &ChainId,
 ) -> Result<(), Error> {
-    store_bin(chain_id, host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    tez_world_state
+        .store_bin(&MICHELSON_RUNTIME_CHAIN_ID_KEY, chain_id)
+        .map_err(Error::from)
 }
 
 pub fn read_michelson_runtime_chain_id(
-    host: &impl StorageV1,
+    tez_world_state: &impl KeySpace,
 ) -> Result<Option<ChainId>, Error> {
-    read_optional_nom_value(host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    tez_world_state
+        .read_nom(&MICHELSON_RUNTIME_CHAIN_ID_KEY)
+        .map_err(Error::from)
 }
 
 pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Error> {
@@ -1309,6 +1314,29 @@ mod tests {
                 .store_read_all(&RefPath::assert_from(b"/base/info_per_level/timestamp"))
                 .unwrap(),
             123i64.to_le_bytes()
+        );
+    }
+
+    // The Michelson runtime chain id goes through the `/tez/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn michelson_runtime_chain_id_resolves_to_absolute_path() {
+        use tezos_crypto_rs::hash::ChainId;
+
+        let mut rk = RuntimeKeyspaces::default();
+        let chain_id = ChainId::from([1u8, 2, 3, 4]);
+
+        super::store_michelson_runtime_chain_id(rk.tez_world_state_mut(), &chain_id)
+            .unwrap();
+
+        assert!(rk
+            .host_mut()
+            .store_read_all(&RefPath::assert_from(b"/tez/world_state/chain_id"))
+            .is_ok());
+        assert_eq!(
+            super::read_michelson_runtime_chain_id(rk.tez_world_state()).unwrap(),
+            Some(chain_id)
         );
     }
 

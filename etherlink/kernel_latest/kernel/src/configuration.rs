@@ -255,10 +255,10 @@ fn derive_michelson_chain_id(evm_chain_id: U256) -> ChainId {
 }
 
 fn fetch_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    tez_world_state: &mut impl KeySpace,
     evm_chain_id: U256,
 ) -> ChainId {
-    let chain_id_res = read_michelson_runtime_chain_id(host);
+    let chain_id_res = read_michelson_runtime_chain_id(tez_world_state);
     if let Err(err) = &chain_id_res {
         log!(
             Info,
@@ -271,7 +271,8 @@ fn fetch_michelson_runtime_chain_id(
             // Chain id not in storage yet (or unreadable): derive from the EVM
             // chain id and persist.
             let michelson_chain_id = derive_michelson_chain_id(evm_chain_id);
-            if let Err(err) = store_michelson_runtime_chain_id(host, &michelson_chain_id)
+            if let Err(err) =
+                store_michelson_runtime_chain_id(tez_world_state, &michelson_chain_id)
             {
                 log!(
                     Error,
@@ -299,7 +300,7 @@ where
     let experimental_features = ExperimentalFeatures::read_from_storage(rk);
     let debug_features = DebugFeatures::read_from_storage(rk.base());
     let michelson_chain_id =
-        fetch_michelson_runtime_chain_id(rk.host_mut(), evm_chain_id);
+        fetch_michelson_runtime_chain_id(rk.tez_world_state_mut(), evm_chain_id);
     TezosXChainConfig::create_config(
         evm_chain_id,
         limits,

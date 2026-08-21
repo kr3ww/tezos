@@ -255,21 +255,6 @@ fn decode_nom_value<T: for<'a> NomReader<'a>>(bytes: &[u8]) -> Result<T, Error> 
     Ok(value)
 }
 
-/// Return an optional decoded value using NomReader
-/// at the given `path`
-pub fn read_optional_nom_value<T: for<'a> NomReader<'a>>(
-    host: &impl StorageV1,
-    path: &impl Path,
-) -> Result<Option<T>, Error> {
-    // Read directly and map a missing path to `None`, avoiding the extra
-    // `store_has` probe (same pattern as [`read_optional_nom_value_bounded`]).
-    match host.store_read_all(path) {
-        Ok(bytes) => decode_nom_value(&bytes).map(Some),
-        Err(RuntimeError::PathNotFound) => Ok(None),
-        Err(err) => Err(err.into()),
-    }
-}
-
 /// Returns the value at the given `key`, or `None` when the key is absent,
 /// reading at most `max_bytes`.
 ///

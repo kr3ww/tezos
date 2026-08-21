@@ -15,6 +15,7 @@ use tezos_smart_rollup_encoding::entrypoint::EntrypointError;
 use tezos_smart_rollup_encoding::michelson::ticket::TicketError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_keyspace::extensions::{NomReadError, StoreBinError};
 use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
 use tezos_storage::error::Error as GenStorageError;
 use tezos_tezlink::enc_wrappers::BlockNumberOverflowError;
@@ -102,6 +103,10 @@ pub enum Error {
     RlpDecoderError(DecoderError),
     #[error("Storage error: Failed to decode a value with NomReader: {0}")]
     NomReadError(String),
+    #[error(transparent)]
+    KeySpaceNomReadError(#[from] NomReadError),
+    #[error(transparent)]
+    KeySpaceStoreBinError(#[from] StoreBinError),
     #[error("Invalid parsing")]
     InvalidParsing,
     #[error("Invalid run transaction: {0}")]
