@@ -1007,8 +1007,6 @@ mod tests {
     fn init_safe_storage_roots(host: &mut impl StorageV1) {
         host.store_write_all(&ETHERLINK_SAFE_STORAGE_ROOT_PATH, b"placeholder")
             .expect("Write in durable storage should have succeeded");
-        host.store_write_all(&TEZ_SAFE_STORAGE_ROOT_PATH, b"placeholder")
-            .expect("Write in durable storage should have succeeded");
     }
 
     fn dummy_configuration() -> Configuration {
@@ -2022,9 +2020,7 @@ mod tests {
                 content: TransactionContent::TezosDelayed(call),
             }));
 
-            let mut block_constants = first_block(&mut rk);
-            block_constants.michelson_runtime_block_constants.safe_roots =
-                vec![TEZ_SAFE_STORAGE_ROOT_PATH.into()];
+            let block_constants = first_block(&mut rk);
 
             // Seed the block's prior internal-op count to `base`: a single
             // synthetic applied operation carrying `base` internal results is
@@ -2567,11 +2563,7 @@ mod tests {
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let registry = RegistryImpl::default();
-        let mut block_constants = first_block(&mut rk);
-        // Match production safe_roots so SafeStorage::start/revert in
-        // `validate_and_apply_operation` operates on initialised paths.
-        block_constants.michelson_runtime_block_constants.safe_roots =
-            vec![TEZ_SAFE_STORAGE_ROOT_PATH.into()];
+        let block_constants = first_block(&mut rk);
 
         // Allocate bootstrap1 in TezosX storage with enough balance to
         // cover fees for both ops.

@@ -74,6 +74,10 @@ use revm_etherlink::journal::commit_evm_journal_from_external;
 
 pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
+/// Root of the Michelson runtime's world state. Kept outside the SafeStorage
+/// mirror: the world-state keyspace carries its own transaction over this
+/// root, and its frames back up the whole prefix, the raw-accessor subtrees
+/// included.
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
 
 /// True if `branch` is a recent block of this instance; genesis is accepted only while the chain is under [`BLOCKS_STORED`] blocks.
@@ -101,6 +105,19 @@ pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
 /// copy or delete speaks raw [StorageV1], so the mirror routes them to the
 /// live root the accounts keyspace frames protect.
 pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
+
+/// Live root of the SafeStorage mirror: the Michelson block storage. Its
+/// accessors are shared with the EVM chain (see [crate::block_storage]) and
+/// still speak raw [StorageV1], so the mirror routes them to the live root
+/// the world-state keyspace frames protect.
+pub const TEZ_BLOCKS_LIVE_ROOT_PATH: RefPath =
+    RefPath::assert_from(b"/tez/world_state/blocks");
+
+/// Live root of the SafeStorage mirror: the recent-block-hash set branch
+/// validation reads, maintained by the same shared raw-[StorageV1] accessors
+/// as [TEZ_BLOCKS_LIVE_ROOT_PATH].
+pub const TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH: RefPath =
+    RefPath::assert_from(b"/tez/world_state/live_blocks");
 
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
@@ -720,8 +737,7 @@ impl TezosXChainConfig {
         start_simulation_mode(rk, registry, &self.spec_id)
     }
 
-    /// The durable roots the failsafe mirror shadows: the world-state roots
-    /// this chain configuration owns at `block_number`.
+    /// The durable roots the failsafe mirror shadows.
     pub fn world_states(&self, block_number: U256) -> Vec<OwnedPath> {
         self.storage_root_paths(block_number)
             .iter()
@@ -730,10 +746,14 @@ impl TezosXChainConfig {
     }
 
     /// The durable roots the failsafe mirror routes to the live storage:
-    /// subtrees the accounts keyspace transaction protects, whose accessors
+    /// subtrees a keyspace transaction already protects, whose accessors
     /// still speak raw [StorageV1].
     pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
-        const LIVE_ROOTS: [RefPath<'static>; 1] = [TEZ_BIG_MAPS_LIVE_ROOT_PATH];
+        const LIVE_ROOTS: [RefPath<'static>; 3] = [
+            TEZ_BIG_MAPS_LIVE_ROOT_PATH,
+            TEZ_BLOCKS_LIVE_ROOT_PATH,
+            TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH,
+        ];
         if self.is_tezos_runtime_enabled(block_number) {
             &LIVE_ROOTS
         } else {
@@ -741,12 +761,8 @@ impl TezosXChainConfig {
         }
     }
 
-    pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
-        if self.is_tezos_runtime_enabled(block_number) {
-            vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH]
-        } else {
-            vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH]
-        }
+    pub fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath> {
+        vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH]
     }
 }
 
