@@ -49,6 +49,11 @@ path = "../entrypoint"
 version = "0.2.2"
 default-features = false
 
+[dependencies.tezos-smart-rollup-keyspace]
+path = "../keyspace"
+version = "0.0.0"
+default-features = false
+
 [dependencies.tezos-smart-rollup-macros]
 path = "../macros"
 version = "0.2.2"
@@ -100,7 +105,7 @@ data-encoding = [
 ]
 storage = ["tezos-smart-rollup-storage"]
 std = ["alloc", "debug_alloc", "tezos-smart-rollup-entrypoint/std"]
-testing = ["tezos-smart-rollup-mock"]
+testing = ["tezos-smart-rollup-mock", "tezos-smart-rollup-keyspace/irmin-compat"]
 proto-alpha = [
   "tezos-smart-rollup-core/proto-alpha",
   "tezos-smart-rollup-host/proto-alpha",

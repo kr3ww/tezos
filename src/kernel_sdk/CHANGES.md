@@ -12,6 +12,10 @@
   `read_rlp_or` for every `KeySpace`.
 - Add `KeySpaceExtBin` behind the `tezos-encoding` feature, `store_bin`,
   `read_nom` and `read_nom_or` for every `KeySpace`.
+- `OutboxQueue` now stores its messages through the `KeySpace` API, at its
+  historical durable layout: queuing takes the keyspace, and the flush takes
+  the host providing the outbox alongside it. The default `OUTBOX_QUEUE`
+  lives in the keyspace named `OUTBOX_KEYSPACE_NAME`.
 - Add support for the `DalAttestedSlots` inbox message behind the `proto-alpha` flag.
 - Add support for the `ProtocolMigration` inbox message.
 - Add experimental support for compiling kernels to a RISC-V image behind the `proto-alpha` flag.

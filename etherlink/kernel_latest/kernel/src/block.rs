@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::apply::{ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE};
+use crate::apply::{ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE_KEY};
 use crate::block_in_progress;
 use crate::block_storage;
 use crate::blueprint::Blueprint;
@@ -40,7 +40,6 @@ use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
@@ -112,7 +111,7 @@ pub fn compute<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     chain_config: &TezosXChainConfig,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue,
     block_in_progress: &mut BlockInProgress,
     block_constants: &TezosXBlockConstants,
     sequencer_pool_address: Option<H160>,
@@ -334,7 +333,7 @@ pub fn compute_bip<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     chain_config: &TezosXChainConfig,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue,
     mut block_in_progress: BlockInProgress,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
@@ -508,7 +507,7 @@ fn clean_delayed_transactions(
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host, KS>(
     rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
     config: &mut Configuration,
@@ -538,7 +537,10 @@ where
 
     event.store(rk.base_mut(), &config.common)?;
 
-    let written = outbox_queue.flush_queue(rk.host_mut().host);
+    // The mirror exposes no output capability: reach the inner host for
+    // write_output. The queue entries themselves go through the keyspace.
+    let (safe_host, evm_world_state) = rk.host_and_evm_world_state_mut();
+    let written = outbox_queue.flush_queue(safe_host.host, evm_world_state);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
@@ -586,7 +588,7 @@ where
     let world_states = chain_config.world_states(next_bip_number);
     let live_roots = chain_config.live_roots(next_bip_number);
 
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
@@ -2034,7 +2036,7 @@ mod tests {
 
             let registry = RegistryImpl::default();
             let outbox_queue =
-                OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap();
+                OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX).unwrap();
 
             // skip_fees_check keeps the assertion focused on the internal-op
             // cap; fee payment on the delayed path is covered elsewhere.
@@ -2516,7 +2518,7 @@ mod tests {
             &mut rk,
             &registry,
             &chain_config,
-            &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
+            &OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX).unwrap(),
             &mut block_in_progress,
             &block_constants,
             None,
@@ -2652,7 +2654,7 @@ mod tests {
             &mut rk,
             &registry,
             &chain_config,
-            &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
+            &OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX).unwrap(),
             &mut block_in_progress,
             &block_constants,
             None,
@@ -3363,7 +3365,7 @@ mod tests {
             &mut rk,
             &registry,
             &chain_config,
-            &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
+            &OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX).unwrap(),
             &mut block_in_progress,
             &block_constants,
             None,

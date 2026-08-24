@@ -102,6 +102,13 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         &mut self.keyspaces.evm_world_state
     }
 
+    /// The host and the `/evm/world_state` keyspace, for a step that needs
+    /// both: the outbox queue flush reads its entries from the keyspace and
+    /// writes its messages through the host.
+    pub fn host_and_evm_world_state_mut(&mut self) -> (&mut Host, &mut KS) {
+        (&mut self.host, &mut self.keyspaces.evm_world_state)
+    }
+
     /// The host, for the durable accesses that have no keyspace yet.
     pub fn host(&self) -> &Host {
         &self.host

@@ -35,9 +35,8 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
-use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, OperationDataAndMetadata, OperationResultSum,
@@ -1051,8 +1050,9 @@ where
     Ok(ExecutionResult::Valid(transaction_result))
 }
 
-pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/__outbox_queue");
+/// The withdrawal queue's subtree, relative to the `/evm/world_state`
+/// keyspace.
+pub const WITHDRAWAL_OUTBOX_QUEUE_KEY: Key = Key::from_static(b"/__outbox_queue");
 
 /// Execution info for an Ethereum transaction.
 pub struct EthereumExecutionInfo {
@@ -1154,24 +1154,21 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
     }
 }
 
-pub fn push_withdrawals_to_outbox<Host>(
-    host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+pub fn push_withdrawals_to_outbox(
+    evm_world_state: &mut impl KeySpace,
+    outbox_queue: &OutboxQueue,
     withdrawals: Vec<Withdrawal>,
-) -> Result<(), anyhow::Error>
-where
-    Host: StorageV1,
-{
+) -> Result<(), anyhow::Error> {
     for message in withdrawals {
         match message {
             Withdrawal::Standard(message) => {
                 let outbox_message: OutboxMessage<RouterInterface> = message;
-                let len = outbox_queue.queue_message(host, outbox_message)?;
+                let len = outbox_queue.queue_message(evm_world_state, outbox_message)?;
                 log!(Debug, "Length of the outbox queue: {}", len);
             }
             Withdrawal::Fast(message) => {
                 let outbox_message: OutboxMessage<FastWithdrawalInterface> = message;
-                let len = outbox_queue.queue_message(host, outbox_message)?;
+                let len = outbox_queue.queue_message(evm_world_state, outbox_message)?;
                 log!(Debug, "Length of the outbox queue: {}", len);
             }
         }
@@ -1183,7 +1180,7 @@ where
 #[instrument(skip_all)]
 pub fn handle_transaction_result<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue,
     block_constants: &BlockConstants,
     transaction: Transaction,
     index: u32,
@@ -1220,7 +1217,11 @@ where
             log!(Benchmarking, "reason: {:?}", execution_outcome.result);
 
             let withdrawals = std::mem::take(&mut execution_outcome.withdrawals);
-            push_withdrawals_to_outbox(rk.host_mut(), outbox_queue, withdrawals)?;
+            push_withdrawals_to_outbox(
+                rk.evm_world_state_mut(),
+                outbox_queue,
+                withdrawals,
+            )?;
 
             if pay_fees {
                 fee_updates.apply(rk, caller, sequencer_pool_address)?;
@@ -1258,7 +1259,7 @@ where
             consumed_milligas,
         } => {
             push_withdrawals_to_outbox(
-                rk.host_mut(),
+                rk.evm_world_state_mut(),
                 outbox_queue,
                 etherlink_withdrawals,
             )?;
@@ -1276,7 +1277,7 @@ where
 pub fn apply_transaction<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue,
     block_constants: &BlockConstants,
     transaction: Transaction,
     crac_id: CracId,

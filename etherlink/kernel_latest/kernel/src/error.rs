@@ -11,12 +11,13 @@ use rlp::DecoderError;
 use tezos_data_encoding::enc::BinError;
 use tezos_ethereum::tx_common::SigError;
 use tezos_indexable_storage::IndexableStorageError;
+use tezos_smart_rollup::outbox::OutboxQueueError;
 use tezos_smart_rollup_encoding::entrypoint::EntrypointError;
 use tezos_smart_rollup_encoding::michelson::ticket::TicketError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::extensions::{NomReadError, StoreBinError};
-use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceLoaderError, KeySpaceWriteError};
 use tezos_storage::error::Error as GenStorageError;
 use tezos_tezlink::enc_wrappers::BlockNumberOverflowError;
 use thiserror::Error;
@@ -107,6 +108,10 @@ pub enum Error {
     KeySpaceNomReadError(#[from] NomReadError),
     #[error(transparent)]
     KeySpaceStoreBinError(#[from] StoreBinError),
+    #[error(transparent)]
+    KeySpaceLoader(#[from] KeySpaceLoaderError),
+    #[error(transparent)]
+    OutboxQueue(#[from] OutboxQueueError),
     #[error("Invalid parsing")]
     InvalidParsing,
     #[error("Invalid run transaction: {0}")]

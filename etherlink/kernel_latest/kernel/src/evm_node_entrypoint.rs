@@ -12,7 +12,7 @@
 use crate::{
     apply::{
         ExecutionResult, RuntimeExecutionInfo, TezosExecutionInfo,
-        WITHDRAWAL_OUTBOX_QUEUE,
+        WITHDRAWAL_OUTBOX_QUEUE_KEY,
     },
     block::bip_from_blueprint,
     blueprint::Blueprint,
@@ -344,8 +344,8 @@ where
         }
     };
 
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
-        .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
+    let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)
+        .expect("WITHDRAWAL_OUTBOX_QUEUE_KEY is a valid key");
 
     // This "tezosx_simulate_fn" function is actually called in two
     // cases: actual simulation (the user has not signed the operation

@@ -53,7 +53,7 @@ use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
+use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
@@ -629,7 +629,7 @@ impl TezosXChainConfig {
         block_in_progress: &BlockInProgress,
         rk: &mut RuntimeKeyspaces<Host, KS>,
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
-        outbox_queue: &OutboxQueue<'_, impl Path>,
+        outbox_queue: &OutboxQueue,
         block_constants: &TezosXBlockConstants,
         transaction: TezosXTransaction,
         index: u32,
@@ -785,7 +785,7 @@ impl TezosXChainConfig {
         block_in_progress: &BlockInProgress,
         rk: &mut RuntimeKeyspaces<Host, KS>,
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
-        outbox_queue: &OutboxQueue<'_, impl Path>,
+        outbox_queue: &OutboxQueue,
         operation: TezlinkOperation,
         block_constants: &TezosXBlockConstants,
         sequencer_pool_address: Option<H160>,
@@ -1131,7 +1131,7 @@ pub fn apply_tezos_operation<Host, KS>(
     // Delayed-origin ops are branch-checked once at delayed-inbox entry; skip the
     // check here so a branch aging out before forced inclusion cannot drop them.
     skip_branch_check: bool,
-    outbox_queue: Option<&OutboxQueue<'_, impl Path>>,
+    outbox_queue: Option<&OutboxQueue>,
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
     enable_gas_refund: bool,
@@ -1273,7 +1273,7 @@ where
                     credit_da_fees.to_credit(),
                 )?;
                 push_withdrawals_to_outbox(
-                    rk.host_mut(),
+                    rk.evm_world_state_mut(),
                     outbox_queue,
                     etherlink_withdrawals,
                 )?;

@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use crate::{
-    apply::WITHDRAWAL_OUTBOX_QUEUE,
+    apply::WITHDRAWAL_OUTBOX_QUEUE_KEY,
     block::{
         compute, promote_block, BlockInProgressComputationResult,
         BlockInProgressProvenance, GAS_LIMIT,
@@ -237,7 +237,7 @@ where
         config.live_roots(input_data.block_number),
     );
     let registry = config.init_registry();
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
     let resumed = crate::storage::read_block_in_progress(safe_rk.host())?;
     let mut block_in_progress = match resumed {
@@ -373,7 +373,7 @@ where
         config.world_states(input_data.block_number),
         config.live_roots(input_data.block_number),
     );
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();

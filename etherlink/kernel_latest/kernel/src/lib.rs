@@ -36,13 +36,13 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup::michelson::MichelsonUnit;
 use tezos_smart_rollup::outbox::{
-    OutboxMessage, OutboxMessageWhitelistUpdate, OUTBOX_QUEUE,
+    OutboxMessage, OutboxMessageWhitelistUpdate, OUTBOX_KEYSPACE_NAME, OUTBOX_QUEUE,
 };
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 use tezos_tracing::trace_kernel;
 
 mod apply;
@@ -90,7 +90,7 @@ fn switch_to_public_rollup<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     if rk.base().contains(&PRIVATE_FLAG_KEY) {
@@ -99,8 +99,11 @@ where
             OutboxMessage::<MichelsonUnit>::WhitelistUpdate(
                 OutboxMessageWhitelistUpdate { whitelist: None },
             );
-        OUTBOX_QUEUE.queue_message(rk.host_mut(), whitelist_update)?;
-        OUTBOX_QUEUE.flush_queue(rk.host_mut());
+        // The queue's keyspace loads for the duration of this one exchange:
+        // stage zero runs once, outside any frame, like the raw writes did.
+        let mut outbox = rk.host_mut().load_or_create(OUTBOX_KEYSPACE_NAME)?;
+        OUTBOX_QUEUE.queue_message(&mut outbox, whitelist_update)?;
+        OUTBOX_QUEUE.flush_queue(rk.host_mut(), &mut outbox);
         rk.base_mut().delete(&PRIVATE_FLAG_KEY);
     }
     Ok(())
@@ -111,7 +114,7 @@ pub fn stage_zero<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<MigrationStatus, Error>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     log!(Debug, "Entering stage zero.");
