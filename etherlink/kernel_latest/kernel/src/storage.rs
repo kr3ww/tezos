@@ -191,7 +191,9 @@ pub const SEQUENCER_POOL_PATH: RefPath =
 /// the durable path `/base/l1_level`.
 const L1_LEVEL_KEY: Key = Key::from_static(b"/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
+// The burned fees accumulator is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const BURNED_FEES_KEY: Key = Key::from_static(b"/fees/burned");
 
 /// Key to the last info per level timestamp seen, inside the `/base`
 /// keyspace. Resolves to the durable path `/base/info_per_level/timestamp`.
@@ -708,19 +710,19 @@ pub fn read_da_fee(host: &impl StorageV1) -> Result<U256, Error> {
 }
 
 pub fn update_burned_fees(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     burned_fee: U256,
 ) -> Result<(), Error> {
-    let path = &EVM_BURNED_FEES;
-    let current = read_u256_le(host, path).unwrap_or_else(|_| U256::zero());
+    let current = evm_world_state.get_u256_le_or(&BURNED_FEES_KEY, U256::zero());
     let new = current.saturating_add(burned_fee);
-    write_u256_le(host, path, new).map_err(Error::from)
+    evm_world_state
+        .store_u256_le(&BURNED_FEES_KEY, new)
+        .map_err(Error::from)
 }
 
 #[cfg(test)]
-pub fn read_burned_fees(host: &mut impl StorageV1) -> U256 {
-    let path = &EVM_BURNED_FEES;
-    read_u256_le(host, path).unwrap_or_else(|_| U256::zero())
+pub fn read_burned_fees(evm_world_state: &impl KeySpace) -> U256 {
+    evm_world_state.get_u256_le_or(&BURNED_FEES_KEY, U256::zero())
 }
 
 pub fn read_sequencer_pool_address<Host>(host: &Host) -> Option<H160>
@@ -1676,21 +1678,33 @@ mod tests {
     #[test]
     fn update_burned_fees() {
         // Arrange
-        let mut host = MockKernelHost::default();
+        use primitive_types::U256;
 
-        let fst = 17.into();
-        let snd = 19.into();
+        let mut rk = RuntimeKeyspaces::default();
+
+        let fst: U256 = 17.into();
+        let snd: U256 = 19.into();
 
         // Act
-        let result_fst = super::update_burned_fees(&mut host, fst);
-        let result_snd = super::update_burned_fees(&mut host, snd);
+        let result_fst = super::update_burned_fees(rk.evm_world_state_mut(), fst);
+        let result_snd = super::update_burned_fees(rk.evm_world_state_mut(), snd);
 
         // Assert
         assert!(result_fst.is_ok());
         assert!(result_snd.is_ok());
 
-        let burned = super::read_burned_fees(&mut host);
+        let burned = super::read_burned_fees(rk.evm_world_state());
         assert_eq!(fst + snd, burned);
+
+        // The keyspace writer lands at the historical absolute path.
+        let mut expected = [0u8; 32];
+        (fst + snd).to_little_endian(&mut expected);
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(b"/evm/world_state/fees/burned"))
+                .unwrap(),
+            expected
+        );
     }
 
     #[test]
