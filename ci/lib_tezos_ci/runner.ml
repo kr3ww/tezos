@@ -113,11 +113,12 @@ module Tag = struct
     | Dynamic -> None
 
   let cpu : t -> CPU.t option = function
-    | Gcp_arm64 | Gcp_dev_arm64 | Gcp | Gcp_dev | Gcp_not_interruptible
-    | Gcp_not_interruptible_dev | Aws_specific ->
+    | Gcp | Gcp_dev | Gcp_not_interruptible | Gcp_not_interruptible_dev
+    | Aws_specific ->
         Some Normal
     | Gcp_high_cpu | Gcp_high_cpu_dev -> Some High
-    | Gcp_very_high_cpu | Gcp_very_high_cpu_dev -> Some Very_high
+    | Gcp_very_high_cpu | Gcp_very_high_cpu_dev | Gcp_arm64 | Gcp_dev_arm64 ->
+        Some Very_high
     | Gcp_tezt | Gcp_tezt_dev -> Some Tezt
     | Dynamic -> None
 
