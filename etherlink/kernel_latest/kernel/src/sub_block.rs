@@ -163,7 +163,7 @@ where
     let da_fee_per_byte_mutez = tezos_ethereum::wei::mutez_from_wei(da_fee_per_byte)
         .map_err(|_| Error::InvalidConversion)?;
     let michelson_to_evm_gas_multiplier =
-        read_michelson_to_evm_gas_multiplier(rk.host_mut())
+        read_michelson_to_evm_gas_multiplier(rk.evm_world_state())
             .unwrap_or(DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER);
     let safe_roots = config.world_states(number);
     let live_roots = config.live_roots(number);

@@ -171,8 +171,10 @@ const ENABLE_DEBUG_PRECOMPILES_KEY: Key =
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
-const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/michelson_to_evm_gas_multiplier");
+// The Michelson-to-EVM gas multiplier is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY: Key =
+    Key::from_static(b"/fees/michelson_to_evm_gas_multiplier");
 const EVM_DA_FEE: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
 // The gas-price backlog and the timestamp of its last update are read and
@@ -687,15 +689,19 @@ pub fn store_minimum_base_fee_per_gas(
     write_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS, price).map_err(Error::from)
 }
 
-pub fn read_michelson_to_evm_gas_multiplier(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER).map_err(Error::from)
+pub fn read_michelson_to_evm_gas_multiplier(
+    evm_world_state: &impl KeySpace,
+) -> Option<u64> {
+    evm_world_state.get_le(&MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY)
 }
 
 pub fn store_michelson_to_evm_gas_multiplier(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     value: u64,
 ) -> Result<(), Error> {
-    write_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER, value).map_err(Error::from)
+    evm_world_state
+        .store_le(&MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY, value)
+        .map_err(Error::from)
 }
 
 pub fn store_da_fee(
@@ -1429,6 +1435,35 @@ mod tests {
         );
         assert_eq!(super::read_backlog(rk.evm_world_state()), Some(42));
         assert_eq!(super::read_backlog_timestamp(rk.evm_world_state()), Some(7));
+    }
+
+    // The Michelson-to-EVM gas multiplier goes through the
+    // `/evm/world_state` keyspace. This proves the keyspace writer lands at
+    // the historical absolute path and round-trips through the reader.
+    #[test]
+    fn michelson_to_evm_gas_multiplier_resolves_to_absolute_path() {
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(
+            super::read_michelson_to_evm_gas_multiplier(rk.evm_world_state()),
+            None
+        );
+
+        super::store_michelson_to_evm_gas_multiplier(rk.evm_world_state_mut(), 12)
+            .unwrap();
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/fees/michelson_to_evm_gas_multiplier"
+                ))
+                .unwrap(),
+            12u64.to_le_bytes()
+        );
+        assert_eq!(
+            super::read_michelson_to_evm_gas_multiplier(rk.evm_world_state()),
+            Some(12)
+        );
     }
 
     // The Michelson runtime chain id goes through the `/tez/world_state`
