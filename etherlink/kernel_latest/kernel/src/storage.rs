@@ -175,9 +175,10 @@ const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/michelson_to_evm_gas_multiplier");
 const EVM_DA_FEE: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
-const BACKLOG_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/fees/backlog");
-const BACKLOG_TIMESTAMP_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/last_timestamp");
+// The gas-price backlog and the timestamp of its last update are read and
+// written through the `/evm/world_state` keyspace at these relative keys.
+const BACKLOG_KEY: Key = Key::from_static(b"/fees/backlog");
+const BACKLOG_TIMESTAMP_KEY: Key = Key::from_static(b"/fees/last_timestamp");
 
 /// The sequencer pool is the designated account that the data-availability fees are sent to.
 ///
@@ -651,24 +652,30 @@ pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Erro
     read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
 }
 
-pub fn read_backlog(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_PATH).map_err(Error::from)
+pub fn read_backlog(evm_world_state: &impl KeySpace) -> Option<u64> {
+    evm_world_state.get_le(&BACKLOG_KEY)
 }
 
-pub fn store_backlog(host: &mut impl StorageV1, value: u64) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_PATH, value).map_err(Error::from)
+pub fn store_backlog(
+    evm_world_state: &mut impl KeySpace,
+    value: u64,
+) -> Result<(), Error> {
+    evm_world_state
+        .store_le(&BACKLOG_KEY, value)
+        .map_err(Error::from)
 }
 
-pub fn read_backlog_timestamp(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_TIMESTAMP_PATH).map_err(Error::from)
+pub fn read_backlog_timestamp(evm_world_state: &impl KeySpace) -> Option<u64> {
+    evm_world_state.get_le(&BACKLOG_TIMESTAMP_KEY)
 }
 
 pub fn store_backlog_timestamp(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     value: u64,
 ) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_TIMESTAMP_PATH, value)?;
-    Ok(())
+    evm_world_state
+        .store_le(&BACKLOG_TIMESTAMP_KEY, value)
+        .map_err(Error::from)
 }
 
 pub fn store_minimum_base_fee_per_gas(
@@ -1390,6 +1397,36 @@ mod tests {
             super::read_michelson_runtime_sunrise_level(rk.tez_world_state()),
             Some(U256::from(11))
         );
+    }
+
+    // The gas-price backlog pair goes through the `/evm/world_state`
+    // keyspace. This proves the keyspace writers land at the historical
+    // absolute paths and round-trip through the keyspace readers.
+    #[test]
+    fn gas_price_backlog_resolves_to_absolute_paths() {
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(super::read_backlog(rk.evm_world_state()), None);
+
+        super::store_backlog(rk.evm_world_state_mut(), 42).unwrap();
+        super::store_backlog_timestamp(rk.evm_world_state_mut(), 7).unwrap();
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(b"/evm/world_state/fees/backlog"))
+                .unwrap(),
+            42u64.to_le_bytes()
+        );
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/fees/last_timestamp"
+                ))
+                .unwrap(),
+            7u64.to_le_bytes()
+        );
+        assert_eq!(super::read_backlog(rk.evm_world_state()), Some(42));
+        assert_eq!(super::read_backlog_timestamp(rk.evm_world_state()), Some(7));
     }
 
     // The Michelson runtime chain id goes through the `/tez/world_state`

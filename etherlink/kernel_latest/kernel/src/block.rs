@@ -235,18 +235,15 @@ enum BlueprintParsing<BIP> {
     None,
 }
 
-pub fn bip_from_blueprint<Host>(
-    host: &Host,
+pub fn bip_from_blueprint(
+    evm_world_state: &impl KeySpace,
     chain_config: &TezosXChainConfig,
     next_bip_number: U256,
     hash: H256,
     tezos_parent_hash: H256,
     blueprint: Blueprint,
-) -> BlockInProgress
-where
-    Host: StorageV1,
-{
-    let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
+) -> BlockInProgress {
+    let gas_price = chain_config.base_fee_per_gas(evm_world_state, blueprint.timestamp);
 
     let bip = BlockInProgress::from_blueprint(
         blueprint,
@@ -315,7 +312,7 @@ where
                 H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
             });
             let bip: BlockInProgress = bip_from_blueprint(
-                rk.host_mut(),
+                rk.evm_world_state(),
                 chain_config,
                 next_bip_number,
                 chain_header.hash(),
@@ -373,7 +370,7 @@ where
             included_delayed_transactions,
         } => {
             crate::gas_price::register_block(
-                rk.host_mut(),
+                rk.evm_world_state_mut(),
                 block_in_progress.cumulative_execution_gas,
                 block_in_progress.timestamp,
                 block_in_progress.queue_length(),
