@@ -788,7 +788,6 @@ mod tests {
     };
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
-    use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezos_execution::context;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
@@ -998,15 +997,6 @@ mod tests {
             DebugFeatures::default(),
             ChainId::try_from_bytes(&1u32.to_le_bytes()).unwrap(),
         )
-    }
-
-    /// Pre-populate all safe storage roots so that `SafeStorage::start()`'s
-    /// `store_copy` of each root succeeds. Required by every test that
-    /// produces blocks. Mirrors the production bootstrap performed by
-    /// [`crate::kernel`].
-    fn init_safe_storage_roots(host: &mut impl StorageV1) {
-        host.store_write_all(&ETHERLINK_SAFE_STORAGE_ROOT_PATH, b"placeholder")
-            .expect("Write in durable storage should have succeeded");
     }
 
     fn dummy_configuration() -> Configuration {
@@ -1252,7 +1242,6 @@ mod tests {
         rk.host_mut()
             .store_write(&crate::storage::ENABLE_TEZOS_RUNTIME, &[], 0)
             .expect("Should have written feature flag");
-        init_safe_storage_roots(rk.host_mut());
         let experimental_features = ExperimentalFeatures::read_from_storage(rk);
         let debug_features = DebugFeatures::read_from_storage(rk.base());
         TezosXChainConfig::create_config(
@@ -2740,9 +2729,6 @@ mod tests {
     #[test]
     fn test_first_blocks() {
         let mut rk = RuntimeKeyspaces::default();
-        // SafeStorage::start()'s store_copy needs each safe root to exist.
-        init_safe_storage_roots(rk.host_mut());
-
         let chain_config = dummy_tezosx_config(SpecId::default());
         // first block should be 0
         let blueprint = almost_empty_blueprint();

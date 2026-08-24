@@ -15,7 +15,6 @@ use crate::stage_one::fetch_blueprints;
 use crate::storage::{read_sequencer_pool_address, PRIVATE_FLAG_KEY};
 use anyhow::Context;
 use block::health_check;
-use chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use delayed_inbox::DelayedInbox;
 use fallback_upgrade::fallback_backup_kernel;
 use inbox::StageOneStatus;
@@ -433,26 +432,6 @@ where
         tezos_smart_rollup_debug::debug_msg!(
             "------------------ Kernel Invocation ------------------\n"
         )
-    }
-
-    let world_state_subkeys = rk
-        .host()
-        .host
-        .store_count_subkeys(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)
-        .expect("The kernel failed to read the number of /evm/world_state subkeys");
-
-    // In order to setup the temporary directory, we need to move something
-    // from /evm to /tmp, so /evm must be non empty, this only happen
-    // at the first run.
-    if world_state_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                "Un festival de GADT".as_bytes(),
-                0,
-            )
-            .unwrap();
     }
 
     if is_revealed_storage(rk.base()) {
