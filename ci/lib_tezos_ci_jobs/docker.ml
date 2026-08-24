@@ -57,6 +57,7 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
     ~allow_failure:No
     ~retry:Tezos_ci.dind_retry
     ~arch
+    ~cpu:Tezos_ci.Runner.CPU.Very_high
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~services:[{name = Tezos_ci.Images.Base_images.dind_service}]
     ~variables:

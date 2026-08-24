@@ -573,7 +573,7 @@ oc.docker:amd64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-d26a8bef
   stage: build
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   allow_failure: false
