@@ -31,9 +31,7 @@ use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
-use tezos_storage::{
-    get_b58_kt1, read_b58_kt1, read_u64_le, store_read_slice, write_u64_le,
-};
+use tezos_storage::{get_b58_kt1, read_b58_kt1, store_read_slice};
 
 use crate::error::{Error, StorageError};
 use rlp::{Decodable, Encodable, Rlp};
@@ -119,8 +117,10 @@ const MAXIMUM_ALLOWED_TICKS_KEY: Key = Key::from_static(b"/maximum_allowed_ticks
 
 const STAGE_ONE_WITNESS_KEY: Key = Key::from_static(b"/stage_one_witness");
 
-pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
-    RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
+// The per-transaction gas ceiling is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const MAXIMUM_GAS_PER_TRANSACTION_KEY: Key =
+    Key::from_static(b"/maximum_gas_per_transaction");
 
 // Path to the block in progress, used between reboots
 pub const EVM_BLOCK_IN_PROGRESS: RefPath =
@@ -834,12 +834,13 @@ pub fn inside_stage_one(base: &impl KeySpace) -> bool {
 /// we write the kernel default value in the storage. The value becomes accessible
 /// from outside the kernel.
 pub fn read_or_set_maximum_gas_per_transaction(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
 ) -> anyhow::Result<u64> {
-    match read_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION) {
-        Ok(gas_limit) => Ok(gas_limit),
-        Err(_) => {
-            write_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION, MAXIMUM_GAS_LIMIT)?;
+    match evm_world_state.get_le(&MAXIMUM_GAS_PER_TRANSACTION_KEY) {
+        Some(gas_limit) => Ok(gas_limit),
+        None => {
+            evm_world_state
+                .store_le(&MAXIMUM_GAS_PER_TRANSACTION_KEY, MAXIMUM_GAS_LIMIT)?;
             Ok(MAXIMUM_GAS_LIMIT)
         }
     }
@@ -1562,6 +1563,40 @@ mod tests {
         assert_eq!(
             super::read_evm_chain_id(rk.evm_world_state()),
             Some(U256::from(128123))
+        );
+    }
+
+    // The per-transaction gas ceiling goes through the `/evm/world_state`
+    // keyspace. This proves the read-or-set accessor lands at the historical
+    // absolute path and round-trips.
+    #[test]
+    fn maximum_gas_per_transaction_resolves_to_absolute_path() {
+        let mut rk = RuntimeKeyspaces::default();
+
+        // First use writes the default at the durable location...
+        let first =
+            super::read_or_set_maximum_gas_per_transaction(rk.evm_world_state_mut())
+                .unwrap();
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/maximum_gas_per_transaction"
+                ))
+                .unwrap(),
+            first.to_le_bytes()
+        );
+
+        // ...and the reader takes a raw host write into account.
+        rk.host_mut()
+            .store_write_all(
+                &RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction"),
+                &42u64.to_le_bytes(),
+            )
+            .unwrap();
+        assert_eq!(
+            super::read_or_set_maximum_gas_per_transaction(rk.evm_world_state_mut())
+                .unwrap(),
+            42
         );
     }
 

@@ -201,16 +201,11 @@ where
     }
 }
 
-pub fn fetch_evm_limits<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> EvmLimits
-where
-    Host: StorageV1,
-    KS: KeySpace,
-{
-    let maximum_gas_limit = read_or_set_maximum_gas_per_transaction(rk.host_mut())
+pub fn fetch_evm_limits(evm_world_state: &mut impl KeySpace) -> EvmLimits {
+    let maximum_gas_limit = read_or_set_maximum_gas_per_transaction(evm_world_state)
         .unwrap_or(MAXIMUM_GAS_LIMIT);
 
-    let minimum_base_fee_per_gas =
-        retrieve_minimum_base_fee_per_gas(rk.evm_world_state_mut());
+    let minimum_base_fee_per_gas = retrieve_minimum_base_fee_per_gas(evm_world_state);
 
     EvmLimits {
         maximum_gas_limit,
@@ -297,7 +292,7 @@ where
     // the default and is persisted on first use; the Michelson runtime chain id
     // is derived from it and persisted if absent.
     let evm_chain_id = fetch_evm_chain_id(rk.evm_world_state_mut());
-    let limits = fetch_evm_limits(rk);
+    let limits = fetch_evm_limits(rk.evm_world_state_mut());
     let spec_id = read_evm_version(rk.host_mut()).into();
     let experimental_features = ExperimentalFeatures::read_from_storage(rk);
     let debug_features = DebugFeatures::read_from_storage(rk.base());
