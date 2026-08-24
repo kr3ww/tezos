@@ -1175,15 +1175,19 @@ mod tests {
         store_blueprints_from_number(base, U256::zero(), blueprints)
     }
 
-    fn store_block_fees(
-        host: &mut impl StorageV1,
+    fn store_block_fees<Host, KS>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
         block_fees: &BlockFees,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<()>
+    where
+        Host: StorageV1,
+        KS: KeySpace,
+    {
         storage::store_minimum_base_fee_per_gas(
-            host,
+            rk.evm_world_state_mut(),
             block_fees.minimum_base_fee_per_gas(),
         )?;
-        storage::store_da_fee(host, block_fees.da_fee_per_byte())?;
+        storage::store_da_fee(rk.host_mut(), block_fees.da_fee_per_byte())?;
         Ok(())
     }
 
@@ -1214,7 +1218,7 @@ mod tests {
             &sender,
             U256::from(10000000000000000000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(rk, &dummy_block_fees()).unwrap();
 
         produce(
             rk,
@@ -1297,7 +1301,7 @@ mod tests {
         };
 
         store_blueprints(rk.base_mut(), vec![blueprint(vec![tezos_tx])]);
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         // Produce the block
         produce(&mut rk, &chain_config, &mut config, None, None)
@@ -1357,7 +1361,7 @@ mod tests {
         };
 
         store_blueprints(rk.base_mut(), vec![blueprint(vec![tezos_tx])]);
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(&mut rk, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
@@ -1511,7 +1515,7 @@ mod tests {
             rk.base_mut(),
             vec![tezos_blueprint(vec![reveal], Timestamp::from(0i64))],
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(&mut rk, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
@@ -1620,7 +1624,7 @@ mod tests {
                 Timestamp::from(0i64),
             )],
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(&mut rk, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
@@ -1734,7 +1738,7 @@ mod tests {
                 Timestamp::from(0i64),
             )],
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(&mut rk, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
@@ -1855,7 +1859,7 @@ mod tests {
                 tezos_blueprint(vec![call], Timestamp::from(timestamp_of_call)),
             ],
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         // Block 0 (origination), block 1 (call), then drain.
         produce(&mut rk, &chain_config, &mut config, None, None)
@@ -1928,7 +1932,7 @@ mod tests {
         let run = |base: u128| {
             let mut rk = RuntimeKeyspaces::default();
             storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
-            store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+            store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
             // Allocate bootstrap2 so the SafeStorage backup of the Tezos
             // accounts root succeeds.
@@ -2091,7 +2095,7 @@ mod tests {
     fn test_invalid_transactions_receipt_status() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -2108,7 +2112,7 @@ mod tests {
 
         let sender = dummy_eth_caller();
         set_balance(rk.eth_accounts_mut(), &sender, U256::from(30000u64));
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
             &dummy_tezosx_config(SpecId::default()),
@@ -2130,7 +2134,7 @@ mod tests {
     fn end_kernel_run_after_a_promoted_block_keeps_the_block() {
         let mut rk = RuntimeKeyspaces::default();
         store_blueprints(rk.base_mut(), vec![blueprint(vec![])]);
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
             &dummy_tezosx_config(SpecId::default()),
@@ -2158,7 +2162,7 @@ mod tests {
     fn test_valid_transactions_receipt_status() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -2179,7 +2183,7 @@ mod tests {
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(
             &mut rk,
@@ -2220,7 +2224,7 @@ mod tests {
             &sender,
             U256::from(5000000000000000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(
             &mut rk,
@@ -2248,7 +2252,7 @@ mod tests {
     fn test_several_valid_transactions() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -2267,7 +2271,7 @@ mod tests {
     fn test_several_valid_proposals() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -2296,7 +2300,7 @@ mod tests {
             &sender,
             U256::from(10000000000000000000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         // Produce block for blueprint containing transaction_0
         produce(
@@ -2362,7 +2366,7 @@ mod tests {
             &sender,
             U256::from(10000000000000000000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees).unwrap();
 
         produce(
             &mut rk,
@@ -2414,7 +2418,7 @@ mod tests {
         let sender = dummy_eth_caller();
         let initial_sender_balance = U256::from(10000000000000000000u64);
         set_balance(rk.eth_accounts_mut(), &sender, initial_sender_balance);
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(
             &mut rk,
@@ -2450,7 +2454,7 @@ mod tests {
             read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
         let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
-        let block_fees = retrieve_block_fees(rk.host_mut());
+        let block_fees = retrieve_block_fees(rk);
         assert!(block_fees.is_ok(), "block fees should be defined");
         TezosXBlockConstants {
             evm_runtime_block_constants: BlockConstants::first_block(
@@ -2717,7 +2721,7 @@ mod tests {
         store_blueprints(rk.base_mut(), vec![blueprint(vec![transaction])]);
 
         // Apply the transaction
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
             &dummy_tezosx_config(SpecId::default()),
@@ -2766,7 +2770,7 @@ mod tests {
         let blueprint = almost_empty_blueprint();
         store_inbox_blueprint(rk.base_mut(), blueprint)
             .expect("Should store a blueprint");
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
             &chain_config,
@@ -2916,7 +2920,7 @@ mod tests {
         chain_config.limits_mut().maximum_gas_limit = 560_000;
         let mut configuration = dummy_configuration();
 
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         let computation_result =
             produce(&mut rk, &chain_config, &mut configuration, None, None)
                 .expect("Should have produced");
@@ -2960,7 +2964,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
 
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -3007,7 +3011,7 @@ mod tests {
         chain_config.limits_mut().maximum_gas_limit = 560_000;
         let mut configuration = dummy_configuration();
 
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
         let computation_result =
             produce(&mut rk, &chain_config, &mut configuration, None, None)
                 .expect("Should have produced");
@@ -3133,7 +3137,7 @@ mod tests {
     fn test_delayed_empty_eip7702_authorization_list_does_not_abort_block() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -3156,7 +3160,7 @@ mod tests {
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         // The block must be produced despite the poison transaction.
         produce(
@@ -3199,7 +3203,7 @@ mod tests {
     fn test_type_propagation() {
         let mut rk = RuntimeKeyspaces::default();
         crate::storage::store_minimum_base_fee_per_gas(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
@@ -3233,7 +3237,7 @@ mod tests {
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(
             &mut rk,
@@ -3291,7 +3295,7 @@ mod tests {
         // First block: protocol = previous (from stored header),
         // next_protocol = current (TARGET_TEZOS_PROTOCOL)
         store_blueprints(rk.base_mut(), vec![blueprint(vec![])]);
-        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
         produce(&mut rk, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");

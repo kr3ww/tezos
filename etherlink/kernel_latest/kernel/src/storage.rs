@@ -169,8 +169,10 @@ const ENABLE_DEBUG_PRECOMPILES_KEY: Key =
     Key::from_static(b"/debug_features_flags/enable_debug_precompiles");
 // EOF Debug Features
 
-const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
+// The minimum base fee per gas is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const MINIMUM_BASE_FEE_PER_GAS_KEY: Key =
+    Key::from_static(b"/fees/minimum_base_fee_per_gas");
 // The Michelson-to-EVM gas multiplier is read and written through the
 // `/evm/world_state` keyspace at this relative key.
 const MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY: Key =
@@ -652,8 +654,8 @@ pub fn read_michelson_runtime_chain_id(
         .map_err(Error::from)
 }
 
-pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
+pub fn read_minimum_base_fee_per_gas(evm_world_state: &impl KeySpace) -> Option<U256> {
+    evm_world_state.get_u256_le(&MINIMUM_BASE_FEE_PER_GAS_KEY)
 }
 
 pub fn read_backlog(evm_world_state: &impl KeySpace) -> Option<u64> {
@@ -683,10 +685,12 @@ pub fn store_backlog_timestamp(
 }
 
 pub fn store_minimum_base_fee_per_gas(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     price: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS, price).map_err(Error::from)
+    evm_world_state
+        .store_u256_le(&MINIMUM_BASE_FEE_PER_GAS_KEY, price)
+        .map_err(Error::from)
 }
 
 pub fn read_michelson_to_evm_gas_multiplier(
@@ -1463,6 +1467,39 @@ mod tests {
         assert_eq!(
             super::read_michelson_to_evm_gas_multiplier(rk.evm_world_state()),
             Some(12)
+        );
+    }
+
+    // The minimum base fee per gas goes through the `/evm/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn minimum_base_fee_per_gas_resolves_to_absolute_path() {
+        use primitive_types::U256;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(
+            super::read_minimum_base_fee_per_gas(rk.evm_world_state()),
+            None
+        );
+
+        super::store_minimum_base_fee_per_gas(rk.evm_world_state_mut(), U256::from(21))
+            .unwrap();
+
+        let mut expected = [0u8; 32];
+        U256::from(21).to_little_endian(&mut expected);
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/fees/minimum_base_fee_per_gas"
+                ))
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            super::read_minimum_base_fee_per_gas(rk.evm_world_state()),
+            Some(U256::from(21))
         );
     }
 

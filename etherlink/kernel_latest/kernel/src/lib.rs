@@ -183,16 +183,13 @@ where
     }
 }
 
-fn retrieve_minimum_base_fee_per_gas<Host>(host: &mut Host) -> U256
-where
-    Host: StorageV1,
-{
-    match read_minimum_base_fee_per_gas(host) {
-        Ok(minimum_base_fee_per_gas) => minimum_base_fee_per_gas,
-        Err(_) => {
+fn retrieve_minimum_base_fee_per_gas(evm_world_state: &mut impl KeySpace) -> U256 {
+    match read_minimum_base_fee_per_gas(evm_world_state) {
+        Some(minimum_base_fee_per_gas) => minimum_base_fee_per_gas,
+        None => {
             let minimum_base_fee_per_gas = crate::fees::MINIMUM_BASE_FEE_PER_GAS.into();
             if let Err(err) =
-                store_minimum_base_fee_per_gas(host, minimum_base_fee_per_gas)
+                store_minimum_base_fee_per_gas(evm_world_state, minimum_base_fee_per_gas)
             {
                 log!(Error, "Can't store the default minimum_base_fee: {:?}", err);
             }
@@ -231,15 +228,18 @@ fn retrieve_da_fee(host: &mut impl StorageV1) -> Result<U256, Error> {
 }
 
 #[cfg(test)]
-fn retrieve_block_fees<Host>(
-    host: &mut Host,
+fn retrieve_block_fees<Host, KS>(
+    rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<tezos_ethereum::block::BlockFees, Error>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
-    let minimum_base_fee_per_gas = retrieve_minimum_base_fee_per_gas(host);
-    let base_fee_per_gas = retrieve_base_fee_per_gas(host, minimum_base_fee_per_gas);
-    let da_fee = retrieve_da_fee(host)?;
+    let minimum_base_fee_per_gas =
+        retrieve_minimum_base_fee_per_gas(rk.evm_world_state_mut());
+    let base_fee_per_gas =
+        retrieve_base_fee_per_gas(rk.host_mut(), minimum_base_fee_per_gas);
+    let da_fee = retrieve_da_fee(rk.host_mut())?;
     let block_fees = tezos_ethereum::block::BlockFees::new(
         minimum_base_fee_per_gas,
         base_fee_per_gas,
@@ -547,7 +547,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
 
         // Act
-        let result = crate::retrieve_block_fees(rk.host_mut());
+        let result = crate::retrieve_block_fees(&mut rk);
 
         // Assert
         let expected = BlockFees::new(
@@ -572,7 +572,7 @@ mod tests {
         tezos_storage::write_u256_le(rk.host_mut(), &min_path, min_base_fee).unwrap();
 
         // Act
-        let result = crate::retrieve_block_fees(rk.host_mut());
+        let result = crate::retrieve_block_fees(&mut rk);
 
         // Assert
         let expected =

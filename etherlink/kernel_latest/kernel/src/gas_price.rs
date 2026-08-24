@@ -201,7 +201,7 @@ mod test {
     fn gas_price_responds_to_load() {
         let mut rk = RuntimeKeyspaces::default();
         let timestamp = 0_i64;
-        let block_fees = crate::retrieve_block_fees(rk.host_mut()).unwrap();
+        let block_fees = crate::retrieve_block_fees(&mut rk).unwrap();
         let dummy_block_constants = TezosXBlockConstants {
             evm_runtime_block_constants: BlockConstants::first_block(
                 timestamp.into(),
@@ -242,7 +242,7 @@ mod test {
             .unwrap();
 
         // At tolerance, gas price should be min.
-        let (min, gas_price) = load_gas_price(rk.host_mut());
+        let (min, gas_price) = load_gas_price(&mut rk);
         assert_eq!(min, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
         assert_eq!(gas_price, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
         let gas_price_now = base_fee_per_gas(rk.evm_world_state(), timestamp.into(), min);
@@ -270,7 +270,7 @@ mod test {
             .unwrap();
         let gas_price_now = base_fee_per_gas(rk.evm_world_state(), timestamp.into(), min);
 
-        let (min, gas_price) = load_gas_price(rk.host_mut());
+        let (min, gas_price) = load_gas_price(&mut rk);
         assert!(gas_price > min);
         assert_eq!(gas_price, gas_price_now);
 
@@ -283,11 +283,12 @@ mod test {
         );
     }
 
-    fn load_gas_price<Host>(host: &mut Host) -> (U256, U256)
+    fn load_gas_price<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> (U256, U256)
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
-        let bf = crate::retrieve_block_fees(host).unwrap();
+        let bf = crate::retrieve_block_fees(rk).unwrap();
 
         (bf.minimum_base_fee_per_gas(), bf.base_fee_per_gas())
     }
