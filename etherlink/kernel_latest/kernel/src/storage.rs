@@ -31,7 +31,7 @@ use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
-use tezos_storage::{get_b58_kt1, read_b58_kt1, store_read_slice};
+use tezos_storage::{get_b58_kt1, store_read_slice};
 
 use crate::error::{Error, StorageError};
 use rlp::{Decodable, Encodable, Rlp};
@@ -106,8 +106,10 @@ const KERNEL_VERSION_KEY: Key = Key::from_static(b"/kernel_version");
 // `/base/admin`. Both the reveal-storage bootstrap writer and the readers go
 // through the `/base` keyspace.
 pub(crate) const ADMIN_KEY: Key = Key::from_static(b"/admin");
-pub const SEQUENCER_GOVERNANCE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer_governance");
+// The sequencer-governance contract is written by the installer at its
+// absolute path; the kernel reads it through the `/evm/world_state` keyspace
+// at this relative key.
+const SEQUENCER_GOVERNANCE_KEY: Key = Key::from_static(b"/sequencer_governance");
 const KERNEL_GOVERNANCE_KEY: Key = Key::from_static(b"/kernel_governance");
 const KERNEL_SECURITY_GOVERNANCE_KEY: Key =
     Key::from_static(b"/kernel_security_governance");
@@ -801,8 +803,10 @@ pub fn read_admin(base: &impl KeySpace) -> Option<ContractKt1Hash> {
     get_b58_kt1(base, &ADMIN_KEY)
 }
 
-pub fn read_sequencer_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
+pub fn read_sequencer_governance(
+    evm_world_state: &impl KeySpace,
+) -> Option<ContractKt1Hash> {
+    get_b58_kt1(evm_world_state, &SEQUENCER_GOVERNANCE_KEY)
 }
 
 pub fn read_kernel_governance(base: &impl KeySpace) -> Option<ContractKt1Hash> {
@@ -1597,6 +1601,32 @@ mod tests {
             super::read_or_set_maximum_gas_per_transaction(rk.evm_world_state_mut())
                 .unwrap(),
             42
+        );
+    }
+
+    // The sequencer-governance contract is written by the installer at its
+    // absolute path; the kernel reader goes through the `/evm/world_state`
+    // keyspace. This proves the relative key resolves to the historical
+    // durable location.
+    #[test]
+    fn sequencer_governance_reads_the_installer_path() {
+        use tezos_crypto_rs::hash::ContractKt1Hash;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(super::read_sequencer_governance(rk.evm_world_state()), None);
+
+        let kt1 = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";
+        rk.host_mut()
+            .store_write_all(
+                &RefPath::assert_from(b"/evm/world_state/sequencer_governance"),
+                kt1.as_bytes(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            super::read_sequencer_governance(rk.evm_world_state()),
+            ContractKt1Hash::from_base58_check(kt1).ok()
         );
     }
 

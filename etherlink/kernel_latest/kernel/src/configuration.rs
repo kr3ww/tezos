@@ -184,7 +184,7 @@ where
     let admin = read_admin(rk.base());
     // 3. Fetch the sequencer governance, returns `None` if it is badly
     //    encoded or absent.
-    let sequencer_governance = read_sequencer_governance(rk.host_mut());
+    let sequencer_governance = read_sequencer_governance(rk.evm_world_state());
     // 4. Fetch the kernel_governance contract, returns `None` if it is badly
     //    encoded or absent.
     let kernel_governance = read_kernel_governance(rk.base());
