@@ -530,6 +530,10 @@ where
     drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
     store_current_block_header(rk.base_mut(), &block_header)?;
 
+    // The event below lands on `/base`, outside the frames, so no revert can
+    // take it back: pin the keyspaces to the block before announcing it.
+    rk.commit_all()?;
+
     let event = Event::blueprint_applied(block_header);
 
     event.store(rk.base_mut(), &config.common)?;
@@ -2119,6 +2123,35 @@ mod tests {
             read_transaction_receipt_status(rk.host_mut(), &tx_hash).is_err(),
             "Invalid transaction should not have a receipt"
         );
+    }
+
+    #[test]
+    // A promoted block advances the keyspace bedrocks: a run that later ends
+    // with an open frame reverts to the promoted block, not to the run start.
+    fn end_kernel_run_after_a_promoted_block_keeps_the_block() {
+        let mut rk = RuntimeKeyspaces::default();
+        store_blueprints(rk.base_mut(), vec![blueprint(vec![])]);
+        store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
+        produce(
+            &mut rk,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+        let promoted = block_storage::read_current_etherlink_block(rk.host_mut())
+            .expect("the promoted block must be stored");
+
+        // A failure path that leaves a frame open triggers the backstop
+        // revert to the bedrocks, which the promotion advanced past the
+        // block.
+        rk.checkpoint().unwrap();
+        rk.end_kernel_run();
+
+        let kept = block_storage::read_current_etherlink_block(rk.host_mut())
+            .expect("the promoted block must survive the backstop revert");
+        assert_eq!(kept.number, promoted.number);
     }
 
     #[test]
