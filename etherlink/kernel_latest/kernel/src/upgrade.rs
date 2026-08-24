@@ -223,27 +223,28 @@ fn delete_sequencer_upgrade(host: &mut impl StorageV1) -> anyhow::Result<()> {
         .context("Failed to delete sequencer upgrade")
 }
 
-fn sequencer_upgrade<Host>(
-    host: &mut Host,
+fn sequencer_upgrade<Host, KS>(
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     pool_address: H160,
     sequencer: &PublicKey,
 ) -> anyhow::Result<()>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     log!(Info, "sequencer upgrade initialisation.");
 
-    store_sequencer(host, sequencer)?;
+    store_sequencer(rk.host_mut(), sequencer)?;
     // Governance changes bump the counter at apply-time. Unlike the precompile
     // path -- whose signed calldata could otherwise be replayed and so must be
     // invalidated as soon as a change is *stored* -- a governance upgrade carries
     // no replayable signature, and the pending upgrade can be re-scheduled from
     // L1 before activation. Bumping here (rather than at store-time) thus keeps
     // the counter at exactly +1 per applied governance change.
-    increment_sequencer_change_counter(host)?;
-    store_sequencer_pool_address(host, pool_address)?;
-    delete_sequencer_upgrade(host)?;
-    delete_sequencer_key_change(host)?;
+    increment_sequencer_change_counter(rk.host_mut())?;
+    store_sequencer_pool_address(rk.evm_world_state_mut(), pool_address)?;
+    delete_sequencer_upgrade(rk.host_mut())?;
+    delete_sequencer_key_change(rk.host_mut())?;
     log!(Info, "Sequencer has been updated.");
     Ok(())
 }
@@ -259,7 +260,7 @@ where
     if let Some(upgrade) = upgrade {
         let ipl_timestamp = storage::read_last_info_per_level_timestamp(rk.base())?;
         if ipl_timestamp >= upgrade.activation_timestamp {
-            sequencer_upgrade(rk.host_mut(), upgrade.pool_address, &upgrade.sequencer)?;
+            sequencer_upgrade(rk, upgrade.pool_address, &upgrade.sequencer)?;
             blueprint_storage::clear_all_blueprints(rk.base_mut())?;
         }
     }

@@ -192,8 +192,9 @@ const BACKLOG_TIMESTAMP_KEY: Key = Key::from_static(b"/fees/last_timestamp");
 ///
 /// This may be updated by the governance mechanism over time. If it is not set, the data-availability
 /// fees are instead burned.
-pub const SEQUENCER_POOL_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer_pool_address");
+// The sequencer pool address is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const SEQUENCER_POOL_KEY: Key = Key::from_static(b"/sequencer_pool_address");
 
 /// Key to the last L1 level seen, inside the `/base` keyspace. Resolves to
 /// the durable path `/base/l1_level`.
@@ -743,12 +744,9 @@ pub fn read_burned_fees(evm_world_state: &impl KeySpace) -> U256 {
     evm_world_state.get_u256_le_or(&BURNED_FEES_KEY, U256::zero())
 }
 
-pub fn read_sequencer_pool_address<Host>(host: &Host) -> Option<H160>
-where
-    Host: StorageV1,
-{
-    let mut bytes = [0; std::mem::size_of::<H160>()];
-    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice())
+pub fn read_sequencer_pool_address(evm_world_state: &impl KeySpace) -> Option<H160> {
+    let Some(bytes) = evm_world_state
+        .get_prefix_exact::<{ std::mem::size_of::<H160>() }>(&SEQUENCER_POOL_KEY)
     else {
         log!(Debug, "No sequencer pool address set");
         return None;
@@ -757,11 +755,11 @@ where
 }
 
 pub fn store_sequencer_pool_address(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     address: H160,
 ) -> Result<(), Error> {
     let bytes = address.to_fixed_bytes();
-    host.store_write(&SEQUENCER_POOL_PATH, bytes.as_slice(), 0)?;
+    evm_world_state.write(&SEQUENCER_POOL_KEY, 0, bytes)?;
     Ok(())
 }
 
@@ -1627,6 +1625,37 @@ mod tests {
         assert_eq!(
             super::read_sequencer_governance(rk.evm_world_state()),
             ContractKt1Hash::from_base58_check(kt1).ok()
+        );
+    }
+
+    // The sequencer pool address goes through the `/evm/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn sequencer_pool_address_resolves_to_absolute_path() {
+        use primitive_types::H160;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(
+            super::read_sequencer_pool_address(rk.evm_world_state()),
+            None
+        );
+
+        let pool = H160::from_low_u64_be(7);
+        super::store_sequencer_pool_address(rk.evm_world_state_mut(), pool).unwrap();
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/sequencer_pool_address"
+                ))
+                .unwrap(),
+            pool.to_fixed_bytes()
+        );
+        assert_eq!(
+            super::read_sequencer_pool_address(rk.evm_world_state()),
+            Some(pool)
         );
     }
 

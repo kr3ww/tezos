@@ -143,27 +143,23 @@ pub fn read_single_tx_execution_input(
     }
 }
 
-fn block_constants<Host, KS>(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
+fn block_constants(
+    evm_world_state: &mut impl KeySpace,
     config: &TezosXChainConfig,
     timestamp: Timestamp,
     number: U256,
-) -> Result<TezosXBlockConstants, Error>
-where
-    Host: StorageV1,
-    KS: KeySpace,
-{
-    let coinbase = read_sequencer_pool_address(rk.host_mut()).unwrap_or_default();
-    let da_fee_per_byte = retrieve_da_fee(rk.evm_world_state_mut())?;
+) -> Result<TezosXBlockConstants, Error> {
+    let coinbase = read_sequencer_pool_address(evm_world_state).unwrap_or_default();
+    let da_fee_per_byte = retrieve_da_fee(evm_world_state)?;
     let minimum_base_fee_per_gas = config.get_limits().minimum_base_fee_per_gas;
     let base_fee_per_gas =
-        base_fee_per_gas(rk.evm_world_state(), timestamp, minimum_base_fee_per_gas);
+        base_fee_per_gas(evm_world_state, timestamp, minimum_base_fee_per_gas);
     let block_fees =
         BlockFees::new(minimum_base_fee_per_gas, base_fee_per_gas, da_fee_per_byte);
     let da_fee_per_byte_mutez = tezos_ethereum::wei::mutez_from_wei(da_fee_per_byte)
         .map_err(|_| Error::InvalidConversion)?;
     let michelson_to_evm_gas_multiplier =
-        read_michelson_to_evm_gas_multiplier(rk.evm_world_state())
+        read_michelson_to_evm_gas_multiplier(evm_world_state)
             .unwrap_or(DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER);
     let safe_roots = config.world_states(number);
     let live_roots = config.live_roots(number);
@@ -221,8 +217,12 @@ where
     __trace_kernel_add_attrs!(__attrs);
 
     let config = fetch_tezosx_configuration(rk);
-    let block_constants =
-        block_constants(rk, &config, input_data.timestamp, input_data.block_number)?;
+    let block_constants = block_constants(
+        rk.evm_world_state_mut(),
+        &config,
+        input_data.timestamp,
+        input_data.block_number,
+    )?;
     let sequencer_pool_address = (block_constants.evm_runtime_block_constants.coinbase
         != H160::default())
     .then_some(block_constants.evm_runtime_block_constants.coinbase);
@@ -360,8 +360,12 @@ where
     __trace_kernel_add_attrs!(__attrs);
 
     let config = fetch_tezosx_configuration(rk);
-    let block_constants =
-        block_constants(rk, &config, input_data.timestamp, input_data.block_number)?;
+    let block_constants = block_constants(
+        rk.evm_world_state_mut(),
+        &config,
+        input_data.timestamp,
+        input_data.block_number,
+    )?;
 
     let mut configuration = fetch_configuration(rk);
     let mut safe_rk = rk.to_safe_host(
