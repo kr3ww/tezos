@@ -7,9 +7,8 @@
 use crate::block_storage::read_current_number;
 use crate::chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use crate::error::Error;
-use crate::error::StorageError;
 use crate::error::UpgradeProcessError;
-use crate::storage::{read_evm_chain_id, StorageVersion};
+use crate::storage::StorageVersion;
 use revm_etherlink::storage::block::BLOCKS_STORED;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::storage::path::RefPath;
@@ -37,12 +36,15 @@ fn is_etherlink_network(
     host: &impl StorageV1,
     expected_chain_id: u64,
 ) -> Result<bool, Error> {
-    match read_evm_chain_id(host) {
+    // A migration keeps addressing what the storage held when it ran,
+    // whatever the live constants become.
+    let chain_id_path = RefPath::assert_from(b"/evm/world_state/chain_id");
+    match tezos_storage::read_u256_le(host, &chain_id_path) {
         Ok(chain_id) => Ok(chain_id == expected_chain_id.into()),
-        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
+        Err(tezos_storage::error::Error::Runtime(RuntimeError::PathNotFound)) => {
             Ok(false)
         }
-        Err(err) => Err(err),
+        Err(err) => Err(err.into()),
     }
 }
 

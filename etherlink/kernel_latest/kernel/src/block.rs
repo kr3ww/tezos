@@ -2453,7 +2453,7 @@ mod tests {
         let timestamp =
             read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
-        let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
+        let evm_chain_id = fetch_evm_chain_id(rk.evm_world_state_mut());
         let block_fees = retrieve_block_fees(rk);
         assert!(block_fees.is_ok(), "block fees should be defined");
         TezosXBlockConstants {

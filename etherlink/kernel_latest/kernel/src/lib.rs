@@ -592,7 +592,7 @@ mod tests {
                 b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT",
             )
             .unwrap();
-        store_evm_chain_id(rk.host_mut(), DUMMY_CHAIN_ID).unwrap();
+        store_evm_chain_id(rk.evm_world_state_mut(), DUMMY_CHAIN_ID).unwrap();
 
         // run level in order to initialize outbox counter (by SOL message)
         let level = rk.host_mut().host.run_level(|_| ());

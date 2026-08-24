@@ -32,8 +32,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{
-    get_b58_kt1, read_b58_kt1, read_u256_le, read_u64_le, store_read_slice,
-    write_u256_le, write_u64_le,
+    get_b58_kt1, read_b58_kt1, read_u64_le, store_read_slice, write_u64_le,
 };
 
 use crate::error::{Error, StorageError};
@@ -132,7 +131,9 @@ pub const EVM_BLOCK_IN_PROGRESS: RefPath =
 /// push-only counter (`length`) and indexed values are stored.
 const EVENTS_KEY: Key = Key::from_static(b"/rollup_events");
 
-const EVM_CHAIN_ID_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
+// The EVM chain id is read and written through the `/evm/world_state`
+// keyspace at this relative key.
+const EVM_CHAIN_ID_KEY: Key = Key::from_static(b"/chain_id");
 
 // The Michelson runtime's chain id is read and written through the
 // `/tez/world_state` keyspace at this relative key.
@@ -628,14 +629,16 @@ where
 }
 
 pub fn store_evm_chain_id(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     evm_chain_id: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_CHAIN_ID_PATH, evm_chain_id).map_err(Error::from)
+    evm_world_state
+        .store_u256_le(&EVM_CHAIN_ID_KEY, evm_chain_id)
+        .map_err(Error::from)
 }
 
-pub fn read_evm_chain_id(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_CHAIN_ID_PATH).map_err(Error::from)
+pub fn read_evm_chain_id(evm_world_state: &impl KeySpace) -> Option<U256> {
+    evm_world_state.get_u256_le(&EVM_CHAIN_ID_KEY)
 }
 
 pub fn store_michelson_runtime_chain_id(
@@ -1532,6 +1535,33 @@ mod tests {
         assert_eq!(
             super::read_da_fee(rk.evm_world_state()),
             Some(U256::from(4))
+        );
+    }
+
+    // The EVM chain id goes through the `/evm/world_state` keyspace. This
+    // proves the keyspace writer lands at the historical absolute path and
+    // round-trips through the keyspace reader.
+    #[test]
+    fn evm_chain_id_resolves_to_absolute_path() {
+        use primitive_types::U256;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(super::read_evm_chain_id(rk.evm_world_state()), None);
+
+        super::store_evm_chain_id(rk.evm_world_state_mut(), U256::from(128123)).unwrap();
+
+        let mut expected = [0u8; 32];
+        U256::from(128123).to_little_endian(&mut expected);
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(b"/evm/world_state/chain_id"))
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            super::read_evm_chain_id(rk.evm_world_state()),
+            Some(U256::from(128123))
         );
     }
 

@@ -230,15 +230,15 @@ fn fetch_dal_configuration(
     }
 }
 
-pub fn fetch_evm_chain_id(host: &mut impl StorageV1) -> U256 {
-    read_evm_chain_id(host).unwrap_or_else(|err| {
+pub fn fetch_evm_chain_id(evm_world_state: &mut impl KeySpace) -> U256 {
+    read_evm_chain_id(evm_world_state).unwrap_or_else(|| {
         // Chain id not in storage yet: fall back to the default and persist.
         log!(
             Info,
-            "Failed to read the EVM chain id ({err:?}), falling back to the default."
+            "No EVM chain id in storage, falling back to the default."
         );
         let evm_chain_id = U256::from(EVM_CHAIN_ID);
-        if let Err(err) = store_evm_chain_id(host, evm_chain_id) {
+        if let Err(err) = store_evm_chain_id(evm_world_state, evm_chain_id) {
             log!(Error, "Failed to persist the default EVM chain id: {err:?}");
         }
         evm_chain_id
@@ -296,7 +296,7 @@ where
     // Read both runtime chain ids from storage. The EVM chain id falls back to
     // the default and is persisted on first use; the Michelson runtime chain id
     // is derived from it and persisted if absent.
-    let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
+    let evm_chain_id = fetch_evm_chain_id(rk.evm_world_state_mut());
     let limits = fetch_evm_limits(rk);
     let spec_id = read_evm_version(rk.host_mut()).into();
     let experimental_features = ExperimentalFeatures::read_from_storage(rk);
