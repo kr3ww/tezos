@@ -216,12 +216,12 @@ fn retrieve_base_fee_per_gas(
     }
 }
 
-fn retrieve_da_fee(host: &mut impl StorageV1) -> Result<U256, Error> {
-    match read_da_fee(host) {
-        Ok(da_fee) => Ok(da_fee),
-        Err(_) => {
+fn retrieve_da_fee(evm_world_state: &mut impl KeySpace) -> Result<U256, Error> {
+    match read_da_fee(evm_world_state) {
+        Some(da_fee) => Ok(da_fee),
+        None => {
             let da_fee = U256::from(fees::DA_FEE_PER_BYTE);
-            store_da_fee(host, da_fee)?;
+            store_da_fee(evm_world_state, da_fee)?;
             Ok(da_fee)
         }
     }
@@ -239,7 +239,7 @@ where
         retrieve_minimum_base_fee_per_gas(rk.evm_world_state_mut());
     let base_fee_per_gas =
         retrieve_base_fee_per_gas(rk.host_mut(), minimum_base_fee_per_gas);
-    let da_fee = retrieve_da_fee(rk.host_mut())?;
+    let da_fee = retrieve_da_fee(rk.evm_world_state_mut())?;
     let block_fees = tezos_ethereum::block::BlockFees::new(
         minimum_base_fee_per_gas,
         base_fee_per_gas,

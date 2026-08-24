@@ -564,7 +564,7 @@ where
     Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
-    let da_fee_per_byte = crate::retrieve_da_fee(rk.host_mut())?;
+    let da_fee_per_byte = crate::retrieve_da_fee(rk.evm_world_state_mut())?;
 
     // Read the HTTP-trace replay flag once, before any [SafeStorage]
     // wrapping, and thread the resulting boolean through [compute_bip] →
@@ -1187,7 +1187,7 @@ mod tests {
             rk.evm_world_state_mut(),
             block_fees.minimum_base_fee_per_gas(),
         )?;
-        storage::store_da_fee(rk.host_mut(), block_fees.da_fee_per_byte())?;
+        storage::store_da_fee(rk.evm_world_state_mut(), block_fees.da_fee_per_byte())?;
         Ok(())
     }
 
@@ -1472,7 +1472,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Disable DA fees so the low-fee reveal operation is not rejected.
-        storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
+        storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
         // Allocate bootstrap2 in the Tezlink context so the SafeStorage
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
@@ -1547,7 +1547,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Disable DA fees so the low-fee operations are not rejected.
-        storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
+        storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
@@ -1675,7 +1675,7 @@ mod tests {
         };
 
         let mut rk = RuntimeKeyspaces::default();
-        storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
+        storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
@@ -1774,7 +1774,7 @@ mod tests {
 
         let mut rk = RuntimeKeyspaces::default();
         // Disable DA fees so the test operations are not rejected.
-        storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
+        storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
         // Allocate bootstrap2 in the Tezlink context so the SafeStorage
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
@@ -1931,7 +1931,7 @@ mod tests {
         // operation was `Applied`.
         let run = |base: u128| {
             let mut rk = RuntimeKeyspaces::default();
-            storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
+            storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
             store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
 
             // Allocate bootstrap2 so the SafeStorage backup of the Tezos

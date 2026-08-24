@@ -177,8 +177,9 @@ const MINIMUM_BASE_FEE_PER_GAS_KEY: Key =
 // `/evm/world_state` keyspace at this relative key.
 const MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY: Key =
     Key::from_static(b"/fees/michelson_to_evm_gas_multiplier");
-const EVM_DA_FEE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
+// The data-availability fee is read and written through the
+// `/evm/world_state` keyspace at this relative key.
+const DA_FEE_KEY: Key = Key::from_static(b"/fees/da_fee_per_byte");
 // The gas-price backlog and the timestamp of its last update are read and
 // written through the `/evm/world_state` keyspace at these relative keys.
 const BACKLOG_KEY: Key = Key::from_static(b"/fees/backlog");
@@ -709,14 +710,16 @@ pub fn store_michelson_to_evm_gas_multiplier(
 }
 
 pub fn store_da_fee(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_DA_FEE, base_fee_per_gas).map_err(Error::from)
+    evm_world_state
+        .store_u256_le(&DA_FEE_KEY, base_fee_per_gas)
+        .map_err(Error::from)
 }
 
-pub fn read_da_fee(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_DA_FEE).map_err(Error::from)
+pub fn read_da_fee(evm_world_state: &impl KeySpace) -> Option<U256> {
+    evm_world_state.get_u256_le(&DA_FEE_KEY)
 }
 
 pub fn update_burned_fees(
@@ -1500,6 +1503,35 @@ mod tests {
         assert_eq!(
             super::read_minimum_base_fee_per_gas(rk.evm_world_state()),
             Some(U256::from(21))
+        );
+    }
+
+    // The data-availability fee goes through the `/evm/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn da_fee_resolves_to_absolute_path() {
+        use primitive_types::U256;
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(super::read_da_fee(rk.evm_world_state()), None);
+
+        super::store_da_fee(rk.evm_world_state_mut(), U256::from(4)).unwrap();
+
+        let mut expected = [0u8; 32];
+        U256::from(4).to_little_endian(&mut expected);
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/fees/da_fee_per_byte"
+                ))
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            super::read_da_fee(rk.evm_world_state()),
+            Some(U256::from(4))
         );
     }
 

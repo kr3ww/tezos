@@ -154,7 +154,7 @@ where
     KS: KeySpace,
 {
     let coinbase = read_sequencer_pool_address(rk.host_mut()).unwrap_or_default();
-    let da_fee_per_byte = retrieve_da_fee(rk.host_mut())?;
+    let da_fee_per_byte = retrieve_da_fee(rk.evm_world_state_mut())?;
     let minimum_base_fee_per_gas = config.get_limits().minimum_base_fee_per_gas;
     let base_fee_per_gas =
         base_fee_per_gas(rk.evm_world_state(), timestamp, minimum_base_fee_per_gas);
