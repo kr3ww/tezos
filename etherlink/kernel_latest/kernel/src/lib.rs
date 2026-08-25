@@ -477,7 +477,7 @@ mod tests {
     use revm_etherlink::precompiles::constants::{FA_BRIDGE_SOL_ADDR, SYSTEM_SOL_ADDR};
     use revm_etherlink::precompiles::send_outbox_message::RouterInterface;
     use revm_etherlink::storage::world_state_handler::{
-        StorageAccount, NATIVE_TOKEN_TICKETER_PATH,
+        StorageAccount, NATIVE_TOKEN_TICKETER_KEY,
     };
     use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_data_encoding::enc::BinWriter;
@@ -586,9 +586,9 @@ mod tests {
     fn test_xtz_withdrawal_applied() {
         // init host
         let mut rk = RuntimeKeyspaces::default();
-        rk.host_mut()
-            .store_write_all(
-                &NATIVE_TOKEN_TICKETER_PATH,
+        rk.evm_world_state_mut()
+            .set(
+                &NATIVE_TOKEN_TICKETER_KEY,
                 b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT",
             )
             .unwrap();

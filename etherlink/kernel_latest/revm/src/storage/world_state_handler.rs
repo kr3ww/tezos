@@ -20,9 +20,9 @@ use evm_types::{FaDepositWithProxy, PrecompileStateError};
 
 use crate::{error::EvmDbError, storage::code::CodeStorage};
 
-/// Path where the L1 address of our withdrawals ticketer is stored.
-pub const NATIVE_TOKEN_TICKETER_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/ticketer");
+/// The L1 address of our withdrawals ticketer, read through the
+/// `/evm/world_state` keyspace at this relative key.
+pub const NATIVE_TOKEN_TICKETER_KEY: Key = Key::from_static(b"/ticketer");
 
 /// Size of contract hash encoded in base58.
 pub const KT1_B58_SIZE: usize = 36;

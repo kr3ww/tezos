@@ -178,7 +178,7 @@ where
 {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
-    let ticketer = read_ticketer(rk.host());
+    let ticketer = read_ticketer(rk.evm_world_state());
     // 2. Fetch the kernel's administrator, returns `None` if it is badly
     //    encoded or absent.
     let admin = read_admin(rk.base());
