@@ -41,7 +41,7 @@ use tezos_storage::read_optional_rlp;
 const KERNEL_UPGRADE_KEY: Key = Key::from_static(b"/kernel_upgrade");
 pub const KERNEL_ROOT_HASH_KEY: Key = Key::from_static(b"/kernel_root_hash");
 use revm_etherlink::storage::sequencer_key_change::increment_sequencer_change_counter;
-use revm_etherlink::storage::world_state_handler::GOVERNANCE_SEQUENCER_UPGRADE_PATH;
+use revm_etherlink::storage::world_state_handler::GOVERNANCE_SEQUENCER_UPGRADE_KEY;
 use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_CHANGE_PATH;
 
 #[derive(Debug, PartialEq, Clone)]
@@ -203,24 +203,23 @@ where
         sequencer_upgrade.sequencer.to_b58check(),
         sequencer_upgrade.activation_timestamp
     );
-    let bytes = &sequencer_upgrade.rlp_bytes();
+    let bytes = sequencer_upgrade.rlp_bytes();
     Event::SequencerUpgrade(sequencer_upgrade).store(rk.base_mut(), common)?;
-    let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
-    rk.host_mut()
-        .store_write_all(&path, bytes)
+    rk.evm_world_state_mut()
+        .set(&GOVERNANCE_SEQUENCER_UPGRADE_KEY, bytes)
         .context("Failed to store sequencer upgrade")
 }
 
 pub fn read_sequencer_upgrade(
-    host: &impl StorageV1,
+    evm_world_state: &impl KeySpace,
 ) -> anyhow::Result<Option<SequencerUpgrade>> {
-    let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
-    read_optional_rlp(host, &path).context("Failed to decode sequencer upgrade")
+    evm_world_state
+        .read_rlp(&GOVERNANCE_SEQUENCER_UPGRADE_KEY)
+        .context("Failed to decode sequencer upgrade")
 }
 
-fn delete_sequencer_upgrade(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&GOVERNANCE_SEQUENCER_UPGRADE_PATH)
-        .context("Failed to delete sequencer upgrade")
+fn delete_sequencer_upgrade(evm_world_state: &mut impl KeySpace) {
+    evm_world_state.delete(&GOVERNANCE_SEQUENCER_UPGRADE_KEY);
 }
 
 fn sequencer_upgrade<Host, KS>(
@@ -243,7 +242,7 @@ where
     // the counter at exactly +1 per applied governance change.
     increment_sequencer_change_counter(rk.host_mut())?;
     store_sequencer_pool_address(rk.evm_world_state_mut(), pool_address)?;
-    delete_sequencer_upgrade(rk.host_mut())?;
+    delete_sequencer_upgrade(rk.evm_world_state_mut());
     delete_sequencer_key_change(rk.host_mut())?;
     log!(Info, "Sequencer has been updated.");
     Ok(())
@@ -256,7 +255,7 @@ where
     Host: StorageV1,
     KS: KeySpace,
 {
-    let upgrade = read_sequencer_upgrade(rk.host())?;
+    let upgrade = read_sequencer_upgrade(rk.evm_world_state())?;
     if let Some(upgrade) = upgrade {
         let ipl_timestamp = storage::read_last_info_per_level_timestamp(rk.base())?;
         if ipl_timestamp >= upgrade.activation_timestamp {
@@ -327,6 +326,41 @@ mod tests {
     fn test_public_key() -> PublicKey {
         PublicKey::from_b58check("edpkuSLWfVU1Vq7Jg9FucPyKmma6otcMHac9zG4oU1KMHSTBpJuGQ2")
             .unwrap()
+    }
+
+    // The pending governance upgrade goes through the `/evm/world_state`
+    // keyspace. This proves the keyspace writer lands at the historical
+    // absolute path and round-trips through the keyspace reader.
+    #[test]
+    fn sequencer_upgrade_resolves_to_absolute_path() {
+        use tezos_smart_rollup_host::path::RefPath;
+
+        let mut rk = RuntimeKeyspaces::default();
+        let upgrade = SequencerUpgrade {
+            sequencer: test_public_key(),
+            pool_address: H160::zero(),
+            activation_timestamp: Timestamp::from(0),
+        };
+
+        assert!(read_sequencer_upgrade(rk.evm_world_state())
+            .unwrap()
+            .is_none());
+
+        store_sequencer_upgrade(&mut rk, upgrade.clone(), &CommonConfig::default())
+            .unwrap();
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(
+                    b"/evm/world_state/sequencer_upgrade"
+                ))
+                .unwrap(),
+            upgrade.rlp_bytes().to_vec()
+        );
+        assert_eq!(
+            read_sequencer_upgrade(rk.evm_world_state()).unwrap(),
+            Some(upgrade)
+        );
     }
 
     // A governance change advances the change counter by exactly one, and
