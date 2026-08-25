@@ -115,6 +115,16 @@ let etherlink_root = EVM.World_state.make ""
 
 let etherlink_safe_root = "/tmp" ^ etherlink_root
 
+(** Root under which the receipts of a single transaction are read. Until
+    storage version 66 the kernel applied it inside the failsafe mirror and
+    never promoted, so the receipts stayed in the [/tmp] shadow; from V66 on
+    [/evm/world_state] is out of the mirror and the block storage writes to
+    the live root the keyspace frames protect. *)
+let etherlink_receipts_root ~storage_version =
+  if Storage_version.evm_blocks_out_of_the_mirror ~storage_version then
+    etherlink_root
+  else etherlink_safe_root
+
 let michelson_contracts_index = TEZ.Tez_accounts.make "/contracts/index"
 
 (** [/tez/tez_accounts/big_map] — root of the Michelson big_map subtree

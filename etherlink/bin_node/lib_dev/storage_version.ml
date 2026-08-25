@@ -66,3 +66,10 @@ let michelson_blocks_at_world_state_root ~storage_version =
 let tezosx_michelson_entrypoints ~storage_version = storage_version >= 51
 
 let tezosx_run_code ~storage_version = storage_version >= 64
+
+(* Version gate: [/evm/world_state] left the failsafe mirror at storage
+   version 66, so the block storage writes to the live root the keyspace
+   frames protect. A single transaction used to leave its receipts in the
+   [/tmp] shadow, where the node read them; from V66 on they are at the live
+   root. A pre-V66 kernel still shadows them. *)
+let evm_blocks_out_of_the_mirror ~storage_version = storage_version >= 66

@@ -111,6 +111,13 @@ val michelson_ledger_root : path
     shared Michelson implementation backing every Tezos X alias. *)
 val michelson_alias_implementation : path
 
+(** Root under which the receipts of a single transaction are read. Until
+    storage version 66 the kernel applied it inside the failsafe mirror and
+    never promoted, so the receipts stayed in the [/tmp] shadow; from V66 on
+    [/evm/world_state] is out of the mirror and the block storage writes to the
+    live root the keyspace frames protect. *)
+val etherlink_receipts_root : storage_version:int -> path
+
 (** Root under which Michelson blocks are stored. From storage version 62 they
     live directly under the Michelson world state ([/tez/world_state]),
     mirroring the EVM layout under [etherlink_root]; a pre-V62 kernel

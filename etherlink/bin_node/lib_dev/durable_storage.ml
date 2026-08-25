@@ -685,16 +685,18 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
           decode = infallible_decode Ethereum_types.block_from_rlp;
         }
   | Current_receipts ->
-      static_ro
-        {
-          path =
-            Durable_storage_path.Block.current_receipts
-              ~root:Durable_storage_path.etherlink_safe_root;
-          decode =
-            infallible_decode
-              (Transaction_receipt.decode_last_from_list
-                 Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
-        }
+      versioned_ro (fun ~storage_version ->
+          {
+            path =
+              Durable_storage_path.Block.current_receipts
+                ~root:
+                  (Durable_storage_path.etherlink_receipts_root
+                     ~storage_version);
+            decode =
+              infallible_decode
+                (Transaction_receipt.decode_last_from_list
+                   Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
+          })
   | Backlog -> static_ro (int64_le_ro_codec ~path:Durable_storage_path.backlog)
   | Minimum_base_fee_per_gas ->
       static_ro
