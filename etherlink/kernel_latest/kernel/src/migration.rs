@@ -548,6 +548,14 @@ where
             // whether the traces a kernel produces need correcting.
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V66 => {
+            // Starting version 66, `/evm/world_state` is out of the failsafe
+            // mirror: the block storage writes to the live root the keyspace
+            // frames protect, so a single transaction no longer leaves its
+            // receipts in the `/tmp` shadow. No data to migrate: the version
+            // is the signal that tells the node where to read them.
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
