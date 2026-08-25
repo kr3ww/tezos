@@ -331,7 +331,7 @@ where
     Host: StorageV1,
     KS: KeySpace,
 {
-    let sequencer = sequencer(rk.host()).unwrap_or_default();
+    let sequencer = sequencer(rk.evm_world_state());
     let common = fetch_common_config(rk);
     let dal: Option<DalConfiguration> =
         fetch_dal_configuration(rk.base(), common.evm_node_flag);

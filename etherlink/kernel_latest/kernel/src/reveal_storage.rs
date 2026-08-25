@@ -7,8 +7,7 @@
 //! production setup.
 
 use crate::configuration::{fetch_configuration, fetch_tezosx_configuration};
-use crate::storage::ADMIN_KEY;
-use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
+use crate::storage::{store_sequencer, ADMIN_KEY};
 use rlp::{Decodable, DecoderError, Rlp};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::rlp_helpers::{decode_field, next, FromRlpBytes};
@@ -97,11 +96,7 @@ pub fn reveal_storage<Host, KS>(
 
     // Change the sequencer if asked:
     if let Some(sequencer) = sequencer {
-        let pk_b58 = PublicKey::to_b58check(&sequencer);
-        let bytes = String::as_bytes(&pk_b58);
-        rk.host_mut()
-            .store_write_all(&SEQUENCER_KEY_PATH, bytes)
-            .unwrap();
+        store_sequencer(rk.evm_world_state_mut(), &sequencer).unwrap();
     }
 
     // Change the admin if asked:

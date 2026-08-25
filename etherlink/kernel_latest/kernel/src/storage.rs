@@ -252,7 +252,7 @@ const DELAYED_INBOX_MIN_LEVELS_KEY: Key = Key::from_static(b"/delayed_inbox_min_
 
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.
-use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
+use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY;
 
 // Key to the one-shot "keep rollup events" flag, inside the `/base` keyspace.
 // Written by the installer/node; the reader goes through the `/base` keyspace.
@@ -944,19 +944,10 @@ pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()>
         .context("Failed to delete block in progress")
 }
 
-pub fn sequencer(host: &impl StorageV1) -> anyhow::Result<Option<PublicKey>> {
-    if host.store_has(&SEQUENCER_KEY_PATH)?.is_some() {
-        let bytes = host.store_read_all(&SEQUENCER_KEY_PATH)?;
-        let Ok(tz1_b58) = String::from_utf8(bytes) else {
-            return Ok(None);
-        };
-        let Ok(tz1) = PublicKey::from_b58check(&tz1_b58) else {
-            return Ok(None);
-        };
-        Ok(Some(tz1))
-    } else {
-        Ok(None)
-    }
+pub fn sequencer(evm_world_state: &impl KeySpace) -> Option<PublicKey> {
+    let bytes = evm_world_state.get(&SEQUENCER_KEY)?;
+    let tz1_b58 = String::from_utf8(bytes).ok()?;
+    PublicKey::from_b58check(&tz1_b58).ok()
 }
 
 pub fn enable_dal(base: &impl KeySpace, is_evm_node: bool) -> bool {
@@ -1041,17 +1032,17 @@ pub fn read_dal_publishers_whitelist(
     }
 }
 
-pub fn remove_sequencer(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&SEQUENCER_KEY_PATH).map_err(Into::into)
+pub fn remove_sequencer(evm_world_state: &mut impl KeySpace) {
+    evm_world_state.delete(&SEQUENCER_KEY);
 }
 
 pub fn store_sequencer(
-    host: &mut impl StorageV1,
+    evm_world_state: &mut impl KeySpace,
     public_key: &PublicKey,
 ) -> anyhow::Result<()> {
     let pk_b58 = PublicKey::to_b58check(public_key);
-    let bytes = String::as_bytes(&pk_b58);
-    host.store_write_all(&SEQUENCER_KEY_PATH, bytes)
+    evm_world_state
+        .set(&SEQUENCER_KEY, String::as_bytes(&pk_b58))
         .map_err(Into::into)
 }
 
@@ -1626,6 +1617,33 @@ mod tests {
             super::read_sequencer_governance(rk.evm_world_state()),
             ContractKt1Hash::from_base58_check(kt1).ok()
         );
+    }
+
+    // The sequencer key goes through the `/evm/world_state` keyspace. This
+    // proves the keyspace writer lands at the historical absolute path and
+    // round-trips through the keyspace reader.
+    #[test]
+    fn sequencer_key_resolves_to_absolute_path() {
+        const KEY: &str = "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav";
+
+        let mut rk = RuntimeKeyspaces::default();
+
+        assert_eq!(super::sequencer(rk.evm_world_state()), None);
+
+        let public_key = super::PublicKey::from_b58check(KEY).unwrap();
+        super::store_sequencer(rk.evm_world_state_mut(), &public_key).unwrap();
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&RefPath::assert_from(b"/evm/world_state/sequencer"))
+                .unwrap(),
+            KEY.as_bytes()
+        );
+        assert_eq!(super::sequencer(rk.evm_world_state()), Some(public_key));
+
+        // Removing it takes the key back to absent.
+        super::remove_sequencer(rk.evm_world_state_mut());
+        assert_eq!(super::sequencer(rk.evm_world_state()), None);
     }
 
     // The sequencer pool address goes through the `/evm/world_state`

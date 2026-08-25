@@ -527,7 +527,7 @@ where
         Input::SequencerUpgrade(sequencer_upgrade) => {
             store_sequencer_upgrade(rk, sequencer_upgrade, common)?
         }
-        Input::RemoveSequencer => remove_sequencer(rk.host_mut())?,
+        Input::RemoveSequencer => remove_sequencer(rk.evm_world_state_mut()),
         Input::Info(info) => {
             // New inbox level detected, remove all previous events.
             clear_events(rk.base_mut())?;

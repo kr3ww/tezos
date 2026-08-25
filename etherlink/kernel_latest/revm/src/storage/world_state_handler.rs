@@ -36,9 +36,9 @@ pub const SEQUENCER_KEY_CHANGE_PATH: RefPath =
 pub const GOVERNANCE_SEQUENCER_UPGRADE_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_upgrade");
 
-/// Path where the sequencer key is stored.
-pub const SEQUENCER_KEY_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer");
+/// The sequencer key, read and written through the `/evm/world_state`
+/// keyspace at this relative key.
+pub const SEQUENCER_KEY: Key = Key::from_static(b"/sequencer");
 
 /// Monotonic counter incremented on every sequencer key change (whether it
 /// went through the [`change_sequencer_key`] precompile or a governance

@@ -11,7 +11,7 @@ use crate::storage::{
     sequencer_key_change::{store_sequencer_key_change, write_sequencer_change_counter},
     world_state_handler::{
         AccountInfo, AccountOrigin, StorageAccount, GOVERNANCE_SEQUENCER_UPGRADE_PATH,
-        SEQUENCER_KEY_CHANGE_COUNTER_PATH, SEQUENCER_KEY_PATH,
+        SEQUENCER_KEY, SEQUENCER_KEY_CHANGE_COUNTER_PATH,
     },
 };
 use evm_inspectors::HasHost;
@@ -306,7 +306,11 @@ where
     }
 
     fn sequencer(&self) -> Result<PublicKey, PrecompileStateError> {
-        let bytes = self.rk.host().store_read_all(&SEQUENCER_KEY_PATH)?;
+        let bytes = self
+            .rk
+            .evm_world_state()
+            .get(&SEQUENCER_KEY)
+            .ok_or(RuntimeError::PathNotFound)?;
         let s = std::str::from_utf8(&bytes)?;
         Ok(PublicKey::from_b58check(s)?)
     }

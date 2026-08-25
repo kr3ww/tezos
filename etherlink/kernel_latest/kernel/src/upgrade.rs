@@ -234,7 +234,7 @@ where
 {
     log!(Info, "sequencer upgrade initialisation.");
 
-    store_sequencer(rk.host_mut(), sequencer)?;
+    store_sequencer(rk.evm_world_state_mut(), sequencer)?;
     // Governance changes bump the counter at apply-time. Unlike the precompile
     // path -- whose signed calldata could otherwise be replayed and so must be
     // invalidated as soon as a change is *stored* -- a governance upgrade carries
@@ -281,17 +281,18 @@ fn delete_sequencer_key_change(host: &mut impl StorageV1) -> anyhow::Result<()> 
         .context("Failed to delete sequencer key change")
 }
 
-fn sequencer_key_change<Host>(
-    host: &mut Host,
+fn sequencer_key_change<Host, KS>(
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     key_change: EVMBasedSequencerKeyChange,
 ) -> anyhow::Result<()>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     log!(Info, "EVM based sequencer key change initialisation.");
 
-    store_sequencer(host, key_change.sequencer_key())?;
-    delete_sequencer_key_change(host)?;
+    store_sequencer(rk.evm_world_state_mut(), key_change.sequencer_key())?;
+    delete_sequencer_key_change(rk.host_mut())?;
 
     log!(Info, "Sequencer key has been updated.");
     Ok(())
@@ -308,7 +309,7 @@ where
     let upgrade = read_sequencer_key_change(rk.host())?;
     if let Some(upgrade) = upgrade {
         if evm_timestamp >= upgrade.activation_timestamp() {
-            sequencer_key_change(rk.host_mut(), upgrade)?;
+            sequencer_key_change(rk, upgrade)?;
             blueprint_storage::clear_all_blueprints(rk.base_mut())?;
         }
     }
