@@ -63,25 +63,6 @@ type dal_delegate_participation = {
   attestable_slots : int;
 }
 
-module Slashed_deposits_history : sig
-  type slashed_percentage = Percentage.t
-
-  type t = (Cycle_repr.t * slashed_percentage) list
-
-  (** [add cycle percentage history] adds the [percentage] for the [cycle] in
-      the [history].
-      If the cycle exists, the associated percentage is updated and capped at
-      100 and the cycle order in the list is unchanged.
-      If the cycle does not exist, the new pair [(cycle, percentage)] is added
-      at the beginning of the list.
-  *)
-  val add : Cycle_repr.t -> slashed_percentage -> t -> t
-
-  (** [get cycle history] returns the percentage for [cycle] in [history] or
-      0 if there is no such cycle. *)
-  val get : Cycle_repr.t -> t -> slashed_percentage
-end
-
 module Unstake_request : sig
   type request = Cycle_repr.t * Tez_repr.t
 
@@ -538,6 +519,25 @@ module Pending_denunciations :
     because there is no such limit for stake withdrawals.
     At worst we can revisit this decision in a later protocol amendment (in
     25 cycles) or clean up this storage manually or automatically. *)
+module Slashed_deposits_history : sig
+  type slashed_percentage = Percentage.t
+
+  type t = (Cycle_repr.t * slashed_percentage) list
+
+  (** [add cycle percentage history] adds the [percentage] for the [cycle] in
+      the [history].
+      If the cycle exists, the associated percentage is updated and capped at
+      100 and the cycle order in the list is unchanged.
+      If the cycle does not exist, the new pair [(cycle, percentage)] is added
+      at the beginning of the list.
+  *)
+  val add : Cycle_repr.t -> slashed_percentage -> t -> t
+
+  (** [get cycle history] returns the percentage for [cycle] in [history] or
+      0 if there is no such cycle. *)
+  val get : Cycle_repr.t -> t -> slashed_percentage
+end
+
 module Slashed_deposits :
   Indexed_data_storage
     with type t := Raw_context.t
