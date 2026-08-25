@@ -11,7 +11,7 @@ use revm::{
 use rlp::{Decodable, Encodable, Rlp};
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader};
 use tezos_ethereum::keyspace::KeySpaceExtU256;
-use tezos_smart_rollup_host::{path::RefPath, runtime::RuntimeError};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
 use tezos_smart_rollup_keyspace::{Key, KeyError, KeySpace};
 use tezosx_interfaces::{AliasInfo, Origin};
@@ -27,10 +27,9 @@ pub const NATIVE_TOKEN_TICKETER_KEY: Key = Key::from_static(b"/ticketer");
 /// Size of contract hash encoded in base58.
 pub const KT1_B58_SIZE: usize = 36;
 
-/// Path where a possible waiting sequencer upgrade triggered by a precompile
-/// is store.
-pub const SEQUENCER_KEY_CHANGE_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer_key_change");
+/// A waiting sequencer key change triggered by a precompile, read and written
+/// through the `/evm/world_state` keyspace at this relative key.
+pub const SEQUENCER_KEY_CHANGE_KEY: Key = Key::from_static(b"/sequencer_key_change");
 
 /// A waiting governance sequencer upgrade, read and written through the
 /// `/evm/world_state` keyspace at this relative key.
@@ -46,8 +45,11 @@ pub const SEQUENCER_KEY: Key = Key::from_static(b"/sequencer");
 /// rotating, so a captured `(publicKey, signature)` calldata is bound to one
 /// specific counter value and cannot be replayed once the key has rotated again
 /// (e.g. after cycling back to a previously-used key).
-pub const SEQUENCER_KEY_CHANGE_COUNTER_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer_change_counter");
+///
+/// It is read and written through the `/evm/world_state` keyspace at this
+/// relative key.
+pub const SEQUENCER_KEY_CHANGE_COUNTER_KEY: Key =
+    Key::from_static(b"/sequencer_change_counter");
 
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.

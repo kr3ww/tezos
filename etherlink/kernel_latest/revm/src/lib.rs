@@ -781,7 +781,6 @@ mod test {
     };
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime_keyspaces::{MockRuntimeKeyspaces, RuntimeKeyspaces};
-    use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_smart_rollup_keyspace::KeySpace;
     use tezosx_interfaces::RuntimeId;
     use tezosx_interfaces::{AliasInfo, Registry as RegistryTrait};
@@ -823,7 +822,7 @@ mod test {
             sequencer_key_change::{read_sequencer_change_counter, SequencerKeyChange},
             world_state_handler::{
                 AccountInfo, AccountOrigin, StorageAccount, NATIVE_TOKEN_TICKETER_KEY,
-                SEQUENCER_KEY, SEQUENCER_KEY_CHANGE_PATH,
+                SEQUENCER_KEY, SEQUENCER_KEY_CHANGE_KEY,
             },
         },
         test::utilities::CallAndRevert::{self, callAndRevertCall},
@@ -2130,23 +2129,26 @@ mod test {
                 .unwrap()
                 == &ChangeSequencerKeyEvent::SIGNATURE_HASH
         );
-        let value = rk
-            .host()
-            .store_read_all(&SEQUENCER_KEY_CHANGE_PATH)
-            .unwrap();
+        let value = rk.evm_world_state().get(&SEQUENCER_KEY_CHANGE_KEY).unwrap();
         let stored_change = SequencerKeyChange::decode(&rlp::Rlp::new(&value)).unwrap();
         assert_eq!(stored_change.sequencer_key(), &public_key);
 
         // Storing the pending change bumps the change counter immediately,
         // even though the change has not been applied yet.
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
 
         // Replaying the exact same calldata is now rejected: its signature was
         // made against counter 0, which is stale, so it can no longer be used to
         // grief the pending change (e.g. resetting its activation delay).
         let ExecutionOutcome { result, .. } = submit(&mut rk, initial_calldata);
         assert!(!result.is_success());
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
 
         // The owner can still overwrite their own pending change by signing
         // against the new counter with the (still unchanged) current key. No
@@ -2155,13 +2157,10 @@ mod test {
         let ExecutionOutcome { result, .. } = submit(&mut rk, overwrite_calldata);
         assert!(result.is_success());
         assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
+            read_sequencer_change_counter(rk.evm_world_state()),
             U256::from(2)
         );
-        let value = rk
-            .host()
-            .store_read_all(&SEQUENCER_KEY_CHANGE_PATH)
-            .unwrap();
+        let value = rk.evm_world_state().get(&SEQUENCER_KEY_CHANGE_KEY).unwrap();
         let stored_change = SequencerKeyChange::decode(&rlp::Rlp::new(&value)).unwrap();
         assert_eq!(stored_change.sequencer_key(), &public_key);
     }
@@ -2240,10 +2239,7 @@ mod test {
         // The precompile reverts: no event is emitted and no pending key change
         // is stored.
         assert!(result.logs().is_empty());
-        assert!(rk
-            .host()
-            .store_read_all(&SEQUENCER_KEY_CHANGE_PATH)
-            .is_err());
+        assert!(!rk.evm_world_state().contains(&SEQUENCER_KEY_CHANGE_KEY));
     }
 
     #[test]

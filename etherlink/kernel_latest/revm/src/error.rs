@@ -26,12 +26,12 @@ pub enum EvmDbError {
     Runtime(#[from] RuntimeError),
     #[error("Keyspace frame error: {0}")]
     KeyspaceFrame(#[from] SnapshotError),
+    #[error(transparent)]
+    KeyspaceWrite(#[from] KeySpaceWriteError),
     #[error("Path error: {0}")]
     Path(#[from] PathError),
     #[error(transparent)]
     Key(#[from] KeyError),
-    #[error(transparent)]
-    KeySpaceWrite(#[from] KeySpaceWriteError),
     #[error("Bytecode at {hash} failed validation: {source}")]
     InvalidBytecode {
         hash: B256,

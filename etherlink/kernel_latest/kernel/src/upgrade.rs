@@ -29,20 +29,18 @@ use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_installer_config::binary::promote::upgrade_reveal_flow;
 use tezos_smart_rollup_keyspace::extensions::KeySpaceExtRlp;
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
-use tezos_storage::read_optional_rlp;
 
 const KERNEL_UPGRADE_KEY: Key = Key::from_static(b"/kernel_upgrade");
 pub const KERNEL_ROOT_HASH_KEY: Key = Key::from_static(b"/kernel_root_hash");
 use revm_etherlink::storage::sequencer_key_change::increment_sequencer_change_counter;
 use revm_etherlink::storage::world_state_handler::GOVERNANCE_SEQUENCER_UPGRADE_KEY;
-use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_CHANGE_PATH;
+use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_CHANGE_KEY;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct KernelUpgrade {
@@ -240,10 +238,10 @@ where
     // no replayable signature, and the pending upgrade can be re-scheduled from
     // L1 before activation. Bumping here (rather than at store-time) thus keeps
     // the counter at exactly +1 per applied governance change.
-    increment_sequencer_change_counter(rk.host_mut())?;
+    increment_sequencer_change_counter(rk.evm_world_state_mut())?;
     store_sequencer_pool_address(rk.evm_world_state_mut(), pool_address)?;
     delete_sequencer_upgrade(rk.evm_world_state_mut());
-    delete_sequencer_key_change(rk.host_mut())?;
+    delete_sequencer_key_change(rk.evm_world_state_mut());
     log!(Info, "Sequencer has been updated.");
     Ok(())
 }
@@ -269,15 +267,15 @@ where
 pub use revm_etherlink::storage::sequencer_key_change::SequencerKeyChange as EVMBasedSequencerKeyChange;
 
 pub fn read_sequencer_key_change(
-    host: &impl StorageV1,
+    evm_world_state: &impl KeySpace,
 ) -> anyhow::Result<Option<EVMBasedSequencerKeyChange>> {
-    let path = OwnedPath::from(SEQUENCER_KEY_CHANGE_PATH);
-    read_optional_rlp(host, &path).context("Failed to decode sequencer key change")
+    evm_world_state
+        .read_rlp(&SEQUENCER_KEY_CHANGE_KEY)
+        .context("Failed to decode sequencer key change")
 }
 
-fn delete_sequencer_key_change(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete_value(&SEQUENCER_KEY_CHANGE_PATH)
-        .context("Failed to delete sequencer key change")
+fn delete_sequencer_key_change(evm_world_state: &mut impl KeySpace) {
+    evm_world_state.delete(&SEQUENCER_KEY_CHANGE_KEY);
 }
 
 fn sequencer_key_change<Host, KS>(
@@ -291,7 +289,7 @@ where
     log!(Info, "EVM based sequencer key change initialisation.");
 
     store_sequencer(rk.evm_world_state_mut(), key_change.sequencer_key())?;
-    delete_sequencer_key_change(rk.host_mut())?;
+    delete_sequencer_key_change(rk.evm_world_state_mut());
 
     log!(Info, "Sequencer key has been updated.");
     Ok(())
@@ -305,7 +303,7 @@ where
     Host: StorageV1,
     KS: KeySpace,
 {
-    let upgrade = read_sequencer_key_change(rk.host())?;
+    let upgrade = read_sequencer_key_change(rk.evm_world_state())?;
     if let Some(upgrade) = upgrade {
         if evm_timestamp >= upgrade.activation_timestamp() {
             sequencer_key_change(rk, upgrade)?;
@@ -372,7 +370,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
 
         assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
+            read_sequencer_change_counter(rk.evm_world_state()),
             U256::ZERO
         );
 
@@ -389,7 +387,7 @@ mod tests {
 
         // Merely scheduling the upgrade must not move the counter.
         assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
+            read_sequencer_change_counter(rk.evm_world_state()),
             U256::ZERO
         );
 
@@ -401,7 +399,7 @@ mod tests {
         .unwrap();
         possible_sequencer_upgrade(&mut rk).unwrap();
         assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
+            read_sequencer_change_counter(rk.evm_world_state()),
             U256::ZERO
         );
 
@@ -412,7 +410,10 @@ mod tests {
         )
         .unwrap();
         possible_sequencer_upgrade(&mut rk).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
     }
 
     // The precompile path bumps the counter at store-time (in
@@ -426,20 +427,29 @@ mod tests {
         // Simulate the precompile store-time effects: the pending change is
         // stored and the counter is bumped exactly once.
         store_sequencer_key_change(
-            rk.host_mut(),
+            rk.evm_world_state_mut(),
             EVMBasedSequencerKeyChange::new(test_public_key(), Timestamp::from(100i64)),
         )
         .unwrap();
-        increment_sequencer_change_counter(rk.host_mut()).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        increment_sequencer_change_counter(rk.evm_world_state_mut()).unwrap();
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
 
         // Before activation nothing applies.
         possible_sequencer_key_change(&mut rk, Timestamp::from(50i64)).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
 
         // At/after activation the change applies but the counter is unchanged.
         possible_sequencer_key_change(&mut rk, Timestamp::from(100i64)).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        assert_eq!(
+            read_sequencer_change_counter(rk.evm_world_state()),
+            U256::ONE
+        );
     }
 
     fn upgrade_with(sequencer: PublicKey) -> SequencerUpgrade {
