@@ -293,7 +293,7 @@ where
     // is derived from it and persisted if absent.
     let evm_chain_id = fetch_evm_chain_id(rk.evm_world_state_mut());
     let limits = fetch_evm_limits(rk.evm_world_state_mut());
-    let spec_id = read_evm_version(rk.host_mut()).into();
+    let spec_id = read_evm_version(rk.evm_world_state_mut()).into();
     let experimental_features = ExperimentalFeatures::read_from_storage(rk);
     let debug_features = DebugFeatures::read_from_storage(rk.base());
     let michelson_chain_id =
