@@ -148,7 +148,8 @@ where
         StageOneStatus::Done => {
             log!(Debug, "Stage one done, rebooting");
             // Check if there are timed-out transactions in the delayed inbox
-            let timed_out = delayed_inbox.first_has_timed_out(host)?;
+            let timed_out = delayed_inbox
+                .first_has_timed_out(host, chain_configuration.get_evm_chain_id())?;
             if timed_out {
                 fetch_delayed_transactions(host, delayed_inbox)?
             };
