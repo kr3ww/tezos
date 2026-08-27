@@ -80,6 +80,10 @@ mir.workspace = true
 typed-arena.workspace = true
 
 [dev-dependencies]
+# Test-only: lets the delayed inbox sunset test spell out a calendar date
+# instead of hand-rolling epoch arithmetic. Never linked into the kernel.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
 tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 proptest.workspace = true
