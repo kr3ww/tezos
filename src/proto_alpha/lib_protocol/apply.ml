@@ -2745,30 +2745,38 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
   | Single (Attestations_aggregate {consensus_content; committee}) ->
       record_attestations_aggregate ctxt mode consensus_content committee
   | Single (Seed_nonce_revelation {level; nonce}) ->
-      let level = Level.from_raw ctxt level in
-      let* ctxt = Nonce.reveal ctxt level nonce in
-      let*? tip = Delegate.Rewards.seed_nonce_revelation_tip ctxt in
-      let delegate = payload_producer.Consensus_key.delegate in
-      let+ ctxt, balance_updates =
-        Delegate.Shared_stake.pay_rewards
-          ctxt
-          ~source:`Revelation_rewards
-          ~delegate
-          tip
-      in
-      (ctxt, Single_result (Seed_nonce_revelation_result balance_updates))
+      if Constants.swrr_new_baker_lottery_enable ctxt then
+        (* NOOP. The operation is accepted, but nothing happens. TODO: clean up? *)
+        return (ctxt, Single_result (Seed_nonce_revelation_result []))
+      else
+        let level = Level.from_raw ctxt level in
+        let* ctxt = Nonce.reveal ctxt level nonce in
+        let*? tip = Delegate.Rewards.seed_nonce_revelation_tip ctxt in
+        let delegate = payload_producer.Consensus_key.delegate in
+        let+ ctxt, balance_updates =
+          Delegate.Shared_stake.pay_rewards
+            ctxt
+            ~source:`Revelation_rewards
+            ~delegate
+            tip
+        in
+        (ctxt, Single_result (Seed_nonce_revelation_result balance_updates))
   | Single (Vdf_revelation {solution}) ->
-      let* ctxt = Seed.update_seed ctxt solution in
-      let*? tip = Delegate.Rewards.vdf_revelation_tip ctxt in
-      let delegate = payload_producer.Consensus_key.delegate in
-      let+ ctxt, balance_updates =
-        Delegate.Shared_stake.pay_rewards
-          ctxt
-          ~source:`Revelation_rewards
-          ~delegate
-          tip
-      in
-      (ctxt, Single_result (Vdf_revelation_result balance_updates))
+      if Constants.swrr_new_baker_lottery_enable ctxt then
+        (* NOOP. The operation is accepted, but nothing happens. TODO: clean up? *)
+        return (ctxt, Single_result (Vdf_revelation_result []))
+      else
+        let* ctxt = Seed.update_seed ctxt solution in
+        let*? tip = Delegate.Rewards.vdf_revelation_tip ctxt in
+        let delegate = payload_producer.Consensus_key.delegate in
+        let+ ctxt, balance_updates =
+          Delegate.Shared_stake.pay_rewards
+            ctxt
+            ~source:`Revelation_rewards
+            ~delegate
+            tip
+        in
+        (ctxt, Single_result (Vdf_revelation_result balance_updates))
   | Single (Double_consensus_operation_evidence _ as contents) ->
       punish_double_consensus_operation
         ctxt
@@ -3415,8 +3423,12 @@ let finalize_application ctxt block_data_contents ~round ~predecessor_hash
       ~reward_bonus
   in
   (* if end of nonce revelation period, compute seed *)
+  (* If swrr enabled, don't compute it *)
   let* ctxt =
-    if Level.may_compute_randao ctxt then Seed.compute_randao ctxt
+    if
+      (not (Constants.swrr_new_baker_lottery_enable ctxt))
+      && Level.may_compute_randao ctxt
+    then Seed.compute_randao ctxt
     else return ctxt
   in
   let* ctxt, cycle_end_balance_updates, deactivated =

@@ -1010,7 +1010,11 @@ module Constants : sig
       issuance_weights : Parametric.issuance_weights;
     }
 
-    val generate : consensus_committee_size:int -> dal_rewards_ratio:Q.t -> t
+    val generate :
+      consensus_committee_size:int ->
+      dal_rewards_ratio:Q.t ->
+      swrr_new_baker_lottery_enable:bool ->
+      t
   end
 
   (** See {!Constants_repr.Derived}. *)
@@ -1145,6 +1149,8 @@ module Constants : sig
   val tz5_account_enable : context -> bool
 
   val native_contracts_enable : context -> bool
+
+  val swrr_new_baker_lottery_enable : context -> bool
 
   (** All constants: fixed and parametric and derived. *)
   type t = private {

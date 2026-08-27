@@ -109,14 +109,15 @@ let purge_nonces_and_get_unrevealed ctxt ~cycle =
   let open Lwt_result_syntax in
   let levels = Level_storage.levels_with_commitments_in_cycle ctxt cycle in
   let combine (c, unrevealed) level =
-    let* seed = Storage.Seed.Nonce.get c level in
+    let* seed = Storage.Seed.Nonce.find c level in
     match seed with
-    | Revealed _ ->
-        let+ c = Storage.Seed.Nonce.remove_existing c level in
-        (c, unrevealed)
-    | Unrevealed u ->
-        let+ c = Storage.Seed.Nonce.remove_existing c level in
-        (c, u :: unrevealed)
+    | Some (Revealed _) ->
+        let*! c = Storage.Seed.Nonce.remove c level in
+        return (c, unrevealed)
+    | Some (Unrevealed u) ->
+        let*! c = Storage.Seed.Nonce.remove c level in
+        return (c, u :: unrevealed)
+    | _ -> return (c, unrevealed)
   in
   List.fold_left_es combine (ctxt, []) levels
 
@@ -264,4 +265,4 @@ let cycle_end ctxt last_cycle =
       in
       (ctxt, List.map convert unrevealed_list)
 
-let remove_for_cycle = Storage.Seed.For_cycle.remove_existing
+let remove_for_cycle = Storage.Seed.For_cycle.remove

@@ -1685,8 +1685,7 @@ module type FOR_CYCLE = sig
     Seed_repr.seed_status ->
     Raw_context.t tzresult Lwt.t
 
-  val remove_existing :
-    Raw_context.t -> Cycle_repr.t -> Raw_context.t tzresult Lwt.t
+  val remove : Raw_context.t -> Cycle_repr.t -> Raw_context.t Lwt.t
 end
 
 (** Seed *)
@@ -1773,7 +1772,7 @@ module Seed = struct
       let* ctxt = Cycle.Seed.update ctxt cycle seed in
       Seed_status.update ctxt status
 
-    let remove_existing = Cycle.Seed.remove_existing
+    let remove = Cycle.Seed.remove
   end
 
   let get_status = Seed_status.get

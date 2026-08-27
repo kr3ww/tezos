@@ -1675,6 +1675,20 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             tz5_account_enable;
           }
         in
+        (* patch nonce rewards wrt swrr flag *)
+        let constants =
+          if constants.swrr_new_baker_lottery_enable then
+            let {Constants_repr.Generated.issuance_weights; _} =
+              Constants_repr.Generated.generate
+                ~consensus_committee_size:constants.consensus_committee_size
+                ~dal_rewards_ratio:constants.dal.rewards_ratio
+                ~swrr_new_baker_lottery_enable:
+                  constants.swrr_new_baker_lottery_enable
+            in
+            {constants with issuance_weights}
+          else constants
+        in
+
         let*! ctxt = add_constants ctxt constants in
 
         return (ctxt, Some c)

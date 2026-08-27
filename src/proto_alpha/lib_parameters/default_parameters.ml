@@ -203,6 +203,7 @@ let default_dal =
 let constants_mainnet : Constants.Parametric.t =
   let block_time = 6 in
   let consensus_committee_size = 7000 in
+  let swrr_new_baker_lottery_enable = false in
   let Constants.Generated.
         {
           consensus_threshold_size;
@@ -220,6 +221,7 @@ let constants_mainnet : Constants.Parametric.t =
     Constants.Generated.generate
       ~consensus_committee_size
       ~dal_rewards_ratio:default_dal.rewards_ratio
+      ~swrr_new_baker_lottery_enable
   in
   let dal_activation_level =
     if default_dal.feature_enable then Raw_level.succ Raw_level.root
@@ -451,7 +453,7 @@ let constants_mainnet : Constants.Parametric.t =
       Ratio.{numerator = 1; denominator = 2};
     (* Native contracts feature flag *)
     native_contracts_enable = false;
-    swrr_new_baker_lottery_enable = false;
+    swrr_new_baker_lottery_enable;
     tz5_account_enable = false;
   }
 
@@ -462,6 +464,8 @@ let constants_sandbox =
     Constants.Generated.generate
       ~consensus_committee_size
       ~dal_rewards_ratio:default_dal.rewards_ratio
+      ~swrr_new_baker_lottery_enable:
+        constants_mainnet.swrr_new_baker_lottery_enable
   in
   {
     constants_mainnet with
@@ -501,6 +505,8 @@ let constants_test =
     Constants.Generated.generate
       ~consensus_committee_size
       ~dal_rewards_ratio:default_dal.rewards_ratio
+      ~swrr_new_baker_lottery_enable:
+        constants_mainnet.swrr_new_baker_lottery_enable
   in
   {
     constants_mainnet with

@@ -794,8 +794,7 @@ module type FOR_CYCLE = sig
     Seed_repr.seed_status ->
     Raw_context.t tzresult Lwt.t
 
-  val remove_existing :
-    Raw_context.t -> Cycle_repr.t -> Raw_context.t tzresult Lwt.t
+  val remove : Raw_context.t -> Cycle_repr.t -> Raw_context.t Lwt.t
 end
 
 (** Seed *)
