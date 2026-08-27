@@ -26,6 +26,7 @@ use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, InternalOperationSum, TransferError,
 };
+use tezosx_interfaces::TezosXRuntimeError;
 use tezosx_interfaces::{
     gas::convert as convert_gas,
     headers::{format_tez_from_mutez, parse_u64_opt},
@@ -1492,7 +1493,21 @@ where
 
     let (classification, consumed) = registry
         .read_origin(host, source_runtime, addr_str, budget)
-        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?;
+        .map_err(|err| match err {
+            TezosXRuntimeError::OutOfGas => mir::interpreter::InterpretError::OutOfGas,
+            TezosXRuntimeError::RuntimeNotFound(_)
+            | TezosXRuntimeError::ConversionError(_)
+            | TezosXRuntimeError::Runtime(_)
+            | TezosXRuntimeError::Storage(_)
+            | TezosXRuntimeError::Path(_)
+            | TezosXRuntimeError::Custom(_)
+            | TezosXRuntimeError::BadRequest(_)
+            | TezosXRuntimeError::NotFound(_)
+            | TezosXRuntimeError::MethodNotAllowed(_)
+            | TezosXRuntimeError::HeaderError(_) => {
+                mir::interpreter::EnshrinedViewDispatchError::AliasResolution.into()
+            }
+        })?;
 
     // Charge what read_origin consumed (alias lookup + back-stop when it fired).
     // Convert consumed back to milligas before charging.
