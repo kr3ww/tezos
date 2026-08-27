@@ -58,7 +58,9 @@ extensions = [
 
 # Sitemap
 sitemap_url_scheme = '{link}'
-html_baseurl = 'https://octez.tezos.com/docs/'
+html_baseurl = os.environ.get(
+    'OCTEZ_DOCS_BASEURL', 'https://octez.tezos.com/docs/'
+)
 
 # pushfeedback.com
 pushfeedback_project = '42c4fpgh27'
