@@ -15,10 +15,10 @@ use tezosx_interfaces::{
     canonicalize_native_address, gas,
     headers::{format_tez_from_wei, parse_u64_opt},
     translate_original_source, AliasInfo, Classification, Origin, Registry, RuntimeId,
-    ALIAS_LOOKUP_COST, ERR_FORBIDDEN_TEZOS_HEADER, ERR_SAME_RUNTIME_NAC, X_TEZOS_AMOUNT,
-    X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_DEPTH, X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED,
-    X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME,
-    X_TEZOS_STORAGE_COST, X_TEZOS_TIMESTAMP,
+    TezosXRuntimeError, ALIAS_LOOKUP_COST, ERR_FORBIDDEN_TEZOS_HEADER,
+    ERR_SAME_RUNTIME_NAC, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_DEPTH,
+    X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER,
+    X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME, X_TEZOS_STORAGE_COST, X_TEZOS_TIMESTAMP,
 };
 
 use crate::{
@@ -354,8 +354,9 @@ fn dispatch_origin_of<Host: StorageV1, R: Registry>(
                     })?;
             registry
                 .read_origin(host, source_runtime, &addr_str, budget)
-                .map_err(|e| {
-                    CustomPrecompileError::Revert(format!("originOf: {e}"), *gas)
+                .map_err(|e| match e {
+                    TezosXRuntimeError::OutOfGas => CustomPrecompileError::OutOfGas,
+                    _ => CustomPrecompileError::Revert(format!("originOf: {e}"), *gas),
                 })?
         }
     };

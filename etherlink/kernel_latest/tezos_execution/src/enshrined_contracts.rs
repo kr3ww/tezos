@@ -1150,7 +1150,10 @@ where
                     context.clone(),
                     target_budget,
                 )
-                .map_err(|e| TransferError::GatewayError(e.to_string()))?
+                .map_err(|e| match e {
+                    TezosXRuntimeError::OutOfGas => TransferError::OutOfGas(OutOfGas),
+                    _ => TransferError::GatewayError(e.to_string()),
+                })?
         };
         if let Some(v) = sender_resolution.delegated_storage_cost {
             ctx.add_delegated_storage_cost(v);
