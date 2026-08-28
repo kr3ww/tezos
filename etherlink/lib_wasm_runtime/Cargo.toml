@@ -31,6 +31,8 @@ tezos-smart-rollup-core-v1 = { package = "tezos-smart-rollup-core", git = "https
 tezos-smart-rollup-host-v1 = { package = "tezos-smart-rollup-host", git = "https://gitlab.com/tezos/tezos.git", rev = "bf6400411c8e74fbd75e2e9500df99993aa124b2" }
 tezos-smart-rollup-core-v2 = { package = "tezos-smart-rollup-core", git = "https://gitlab.com/tezos/tezos.git", rev = "c0e4170342cc7c62ced920ecc25af36745447f22" }
 tezos-smart-rollup-host-v2 = { package = "tezos-smart-rollup-host", git = "https://gitlab.com/tezos/tezos.git", rev = "c0e4170342cc7c62ced920ecc25af36745447f22" }
+tezos-smart-rollup-core-v3 = { package = "tezos-smart-rollup-core", git = "https://gitlab.com/tezos/tezos.git", rev = "92258d046043a2ceed7a6400687a1bfa28893096" }
+tezos-smart-rollup-host-v3 = { package = "tezos-smart-rollup-host", git = "https://gitlab.com/tezos/tezos.git", rev = "92258d046043a2ceed7a6400687a1bfa28893096" }
 # Bifrost kernel
 kernel-bifrost = { package = "evm_kernel_bifrost", path = "../kernel_bifrost/kernel", default-features = false }
 runtime-bifrost = { package = "tezos-evm-runtime-bifrost", path = "../kernel_bifrost/runtime", default-features = false }
@@ -79,3 +81,7 @@ runtime-farfadet-r5-su = { package = "tezos-evm-runtime-farfadet-r5-su", path = 
 # Farfadet R6 SU
 kernel-farfadet-r6-su = { package = "evm_kernel_farfadet_r6_su", path = "../kernel_farfadet_r6_su/kernel", default-features = false }
 runtime-farfadet-r6-su = { package = "tezos-evm-runtime-farfadet-r6-su", path = "../kernel_farfadet_r6_su/runtime", default-features = false }
+
+# Ganesha
+kernel-ganesha = { package = "evm_kernel_ganesha", path = "../kernel_ganesha/kernel", default-features = false }
+runtime-ganesha = { package = "tezos-evm-runtime-ganesha", path = "../kernel_ganesha/runtime", default-features = false }

@@ -92,7 +92,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9b151e38e42f1586a01369ec52a6934702731d07e8509a7307331b09f6c46dc"
 dependencies = [
  "alloy-eips",
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
  "alloy-trie",
  "alloy-tx-macros",
@@ -109,7 +109,7 @@ version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "741bdd7499908b3aa0b159bba11e71c8cddd009a2c2eb7a06e825f1ec87900a5"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
  "crc",
  "thiserror 2.0.18",
@@ -117,24 +117,35 @@ dependencies = [
 
 [[package]]
 name = "alloy-eip2930"
-version = "0.2.1"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b82752a889170df67bbb36d42ca63c531eb16274f0d7299ae2a680facba17bd"
+checksum = "9441120fa82df73e8959ae0e4ab8ade03de2aaae61be313fbf5746277847ce25"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
 ]
 
 [[package]]
 name = "alloy-eip7702"
-version = "0.6.1"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d4769c6ffddca380b0070d71c8b7f30bed375543fe76bb2f74ec0acf4b7cd16"
+checksum = "2919c5a56a1007492da313e7a3b6d45ef5edc5d33416fdec63c0d7a2702a0d20"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
  "k256",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "alloy-eip7928"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "407510740da514b694fecb44d8b3cebdc60d448f70cc5d24743e8ba273448a6e"
+dependencies = [
+ "alloy-primitives 1.5.2",
+ "alloy-rlp",
+ "once_cell",
 ]
 
 [[package]]
@@ -146,7 +157,7 @@ dependencies = [
  "alloy-eip2124",
  "alloy-eip2930",
  "alloy-eip7702",
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
  "auto_impl",
  "derive_more 2.1.1",
@@ -172,7 +183,7 @@ version = "1.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "125a1c373261b252e53e04d6e92c37d881833afc1315fceab53fd46045695640"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-sol-type-parser 1.5.7",
  "serde",
  "serde_json",
@@ -197,22 +208,23 @@ dependencies = [
 
 [[package]]
 name = "alloy-primitives"
-version = "1.3.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc9485c56de23438127a731a6b4c87803d49faf1a7068dcd1d8768aca3a9edb9"
+checksum = "f6a0fb18dd5fb43ec5f0f6a20be1ce0287c79825827de5744afaa6c957737c33"
 dependencies = [
  "alloy-rlp",
  "bytes",
  "cfg-if",
  "const-hex",
  "derive_more 2.1.1",
- "hashbrown 0.15.5",
+ "hashbrown 0.16.1",
  "indexmap 2.13.0",
  "itoa",
  "k256",
  "paste",
  "rand 0.9.2",
  "ruint",
+ "rustc-hash",
  "serde",
  "tiny-keccak",
 ]
@@ -379,7 +391,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f5383d34ea00079e6dd89c652bcbdb764db160cef84e6250926961a0b2295d04"
 dependencies = [
  "alloy-json-abi 1.3.1",
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-sol-macro 1.3.1",
 ]
 
@@ -389,7 +401,7 @@ version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4d7fd448ab0a017de542de1dcca7a58e7019fe0e7a34ed3f9543ebddf6aceffa"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-rlp",
  "arrayvec 0.7.6",
  "derive_more 2.1.1",
@@ -405,7 +417,7 @@ version = "1.0.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8e52276fdb553d3c11563afad2898f4085165e4093604afe3d78b69afbf408f"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "darling",
  "proc-macro2",
  "quote",
@@ -485,6 +497,15 @@ name = "arbitrary-int"
 version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "993a810118f8f37e9c4411c86f1c4c940a09a7ab34b7bf2d88d06f50c553fab7"
+
+[[package]]
+name = "archery"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70e0a5f99dfebb87bb342d0f53bb92c81842e100bbb915223e38349580e5441d"
+dependencies = [
+ "triomphe",
+]
 
 [[package]]
 name = "ark-bls12-381"
@@ -1019,9 +1040,9 @@ checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
 name = "bytes"
-version = "1.11.1"
+version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
+checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 dependencies = [
  "serde",
 ]
@@ -2511,7 +2532,7 @@ dependencies = [
 name = "evm-execution-ebisu"
 version = "0.1.0"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "alloy-sol-types 1.3.1",
  "aurora-engine-modexp",
  "const-decoder",
@@ -2554,6 +2575,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "evm-inspectors"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "primitive-types 0.12.2",
+ "revm 36.0.0",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-indexable-storage-ganesha",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "evm-runtime"
 version = "0.39.0"
 dependencies = [
@@ -2561,6 +2597,24 @@ dependencies = [
  "evm-core",
  "primitive-types 0.12.2",
  "sha3 0.10.8",
+]
+
+[[package]]
+name = "evm-types"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives 1.5.2",
+ "michelson-types",
+ "primitive-types 0.12.2",
+ "revm-interpreter 34.0.0",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezosx-types",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -3101,6 +3155,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "evm_kernel_ganesha"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-sol-types 1.3.1",
+ "anyhow",
+ "bytes",
+ "ethbloom",
+ "evm-inspectors",
+ "hex",
+ "http 1.4.0",
+ "mir 0.1.0",
+ "num-bigint",
+ "num-derive",
+ "num-traits",
+ "primitive-types 0.12.2",
+ "revm 36.0.0",
+ "revm-etherlink-ganesha",
+ "rlp",
+ "ruint",
+ "sha3 0.10.8",
+ "softfloat",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-execution-ganesha",
+ "tezos-indexable-storage-ganesha",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-installer-config 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-storage 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-storage-ganesha",
+ "tezos-tracing-ganesha",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezos_tezlink_ganesha",
+ "tezosx-constants",
+ "tezosx-ethereum-runtime",
+ "tezosx-interfaces",
+ "tezosx-journal",
+ "tezosx-tezos-runtime",
+ "thiserror 1.0.69",
+ "typed-arena",
+]
+
+[[package]]
 name = "f4jumble"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3210,6 +3314,12 @@ name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
@@ -3507,8 +3617,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
  "allocator-api2",
- "foldhash",
- "serde",
+ "foldhash 0.1.5",
 ]
 
 [[package]]
@@ -3516,6 +3625,11 @@ name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+dependencies = [
+ "foldhash 0.2.0",
+ "serde",
+ "serde_core",
+]
 
 [[package]]
 name = "hdwallet"
@@ -3626,13 +3740,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "http"
+version = "1.4.0"
+dependencies = [
+ "bytes",
+ "itoa",
+]
+
+[[package]]
 name = "http-body"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ceab25649e9960c0311ea418d17bee82c0dcec1bd053b5f9a66e265a693bed2"
 dependencies = [
  "bytes",
- "http",
+ "http 0.2.12",
  "pin-project-lite",
 ]
 
@@ -3667,7 +3789,7 @@ dependencies = [
  "futures-channel",
  "futures-core",
  "futures-util",
- "http",
+ "http 0.2.12",
  "http-body",
  "httparse",
  "httpdate",
@@ -4398,6 +4520,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "michelson-types"
+version = "0.1.0"
+dependencies = [
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4421,6 +4550,39 @@ dependencies = [
  "libc",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mir"
+version = "0.1.0"
+dependencies = [
+ "base58",
+ "bitvec",
+ "checked",
+ "chrono",
+ "cryptoxide",
+ "hex",
+ "integer-sqrt",
+ "lalrpop",
+ "lalrpop-util",
+ "logos",
+ "nom 7.1.3",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "regex",
+ "rpds",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "strum 0.26.3",
+ "strum_macros 0.26.4",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+ "typed-arena",
 ]
 
 [[package]]
@@ -4774,6 +4936,7 @@ dependencies = [
  "evm_kernel_farfadet_r4_su",
  "evm_kernel_farfadet_r5_su",
  "evm_kernel_farfadet_r6_su",
+ "evm_kernel_ganesha",
  "hex",
  "librustzcash",
  "log",
@@ -4793,8 +4956,11 @@ dependencies = [
  "tezos-evm-runtime-farfadet-r4-su",
  "tezos-evm-runtime-farfadet-r5-su",
  "tezos-evm-runtime-farfadet-r6-su",
+ "tezos-evm-runtime-ganesha",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
  "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2)",
  "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2)",
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
@@ -5876,6 +6042,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm"
+version = "36.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0abc15d09cd211e9e73410ada10134069c794d4bcdb787dfc16a1bf0939849c"
+dependencies = [
+ "revm-bytecode 9.0.0",
+ "revm-context 15.0.0",
+ "revm-context-interface 16.0.0",
+ "revm-database 12.0.0",
+ "revm-database-interface 10.0.0",
+ "revm-handler 17.0.0",
+ "revm-inspector 17.0.0",
+ "revm-interpreter 34.0.0",
+ "revm-precompile 32.1.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-bytecode"
 version = "6.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5893,6 +6078,16 @@ checksum = "e2c6b5e6e8dd1e28a4a60e5f46615d4ef0809111c9e63208e55b5c7058200fb0"
 dependencies = [
  "bitvec",
  "revm-primitives 21.0.2",
+]
+
+[[package]]
+name = "revm-bytecode"
+version = "9.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e86e468df3cf5cf59fa7ef71a3e9ccabb76bb336401ea2c0674f563104cf3c5e"
+dependencies = [
+ "bitvec",
+ "revm-primitives 22.1.0",
 ]
 
 [[package]]
@@ -5928,6 +6123,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-context"
+version = "15.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9eb1f0a76b14d684a444fc52f7bf6b7564bf882599d91ee62e76d602e7a187c7"
+dependencies = [
+ "bitvec",
+ "cfg-if",
+ "derive-where",
+ "revm-bytecode 9.0.0",
+ "revm-context-interface 16.0.0",
+ "revm-database-interface 10.0.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-context-interface"
 version = "10.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5958,6 +6169,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-context-interface"
+version = "16.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc256b27743e2912ca16899568e6652a372eb5d1d573e6edb16c7836b16cf487"
+dependencies = [
+ "alloy-eip2930",
+ "alloy-eip7702",
+ "auto_impl",
+ "either",
+ "revm-database-interface 10.0.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-database"
 version = "7.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5982,6 +6208,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-database"
+version = "12.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c0a7d6da41061f2c50f99a2632571026b23684b5449ff319914151f4449b6c8"
+dependencies = [
+ "revm-bytecode 9.0.0",
+ "revm-database-interface 10.0.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-database-interface"
 version = "7.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6003,6 +6241,19 @@ dependencies = [
  "either",
  "revm-primitives 21.0.2",
  "revm-state 8.1.1",
+]
+
+[[package]]
+name = "revm-database-interface"
+version = "10.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd497a38a79057b94a049552cb1f925ad15078bc1a479c132aeeebd1d2ccc768"
+dependencies = [
+ "auto_impl",
+ "either",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -6215,6 +6466,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-etherlink-ganesha"
+version = "0.1.0"
+dependencies = [
+ "alloy-sol-types 1.3.1",
+ "ethereum",
+ "evm-inspectors",
+ "evm-types",
+ "hex",
+ "http 1.4.0",
+ "michelson-types",
+ "nom 7.1.3",
+ "num-bigint",
+ "primitive-types 0.12.2",
+ "revm 36.0.0",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-indexable-storage-ganesha",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezosx-constants",
+ "tezosx-interfaces",
+ "tezosx-journal",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "revm-handler"
 version = "10.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6251,6 +6534,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-handler"
+version = "17.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f1eed729ca9b228ae98688f352235871e9b8be3d568d488e4070f64c56e9d3d"
+dependencies = [
+ "auto_impl",
+ "derive-where",
+ "revm-bytecode 9.0.0",
+ "revm-context 15.0.0",
+ "revm-context-interface 16.0.0",
+ "revm-database-interface 10.0.0",
+ "revm-interpreter 34.0.0",
+ "revm-precompile 32.1.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-inspector"
 version = "10.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6283,6 +6584,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-inspector"
+version = "17.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cbf5102391706513689f91cb3cb3d97b5f13a02e8647e6e9cb7620877ef84847"
+dependencies = [
+ "auto_impl",
+ "either",
+ "revm-context 15.0.0",
+ "revm-database-interface 10.0.0",
+ "revm-handler 17.0.0",
+ "revm-interpreter 34.0.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
+]
+
+[[package]]
 name = "revm-interpreter"
 version = "25.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6303,6 +6620,18 @@ dependencies = [
  "revm-context-interface 13.1.0",
  "revm-primitives 21.0.2",
  "revm-state 8.1.1",
+]
+
+[[package]]
+name = "revm-interpreter"
+version = "34.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf22f80612bb8f58fd1f578750281f2afadb6c93835b14ae6a4d6b75ca26f445"
+dependencies = [
+ "revm-bytecode 9.0.0",
+ "revm-context-interface 16.0.0",
+ "revm-primitives 22.1.0",
+ "revm-state 10.0.0",
 ]
 
 [[package]]
@@ -6348,12 +6677,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "revm-precompile"
+version = "32.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2ec11f45deec71e4945e1809736bb20d454285f9167ab53c5159dae1deb603f"
+dependencies = [
+ "ark-bls12-381",
+ "ark-bn254",
+ "ark-ec",
+ "ark-ff",
+ "ark-serialize",
+ "arrayref",
+ "aurora-engine-modexp",
+ "cfg-if",
+ "k256",
+ "p256 0.13.2",
+ "revm-primitives 22.1.0",
+ "ripemd",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "revm-primitives"
 version = "20.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5aa29d9da06fe03b249b6419b33968ecdf92ad6428e2f012dc57bcd619b5d94e"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
  "num_enum",
  "once_cell",
 ]
@@ -6364,7 +6714,18 @@ version = "21.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29e161db429d465c09ba9cbff0df49e31049fe6b549e28eb0b7bd642fcbd4412"
 dependencies = [
- "alloy-primitives 1.3.1",
+ "alloy-primitives 1.5.2",
+ "num_enum",
+ "once_cell",
+]
+
+[[package]]
+name = "revm-primitives"
+version = "22.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bcfb5ce6cf18b118932bcdb7da05cd9c250f2cb9f64131396b55f3fe3537c35"
+dependencies = [
+ "alloy-primitives 1.5.2",
  "num_enum",
  "once_cell",
 ]
@@ -6389,6 +6750,18 @@ dependencies = [
  "bitflags 2.11.0",
  "revm-bytecode 7.1.1",
  "revm-primitives 21.0.2",
+]
+
+[[package]]
+name = "revm-state"
+version = "10.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d29404707763da607e5d6e4771cb203998c28159279c2f64cc32de08d2814651"
+dependencies = [
+ "alloy-eip7928",
+ "bitflags 2.11.0",
+ "revm-bytecode 9.0.0",
+ "revm-primitives 22.1.0",
 ]
 
 [[package]]
@@ -6475,6 +6848,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 1.0.109",
+]
+
+[[package]]
+name = "rpds"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0e15515d3ce3313324d842629ea4905c25a13f81953eadb88f85516f59290a4"
+dependencies = [
+ "archery",
 ]
 
 [[package]]
@@ -7296,6 +7678,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos-evm-logging-ganesha"
+version = "0.1.0"
+dependencies = [
+ "cfg-if",
+ "nop-macros",
+ "num-derive",
+ "num-traits",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
 name = "tezos-evm-runtime-bifrost"
 version = "0.1.0"
 dependencies = [
@@ -7462,6 +7857,19 @@ dependencies = [
  "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-mock 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+]
+
+[[package]]
+name = "tezos-evm-runtime-ganesha"
+version = "0.1.0"
+dependencies = [
+ "hex-literal",
+ "tezos-evm-logging-ganesha",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-keyspace",
+ "tezos-smart-rollup-mock 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
 ]
 
 [[package]]
@@ -7683,6 +8091,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos-execution-ganesha"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "http 1.4.0",
+ "mir 0.1.0",
+ "nom 7.1.3",
+ "num-bigint",
+ "num-traits",
+ "primitive-types 0.12.2",
+ "rlp",
+ "sha3 0.10.8",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-storage-ganesha",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezos_tezlink_ganesha",
+ "tezosx-constants",
+ "tezosx-interfaces",
+ "tezosx-journal",
+ "thiserror 1.0.69",
+ "typed-arena",
+]
+
+[[package]]
 name = "tezos-indexable-storage-bifrost"
 version = "0.1.0"
 dependencies = [
@@ -7872,6 +8311,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos-indexable-storage-ganesha"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-storage 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-storage-ganesha",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos-protocol"
+version = "0.1.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "hex",
+ "nom 7.1.3",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "tezos-protocol"
 version = "0.1.0"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22#c0e4170342cc7c62ced920ecc25af36745447f22"
@@ -7893,6 +8358,25 @@ dependencies = [
  "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git)",
  "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git)",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos-smart-rollup"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "hex",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-entrypoint 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-macros 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-mock 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-storage 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
 ]
 
 [[package]]
@@ -7937,6 +8421,16 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-build-utils"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "rustc_version",
+]
+
+[[package]]
+name = "tezos-smart-rollup-build-utils"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "proc-macro2",
@@ -7965,6 +8459,11 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-constants"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+
+[[package]]
+name = "tezos-smart-rollup-constants"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 
 [[package]]
@@ -7976,6 +8475,15 @@ source = "git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25
 name = "tezos-smart-rollup-constants"
 version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git#5cc61d58b0c268c5f1f31ec64717bbc9808b2b00"
+
+[[package]]
+name = "tezos-smart-rollup-core"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-constants 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
 
 [[package]]
 name = "tezos-smart-rollup-core"
@@ -8007,6 +8515,15 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-debug"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-debug"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2)",
@@ -8020,6 +8537,26 @@ source = "git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25
 dependencies = [
  "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-encoding"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "hex",
+ "nom 7.1.3",
+ "num-bigint",
+ "num-traits",
+ "paste",
+ "regex",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 2.0.18",
+ "time",
 ]
 
 [[package]]
@@ -8084,6 +8621,20 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-entrypoint"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "cfg-if",
+ "dlmalloc",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-panic-hook 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-entrypoint"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "cfg-if",
@@ -8107,6 +8658,19 @@ dependencies = [
  "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-panic-hook 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-host"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "cfg-if",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-constants 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
 ]
 
 [[package]]
@@ -8149,6 +8713,22 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-installer-config"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "hex",
+ "nom 7.1.3",
+ "serde",
+ "serde_yaml",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "tezos-smart-rollup-installer-config"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "hex",
@@ -8181,6 +8761,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos-smart-rollup-keyspace"
+version = "0.0.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-constants 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "tezos-smart-rollup-macros"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "proc-macro-error2",
+ "quote",
+ "shellexpand",
+ "syn 2.0.117",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
 name = "tezos-smart-rollup-macros"
 version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
@@ -8202,6 +8806,19 @@ dependencies = [
  "shellexpand",
  "syn 2.0.117",
  "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-mock"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "hex",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
 ]
 
 [[package]]
@@ -8246,6 +8863,16 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-panic-hook"
 version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "rustversion",
+ "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-panic-hook"
+version = "0.2.2"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "rustversion",
@@ -8261,6 +8888,16 @@ dependencies = [
  "rustversion",
  "tezos-smart-rollup-build-utils 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos-smart-rollup-core 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+]
+
+[[package]]
+name = "tezos-smart-rollup-storage"
+version = "0.2.2"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "tezos-smart-rollup-debug 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -8548,6 +9185,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos-storage-ganesha"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "nom 7.1.3",
+ "num-bigint",
+ "primitive-types 0.12.2",
+ "rlp",
+ "sha3 0.10.8",
+ "tezos-evm-runtime-ganesha",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-keyspace",
+ "tezos-smart-rollup-storage 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "tezos-tracing-farfadet"
 version = "0.1.0"
 dependencies = [
@@ -8608,6 +9266,40 @@ dependencies = [
  "quote",
  "syn 2.0.117",
  "tezos-evm-logging-farfadet-r6-su",
+]
+
+[[package]]
+name = "tezos-tracing-ganesha"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 2.0.117",
+ "tezos-evm-logging-ganesha",
+]
+
+[[package]]
+name = "tezos_crypto_rs"
+version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "anyhow",
+ "bs58 0.5.1",
+ "byteorder",
+ "cryptoxide",
+ "ed25519-dalek",
+ "hex",
+ "libsecp256k1",
+ "nom 7.1.3",
+ "num-bigint",
+ "num-traits",
+ "p256 0.9.0",
+ "rand 0.7.3",
+ "serde",
+ "strum 0.20.0",
+ "strum_macros 0.20.1",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+ "zeroize",
 ]
 
 [[package]]
@@ -8688,6 +9380,23 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding"
 version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "bit-vec 0.6.3",
+ "bitvec",
+ "hex",
+ "lazy_static",
+ "nom 7.1.3",
+ "num-bigint",
+ "num-traits",
+ "serde",
+ "tezos_data_encoding_derive 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos_data_encoding"
+version = "0.6.0"
 source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "bit-vec 0.6.3",
@@ -8734,6 +9443,19 @@ dependencies = [
  "serde",
  "tezos_data_encoding_derive 0.6.0 (git+https://gitlab.com/tezos/tezos.git)",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos_data_encoding_derive"
+version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096#92258d046043a2ceed7a6400687a1bfa28893096"
+dependencies = [
+ "lazy_static",
+ "once_cell",
+ "parse-display",
+ "proc-macro2",
+ "quote",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -9018,6 +9740,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezos_ethereum_ganesha"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ethbloom",
+ "ethereum",
+ "hex",
+ "libsecp256k1",
+ "primitive-types 0.12.2",
+ "revm 36.0.0",
+ "rlp",
+ "sha3 0.10.8",
+ "tezos-smart-rollup-encoding 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "tezos_tezlink_dionysus"
 version = "0.1.0"
 dependencies = [
@@ -9183,6 +9922,116 @@ dependencies = [
  "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
  "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=c0e4170342cc7c62ced920ecc25af36745447f22)",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos_tezlink_ganesha"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "mir 0.1.0",
+ "nom 7.1.3",
+ "primitive-types 0.12.2",
+ "rlp",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezosx-constants"
+version = "0.1.0"
+
+[[package]]
+name = "tezosx-ethereum-runtime"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives 1.5.2",
+ "alloy-sol-types 1.3.1",
+ "hex",
+ "http 1.4.0",
+ "primitive-types 0.12.2",
+ "revm 36.0.0",
+ "revm-etherlink-ganesha",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezosx-interfaces",
+ "tezosx-journal",
+]
+
+[[package]]
+name = "tezosx-interfaces"
+version = "0.1.0"
+dependencies = [
+ "http 1.4.0",
+ "primitive-types 0.12.2",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezosx-journal",
+ "tezosx-types",
+]
+
+[[package]]
+name = "tezosx-journal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "evm-inspectors",
+ "evm-types",
+ "http 1.4.0",
+ "michelson-types",
+ "revm 36.0.0",
+ "rlp",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezos_tezlink_ganesha",
+ "tezosx-types",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezosx-tezos-runtime"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "http 1.4.0",
+ "mir 0.1.0",
+ "num-bigint",
+ "primitive-types 0.12.2",
+ "rlp",
+ "tezos-evm-logging-ganesha",
+ "tezos-evm-runtime-ganesha",
+ "tezos-execution-ganesha",
+ "tezos-protocol 0.1.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-storage-ganesha",
+ "tezos_crypto_rs 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos_ethereum_ganesha",
+ "tezos_tezlink_ganesha",
+ "tezosx-interfaces",
+ "tezosx-journal",
+]
+
+[[package]]
+name = "tezosx-types"
+version = "0.1.0"
+dependencies = [
+ "http 1.4.0",
+ "nom 7.1.3",
+ "primitive-types 0.12.2",
+ "tezos-smart-rollup-host 0.2.2 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezos-storage-ganesha",
+ "tezos_data_encoding 0.6.0 (git+https://gitlab.com/tezos/tezos.git?rev=92258d046043a2ceed7a6400687a1bfa28893096)",
+ "tezosx-constants",
  "thiserror 1.0.69",
 ]
 
@@ -9444,6 +10293,12 @@ dependencies = [
  "hash-db",
  "rlp",
 ]
+
+[[package]]
+name = "triomphe"
+version = "0.1.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b40688ea6389c8171614b25491f71d4a27946e0c7ce2da1c6de27e25abf1a0ae"
 
 [[package]]
 name = "try-blocks"
