@@ -7,7 +7,7 @@ use std::str::FromStr;
 use evm_inspectors::{get_tracer_configuration, TracerInput};
 use revm::context::result::ExecutionResult;
 use revm::primitives::Address;
-use revm_etherlink::EvmRunError;
+use revm_etherlink::{EvmKernelError, EvmRunError};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{
     log,
@@ -72,6 +72,16 @@ pub fn close_tezosx_journal<Host>(
 where
     Host: StorageV1,
 {
+    // An unclosed frame means a CRAC frame leaked: the durable store still
+    // holds its temporary copy and the state that should have been committed
+    // or rolled back is neither. Not recoverable at the transaction level.
+    let count = journal.michelson.open_frame_count();
+    if count > 0 {
+        return Err(
+            EvmKernelError::UnbalancedMichelsonJournal { open_frames: count }.into(),
+        );
+    }
+
     // Michelson temporary big maps are scoped to the transaction, not just to
     // the frame that allocated them. Failing to clear them leaves dead entries
     // in the durable store, which is not worth losing the transaction over.

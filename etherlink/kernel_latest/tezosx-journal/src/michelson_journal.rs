@@ -312,6 +312,10 @@ impl MichelsonJournal {
         seq
     }
 
+    pub fn open_frame_count(&self) -> usize {
+        self.external_checkpoints.len()
+    }
+
     /// Push a successful CRAC receipt, tagging it with the next
     /// execution-order sequence number.  The invariant that the
     /// `pending` list holds only Applied top-level receipts (and
