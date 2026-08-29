@@ -25,38 +25,47 @@
 
 open Protocol.Alpha_context
 
-module type PVM =
-  Sc_rollup.PVM.S
-    with type context = Tezos_context_memory.Context_binary.t
-     and type state = Tezos_context_memory.Context_binary.tree
-     and type proof =
-      Tezos_context_memory.Context_binary.Proof.tree
-      Tezos_context_memory.Context_binary.Proof.t
-
 module type S = sig
-  include PVM
+  include
+    Sc_rollup.PVM.S with type context = Tezos_context_memory.Context_binary.t
 
   val make_empty_context : unit -> context
 
   val make_empty_state : unit -> state
 end
 
-module Extend (Pvm : PVM) = struct
-  include Pvm
+let make_empty_binary_context =
+  Tezos_context_memory.Context_binary.make_empty_context ~root:"dummy"
 
-  let make_empty_context =
-    Tezos_context_memory.Context_binary.make_empty_context ~root:"dummy"
+module Arith :
+  S
+    with type state = Tezos_context_memory.Context_binary.tree
+     and type proof =
+      Tezos_context_memory.Context_binary.Proof.tree
+      Tezos_context_memory.Context_binary.Proof.t = struct
+  include Sc_rollup.ArithPVM.Make (Context_helpers.In_memory)
+
+  let make_empty_context = make_empty_binary_context
 
   let make_empty_state = Tezos_context_memory.Context_binary.make_empty_tree
 end
 
-module Arith : S = Extend (Sc_rollup.ArithPVM.Make (Context_helpers.In_memory))
+module Wasm :
+  S
+    with type state = Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.state
+     and type proof = Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.proof =
+struct
+  include Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
+    include
+      (val Tezos_smart_rollup_wasm_in_memory_dual.wasm_pvm_machine
+             ~config:Tezos_scoru_wasm.Wasm_pvm_config.empty)
 
-module Wasm : S = Extend (Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
-  include
-    (val Tezos_smart_rollup_wasm_in_memory.wasm_pvm_machine
-           ~config:Tezos_scoru_wasm.Wasm_pvm_config.empty)
+    let compute_step =
+      compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
+  end)
 
-  let compute_step =
-    compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
-end))
+  let make_empty_context = make_empty_binary_context
+
+  let make_empty_state =
+    Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.empty_state
+end

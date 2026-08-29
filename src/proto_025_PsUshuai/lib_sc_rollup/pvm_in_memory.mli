@@ -25,14 +25,12 @@
 
 open Protocol.Alpha_context
 
+(** [state] and [proof] are abstract. The two PVMs below have different
+    state representations: the WASM state carries an NDS handle next to its
+    Irmin tree. Each module sets its own types. *)
 module type S = sig
   include
-    Sc_rollup.PVM.S
-      with type context = Tezos_context_memory.Context_binary.t
-       and type state = Tezos_context_memory.Context_binary.tree
-       and type proof =
-        Tezos_context_memory.Context_binary.Proof.tree
-        Tezos_context_memory.Context_binary.Proof.t
+    Sc_rollup.PVM.S with type context = Tezos_context_memory.Context_binary.t
 
   (** [make_empty_context  ()] create a new in memory context for
       a PVM. *)
@@ -44,7 +42,20 @@ module type S = sig
 end
 
 (** [Arith]: Arith PVM with an in memory context {!Tezos_context_memory}. *)
-module Arith : S
+module Arith :
+  S
+    with type state = Tezos_context_memory.Context_binary.tree
+     and type proof =
+      Tezos_context_memory.Context_binary.Proof.tree
+      Tezos_context_memory.Context_binary.Proof.t
 
-(** [Wasm] Wasm PVM with an in memory context {!Tezos_context_memory}. *)
-module Wasm : S
+(** [Wasm] Wasm PVM with an in memory context {!Tezos_context_memory}.
+
+    Its state and proof are those of the dual-state machine. The protocol
+    environment verifies proofs with the same machine, so the protocol
+    accepts a proof produced here. A state built from a bare tree (for
+    example by {!Tezos_scoru_wasm_fast}) is [{irmin = tree; nds = Inactive}]. *)
+module Wasm :
+  S
+    with type state = Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.state
+     and type proof = Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.proof

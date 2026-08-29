@@ -32,6 +32,11 @@ open Tezos_scoru_wasm_helpers.Wasm_utils
 
 module Prover = Pvm_in_memory.Wasm
 
+(* No kernel in these tests originates the NDS. Thus a bare tree is an
+   [Inactive] dual state, and its proofs are [Irmin_only]. These proofs are
+   byte-identical to bare Irmin proofs, so the recorded sizes stay valid. *)
+let prover_state_of_tree irmin : Prover.state = {irmin; nds = Inactive}
+
 let version_name = function
   | Wasm_pvm_state.V0 -> "v0"
   | V1 -> "v1"
@@ -115,7 +120,13 @@ let check_proof_size ~current_tick ~proof_size_limit context input_opt s =
         .reveal_activation_level
   in
   let open Lwt_syntax in
-  let* proof = Prover.produce_proof context ~is_reveal_enabled input_opt s in
+  let* proof =
+    Prover.produce_proof
+      context
+      ~is_reveal_enabled
+      input_opt
+      (prover_state_of_tree s)
+  in
   match proof with
   | Error _ ->
       Test.fail "Could not compute proof for tick %a" Z.pp_print current_tick
