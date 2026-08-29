@@ -94,6 +94,13 @@ type error += Operator_has_no_staked
 type error += Exit_bond_recovered_bailout_mode
 
 type error +=
+  | Nds_canonical_signal_undecodable of {
+      rollup : string;
+      kind : string;
+      level : int32;
+    }
+
+type error +=
   | Nds_context_backend_mismatch of {
       activation_level : int32;
       block_level : int32;
@@ -537,6 +544,29 @@ let () =
     (function Exit_bond_recovered_bailout_mode -> Some () | _ -> None)
     (fun () -> Exit_bond_recovered_bailout_mode) ;
 
+  register_error_kind
+    ~id:"sc_rollup.node.nds_canonical_signal_undecodable"
+    ~title:"Cannot decode the canonical rollup's output proof"
+    ~description:
+      "The node cannot decode an output proof of the canonical rollup that \
+       Layer 1 accepted."
+    ~pp:(fun ppf (rollup, kind, level) ->
+      Format.fprintf
+        ppf
+        "Cannot decode the output proof of canonical rollup %s (%s) at level \
+         %ld, which Layer 1 accepted. Please report this bug."
+        rollup
+        kind
+        level)
+    `Permanent
+    Data_encoding.(
+      obj3 (req "rollup" string) (req "kind" string) (req "level" int32))
+    (function
+      | Nds_canonical_signal_undecodable {rollup; kind; level} ->
+          Some (rollup, kind, level)
+      | _ -> None)
+    (fun (rollup, kind, level) ->
+      Nds_canonical_signal_undecodable {rollup; kind; level}) ;
   register_error_kind
     ~id:"sc_rollup.node.nds_context_backend_mismatch"
     ~title:"Wrong context backend for a block"

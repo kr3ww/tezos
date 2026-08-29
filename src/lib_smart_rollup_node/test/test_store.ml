@@ -188,6 +188,137 @@ let gc_test_reorg node_ctxt ~genesis =
   in
   return_unit
 
+(* Offsets count from genesis: a signal below genesis has a negative one. *)
+let nds_genesis_level = 10l
+
+let at n = Int32.add nds_genesis_level (Int32.of_int n)
+
+let nds_block ~chain n = Block_hash.hash_string [chain; string_of_int n]
+
+(* Make the blocks of [chain] from [first] to [last] the chain of the node. *)
+let save_nds_chain store ~chain ~first ~last =
+  List.iter_es
+    (fun n -> Store.L2_levels.store store (at n) (nds_block ~chain n))
+    (range first last)
+
+(* The row of a decoded execution has the level of its block as signal. *)
+let add_nds_row store ~chain n =
+  Store.Nds_signals.store
+    store
+    ~block_hash:(nds_block ~chain n)
+    ~block_level:(at n)
+    ~signal_level:(at n)
+
+(* The row of a genesis block has a signal at or below genesis. *)
+let add_genesis_nds_row store ~chain ~signal =
+  Store.Nds_signals.store
+    store
+    ~block_hash:(nds_block ~chain 0)
+    ~block_level:(at 0)
+    ~signal_level:(at signal)
+
+let check_canonical_nds_signal ~loc store ~level expected =
+  let open Lwt_result_syntax in
+  let+ signal = Store.Nds_signals.canonical store ~level:(at level) in
+  let got =
+    Option.map
+      (fun (_, signal_level) ->
+        Int32.to_int (Int32.sub signal_level nds_genesis_level))
+      signal
+  in
+  let pp_signal =
+    Format.pp_print_option
+      ~none:(fun ppf () -> Format.pp_print_string ppf "none")
+      (fun ppf -> Format.fprintf ppf "genesis%+d")
+  in
+  if not (Option.equal Int.equal got expected) then
+    Assert.fail_msg
+      "%s: canonical signal at genesis%+d is %a, expected %a"
+      loc
+      level
+      pp_signal
+      got
+      pp_signal
+      expected
+
+(* The NDS signal is the lowest one among the stored blocks on the chain. *)
+let canonical_nds_signal_test store =
+  let open Lwt_result_syntax in
+  let check = check_canonical_nds_signal store in
+  let* () = save_nds_chain store ~chain:"main" ~first:0 ~last:10 in
+  let* () = add_nds_row store ~chain:"main" 4 in
+  let* () = check ~loc:__LOC__ ~level:3 None in
+  let* () = check ~loc:__LOC__ ~level:4 (Some 4) in
+  (* A block off the chain does not count, even with a lower level. *)
+  let* () = add_nds_row store ~chain:"fork" 3 in
+  let* () = check ~loc:__LOC__ ~level:10 (Some 4) in
+  let* () = add_nds_row store ~chain:"main" 6 in
+  let* () = check ~loc:__LOC__ ~level:6 (Some 4) in
+  (* The answer is the same after any number of GCs: GC keeps the level
+     entries of the recorded blocks, and a fork row never counts. *)
+  let after_gc ~loc =
+    let* () = check ~loc ~level:3 None in
+    let* () = check ~loc ~level:5 (Some 4) in
+    check ~loc ~level:10 (Some 4)
+  in
+  let* () = Store.gc store ~level:(at 5) in
+  let* () = after_gc ~loc:__LOC__ in
+  let* () = Store.gc store ~level:(at 8) in
+  let* () = after_gc ~loc:__LOC__ in
+  let* () = Store.gc store ~level:(at 11) in
+  after_gc ~loc:__LOC__
+
+(* A block stored twice keeps the lower signal level, in either order. *)
+let lowest_nds_signal_test ~first ~second store =
+  let open Lwt_result_syntax in
+  let* () = save_nds_chain store ~chain:"main" ~first:0 ~last:0 in
+  let* () = add_genesis_nds_row store ~chain:"main" ~signal:first in
+  let* () = add_genesis_nds_row store ~chain:"main" ~signal:second in
+  check_canonical_nds_signal
+    ~loc:__LOC__
+    store
+    ~level:0
+    (Some (min first second))
+
+(* A new genesis block brings its own row, and the old one no longer joins. *)
+let genesis_nds_signal_reorg_test store =
+  let open Lwt_result_syntax in
+  let check = check_canonical_nds_signal store in
+  let* () = save_nds_chain store ~chain:"main" ~first:0 ~last:10 in
+  let* () = add_genesis_nds_row store ~chain:"main" ~signal:(-3) in
+  let* () = check ~loc:__LOC__ ~level:0 (Some (-3)) in
+  let* () = check ~loc:__LOC__ ~level:10 (Some (-3)) in
+  let* () = save_nds_chain store ~chain:"reorg" ~first:0 ~last:10 in
+  let* () = add_genesis_nds_row store ~chain:"reorg" ~signal:(-1) in
+  let* () = check ~loc:__LOC__ ~level:0 (Some (-1)) in
+  check ~loc:__LOC__ ~level:10 (Some (-1))
+
+(* GC keeps the level entry of the genesis block that holds a row. *)
+let genesis_nds_signal_gc_test store =
+  let open Lwt_result_syntax in
+  let check = check_canonical_nds_signal store in
+  let* () = save_nds_chain store ~chain:"main" ~first:0 ~last:10 in
+  let* () = add_genesis_nds_row store ~chain:"main" ~signal:(-3) in
+  let* () = Store.gc store ~level:(at 5) in
+  let* () = check ~loc:__LOC__ ~level:5 (Some (-3)) in
+  let* () = check ~loc:__LOC__ ~level:10 (Some (-3)) in
+  let* () = Store.gc store ~level:(at 11) in
+  check ~loc:__LOC__ ~level:10 (Some (-3))
+
+(* The NDS store tests use a bare store, with no protocol. *)
+let nds_store_test name f =
+  Alcotest_lwt.test_case name `Quick @@ fun _ () ->
+  Lwt_utils_unix.with_tempdir "nds_store_test_" @@ fun data_dir ->
+  let open Lwt_syntax in
+  let* result =
+    let open Lwt_result_syntax in
+    let* store = Store.init Read_write ~data_dir in
+    Lwt.finalize (fun () -> f store) (fun () -> Store.close store)
+  in
+  match result with
+  | Ok () -> return_unit
+  | Error trace -> Format.kasprintf Stdlib.failwith "%a" pp_print_trace trace
+
 let mk_tests t =
   List.map
     (fun proto -> Helpers.alcotest `Quick Wasm_2_0_0 proto t)
@@ -197,5 +328,26 @@ let () =
   Alcotest_lwt.run
     ~__FILE__
     "lib_smart_rollup_node"
-    [("store_gc", mk_tests gc_test); ("store_gc_reorg", mk_tests gc_test_reorg)]
+    [
+      ("store_gc", mk_tests gc_test);
+      ("store_gc_reorg", mk_tests gc_test_reorg);
+      ( "store_nds_signals",
+        [
+          nds_store_test
+            "the lowest signal on the chain is canonical"
+            canonical_nds_signal_test;
+          nds_store_test
+            "a genesis row then a block row keep the lower signal"
+            (lowest_nds_signal_test ~first:(-3) ~second:0);
+          nds_store_test
+            "a block row then a genesis row keep the lower signal"
+            (lowest_nds_signal_test ~first:0 ~second:(-3));
+          nds_store_test
+            "a new genesis block replaces the genesis row"
+            genesis_nds_signal_reorg_test;
+          nds_store_test
+            "a genesis row stays canonical after a GC"
+            genesis_nds_signal_gc_test;
+        ] );
+    ]
   |> Lwt_main.run

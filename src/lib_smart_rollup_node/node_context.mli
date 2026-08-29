@@ -166,7 +166,10 @@ type 'a t = {
       (** Watcher for the finalized L2 blocks. *)
   sync : sync_info;  (** Synchronization status with respect to the L1 node.  *)
   nds : Nds_activation.status Reference.rw;
-      (** The daemon updates it from Layer 1 while the node runs. *)
+      (** The daemon updates it from the stored signals of the blocks on its
+          chain. *)
+  canonical_rollup_kind : (Address.t * Kind.t) option Reference.rw;
+      (** The canonical rollup and its kind, cached after the first lookup. *)
 }
   constraint 'a = < store : 'store ; context : 'context >
   constraint 'store = [< `Read | `Write > `Read]
@@ -281,10 +284,23 @@ val get_history_mode : _ t -> Configuration.history_mode tzresult Lwt.t
     already been processed by the daemon. *)
 val is_processed : _ t -> Block_hash.t -> bool tzresult Lwt.t
 
+(** The kind of the canonical rollup [address], with [get_kind] on a miss. *)
+val canonical_rollup_kind :
+  get_kind:(Address.t -> Kind.t tzresult Lwt.t) ->
+  _ t ->
+  Address.t ->
+  Kind.t tzresult Lwt.t
+
 (** Set the NDS status from {!Node_store.canonical_nds_signal} at [level].
     [No_backend] stays. *)
 val refresh_nds_status :
   _ t -> level:int32 -> dual_open:bool -> unit tzresult Lwt.t
+
+(** Store the signal that Layer 1 records in [head] at the level of [head]
+    with {!Node_store.store_nds_signal}, then {!refresh_nds_status} at that
+    level. *)
+val record_nds_signal :
+  _ rw_store -> Layer1.head -> dual_open:bool -> unit tzresult Lwt.t
 
 (** [get_l2_block t hash] returns the Layer 2 block known by the rollup node for
     Layer 1 block [hash]. *)

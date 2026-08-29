@@ -359,6 +359,93 @@ let process_l1_operation (type kind) ~catching_up node_ctxt
     | Zk_rollup_origination _ | Zk_rollup_publish _ | Zk_rollup_update _ ->
         false
   in
+  (* Not [is_for_my_rollup]: the canonical rollup can be another rollup. *)
+  let canonical_outbox_execution : type kind.
+      kind manager_operation -> (Octez_smart_rollup.Address.t * string) option =
+    function
+    | Sc_rollup_execute_outbox_message {rollup; output_proof; _} -> (
+        match
+          (Reference.get node_ctxt.Node_context.current_protocol).constants
+            .sc_rollup
+            .canonical_rollup_address
+        with
+        | Some canonical
+          when Sc_rollup.Address.(
+                 rollup = Sc_rollup_proto_types.Address.of_octez canonical) ->
+            Some (canonical, output_proof)
+        | Some _ | None -> None)
+    | Sc_rollup_add_messages _ | Sc_rollup_cement _ | Sc_rollup_publish _
+    | Sc_rollup_refute _ | Sc_rollup_timeout _ | Sc_rollup_recover_bond _
+    | Dal_publish_commitment _ | Reveal _ | Transaction _ | Origination _
+    | Delegation _ | Update_consensus_key _ | Register_global_constant _
+    | Set_deposits_limit _ | Increase_paid_storage _ | Transfer_ticket _
+    | Sc_rollup_originate _ | Zk_rollup_origination _ | Zk_rollup_publish _
+    | Zk_rollup_update _ ->
+        None
+  in
+  (* The proof carries the message, so the node needs no Layer 1 read here. *)
+  let nds_signal_in_output_proof kind output_proof =
+    let open Lwt_result_syntax in
+    match
+      (* [config] does not affect decoding, and the protocol passes [] too. *)
+      Sc_rollup.Kind.pvm_of
+        ~config:[]
+        (Sc_rollup_proto_types.Kind.of_octez kind)
+    with
+    | Sc_rollup.PVM.Packed (module PVM) -> (
+        match
+          Data_encoding.Binary.of_string_opt
+            PVM.output_proof_encoding
+            output_proof
+        with
+        | None ->
+            failwith "the output proof does not decode under this rollup's PVM"
+        | Some proof ->
+            let*! output = PVM.verify_output_proof proof in
+            let*? output = Environment.wrap_tzresult output in
+            return
+              (match output.Sc_rollup.message with
+              | Sc_rollup.Outbox.Message.Canonical_rollup_signal name ->
+                  String.equal name Nds_activation.signal_name
+              | Atomic_transaction_batch _ | Atomic_transaction_batch_typed _
+              | Whitelist_update _ ->
+                  false))
+  in
+  (* Only an [Applied] execution records the signal on Layer 1. *)
+  let applied = match result with Applied _ -> true | _ -> false in
+  (* A signal already on the chain is below this block, so it stays lowest. *)
+  let needs_signal =
+    match Reference.get node_ctxt.Node_context.nds with
+    | Nds_activation.Not_enabled -> true
+    | No_backend | Pending _ | Active _ -> false
+  in
+  let* () =
+    match canonical_outbox_execution operation with
+    | Some (canonical, output_proof) when applied && needs_signal ->
+        let* kind =
+          Node_context.canonical_rollup_kind
+            ~get_kind:(Layer1_helpers.get_kind node_ctxt.cctxt)
+            node_ctxt
+            canonical
+        in
+        (* Layer 1 accepted this proof, so the node must decode it too. *)
+        let* enables_nds =
+          trace
+            (Rollup_node_errors.Nds_canonical_signal_undecodable
+               {
+                 rollup = Octez_smart_rollup.Address.to_b58check canonical;
+                 kind = Octez_smart_rollup.Kind.to_string kind;
+                 level = head.Layer1.level;
+               })
+          @@ nds_signal_in_output_proof kind output_proof
+        in
+        when_ enables_nds @@ fun () ->
+        Node_context.record_nds_signal
+          node_ctxt
+          (Layer1.head_of_header head)
+          ~dual_open:(Pvm.Dual_wrapper.handles_index node_ctxt.context)
+    | Some _ | None -> return_unit
+  in
   (* Only look at operations that are for the node's rollup *)
   if not (is_for_my_rollup operation) then return_unit
   else

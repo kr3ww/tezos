@@ -134,7 +134,7 @@ let select_context_backend (module Plugin : Protocol_plugin_sig.S) cctxt ~chain
         | Some (_, level) ->
             Node_context.Node_store.canonical_nds_signal store ~level
         | None ->
-            (* Nothing processed yet: only Layer 1 knows earlier signals. *)
+            (* The daemon stores the signal of the block at genesis level. *)
             bootstrap_nds_signal
               (bootstrap_reader_of_rpc cctxt ~chain)
               ~kind
@@ -292,6 +292,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       finalized_block_watcher;
       sync;
       nds = Reference.new_ nds;
+      canonical_rollup_kind = Reference.new_ None;
     }
   in
   let* l2_head = Node_context.last_processed_head_opt node_ctxt in
@@ -449,6 +450,7 @@ module For_snapshots = struct
         sync;
         (* [Not_enabled] refuses no block. Snapshot export has its own check. *)
         nds = Reference.new_ Nds_activation.Not_enabled;
+        canonical_rollup_kind = Reference.new_ None;
       }
 end
 
@@ -587,6 +589,7 @@ module Internal_for_tests = struct
         finalized_block_watcher;
         sync;
         nds = Reference.new_ Nds_activation.Not_enabled;
+        canonical_rollup_kind = Reference.new_ None;
       }
 
   let openapi_context cctxt protocol =
@@ -615,6 +618,7 @@ module Internal_for_tests = struct
                   max_number_of_stored_cemented_commitments = 0;
                   max_active_outbox_levels = 0;
                   max_lookahead_in_blocks = 0l;
+                  canonical_rollup_address = None;
                 };
               dal =
                 {

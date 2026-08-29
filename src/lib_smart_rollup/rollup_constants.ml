@@ -49,6 +49,8 @@ type sc_rollup_constants = {
   max_number_of_stored_cemented_commitments : int;
   max_active_outbox_levels : int;
   max_lookahead_in_blocks : int32;
+  canonical_rollup_address : Address.t option;
+      (** Its executed outbox signals activate features on chain. *)
 }
 
 type protocol_constants = {
@@ -108,6 +110,7 @@ let encoding =
                max_number_of_stored_cemented_commitments;
                max_active_outbox_levels;
                max_lookahead_in_blocks;
+               canonical_rollup_address;
              };
            dal =
              {
@@ -127,7 +130,8 @@ let encoding =
           reveal_activation_level,
           max_number_of_stored_cemented_commitments,
           max_active_outbox_levels,
-          max_lookahead_in_blocks ),
+          max_lookahead_in_blocks,
+          canonical_rollup_address ),
         ( feature_enable,
           attestation_lag,
           attestation_lags,
@@ -141,7 +145,8 @@ let encoding =
              reveal_activation_level,
              max_number_of_stored_cemented_commitments,
              max_active_outbox_levels,
-             max_lookahead_in_blocks ),
+             max_lookahead_in_blocks,
+             canonical_rollup_address ),
            ( feature_enable,
              attestation_lag,
              attestation_lags,
@@ -160,6 +165,7 @@ let encoding =
             max_number_of_stored_cemented_commitments;
             max_active_outbox_levels;
             max_lookahead_in_blocks;
+            canonical_rollup_address;
           };
         dal =
           {
@@ -176,13 +182,14 @@ let encoding =
        (req "delay_increment_per_round" int64)
        (req
           "sc_rollup"
-          (obj6
+          (obj7
              (req "challenge_window_in_blocks" int31)
              (req "commitment_period_in_blocks" int31)
              (opt "reveal_activation_level" reveal_activation_level_encoding)
              (req "max_number_of_stored_cemented_commitments" int31)
              (req "max_active_outbox_levels" int31)
-             (req "max_lookahead_in_blocks" int32)))
+             (req "max_lookahead_in_blocks" int32)
+             (opt "canonical_rollup_address" Address.encoding)))
        (req
           "dal"
           (obj6

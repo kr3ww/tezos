@@ -166,6 +166,8 @@ let constants_of_parametric
           max_number_of_stored_cemented_commitments;
           max_active_outbox_levels = Int32.to_int max_active_outbox_levels;
           max_lookahead_in_blocks;
+          (* This protocol designates no canonical rollup. *)
+          canonical_rollup_address = None;
         };
       dal =
         {

@@ -131,6 +131,7 @@ type 'a t = {
   finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;
   nds : Nds_activation.status Reference.rw;
+  canonical_rollup_kind : (Address.t * Kind.t) option Reference.rw;
 }
   constraint 'a = < store : 'store ; context : 'context >
   constraint 'store = [< `Read | `Write > `Read]
@@ -317,6 +318,19 @@ let get_l2_blocks_by_level_range {store; _} ~from_level ~to_level =
 
 let find_l2_block {store; _} block_hash = Store.L2_blocks.find store block_hash
 
+(* A rollup's kind never changes, so the node looks it up once per address. *)
+let canonical_rollup_kind ~get_kind node_ctxt canonical =
+  let open Lwt_result_syntax in
+  if Address.equal canonical node_ctxt.config.sc_rollup_address then
+    return node_ctxt.kind
+  else
+    match Reference.get node_ctxt.canonical_rollup_kind with
+    | Some (address, kind) when Address.equal address canonical -> return kind
+    | Some _ | None ->
+        let* kind = get_kind canonical in
+        Reference.set node_ctxt.canonical_rollup_kind (Some (canonical, kind)) ;
+        return kind
+
 let refresh_nds_status node_ctxt ~level ~dual_open =
   let open Lwt_result_syntax in
   match Reference.get node_ctxt.nds with
@@ -324,6 +338,17 @@ let refresh_nds_status node_ctxt ~level ~dual_open =
   | Not_enabled | Pending _ | Active _ ->
       let+ signal = Node_store.canonical_nds_signal node_ctxt.store ~level in
       Reference.set node_ctxt.nds (Nds_activation.of_row signal ~dual_open)
+
+let record_nds_signal node_ctxt (head : Layer1.head) ~dual_open =
+  let open Lwt_result_syntax in
+  let* () =
+    Node_store.store_nds_signal
+      node_ctxt.store
+      ~block_hash:head.hash
+      ~block_level:head.level
+      ~level:head.level
+  in
+  refresh_nds_status node_ctxt ~level:head.level ~dual_open
 
 let get_l2_block node_ctxt block_hash =
   let open Lwt_result_syntax in
