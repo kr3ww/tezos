@@ -209,6 +209,32 @@ Smart Rollup node
   fast engine, so it runs at full speed without ``--slow-vm-fallback``.
   (MR :gl:`!22822`)
 
+- The WASM PVM's new durable storage (NDS) is now supported, for WASM rollups
+  on protocol 025 or later. When Layer 1 activates it on chain, through a
+  signal of the chain's canonical rollup, the node keeps the NDS registries in
+  a RocksDB store beside its Irmin one, and a kernel that originates the NDS
+  gets it. Which store the node opens follows Layer 1: at or below the level of
+  the signal nothing changes, and a node that reaches the first block above
+  that level stops with a message, so that a restart reopens its data
+  directory on the right store. No data migrates. Two limitations while the
+  feature is new: snapshot export is refused when the kernel originated the
+  NDS in the exported state, and garbage collection does not reclaim NDS
+  registries. (MR :gl:`!22797`)
+
+- **Breaking change** The first start of a node on a WASM rollup originated
+  on protocol 025 or later reads Layer 1's signals, with
+  ``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``,
+  or with the raw-context path ``smart_rollup/signals`` when the Layer 1 node
+  does not serve this RPC. It fails when the Layer 1 endpoint serves neither
+  path, in every mode. A Layer 1 endpoint whose RPC ACL or proxy serves the
+  other ``context/smart_rollups`` paths of the rollup node, but neither of
+  these two, must allow one of them. Once started, the node learns the signal
+  from the blocks that it processes, and reads the signals at a block at the
+  genesis level of the rollup the first time it processes that block. Run
+  this version before Layer 1 records the signal: a data directory that an
+  older version processed past the activation level must be resynchronized
+  from a snapshot or from genesis. (MR :gl:`!22797`)
+
 - Fixed the public ``secure`` RPC ACL, which did not deny the mutating
   ``/local/dal/**`` endpoints (``POST /local/dal/batcher/injection``,
   ``POST /local/dal/slot/indices`` and ``POST /local/dal/injection/<id>/forget``).

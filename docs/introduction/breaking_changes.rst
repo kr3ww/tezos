@@ -449,6 +449,27 @@ storage (e.g. after a snapshot import in full mode), even though the
 last cemented commitment hash and level were known.
 
 
+Smart rollup node reads the NDS signal from Layer 1
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The first start of a smart rollup node on a WASM rollup originated on
+protocol 025 or later reads Layer 1's signals, to know whether the new
+durable storage (NDS) is activated on chain. It reads them with
+``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``, or
+with the raw-context path ``smart_rollup/signals`` when the Layer 1 node does
+not serve this RPC. It fails when the Layer 1 endpoint serves neither path,
+in every mode. A Layer 1 endpoint whose RPC ACL or proxy serves the other
+``context/smart_rollups`` paths of the rollup node, but neither of these two,
+must allow one of them for this read. Once started, the node learns the
+signal from the blocks that it processes, and reads the signals at a block at
+the genesis level of the rollup the first time it processes that block.
+
+Run this version of the node before Layer 1 records the signal. A data
+directory that an older version processed past the activation level holds
+states that Layer 1 rejects: resynchronize it from a snapshot or from
+genesis.
+
+
 .. _alpha_breaking_changes:
 
 Development Protocol Alpha

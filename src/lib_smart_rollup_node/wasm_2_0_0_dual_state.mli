@@ -7,20 +7,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Dual-storage instantiation of the WASM PVM: the shared Irmin durable
-    {!Wasm_2_0_0_irmin_state} paired with the on-disk NDS backend, through the
-    generic dual-state functor. Reusing {!Wasm_2_0_0_irmin_state} as the Irmin
-    half means there is no second Irmin backend to keep aligned with the
-    protocol's proof format.
-
-    The node-facing [state] is the dual record
-    [{irmin : Wasm_2_0_0_irmin_state.state; nds : Dual_state.nds_state}]: the
-    context backend {!Dual_context} wraps {!Irmin_context} (which does all the
-    storage work) and reconstructs the NDS half from the [/pvm/nds_hash]
-    marker on checkout.
-
-    This module is protocol-agnostic; the protocol plugin packages {!Machine}
-    into a [Pvm_sig.S] through [Sc_rollup.Wasm_2_0_0PVM.Make_pvm]. *)
+(** The WASM PVM over {!Wasm_2_0_0_irmin_state} and the on-disk NDS backend. *)
 
 (** The dual PVM state and its composite proof. *)
 module Dual_state : sig

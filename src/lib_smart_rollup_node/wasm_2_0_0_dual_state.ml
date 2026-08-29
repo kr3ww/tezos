@@ -174,12 +174,7 @@ module Dual_context :
     | Some commit_id -> Dual_state.Active (checkout_nds nds_repo commit_id)
 
   (* TODO: https://linear.app/tezos/issue/L2-1990
-       [create_nds_repo] ignores [mode]:
-       [Octez_riscv_nds_disk.Repo.create] has no read-only path, so a
-       read-only rollup consumer would open the rocksdb repo for
-       writing and race the operator's writer lock.  Harmless while
-       [Impl_two_state] is unwired; needs a read-only entry in the
-       disk API before the NDS gate is opened. *)
+     [create_nds_repo] ignores [mode]: the disk API has no read-only entry. *)
   let load ~cache_size mode path =
     let open Lwt_result_syntax in
     let* irmin_index = Irmin_context.load ~cache_size mode path in
