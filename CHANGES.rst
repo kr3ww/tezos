@@ -152,6 +152,12 @@ Proxy Server
 Protocol Compiler And Environment
 ---------------------------------
 
+- Environment versions V16 and V17 now expose a WASM PVM that supports
+  both the Irmin durable storage and the new durable storage (NDS). This
+  lets the protocol verify refutation proofs of ticks using the new
+  storage; proofs that do not use it encode exactly as before.
+  (MR :gl:`!22796`)
+
 Codec
 -----
 
