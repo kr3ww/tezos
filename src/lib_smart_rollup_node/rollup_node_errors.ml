@@ -100,6 +100,8 @@ type error +=
       level : int32;
     }
 
+type error += Nds_snapshot_unsupported
+
 type error +=
   | Nds_context_backend_mismatch of {
       activation_level : int32;
@@ -567,6 +569,21 @@ let () =
       | _ -> None)
     (fun (rollup, kind, level) ->
       Nds_canonical_signal_undecodable {rollup; kind; level}) ;
+  register_error_kind
+    ~id:"sc_rollup.node.nds_snapshot_unsupported"
+    ~title:"Cannot export a snapshot of an NDS state"
+    ~description:
+      "A snapshot holds only the Irmin store, not the NDS registries."
+    ~pp:(fun ppf () ->
+      Format.pp_print_string
+        ppf
+        "Cannot export a snapshot of a state in which the kernel originated \
+         the NDS: a snapshot holds only the Irmin store.")
+    `Permanent
+    Data_encoding.unit
+    (function Nds_snapshot_unsupported -> Some () | _ -> None)
+    (fun () -> Nds_snapshot_unsupported) ;
+
   register_error_kind
     ~id:"sc_rollup.node.nds_context_backend_mismatch"
     ~title:"Wrong context backend for a block"

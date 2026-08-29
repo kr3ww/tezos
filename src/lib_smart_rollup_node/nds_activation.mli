@@ -54,6 +54,10 @@ val of_row : int32 option -> dual_open:bool -> status
 (** The PVM config of [status]: the signal level, if any. *)
 val wasm_config : status -> Tezos_scoru_wasm.Wasm_pvm_config.t
 
+(** [true] when the PVM state of [context_hash] holds the NDS marker. *)
+val has_nds_marker :
+  [< `Read | `Write > `Read] Context.index -> Context.hash -> bool Lwt.t
+
 module Internal_for_tests : sig
   (** The Layer 1 reads of {!read_signals}. A test answers each one. *)
   type reader = {

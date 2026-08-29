@@ -220,6 +220,23 @@ let wasm_config = function
       (* Unknown level: NDS is not activated on chain at any level. *)
       Tezos_scoru_wasm.Wasm_pvm_config.empty
 
+let has_nds_marker context context_hash =
+  let open Lwt_syntax in
+  let* ctxt = Context.checkout context context_hash in
+  match ctxt with
+  | None -> return_false
+  | Some ctxt -> (
+      let* state = Context.PVMState.find ctxt in
+      match state with
+      | None -> return_false
+      | Some state ->
+          let+ marker =
+            Context.PVMState.lookup
+              state
+              Tezos_smart_rollup_wasm_dual_state.nds_hash_path
+          in
+          Option.is_some marker)
+
 module Internal_for_tests = struct
   type nonrec reader = reader = {
     signals_rpc :

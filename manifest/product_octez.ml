@@ -6158,6 +6158,8 @@ let octez_smart_rollup_node_lib =
         octez_workers |> open_;
         octez_smart_rollup_lib |> open_;
         octez_scoru_wasm_fast;
+        (* Only for [nds_hash_path]: this library links no NDS backend. *)
+        octez_smart_rollup_wasm_dual_state;
         opentelemetry_lwt;
         octez_telemetry;
       ]

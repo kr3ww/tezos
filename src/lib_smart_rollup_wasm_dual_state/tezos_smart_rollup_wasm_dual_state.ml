@@ -34,6 +34,8 @@ let empty_registry_hash =
   Bytes.of_string
     "\x5a\xcf\x01\x2a\x6b\xf7\x20\xad\xac\x51\x56\xe7\xb9\x70\xdd\xe1\x40\x33\xff\x12\xb5\x94\x99\x9e\x0f\xf6\xc6\x15\x89\x77\xc8\x72"
 
+let nds_hash_path = ["pvm"; "nds_hash"]
+
 module Make
     (Irmin : sig
       include Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF
@@ -115,7 +117,7 @@ struct
                  (fun d -> Dual d);
              ])
 
-    let nds_hash_path = ["pvm"; "nds_hash"]
+    let nds_hash_path = nds_hash_path
 
     let read_nds_hash_marker irmin_state =
       Irmin.find_value irmin_state nds_hash_path

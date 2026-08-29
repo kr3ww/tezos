@@ -59,6 +59,9 @@ module type NDS_BACKEND = sig
   val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t
 end
 
+(** The durable path of the active registry hash. Usable without {!Make}. *)
+val nds_hash_path : string list
+
 (** Raised when a state's [/pvm/nds_hash] marker and its [nds_state] tag
     disagree, on presence or on value.
 

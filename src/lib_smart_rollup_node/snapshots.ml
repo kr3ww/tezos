@@ -76,6 +76,30 @@ let get_head (store : _ Store.t) =
   in
   return head
 
+(* TODO: https://linear.app/tezos/issue/L2-1990
+   Export and import the NDS registries, then remove this check.
+*)
+(* A state with the marker refers to NDS registries outside the Irmin store. *)
+let check_no_nds_registries store context (block : Sc_rollup_block.t) =
+  let open Lwt_result_syntax in
+  (* A snapshot resumes from the last committed context at or below [block]. *)
+  let* context_hash =
+    match block.header.context_hash with
+    | Some context_hash -> return_some context_hash
+    | None -> (
+        let* committed =
+          Store.L2_blocks.find_previous_committed store block.header.level
+        in
+        match committed with
+        | None -> return_none
+        | Some committed -> return committed.header.context_hash)
+  in
+  match context_hash with
+  | None -> return_unit
+  | Some context_hash ->
+      let*! marked = Nds_activation.has_nds_marker context context_hash in
+      fail_when marked Rollup_node_errors.Nds_snapshot_unsupported
+
 let check_head (head : Sc_rollup_block.t) context =
   let open Lwt_result_syntax in
   (* Ensure head context is available. *)
@@ -269,6 +293,7 @@ let pre_export_checks_and_get_snapshot_header cctxt ~no_checks ~data_dir ~level
     | Some h -> Ok h
   in
   let* target_block = check_head target_block context in
+  let* () = check_no_nds_registries store context target_block in
   let last_commitment_hash =
     Sc_rollup_block.most_recent_commitment target_block.header
   in
@@ -869,6 +894,9 @@ let snapshotable_files_regexp =
   Re.Str.regexp
     "^\\(storage/version\\|context/.*\\|wasm_2_0_0/.*\\|arith/.*\\|riscv/.*\\|context/.*\\|metadata$\\)"
 
+(* An exportable state has no NDS marker, so its archive needs no registry. *)
+let nds_registry_files_regexp = Re.Str.regexp "^context/nds\\(/.*\\)?$"
+
 let maybe_cancel_gc ~rollup_node_endpoint =
   let open Lwt_syntax in
   let open Tezos_rpc_http in
@@ -963,6 +991,7 @@ let export_dir (header : Header.t) ~unlock ~compression ~data_dir ~dest
       let*! () = Option.iter_s Lwt_utils_unix.create_dir dest in
       let include_file relative_path =
         Re.Str.string_match snapshotable_files_regexp relative_path 0
+        && not (Re.Str.string_match nds_registry_files_regexp relative_path 0)
       in
       let files =
         Tezos_stdlib_unix.Utils.fold_files
