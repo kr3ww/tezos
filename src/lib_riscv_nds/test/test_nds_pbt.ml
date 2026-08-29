@@ -1087,21 +1087,10 @@ let test_verify_partially_blinded_registry (module B : VERIFY_LIFECYCLE_BACKEND)
   done ;
   unit
 
-(** Verify lifecycle (property-based): from an arbitrary initial state,
-    recording a single operation in prove mode yields a proof that verifies.
+(** {3 Cross-backend proof interoperability} *)
 
-    For a random setup sequence (applied in Normal mode) and one further random
-    operation (recorded in Prove mode), the produced proof must:
-    - attest to the Normal start state and the Prove stop state
-      ([start_state]/[stop_state]);
-    - once round-tripped through its serialisation, drive a Verify-mode registry
-      that starts at the same hash, replays that one operation to the same
-      result as prove mode, and reaches the same stop hash — without diverging
-      with {!Nds_errors.Verification_failed}. *)
-let test_verify_lifecycle_single_op ?long_factor
-    (module B : VERIFY_LIFECYCLE_BACKEND) =
-  (* [BACKEND] views over each mode's registry, so the shared [apply_op]/
-     [apply_ops] drivers can run a generated operation against them. *)
+(** A proof from one backend must verify on another, after a byte transfer. *)
+let test_proof_interop ?long_factor ~name (module B : PROOF_INTEROP) =
   let module NormalB : BACKEND with type Registry.t = B.Normal.Registry.t =
   struct
     let name = B.name
@@ -1145,7 +1134,7 @@ let test_verify_lifecycle_single_op ?long_factor
   in
   QCheck2.Test.make
     ?long_factor
-    ~name:(B.name ^ ": one prove-mode op verifies after arbitrary state")
+    ~name
     ~print:(fun (num_dbs, setup, op) ->
       Format.asprintf
         "num_dbs=%d@\nsetup:@\n%a@\nop: %a"
@@ -1156,37 +1145,43 @@ let test_verify_lifecycle_single_op ?long_factor
         op)
     gen
   @@ fun (num_dbs, setup, Any op) ->
-  (* Arbitrary initial state, built in Normal mode. *)
   let normal = B.create_normal_with_dbs num_dbs in
   apply_ops (module NormalB) normal setup ;
   let start_hash = B.Normal.Registry.hash normal in
-  (* Record exactly one operation in Prove mode. *)
   let prove = B.Prove.start_proof normal in
   let prove_res = apply_op (module ProveB) prove op in
   let stop_hash = B.Prove.Registry.hash prove in
   let proof = B.Prove.produce_proof prove in
-  (* Round-trip the proof through its byte serialisation. *)
-  let proof =
-    match B.Prove.Proof.deserialise (B.Prove.Proof.serialise proof) with
+  let crossed =
+    match B.Verifier_proof.deserialise (B.Prove.Proof.serialise proof) with
     | Ok proof -> proof
     | Error err ->
         Test.fail
-          "proof deserialisation failed: %a"
+          "the verifier's backend could not read the prover's proof: %a"
           Error_monad.pp_print_trace
           err
   in
-  (* The proof attests to the Normal start state and the Prove stop state. *)
-  let proof_anchors =
-    Bytes.equal (B.Prove.Proof.start_state proof) start_hash
-    && Bytes.equal (B.Prove.Proof.stop_state proof) stop_hash
+  let anchors_survive_crossing =
+    Bytes.equal (B.Verifier_proof.start_state crossed) start_hash
+    && Bytes.equal (B.Verifier_proof.stop_state crossed) stop_hash
   in
-  (* Replay the single operation in Verify mode against the proof. *)
-  let verify = B.Verify.start_verify proof in
+  let verify = B.Verify.start_verify crossed in
   let verify_start = Bytes.equal (B.Verify.Registry.hash verify) start_hash in
   let verify_res = apply_op (module VerifyB) verify op in
   let results_match = prove_res = verify_res in
   let verify_stop = Bytes.equal (B.Verify.Registry.hash verify) stop_hash in
-  proof_anchors && verify_start && results_match && verify_stop
+  anchors_survive_crossing && verify_start && results_match && verify_stop
+
+(** One prove-mode operation after an arbitrary state verifies in verify mode. *)
+let test_verify_lifecycle_single_op ?long_factor
+    (module B : VERIFY_LIFECYCLE_BACKEND) =
+  test_proof_interop
+    ?long_factor
+    ~name:(B.name ^ ": one prove-mode op verifies after arbitrary state")
+    (module struct
+      include B
+      module Verifier_proof = B.Prove.Proof
+    end)
 
 (** {2 Model-based (stateful) properties} *)
 
@@ -1322,6 +1317,18 @@ let register_verify_tests (module B : VERIFY_LIFECYCLE_BACKEND) =
   @@ test_verify_hashes_fully_blinded_registry (module B) ;
   register "verify works over a partially-blinded registry"
   @@ test_verify_partially_blinded_registry (module B)
+
+(** Either side may be the disk backend, so the disk GC always wraps the run. *)
+let register_proof_interop_pbt ?long_factor (module B : PROOF_INTEROP) =
+  register_pbt_with_disk_gc
+    ~__FILE__
+    ~seed:Random
+    ~long:true
+    ~tags:["nds"; "verify"; "interop"; "long"]
+    (test_proof_interop
+       ?long_factor
+       ~name:(B.name ^ ": a proof crosses backends as bytes")
+       (module B))
 
 (** Register the verify-lifecycle PBT for a {!VERIFY_LIFECYCLE_BACKEND}, wrapping
     the disk backend's iterations with the file-handle GC. *)
@@ -1562,5 +1569,7 @@ let () =
   register_verify_tests (module Disk_verify_lifecycle) ;
   register_verify_lifecycle_pbt ~long_factor:50 (module Memory_verify_lifecycle) ;
   register_verify_lifecycle_pbt ~long_factor:10 (module Disk_verify_lifecycle) ;
+  register_proof_interop_pbt ~long_factor:10 (module Disk_prove_memory_verify) ;
+  register_proof_interop_pbt ~long_factor:10 (module Memory_prove_disk_verify) ;
   Memory_nds_copy_tests.register () ;
   Disk_nds_copy_tests.register ()
