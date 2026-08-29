@@ -317,6 +317,14 @@ let get_l2_blocks_by_level_range {store; _} ~from_level ~to_level =
 
 let find_l2_block {store; _} block_hash = Store.L2_blocks.find store block_hash
 
+let refresh_nds_status node_ctxt ~level ~dual_open =
+  let open Lwt_result_syntax in
+  match Reference.get node_ctxt.nds with
+  | No_backend -> return_unit
+  | Not_enabled | Pending _ | Active _ ->
+      let+ signal = Node_store.canonical_nds_signal node_ctxt.store ~level in
+      Reference.set node_ctxt.nds (Nds_activation.of_row signal ~dual_open)
+
 let get_l2_block node_ctxt block_hash =
   let open Lwt_result_syntax in
   let* block = find_l2_block node_ctxt block_hash in

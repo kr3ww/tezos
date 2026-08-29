@@ -93,6 +93,13 @@ type error += Operator_has_no_staked
 
 type error += Exit_bond_recovered_bailout_mode
 
+type error +=
+  | Nds_context_backend_mismatch of {
+      activation_level : int32;
+      block_level : int32;
+      needs_dual : bool;
+    }
+
 type error += Nds_signals_unreadable of {path : string; reason : string}
 
 type error +=
@@ -529,6 +536,41 @@ let () =
     Data_encoding.unit
     (function Exit_bond_recovered_bailout_mode -> Some () | _ -> None)
     (fun () -> Exit_bond_recovered_bailout_mode) ;
+
+  register_error_kind
+    ~id:"sc_rollup.node.nds_context_backend_mismatch"
+    ~title:"Wrong context backend for a block"
+    ~description:"The open context backend cannot evaluate this block."
+    ~pp:(fun ppf (activation_level, block_level, needs_dual) ->
+      if needs_dual then
+        Format.fprintf
+          ppf
+          "NDS is activated on chain above level %ld. Restart the node to \
+           evaluate block %ld with NDS. This stop is expected."
+          activation_level
+          block_level
+      else
+        Format.fprintf
+          ppf
+          "Block %ld is at or below the NDS activation level %ld, and its \
+           protocol plugin cannot use the NDS backend. Import a snapshot from \
+           below level %ld, or resynchronize the node."
+          block_level
+          activation_level
+          activation_level)
+    `Permanent
+    Data_encoding.(
+      obj3
+        (req "activation_level" int32)
+        (req "block_level" int32)
+        (req "needs_dual" bool))
+    (function
+      | Nds_context_backend_mismatch {activation_level; block_level; needs_dual}
+        ->
+          Some (activation_level, block_level, needs_dual)
+      | _ -> None)
+    (fun (activation_level, block_level, needs_dual) ->
+      Nds_context_backend_mismatch {activation_level; block_level; needs_dual}) ;
 
   register_error_kind
     `Permanent
