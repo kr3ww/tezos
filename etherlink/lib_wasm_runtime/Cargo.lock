@@ -4817,6 +4817,7 @@ dependencies = [
  "ocaml",
  "ocaml-build",
  "octez-riscv-api",
+ "octez-riscv-durable-storage-in-memory",
  "tezos-evm-runtime-bifrost",
  "tezos-evm-runtime-calypso",
  "tezos-evm-runtime-calypso2",
@@ -4947,6 +4948,34 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "trait-set",
+]
+
+[[package]]
+name = "octez-riscv-durable-storage-common"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ocaml",
+ "octez-riscv-api-common",
+ "octez-riscv-data",
+ "octez-riscv-durable-storage",
+ "thiserror 2.0.18",
+ "trait-set",
+]
+
+[[package]]
+name = "octez-riscv-durable-storage-in-memory"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ocaml",
+ "ocaml-boxroot-sys",
+ "ocaml-build",
+ "ocaml-sys",
+ "octez-riscv-api-common",
+ "octez-riscv-data",
+ "octez-riscv-durable-storage",
+ "octez-riscv-durable-storage-common",
 ]
 
 [[package]]

@@ -3252,10 +3252,15 @@ let octez_smart_rollup_wasm_dual_state =
       ]
 
 (* In-memory NDS instantiation of [octez_smart_rollup_wasm_dual_state].
-   Kept in a separate library so the RISC-V in-memory NDS FFI
-   ([octez_riscv_nds_memory]) is linked only by binaries that exercise
-   NDS activation — not transitively by [octez_protocol_environment]
-   (and hence every node binary, including octez-evm-node). *)
+
+   [octez_protocol_environment] depends on this library: the protocol
+   verifies refutation proofs with the dual-state machine, which replays
+   each NDS tick on an in-memory NDS. Thus every node binary, octez-evm-node
+   included, links the RISC-V in-memory NDS FFI ([octez_riscv_nds_memory]).
+
+   This dependency adds OCaml FFI modules but no Rust archive:
+   [octez_riscv_nds_memory] builds against [lib_wasmer_riscv], which the
+   environment already links through [octez_riscv_pvm]. *)
 let octez_smart_rollup_wasm_in_memory_dual =
   octez_lib
     "smart-rollup-wasm-in-memory-dual"
@@ -4136,7 +4141,7 @@ let octez_protocol_environment =
         octez_context_memory;
         octez_context_brassaia_memory;
         octez_scoru_wasm;
-        octez_smart_rollup_wasm_in_memory;
+        octez_smart_rollup_wasm_in_memory_dual;
         octez_riscv_pvm;
         octez_event_logging;
         octez_profiler |> open_;
@@ -7159,6 +7164,8 @@ end = struct
               octez_crypto_dal |> if_ N.(number >= 016) |> open_;
               octez_scoru_wasm;
               octez_smart_rollup_wasm_in_memory |> if_ N.(number >= 025);
+              octez_smart_rollup_wasm_in_memory_dual |> if_ N.(number >= 025);
+              octez_riscv_nds_memory |> if_ N.(number >= 025);
               octez_webassembly_interpreter_extra
               |> if_ N.(number >= 016)
               |> open_;
@@ -7743,7 +7750,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
           [
             octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
-            octez_smart_rollup_wasm_in_memory |> if_ N.(number >= 025);
+            octez_smart_rollup_wasm_in_memory_dual |> if_ N.(number >= 025);
           ]
         ~inline_tests:ppx_expect
         ~inline_tests_libraries:[bls12_381_archive]
@@ -8673,7 +8680,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             client |> if_some |> open_;
             plugin |> if_some |> open_;
             octez_protocol_environment;
-            octez_smart_rollup_wasm_in_memory |> if_ N.(number >= 025);
+            octez_smart_rollup_wasm_in_memory_dual |> if_ N.(number >= 025);
           ]
         ~linkall:true
         ~dune:[dune_signatures_version_rule]

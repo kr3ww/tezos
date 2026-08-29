@@ -232,9 +232,14 @@ module Make
   (** [wasm_pvm_machine_dual ~config ~make_empty_nds] returns a WASM
       PVM machine over {!Dual_state}.
 
+      While [config] carries no NDS signal, the machine reads proofs and
+      states as the single-storage machine does: a [Dual] proof does not
+      decode, and decoding an [Inactive] state reads no [/pvm/nds_hash]
+      marker.
+
       [make_empty_nds] is the activation-boundary factory: the
-      [Normal]-mode handle the VM installs when the kernel opens the
-      NDS gate.  It is a runtime argument (not part of {!NDS_BACKEND})
+      [Normal]-mode handle the VM installs when the kernel originates the
+      NDS.  It is a runtime argument (not part of {!NDS_BACKEND})
       because it is the only place a backend's store handle enters the
       machine — e.g. the on-disk backend closes it over the rocksdb
       repository the node opened at startup. *)

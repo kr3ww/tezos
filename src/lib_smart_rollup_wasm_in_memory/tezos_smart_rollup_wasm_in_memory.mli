@@ -46,7 +46,7 @@ end
     canonical sentinel will hit the [failwith] guard in the factory
     captured here (this instantiation closes over [make_empty_nds =
     None]) — for the dual-state instantiation, see
-    {!Tezos_smart_rollup_wasm_in_memory_dual.wasm_pvm_machine_dual}. *)
+    {!Tezos_smart_rollup_wasm_in_memory_dual.wasm_pvm_machine}. *)
 val wasm_pvm_machine :
   config:Tezos_scoru_wasm.Wasm_pvm_config.t ->
   (module Tezos_scoru_wasm.Wasm_pvm_sig.S

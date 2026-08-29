@@ -58,4 +58,11 @@ module Irmin = struct
   let set_value = Tezos_context_memory.Context_binary.Tree.add
 end
 
-include Tezos_smart_rollup_wasm_dual_state.Make (Irmin) (In_memory_backend)
+module Dual =
+  Tezos_smart_rollup_wasm_dual_state.Make (Irmin) (In_memory_backend)
+module Dual_state = Dual.Dual_state
+
+let wasm_pvm_machine ~config =
+  Dual.wasm_pvm_machine_dual
+    ~config
+    ~make_empty_nds:Octez_riscv_nds_memory.make_empty_normal_nds
