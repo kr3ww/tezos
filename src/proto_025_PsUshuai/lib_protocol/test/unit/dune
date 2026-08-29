@@ -26,6 +26,8 @@
   octez-libs.crypto-dal
   octez-libs.scoru-wasm
   octez-libs.smart-rollup-wasm-in-memory
+  octez-libs.smart-rollup-wasm-in-memory-dual
+  octez-libs.riscv-nds-memory
   octez-l2-libs.webassembly-interpreter-extra)
  (library_flags (:standard -linkall))
  (flags

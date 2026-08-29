@@ -420,6 +420,452 @@ let test_reveal_host_function_can_request_dal_pages () =
       | Error _ -> assert false)
   | _ -> assert false
 
+(* -------------------------------------------------------------------- *)
+(* Dual-state (Irmin + NDS) proofs, verified by the protocol            *)
+(* -------------------------------------------------------------------- *)
+
+module Dual_lib = Tezos_smart_rollup_wasm_in_memory_dual
+module Dual = Dual_lib.Dual_state
+
+(** NDS activated on chain at level 0, so the NDS host functions are
+    enabled at every level of these tests. The prover and the verifier both
+    use it, as on a chain where the canonical rollup sent the signal. *)
+let nds_signals =
+  [(Tezos_scoru_wasm.Wasm_pvm_config.nds_host_functions_signal, 0l)]
+
+(** A prover over the machine that the protocol environment verifies with.
+    The [Make_pvm] of the protocol wraps it, so its proofs have the shape
+    that the protocol reads. The protocol implementation cannot produce
+    proofs: its [produce_proof] always returns [None]. *)
+module Dual_prover = Sc_rollup_wasm.V2_0_0.Make_pvm (struct
+  include
+    (val Dual_lib.wasm_pvm_machine
+           ~config:(Tezos_scoru_wasm.Wasm_pvm_config.of_signals nds_signals))
+
+  let compute_step =
+    compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
+end)
+
+(* Every reveal kind is enabled from the root level. These tests prove
+   ordinary computation steps, so the predicate must only be the same on
+   both sides of the proof. *)
+let is_reveal_enabled =
+  let reveal_enabled :
+      Constants_parametric_repr.sc_rollup_reveal_activation_level =
+    {
+      raw_data = {blake2B = Raw_level_repr.root};
+      metadata = Raw_level_repr.root;
+      dal_page = Raw_level_repr.root;
+      dal_parameters = Raw_level_repr.root;
+      dal_attested_slots_validity_lag = 241_920;
+    }
+  in
+  Sc_rollup_PVM_sig.is_reveal_enabled_predicate reveal_enabled
+
+let noop_kernel =
+  {|
+(module
+  (memory 1)
+  (export "mem" (memory 0))
+  (func (export "kernel_run")
+    (nop)))
+|}
+
+(* Annotated because [Dual.state] and [Dual.mut_state] share their field
+   labels, and the mutable one is declared last. *)
+let inactive_state tree : Dual.state = {irmin = tree; nds = Inactive}
+
+(** Change an [Inactive] state to [Active], as the activation boundary of
+    the VM does. Install a new empty NDS handle, and let the dual encoder
+    write its registry hash into the durable storage. *)
+let activate_nds tree =
+  let open Lwt_syntax in
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  let inactive = inactive_state tree in
+  let* storage = Dual.Encoding_runner.decode_storage inactive in
+  let nds = Octez_riscv_nds_memory.make_empty_normal_nds () in
+  Dual.Encoding_runner.encode_storage
+    (Dual {durable = durable_of storage; nds})
+    inactive
+
+(** A booted [Active] state, and a context that can prove over it. *)
+let activated_state () =
+  let open Lwt_syntax in
+  let* dummy = Context.init "/tmp" in
+  let context = Context.empty dummy in
+  let* tree =
+    Wasm_utils.initial_state
+      ~version:Sc_rollup_wasm.V2_0_0.current_version
+      noop_kernel
+  in
+  let* state = activate_nds tree in
+  return (context, state)
+
+module Dual_machine = struct
+  include
+    (val Dual_lib.wasm_pvm_machine
+           ~config:(Tezos_scoru_wasm.Wasm_pvm_config.of_signals nds_signals))
+
+  let compute_step =
+    compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
+end
+
+let input_info level message_counter =
+  Tezos_scoru_wasm.Wasm_pvm_state.
+    {
+      inbox_level =
+        Option.value_f ~default:(fun () -> assert false)
+        @@ Tezos_base.Bounded.Non_negative_int32.of_value level;
+      message_counter;
+    }
+
+let internal_input kind =
+  Tezos_scoru_wasm.Pvm_input_kind.(
+    Internal_for_tests.to_binary_input (Internal kind) None)
+
+(** The verifier of the protocol accepts a [Dual] proof from the node-side
+    machine, after the serialisation of the refutation game. The proof goes
+    from the state before the step to the state after it. *)
+let test_dual_proof_verified_by_protocol () =
+  let open Lwt_result_wrap_syntax in
+  let*! context, state = activated_state () in
+  (* The PVM waits for an inbox level, so without one the proven step would
+     leave the state unchanged. *)
+  let*! state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.zero)
+      (internal_input Start_of_level)
+      state
+  in
+  let*! state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.one)
+      (internal_input End_of_level)
+      state
+  in
+  let*@ proof =
+    Dual_prover.produce_proof context ~is_reveal_enabled None state
+  in
+  (* The pre-state is [Active], so the proof must carry the NDS half. *)
+  (match proof with
+  | Dual.Dual _ -> ()
+  | Dual.Irmin_only _ ->
+      Test.fail
+        ~__LOC__
+        "produce_proof emitted Irmin_only for a step from an NDS-active state; \
+         expected Dual") ;
+  let*! post_state = Dual_prover.eval state in
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
+  in
+  let bytes =
+    Data_encoding.Binary.to_bytes_exn Dual_prover.proof_encoding proof
+  in
+  let proof = Data_encoding.Binary.of_bytes_exn Verifier.proof_encoding bytes in
+  let*! pre_hash = Dual_prover.state_hash state in
+  let*! post_hash = Dual_prover.state_hash post_state in
+  if
+    not
+      (Sc_rollup_repr.State_hash.equal
+         (Verifier.proof_start_state proof)
+         pre_hash)
+  then Test.fail ~__LOC__ "the proof does not start at the pre-state" ;
+  if
+    not
+      (Sc_rollup_repr.State_hash.equal
+         (Verifier.proof_stop_state proof)
+         post_hash)
+  then Test.fail ~__LOC__ "the proof does not stop at the post-state" ;
+  let*@ (_ : Sc_rollup_PVM_sig.input_request) =
+    Verifier.verify_proof ~is_reveal_enabled None proof
+  in
+  return_unit
+
+(** The protocol rejects a [Dual] proof with inconsistent halves, and does
+    not raise. The protocol calls [verify_proof] with no exception handler.
+    An exception would stop the verification, and the author of the proof
+    would not lose the game. *)
+let test_crafted_dual_proof_rejected_by_protocol () =
+  let open Lwt_result_wrap_syntax in
+  let*! context, state = activated_state () in
+  let*@ proof =
+    Dual_prover.produce_proof context ~is_reveal_enabled None state
+  in
+  let nds_proof =
+    match proof with
+    | Dual.Dual {nds_proof; _} -> nds_proof
+    | Dual.Irmin_only _ ->
+        Test.fail ~__LOC__ "expected a Dual proof to take the NDS half from"
+  in
+  (* Join that NDS half to the Irmin half of a proof over a state without
+     [/pvm/nds_hash]. The replay with the [Active] handle of the proof finds
+     that the marker and the handle disagree. *)
+  let*! inactive_context, inactive_state =
+    let open Lwt_syntax in
+    let* dummy = Context.init "/tmp" in
+    let context = Context.empty dummy in
+    let* tree =
+      Wasm_utils.initial_state
+        ~version:Sc_rollup_wasm.V2_0_0.current_version
+        noop_kernel
+    in
+    return (context, inactive_state tree)
+  in
+  let*@ inactive_proof =
+    Dual_prover.produce_proof
+      inactive_context
+      ~is_reveal_enabled
+      None
+      inactive_state
+  in
+  let irmin_proof =
+    match inactive_proof with
+    | Dual.Irmin_only p -> p
+    | Dual.Dual _ ->
+        Test.fail
+          ~__LOC__
+          "expected Irmin_only for a step from a pre-activation state"
+  in
+  let crafted =
+    Dual.Internal_for_tests.make_dual_proof ~irmin_proof ~nds_proof
+  in
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
+  in
+  let*! result =
+    Lwt.catch
+      (fun () -> Verifier.verify_proof ~is_reveal_enabled None crafted)
+      (fun exn ->
+        Test.fail
+          ~__LOC__
+          "verify_proof raised %s on a crafted Dual proof; it must be \
+           rejected, not raise"
+          (Printexc.to_string exn))
+  in
+  match result with
+  | Error _ -> return_unit
+  | Ok (_ : Sc_rollup_PVM_sig.input_request) ->
+      Test.fail ~__LOC__ "the protocol accepted a crafted Dual proof"
+
+(** A booted tree with no NDS, and a context that can prove over it. *)
+let booted_state () =
+  let open Lwt_syntax in
+  let* dummy = Context.init "/tmp" in
+  let context = Context.empty dummy in
+  let* tree =
+    Wasm_utils.initial_state
+      ~version:Sc_rollup_wasm.V2_0_0.current_version
+      noop_kernel
+  in
+  return (context, tree)
+
+(** Before NDS is activated on chain, the verifier decodes proofs as an Octez
+    without the dual-state machine does. An [Irmin_only] proof keeps its
+    bytes. A [Dual] proof does not decode, so a refutation or an outbox
+    execution that carries one fails at decoding on every Octez version. *)
+let test_dual_proof_undecodable_before_activation () =
+  let open Lwt_result_wrap_syntax in
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:[]
+  in
+  let*! context, tree = booted_state () in
+  let*@ irmin_only =
+    Dual_prover.produce_proof
+      context
+      ~is_reveal_enabled
+      None
+      (inactive_state tree)
+  in
+  let bytes =
+    Data_encoding.Binary.to_bytes_exn Dual_prover.proof_encoding irmin_only
+  in
+  (match Data_encoding.Binary.of_bytes_opt Verifier.proof_encoding bytes with
+  | Some proof ->
+      let bytes' =
+        Data_encoding.Binary.to_bytes_exn Verifier.proof_encoding proof
+      in
+      if not (Bytes.equal bytes bytes') then
+        Test.fail ~__LOC__ "an Irmin_only proof changed its bytes"
+  | None -> Test.fail ~__LOC__ "an Irmin_only proof does not decode") ;
+  let*! context, state = activated_state () in
+  let*@ dual =
+    Dual_prover.produce_proof context ~is_reveal_enabled None state
+  in
+  let bytes =
+    Data_encoding.Binary.to_bytes_exn Dual_prover.proof_encoding dual
+  in
+  match Data_encoding.Binary.of_bytes_opt Verifier.proof_encoding bytes with
+  | None -> return_unit
+  | Some _ ->
+      Test.fail ~__LOC__ "a Dual proof decodes before NDS is activated on chain"
+
+(** Before NDS is activated on chain, the verifier ignores a [/pvm/nds_hash]
+    key in the start state, as an Octez without the dual-state machine does.
+    Only the dual encoder writes that key, when the kernel originates the
+    NDS, so an honest game has no such state before activation. Two colluding
+    stakers can still play one, and every Octez version must then give the
+    same verdict. *)
+let test_marker_ignored_before_activation () =
+  let open Lwt_result_wrap_syntax in
+  let*! context, tree = booted_state () in
+  let*! tree =
+    Dual.Internal_for_tests.write_nds_hash
+      tree
+      Tezos_smart_rollup_wasm_dual_state.empty_registry_hash
+  in
+  (* The single-storage prover reads no marker, as an older node does. *)
+  let*@ proof = Full_Wasm.produce_proof context ~is_reveal_enabled None tree in
+  let bytes =
+    Data_encoding.Binary.to_bytes_exn Full_Wasm.proof_encoding proof
+  in
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:[]
+  in
+  let proof = Data_encoding.Binary.of_bytes_exn Verifier.proof_encoding bytes in
+  let*@ (_ : Sc_rollup_PVM_sig.input_request) =
+    Verifier.verify_proof ~is_reveal_enabled None proof
+  in
+  return_unit
+
+(** [true] on the last [Padding] tick of a [kernel_run]. The next tick is the
+    reboot boundary, where the NDS starts if the kernel asked for it. *)
+let is_reboot_boundary
+    (state : Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_state) =
+  match state.tick_state with
+  | Padding ->
+      Z.(
+        leq
+          (state.max_nb_ticks - one
+          - (state.current_tick - state.last_top_level_call))
+          zero)
+  | _ -> false
+
+(** The protocol verifies the tick where the kernel originates the NDS. The
+    kernel writes the sentinel during a [kernel_run], and the NDS starts at
+    the reboot boundary after it. The proof of that tick is [Irmin_only], and
+    its post-state is [Active]. *)
+let test_activation_tick_verified_by_protocol () =
+  let open Lwt_result_wrap_syntax in
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  let*! context, tree = booted_state () in
+  let inactive = inactive_state tree in
+  (* Write the sentinel as a kernel does. *)
+  let*! storage = Dual.Encoding_runner.decode_storage inactive in
+  let*! durable =
+    Tezos_scoru_wasm.Durable.write_value_exn
+      (durable_of storage)
+      Tezos_scoru_wasm.Constants.activate_nds_flag_key
+      0L
+      ""
+  in
+  let*! state =
+    Dual.Encoding_runner.encode_storage
+      (update_durable storage durable)
+      inactive
+  in
+  let rec boot (state : Dual.state) budget =
+    let open Lwt_syntax in
+    if budget <= 0 then Stdlib.failwith "boot exceeded its budget"
+    else
+      let* info = Dual_machine.get_info state in
+      match info.input_request with
+      | Tezos_scoru_wasm.Wasm_pvm_state.No_input_required ->
+          let* state = Dual_machine.compute_step state in
+          boot state (budget - 1)
+      | _ -> return state
+  in
+  let*! state = boot state 100_000 in
+  let*! state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.zero)
+      (internal_input Start_of_level)
+      state
+  in
+  let*! state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.one)
+      (internal_input End_of_level)
+      state
+  in
+  let*! (pre_state : Dual.state), _ =
+    Dual_machine.Internal_for_tests.compute_step_many_until
+      ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
+      ~max_steps:Int64.max_int
+      (fun state -> Lwt.return (not (is_reboot_boundary state)))
+      state
+  in
+  (match pre_state.nds with
+  | Inactive -> ()
+  | Active _ -> Test.fail ~__LOC__ "the NDS started before the reboot boundary") ;
+  let*@ proof =
+    Dual_prover.produce_proof context ~is_reveal_enabled None pre_state
+  in
+  (match proof with
+  | Dual.Irmin_only _ -> ()
+  | Dual.Dual _ ->
+      Test.fail ~__LOC__ "the activation tick must have an Irmin_only proof") ;
+  let*! (post_state : Dual.state) = Dual_prover.eval pre_state in
+  (match post_state.nds with
+  | Active _ -> ()
+  | Inactive -> Test.fail ~__LOC__ "the reboot boundary did not start the NDS") ;
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
+  in
+  let bytes =
+    Data_encoding.Binary.to_bytes_exn Dual_prover.proof_encoding proof
+  in
+  let proof = Data_encoding.Binary.of_bytes_exn Verifier.proof_encoding bytes in
+  let*! pre_hash = Dual_prover.state_hash pre_state in
+  let*! post_hash = Dual_prover.state_hash post_state in
+  if
+    not
+      (Sc_rollup_repr.State_hash.equal
+         (Verifier.proof_start_state proof)
+         pre_hash)
+  then Test.fail ~__LOC__ "the proof does not start at the pre-state" ;
+  if
+    not
+      (Sc_rollup_repr.State_hash.equal
+         (Verifier.proof_stop_state proof)
+         post_hash)
+  then Test.fail ~__LOC__ "the proof does not stop at the post-state" ;
+  let*@ (_ : Sc_rollup_PVM_sig.input_request) =
+    Verifier.verify_proof ~is_reveal_enabled None proof
+  in
+  return_unit
+
+(* TODO: https://linear.app/tezos/issue/L2-1988
+   This test measures the proof of a noop step from a new, empty NDS
+   registry: the smallest NDS half. A real tick that uses the NDS, with a
+   deep registry and Merkle paths for each database that it touches,
+   produces a larger proof. The worst-case bound against the limit is not
+   argued yet. *)
+
+(** A [Dual] proof fits the size budget of a refutation operation. The NDS
+    half and the two length prefixes add weight to an encoding, and the size
+    of this encoding keeps a rollup refutable. *)
+let test_dual_proof_size_within_limit () =
+  let open Lwt_result_wrap_syntax in
+  let*! context, state = activated_state () in
+  let*@ proof =
+    Dual_prover.produce_proof context ~is_reveal_enabled None state
+  in
+  let size = Data_encoding.Binary.length Dual_prover.proof_encoding proof in
+  let limit = Constants_repr.sc_max_wrapped_proof_binary_size in
+  Log.info
+    "Dual proof of a compute step: %d bytes, limit %d (%d spare)"
+    size
+    limit
+    (limit - size) ;
+  if size > limit then
+    Test.fail
+      ~__LOC__
+      "a Dual proof encodes to %d bytes, over the %d-byte limit on wrapped \
+       proofs"
+      size
+      limit ;
+  return_unit
+
 let tests =
   [
     Tztest.tztest "size of a rollup metadata" `Quick test_metadata_size;
@@ -438,6 +884,30 @@ let tests =
       "reveal host function can request DAL pages"
       `Quick
       test_reveal_host_function_can_request_dal_pages;
+    Tztest.tztest
+      "dual proof produced by the node machine verifies on-chain"
+      `Quick
+      test_dual_proof_verified_by_protocol;
+    Tztest.tztest
+      "crafted dual proof is rejected, not raised"
+      `Quick
+      test_crafted_dual_proof_rejected_by_protocol;
+    Tztest.tztest
+      "a Dual proof does not decode before NDS is activated on chain"
+      `Quick
+      test_dual_proof_undecodable_before_activation;
+    Tztest.tztest
+      "a marker in the start state is ignored before NDS is activated on chain"
+      `Quick
+      test_marker_ignored_before_activation;
+    Tztest.tztest
+      "the activation tick verifies on-chain"
+      `Quick
+      test_activation_tick_verified_by_protocol;
+    Tztest.tztest
+      "dual proof fits the wrapped-proof size limit"
+      `Quick
+      test_dual_proof_size_within_limit;
   ]
 
 let () =
