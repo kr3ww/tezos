@@ -290,6 +290,12 @@ details .tw { margin: 10px 0 2px; }
 
   <p>The rule the baker follows is strict, and its strictness is the whole point: it writes <em class="term">yes</em> in its attestation only if <strong>every single one</strong> of its assigned shards has arrived and verified. One missing or corrupt shard, and it attests nothing. The protocol then aggregates these attestations weighted by stake, and declares the data available once the attesting share reaches a threshold <span class="mono">T</span>.</p>
 
+  <div class="aside">
+    <p class="note-h">The square, and why one dimension is enough</p>
+    <p>The layout just described is a simplification. In ZODA the encoded slot is a <strong>square</strong>: it is arranged as an <span class="mono">N × N</span> grid, coded in both directions, and what a baker is given is a set of whole lines — <span class="mono">m<span class="sub">i</span> = ⌈k · N · s<span class="sub">i</span>⌉</span> <em class="term">rows</em> and just as many <em class="term">columns</em>. Being fooled therefore requires all of its rows <strong>and</strong> all of its columns to fall inside what the attacker released, which is a strictly harder condition to satisfy than the one-dimensional one.</p>
+    <p>The two draws are not independent, so that joint probability does not factorise into two terms of the kind computed in §02, and modelling the dependence exactly is more work than the answer is worth. Instead the analysis simply <strong>discards the column condition and keeps the rows</strong>, which recovers precisely the model above. Dropping a requirement can only make a baker easier to fool, so every <span class="mono">p<span class="sub">i</span></span> used here is an over-estimate, the honest leak is an over-estimate, and the floor that comes out is an upper bound on the floor ZODA actually needs — the direction a security argument must err in. Were the two directions independent the exponent would roughly double; that margin is real, and left unclaimed.</p>
+  </div>
+
   <h4>The failure that matters</h4>
   <p>Data that fails to be attested is a nuisance: the publisher retries. The damaging failure is the opposite one — <strong>data that cannot be retrieved by those who need it, yet which the protocol has recorded as attested</strong>.</p>
 
@@ -694,6 +700,7 @@ details .tw { margin: 10px 0 2px; }
     <li><strong>Assignments are uniform and independent.</strong> In practice they derive from on-chain randomness, so the guarantee is conditional on that randomness being unbiasable. An adversary able to grind the assignment is outside the model.</li>
     <li><strong>The coalition is static</strong> — chosen before the assignment is drawn. An adversary that corrupts after seeing who holds which shards is strictly stronger.</li>
     <li><strong>The attacker releases exactly <span class="mono">r = 255</span> shards.</strong> Releasing fewer can only reduce the honest leak, so this is the worst case; the monotonicity is used, not proved.</li>
+    <li><strong>Only one of ZODA's two dimensions is used.</strong> A baker holds rows and columns, and must have both families released to be fooled; the analysis keeps the rows alone (§01). This is conservative, not tight — a two-dimensional treatment would certify a lower floor.</li>
     <li><strong>The stake distribution is a snapshot.</strong> Everything here is computed against the 196 bakers observed on 21 August 2026. §05 measures how much that matters, both for synthetic perturbations and for five days of real drift.</li>
   </ul>
 </section>
