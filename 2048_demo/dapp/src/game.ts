@@ -16,6 +16,9 @@ import {
   waitForOperation,
   getStorage,
   sendOperation,
+  gameStorageFromReceipt,
+  originatedContractFromReceipt,
+  retryAsync,
 } from "./smart_contract";
 import { logError, isBalanceTooLowError } from "./error"
 
@@ -66,26 +69,39 @@ export type GameStorage = {
   score: Score;
 };
 
+const tabletOfGameStorage = (gameStorage: GameStorage): Tablet => {
+  const [max_tile, elapsed_time] = [gameStorage.score.max_tile, -1 * gameStorage.score.elapsed_time];
+  const tablet = gameStorage.grid.map((rowGrid, top) =>
+    rowGrid.map((value, left) => ({
+      value,
+      position: { top, left }
+    }))
+  );
+
+  playerScore.set({ max_tile, elapsed_time });
+  return tablet;
+};
+
 export const readGameData = async (): Promise<Tablet> => {
   try {
     const address2048 = get2048();
     if (!address2048) throw new Error("A game should have been created before trying to read it.");
 
     const gameStorage: GameStorage = await getStorage(address2048);
-    const [max_tile, elapsed_time] = [gameStorage.score.max_tile, -1 * gameStorage.score.elapsed_time];
-    const tablet = gameStorage.grid.map((rowGrid, top) =>
-      rowGrid.map((value, left) => ({
-        value,
-        position: { top, left }
-      }))
-    );
-
-    playerScore.set({ max_tile, elapsed_time });
-    return tablet;
+    return tabletOfGameStorage(gameStorage);
   } catch (e) {
     logError(e, "readGameData()");
     throw e;
   }
+};
+
+// The board resulting from a preconfirmed operation, taken from the new
+// storage carried by its receipt: reading the head block context instead
+// would show the state of the previous block (one move behind).
+const tabletOfReceipt = (receipt: any, address2048: string): Tablet | null => {
+  if (!receipt) return null;
+  const gameStorage = gameStorageFromReceipt(receipt, address2048);
+  return gameStorage ? tabletOfGameStorage(gameStorage as GameStorage) : null;
 };
 
 const genRow = (dimension: number, y: number): Row =>
@@ -135,7 +151,7 @@ const move = async (dir: Direction): Promise<Tablet> => {
       throw e;
     });
     const move = (contract2048.methodsObject as any)[dir]();
-    await sendOperation(move, `move().send(${dir})`);
+    const receipt = await sendOperation(move, `move().send(${dir})`);
 
     const pkh = await signer.publicKeyHash();
     await Promise.all([
@@ -145,7 +161,8 @@ const move = async (dir: Direction): Promise<Tablet> => {
       readRankedData().catch((e) => { logError(e, "move() readRankedData"); }),
     ]);
 
-    const tablet = await readGameData();
+    const tablet =
+      tabletOfReceipt(receipt, address2048) ?? (await readGameData());
     return tablet;
   } catch (e) {
     if (isBalanceTooLowError(e)) {
@@ -190,7 +207,13 @@ export const genNewGame = async (dimension: number): Promise<GameState> => {
       });
       const callCreate = await contractRanked2048.methodsObject
         .create({ 0: walletAddress, 1: getPlayerName() });
-      await sendOperation(callCreate, "genNewGame()");
+      const createReceipt = await sendOperation(callCreate, "genNewGame()");
+      // The game contract address is in the receipt (internal origination);
+      // the head block context only knows it once the block is published.
+      const originated = createReceipt
+        ? originatedContractFromReceipt(createReceipt)
+        : null;
+      if (originated) set2048(originated);
       await readRankedData().catch(e => logError(e, "genNewGame() readRankedData after create"));
     }
 
@@ -201,13 +224,17 @@ export const genNewGame = async (dimension: number): Promise<GameState> => {
       throw err;
     }
 
-    const contract2048 = await Tezos.contract.at(address2048).catch(e => {
+    // Retried: a freshly originated contract is only preconfirmed, the head
+    // block context serves it once the block is published.
+    const contract2048 = await retryAsync(() =>
+      Tezos.contract.at(address2048)
+    ).catch(e => {
       logError(e, "genNewGame() contract.at(2048)");
       throw e;
     });
 
     const callNew = contract2048.methodsObject.new_game();
-    await sendOperation(callNew, "genNewGame() new_game.send");
+    const newGameReceipt = await sendOperation(callNew, "genNewGame() new_game.send");
 
     const pkh = await signer.publicKeyHash();
     await Promise.all([
@@ -217,7 +244,8 @@ export const genNewGame = async (dimension: number): Promise<GameState> => {
       readRankedData().catch((e) => { logError(e, "genNewGame() readRankedData"); }),
     ]);
 
-    const tablet = await readGameData();
+    const tablet =
+      tabletOfReceipt(newGameReceipt, address2048) ?? (await readGameData());
     const actions: GameActions = {
       ArrowUp: async (state) => nextState(state, await move("up")),
       ArrowDown: async (state) => nextState(state, await move("down")),

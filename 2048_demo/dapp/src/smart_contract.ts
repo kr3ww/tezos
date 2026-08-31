@@ -93,13 +93,125 @@ export type PreconfirmedReceipt = {
 // hardcoded L1-tuned fee/gas defaults that underpay the per-byte component of
 // the Michelson-runtime minimal fee. Batch estimation returns a leading
 // reveal estimate computed from the live fee parameters.
-const estimateWithReveal = async (transferParams: any) => {
-    const estimates = await Tezos.estimate.batch([
-        { kind: OpKind.TRANSACTION, ...transferParams },
-    ]);
-    const tx = estimates[estimates.length - 1];
-    const reveal = estimates.length > 1 ? estimates[0] : null;
-    return { reveal, tx };
+type Limits = { fee: number; gasLimit: number; storageLimit: number };
+
+// Estimation runs against the head block, which lags behind preconfirmed
+// state by up to one block: cache the limits of repeated calls (game moves
+// are homogeneous, padded for state-dependent variance) and retry once when
+// a stale head makes the simulation fail.
+const limitsCache = new Map<string, Limits>();
+
+const estimateWithReveal = async (
+    transferParams: any
+): Promise<{ reveal: Limits | null; tx: Limits }> => {
+    const cacheKey = `${transferParams.to}:${
+        transferParams.parameter?.entrypoint ?? ""
+    }`;
+    const cached = limitsCache.get(cacheKey);
+    if (cached) return { reveal: null, tx: cached };
+    const run = () =>
+        Tezos.estimate.batch([{ kind: OpKind.TRANSACTION, ...transferParams }]);
+    let estimates;
+    try {
+        estimates = await run();
+    } catch (e) {
+        logError(e, "estimateWithReveal (stale head?), retrying in 700ms");
+        await new Promise((r) => setTimeout(r, 700));
+        estimates = await run();
+    }
+    const txEst = estimates[estimates.length - 1];
+    const revealEst = estimates.length > 1 ? estimates[0] : null;
+    // Pad gas and storage for state-dependent variance across moves; the
+    // declared gas raises the minimal fee (45 nanotez per gas here), so the
+    // fee is padded accordingly.
+    const gasPad = 500;
+    const tx: Limits = {
+        fee: txEst.suggestedFeeMutez + Math.ceil(gasPad * 0.045) + 5,
+        gasLimit: txEst.gasLimit + gasPad,
+        storageLimit: txEst.storageLimit + 100,
+    };
+    limitsCache.set(cacheKey, tx);
+    return {
+        reveal: revealEst
+            ? {
+                  fee: revealEst.suggestedFeeMutez,
+                  gasLimit: revealEst.gasLimit,
+                  storageLimit: revealEst.storageLimit,
+              }
+            : null,
+        tx,
+    };
+};
+
+// The preconfirmed receipt carries the resulting state: the new storage of
+// the called contract, and the addresses of internally originated contracts.
+// Reading them from the receipt avoids re-reading the head block context,
+// which lags behind the preconfirmed state by up to one block.
+export const gameStorageFromReceipt = (
+    receipt: PreconfirmedReceipt,
+    gameAddress: string
+) => {
+    try {
+        const content = (receipt.operation.contents ?? []).find(
+            (c: any) =>
+                c.kind === "transaction" && c.destination === gameAddress
+        );
+        const storage = content?.metadata?.operation_result?.storage;
+        return storage ? decodeGameStorage(storage) : null;
+    } catch (e) {
+        logError(e, "gameStorageFromReceipt");
+        return null;
+    }
+};
+
+export const originatedContractFromReceipt = (
+    receipt: PreconfirmedReceipt
+): string | null => {
+    for (const content of receipt.operation.contents ?? [])
+        for (const internal of content.metadata?.internal_operation_results ??
+            [])
+            for (const kt1 of internal.result?.originated_contracts ?? [])
+                return kt1;
+    return null;
+};
+
+export const retryAsync = async <T>(
+    f: () => Promise<T>,
+    tries = 6,
+    delayMs = 300
+): Promise<T> => {
+    for (;;) {
+        try {
+            return await f();
+        } catch (e) {
+            if (--tries <= 0) throw e;
+            await new Promise((r) => setTimeout(r, delayMs));
+        }
+    }
+};
+
+// The account counter read at preparation time comes from the head block,
+// which lags behind preconfirmed operations: track the next counter per
+// source across sync injections so rapid successive operations do not reuse
+// a counter (rolled back when the injection is refused).
+const nextCounters = new Map<string, number>();
+
+const patchCounters = (contents: any[]): Map<string, number> => {
+    const previous = new Map(nextCounters);
+    for (const content of contents) {
+        if (content.counter === undefined || content.source === undefined)
+            continue;
+        const cached = nextCounters.get(content.source);
+        if (cached !== undefined && cached > Number(content.counter))
+            content.counter = String(cached);
+        nextCounters.set(content.source, Number(content.counter) + 1);
+    }
+    return previous;
+};
+
+const rollbackCounters = (previous: Map<string, number>) => {
+    nextCounters.clear();
+    for (const [k, v] of previous) nextCounters.set(k, v);
 };
 
 export const sendOperationSync = async (
@@ -115,7 +227,7 @@ export const sendOperationSync = async (
         contract.toTransferParams({})
     );
     const params = contract.toTransferParams({
-        fee: tx.suggestedFeeMutez,
+        fee: tx.fee,
         gasLimit: tx.gasLimit,
         storageLimit: tx.storageLimit,
     });
@@ -125,10 +237,11 @@ export const sendOperationSync = async (
     if (reveal)
         for (const content of prepared.opOb.contents as any[])
             if (content.kind === "reveal") {
-                content.fee = String(reveal.suggestedFeeMutez);
+                content.fee = String(reveal.fee);
                 content.gas_limit = String(reveal.gasLimit);
                 content.storage_limit = String(reveal.storageLimit);
             }
+    const countersBefore = patchCounters(prepared.opOb.contents as any[]);
     const forgeParams = await Tezos.prepare.toForge(prepared);
     const forgedBytes = await Tezos.rpc.forgeOperations(forgeParams);
     // 0x03 is the watermark of generic operations.
@@ -139,6 +252,7 @@ export const sendOperationSync = async (
         body: JSON.stringify(signed.sbytes),
     });
     if (!response.ok) {
+        rollbackCounters(countersBefore);
         const body = await response.text();
         throw new Error(
             `sync injection failed (${response.status} ${err_msg}): ${body}`
@@ -153,14 +267,16 @@ export const sendOperationSync = async (
     return receipt;
 };
 
-export const sendOperation = async (contract: any, err_msg: string) => {
+export const sendOperation = async (
+    contract: any,
+    err_msg: string
+): Promise<PreconfirmedReceipt | null> => {
     switch (currentNetwork) {
         case "Tezlink": {
             try {
                 // Instant confirmation path: the preconfirmed receipt is the
                 // confirmation, no indexer polling needed.
-                await sendOperationSync(contract, err_msg);
-                break;
+                return await sendOperationSync(contract, err_msg);
             } catch (e) {
                 logError(
                     e,
@@ -181,9 +297,7 @@ export const sendOperation = async (contract: any, err_msg: string) => {
                 // batch, so the transaction also carries the reveal's share
                 // (send() gives the auto-prepended reveal a default fee that
                 // underpays on its own).
-                fee:
-                    tx.suggestedFeeMutez +
-                    (reveal ? reveal.suggestedFeeMutez : 0),
+                fee: tx.fee + (reveal ? reveal.fee : 0),
                 gasLimit: tx.gasLimit,
                 storageLimit: tx.storageLimit,
             }).catch((e: unknown) => {
@@ -191,10 +305,10 @@ export const sendOperation = async (contract: any, err_msg: string) => {
                 throw e;
             });
             await waitForOperation(op.hash).catch(e => {
-                logError(e, `waitForOperation() ${err_msg} `);
+                logError(e, `waitForOperation()  `);
                 throw e;
             });
-            break;
+            return null;
         }
         case "Ghostnet": {
             const op = await contract.send().catch((e: unknown) => {
@@ -202,12 +316,13 @@ export const sendOperation = async (contract: any, err_msg: string) => {
                 throw e;
             });
             await waitForOperation(op.hash).catch(e => {
-                logError(e, `waitForOperation() ${err_msg} `);
+                logError(e, `waitForOperation()  `);
                 throw e;
             });
-            break;
+            return null;
         }
     }
+    return null;
 };
 
 export const waitForOperation = async (hash: string) => {
