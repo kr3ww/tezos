@@ -3653,6 +3653,10 @@ let test_ic_2048_demo_launcher ~runtime () =
       ~kernel:Latest
       ~with_runtimes:[runtime]
       ~time_between_blocks:0.5
+        (* Realistic data-availability pricing (mainnet-style, 4 mutez/byte):
+           exercises the size-dependent component of the minimal fee that
+           sandboxes zero out by default. *)
+      ~da_fee_per_byte:(Wei.of_string "4000000000000")
       ~sequencer_keys:[Constant.bootstrap1]
       ~patch_config
       ()
