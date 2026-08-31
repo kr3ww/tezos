@@ -1,0 +1,31 @@
+{
+  "name": "svelte-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "validate": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^3.1.2",
+    "@tsconfig/svelte": "5.0.5",
+    "buffer": "^6.0.3",
+    "events": "^3.3.0",
+    "svelte": "^4.2.20",
+    "svelte-check": "^4.3.3",
+    "svelte-preprocess": "^5.1.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vite-compatible-readable-stream": "^3.6.1"
+  },
+  "dependencies": {
+    "@taquito/beacon-wallet": "^23.0.2",
+    "@taquito/signer": "^23.0.2",
+    "@taquito/taquito": "^23.0.2",
+    "@taquito/utils": "^23.0.2",
+    "@tzkt/sdk-api": "^2.2.1"
+  }
+}
