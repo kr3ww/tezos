@@ -139,6 +139,46 @@ const nextState = (state: GameState, newTablet: Tablet): GameState => ({
   tablet: newTablet,
 });
 
+// The contract accepts a move that does not change the grid as a silent
+// no-op ([], st): the operation is included and pays fees for nothing. The
+// shift is deterministic, so compute it client-side (same greedy pairwise
+// merge as the contract's _move_left) and skip sending such moves entirely.
+const shiftLine = (line: number[]): number[] => {
+  const nonZero = line.filter((v) => v !== 0);
+  const merged: number[] = [];
+  for (let i = 0; i < nonZero.length; i++) {
+    if (i + 1 < nonZero.length && nonZero[i] === nonZero[i + 1]) {
+      merged.push(nonZero[i] * 2);
+      i++;
+    } else merged.push(nonZero[i]);
+  }
+  while (merged.length < line.length) merged.push(0);
+  return merged;
+};
+
+const shiftGrid = (grid: number[][], dir: Direction): number[][] => {
+  const reverse = (l: number[]) => [...l].reverse();
+  const transpose = (g: number[][]) =>
+    g[0].map((_, x) => g.map((row) => row[x]));
+  switch (dir) {
+    case "left":
+      return grid.map(shiftLine);
+    case "right":
+      return grid.map((r) => reverse(shiftLine(reverse(r))));
+    case "up":
+      return transpose(transpose(grid).map(shiftLine));
+    case "down":
+      return transpose(
+        transpose(grid).map((r) => reverse(shiftLine(reverse(r))))
+      );
+  }
+};
+
+const moveChangesGrid = (tablet: Tablet, dir: Direction): boolean => {
+  const grid = tablet.map((row) => row.map((cell) => Number(cell.value)));
+  return JSON.stringify(shiftGrid(grid, dir)) !== JSON.stringify(grid);
+};
+
 type Direction = "up" | "down" | "left" | "right";
 
 const move = async (dir: Direction): Promise<Tablet> => {
@@ -263,10 +303,22 @@ export const genNewGame = async (dimension: number): Promise<GameState> => {
     const tablet =
       tabletOfReceipt(newGameReceipt, address2048) ?? (await readGameData());
     const actions: GameActions = {
-      ArrowUp: async (state) => nextState(state, await move("up")),
-      ArrowDown: async (state) => nextState(state, await move("down")),
-      ArrowLeft: async (state) => nextState(state, await move("left")),
-      ArrowRight: async (state) => nextState(state, await move("right")),
+      ArrowUp: async (state) =>
+        moveChangesGrid(state.tablet, "up")
+          ? nextState(state, await move("up"))
+          : state,
+      ArrowDown: async (state) =>
+        moveChangesGrid(state.tablet, "down")
+          ? nextState(state, await move("down"))
+          : state,
+      ArrowLeft: async (state) =>
+        moveChangesGrid(state.tablet, "left")
+          ? nextState(state, await move("left"))
+          : state,
+      ArrowRight: async (state) =>
+        moveChangesGrid(state.tablet, "right")
+          ? nextState(state, await move("right"))
+          : state,
     };
 
     const gs = { dimension, finished: false, tablet, actions };
