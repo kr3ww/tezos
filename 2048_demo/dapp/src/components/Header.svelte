@@ -18,7 +18,6 @@
 		rpcUrl,
 		busy,
 		waitForOperation,
-		revealPlayer,
 		selectedNetwork,
 	} from "../smart_contract";
 	import { logError } from "../error";
@@ -109,10 +108,6 @@
 				});
 			await waitForOperation(op.opHash).catch((e) => {
 				logError(e, "insertCoin.waitForOperation");
-				throw e;
-			});
-			await revealPlayer(signer).catch((e) => {
-				logError(e, "insertCoin.revealPlayer");
 				throw e;
 			});
 			const bal = await Tezos.tz.getBalance(playerAddress).catch((e) => {
