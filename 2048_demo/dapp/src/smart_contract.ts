@@ -38,13 +38,29 @@ selectedNetwork.subscribe((value) => {
     currentNetwork = value;
 });
 
-export const rpcUrl = (): string => RPC_BY_NETWORK[currentNetwork];
-export const apiUrl = (): string => API_BY_NETWORK[currentNetwork];
+// PoC (L2-1986): allow overriding the endpoints and the ranked contract from
+// the URL, so a locally launched sandbox can be used without rebuilding:
+//   http://localhost:5173/?rpc=<node>/tezlink&api=none&kt1=<KT1...>
+// `api=none` disables TzKT: storage is then read from the node RPC directly.
+const urlParams =
+    typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : new URLSearchParams();
+const paramOverride = (key: string): string | null => urlParams.get(key);
+
+export const rpcUrl = (): string =>
+    paramOverride("rpc") ?? RPC_BY_NETWORK[currentNetwork];
+export const apiUrl = (): string =>
+    paramOverride("api") ?? API_BY_NETWORK[currentNetwork];
 export const getRanked2048 = (): string =>
-    RANKED_2048_BY_NETWORK[currentNetwork];
+    paramOverride("kt1") ?? RANKED_2048_BY_NETWORK[currentNetwork];
+const tzktDisabled = (): boolean => apiUrl() === "none";
 
 let Tezos = new TezosToolkit(rpcUrl());
 export const getToolkit = () => Tezos;
+if (!tzktDisabled()) {
+    api.defaults.baseUrl = apiUrl();
+}
 
 export const setNetwork = (n: NetworkChoice) => {
     selectedNetwork.set(n);
@@ -148,6 +164,11 @@ export const waitForOperation = async (hash: string) => {
     console.log("Hash:", hash);
     let op: any[] = [];
     let tries = 0;
+    if (tzktDisabled()) {
+        // No indexer: blocks are fast in the sandbox, just wait one out.
+        await new Promise((r) => setTimeout(r, 1000));
+        return op;
+    }
     if (currentNetwork === "Tezlink") {
         while (op.length === 0 && tries < 200) {
             try {
@@ -178,7 +199,115 @@ export const waitForOperation = async (hash: string) => {
     return op;
 };
 
+// --- PoC (L2-1986): minimal Micheline decoding for the two demo contracts,
+// used when TzKT is disabled (`api=none`). Mirrors the JSON shapes TzKT
+// returns for these storages.
+type Micheline = any;
+
+const leaf = (m: Micheline): string => m?.int ?? m?.string ?? m?.bytes ?? "";
+
+const flattenPair = (m: Micheline, n: number): Micheline[] => {
+    if (n <= 1) return [m];
+    if (Array.isArray(m) || m?.prim !== "Pair")
+        throw new Error("Micheline pair expected");
+    const head: Micheline[] = m.args.slice(0, m.args.length - 1);
+    const last: Micheline = m.args[m.args.length - 1];
+    return [...head, ...flattenPair(last, n - head.length)];
+};
+
+const decodeMap = <V>(
+    m: Micheline,
+    decodeValue: (v: Micheline) => V
+): Record<string, V> =>
+    Object.fromEntries(
+        (m as Micheline[]).map((elt) => [
+            leaf(elt.args[0]),
+            decodeValue(elt.args[1]),
+        ])
+    );
+
+const decodeScore = (m: Micheline) => {
+    const [max_tile, elapsed_time] = flattenPair(m, 2);
+    return {
+        max_tile: Number(leaf(max_tile)),
+        elapsed_time: Number(leaf(elapsed_time)),
+    };
+};
+
+const decodeRankedStorage = (m: Micheline) => {
+    const [games, players, owners, names, scores, leader_board] = flattenPair(
+        m,
+        6
+    );
+    return {
+        games: decodeMap(games, leaf),
+        players: decodeMap(players, leaf),
+        owners: decodeMap(owners, leaf),
+        names: decodeMap(names, leaf),
+        scores: decodeMap(scores, decodeScore),
+        leader_board: (leader_board as Micheline[]).map((item) => {
+            const [max_tile, elapsed_time, owner] = flattenPair(item, 3);
+            return {
+                max_tile: Number(leaf(max_tile)),
+                elapsed_time: Number(leaf(elapsed_time)),
+                owner: leaf(owner),
+            };
+        }),
+    };
+};
+
+const decodeGameStorage = (m: Micheline) => {
+    // The trailing score pair may be comb-flattened into the parent by the
+    // node's unparsing (6 leaves) or kept nested (5 fields).
+    const parts = flattenPair(m, 6);
+    const [grid, start_time, creator, player] = parts;
+    const score =
+        parts.length >= 6
+            ? {
+                  max_tile: Number(leaf(parts[4])),
+                  elapsed_time: Number(leaf(parts[5])),
+              }
+            : decodeScore(parts[4]);
+    return {
+        grid: (grid as Micheline[]).map((row: Micheline) =>
+            (row as Micheline[]).map((v: Micheline) => Number(leaf(v)))
+        ),
+        start_time: leaf(start_time),
+        startDate: null,
+        creator: leaf(creator),
+        player: leaf(player),
+        score,
+    };
+};
+
+const getStorageFromNode = async (addr: string) => {
+    // The plain storage RPC returns optimized Micheline (addresses as bytes);
+    // the normalized variant supports readable unparsing.
+    const response = await fetch(
+        `${rpcUrl()}/chains/main/blocks/head/context/contracts/${addr}/storage/normalized`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ unparsing_mode: "Readable" }),
+        }
+    );
+    if (!response.ok)
+        throw new Error(`storage RPC failed (${response.status}) for ${addr}`);
+    const micheline = await response.json();
+    return addr === getRanked2048()
+        ? decodeRankedStorage(micheline)
+        : decodeGameStorage(micheline);
+};
+
 export const getStorage = async (addr: string) => {
+    if (tzktDisabled()) {
+        try {
+            return await getStorageFromNode(addr);
+        } catch (e) {
+            logError(e, `getStorageFromNode(${addr})`);
+            throw e;
+        }
+    }
     try {
         const rawStorage = await api.contractsGetStorage(addr);
         const serializedStorage = await rawStorage.text();

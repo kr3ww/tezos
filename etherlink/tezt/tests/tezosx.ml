@@ -3601,6 +3601,128 @@ let test_ic_michelson_sync_injection ~runtime () =
       ~error_msg:"Announced level %L differs from the published block level %R") ;
   unit
 
+(* PoC (L2-1986): long-running local sandbox to play the 2048 demo with
+   instant confirmations. Not a test: it sets up an IC-enabled sequencer +
+   observer with automatic block production, originates the ranked 2048
+   contract, prints the endpoints the dApp needs, and runs until
+   interrupted. *)
+let test_ic_2048_demo_launcher ~runtime () =
+  Test.register
+    ~__FILE__
+    ~title:"2048 IC demo sandbox"
+    ~tags:["tezosx"; "michelson"; "ic_2048_demo"; Tag.ci_disabled]
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+    ~uses_client:true
+    ~uses_admin_client:true
+    ~uses_node:false
+  @@ fun () ->
+  let patch_config json =
+    let json =
+      Evm_node.patch_config_with_experimental_feature
+        ~preconfirmation_stream_enabled:true
+        ()
+        json
+    in
+    (* The dApp and the wallet call the node RPC from the browser: the node
+       must send permissive CORS headers. *)
+    let cors = JSON.annotate ~origin:"cors" (`A [`String "*"]) in
+    let public_rpc =
+      let existing = JSON.(json |-> "public_rpc") in
+      if JSON.is_null existing then
+        JSON.annotate
+          ~origin:"public_rpc"
+          (`O [("cors_origins", `A [`String "*"])])
+      else JSON.put ("cors_origins", cors) existing
+    in
+    JSON.put ("public_rpc", public_rpc) json
+  in
+  let* sandbox =
+    Test_helpers.init_sequencer_sandbox
+      ~kernel:Latest
+      ~with_runtimes:[runtime]
+      ~time_between_blocks:0.5
+      ~sequencer_keys:[Constant.bootstrap1]
+      ~patch_config
+      ()
+  in
+  let* observer =
+    Tezt_etherlink.Setup.run_new_observer_node
+      ~patch_config
+      ~sc_rollup_node:None
+      sandbox
+  in
+  let* () = Evm_node.wait_for_blueprint_applied observer 2 in
+  let* client = tezlink_client sandbox in
+  let* kt1 =
+    Client.originate_contract
+      ~endpoint:(tezlink_endpoint sandbox)
+      ~wait:"none"
+      ~alias:"ranked2048"
+      ~amount:Tez.zero
+      ~src:"bootstrap1"
+      ~prg:"2048_demo/smart_contract/ranked_2048.tz"
+      ~init:"(Pair {} (Pair {} (Pair {} (Pair {} (Pair {} {})))))"
+      ~burn_cap:Tez.one
+      client
+  in
+  let observer_rpc = Evm_node.endpoint observer ^ "/tezlink" in
+  let sequencer_rpc = Evm_node.endpoint sandbox ^ "/tezlink" in
+  (* Wait until the origination is included and the contract is readable. *)
+  let storage_url =
+    sf
+      "%s/chains/main/blocks/head/context/contracts/%s/storage"
+      observer_rpc
+      kt1
+  in
+  let rec wait_for_contract retries =
+    if retries <= 0 then
+      Test.fail "The ranked 2048 contract was not originated in time"
+    else
+      let* res =
+        Curl.get_raw ~name:"wait_ranked_2048" storage_url |> Runnable.run
+      in
+      match JSON.parse_opt ~origin:"ranked_2048_storage" res with
+      | Some json when JSON.is_null json |> not ->
+          Log.info "Ranked 2048 contract originated at %s" kt1 ;
+          unit
+      | _ ->
+          let* () = Lwt_unix.sleep 0.5 in
+          wait_for_contract (retries - 1)
+  in
+  let* () = wait_for_contract 40 in
+  let secret_key =
+    match Constant.bootstrap1.secret_key with
+    | Account.Unencrypted sk -> sk
+    | Account.Encrypted _ | Account.Remote _ -> "<see Constant.bootstrap1>"
+  in
+  Log.report "==================== 2048 IC DEMO IS READY ====================" ;
+  Log.report "Michelson RPC (observer, instant confirmations): %s" observer_rpc ;
+  Log.report "Michelson RPC (sequencer): %s" sequencer_rpc ;
+  Log.report "Ranked 2048 contract: %s" kt1 ;
+  Log.report "" ;
+  Log.report
+    "1. Serve the dApp:  cd 2048_demo/dapp && npm install && npm run dev" ;
+  Log.report
+    "2. Open:  http://localhost:5173/?rpc=%s&api=none&kt1=%s"
+    observer_rpc
+    kt1 ;
+  Log.report
+    "3. Wallet (Temple/Umami): add a custom network with RPC %s and import the \
+     funded key %s"
+    observer_rpc
+    secret_key ;
+  Log.report "Blocks are produced every 0.5s. Ctrl-C to stop." ;
+  let rec forever () =
+    let* () = Lwt_unix.sleep 3600. in
+    forever ()
+  in
+  forever ()
+
 let test_instant_confirmations ~runtime () =
   Setup.register_sandbox_with_oberver_test
     ~title:"Instant confirmations are executed and outputs do not diverge"
@@ -7548,6 +7670,7 @@ let () =
   test_manager_key_on_block_hash () ;
   test_instant_confirmations ~runtime:Tezos () ;
   test_ic_michelson_sync_injection ~runtime:Tezos () ;
+  test_ic_2048_demo_launcher ~runtime:Tezos () ;
   test_state_root_blueprint_uniqueness ~runtime:Tezos () ;
   test_state_root_pure_michelson_divergence () ;
   test_nested_crac () ;
