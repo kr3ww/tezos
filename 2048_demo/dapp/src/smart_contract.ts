@@ -128,6 +128,22 @@ export const sendOperationSync = async (
     return receipt;
 };
 
+// Reveal the player key once, right after it is funded: game operations from
+// an unrevealed key get a reveal prepended by Taquito, whose batch fee
+// estimation underpays the per-byte fee component of the Michelson runtime.
+export const revealPlayer = async (signer: InMemorySigner) => {
+    Tezos.setProvider({ signer });
+    const est = await Tezos.estimate.reveal();
+    if (!est) return; // already revealed
+    const op = await Tezos.contract.reveal({
+        fee: est.suggestedFeeMutez,
+        gasLimit: est.gasLimit,
+        storageLimit: est.storageLimit,
+    });
+    await op.confirmation(1);
+    console.log(`Player key revealed: ${op.hash}`);
+};
+
 export const sendOperation = async (contract: any, err_msg: string) => {
     switch (currentNetwork) {
         case "Tezlink": {
