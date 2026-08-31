@@ -3496,10 +3496,13 @@ let test_ic_michelson_sync_injection ~runtime () =
          ~preconfirmation_stream_enabled:true
          ())
   @@ fun {sandbox; observer} ->
-  (* Produce a first block so the operation can branch on a stored block. *)
+  (* Produce a first block so the operation can branch on a stored block, and
+     wait for the observer to apply it: the injection is prevalidated on the
+     observer, against its own head. *)
   let*@ _ =
     Rpc.produce_block ~timestamp:(Test_helpers.get_timestamp 0) sandbox
   in
+  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
   let* client_tezlink = tezlink_client sandbox in
   let sandbox_tezlink = tezlink_foreign_endpoint sandbox in
   let* branch = RPC_core.call sandbox_tezlink @@ RPC.get_chain_block_hash () in
@@ -3584,12 +3587,12 @@ let test_ic_michelson_sync_injection ~runtime () =
         "Operation hash in the block (%L) differs from the preconfirmed one \
          (%R)") ;
   Check.(
-    (JSON.encode (JSON.(block_op |-> "contents"))
-    = JSON.encode receipt_contents)
+    (JSON.encode JSON.(block_op |-> "contents") = JSON.encode receipt_contents)
       string
       ~error_msg:
-        "Receipt served by the block differs from the preconfirmed \
-         one:\nblock: %L\npreconfirmed: %R") ;
+        "Receipt served by the block differs from the preconfirmed one:\n\
+         block: %L\n\
+         preconfirmed: %R") ;
   (* The announced level matches the level of the published block. *)
   let* head = get_tezlink_block_header sandbox in
   Check.(
