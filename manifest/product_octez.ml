@@ -7140,11 +7140,6 @@ end = struct
               octez_protocol_environment;
               octez_stdlib_unix;
               main |> open_;
-              (* The unit tests use the block-validation plugin (the
-                 [test_sc_rollup_game] cases) starting from alpha/026;
-                 older protocols have no such test, so the dependency is
-                 scoped by protocol number. *)
-              plugin |> if_some |> if_ N.(number >= 026) |> open_;
               octez_test_helpers |> open_;
               test_helpers |> if_some |> open_;
               alcotezt;

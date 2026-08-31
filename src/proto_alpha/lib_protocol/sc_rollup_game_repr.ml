@@ -769,13 +769,6 @@ let validity_final_move ~pvm ~dal_activation_level ~find_dal_parameters
         proof
     in
     let*? () =
-      if first_move then
-        check_proof_distance_is_one
-          ~start_tick:start_chunk.tick
-          ~stop_tick:stop_chunk.tick
-      else Result_syntax.return_unit
-    in
-    let*? () =
       check_proof_start_state
         ~pvm
         ~start_state:start_chunk.state_hash
@@ -929,6 +922,15 @@ let play kind ~config ~dal_activation_level ~find_dal_parameters ~stakers
   | Dissection _, Final_move _ -> tzfail Dissecting_during_final_move
   | Proof proof, Dissecting {dissection; default_number_of_sections = _} ->
       let*? start_chunk, stop_chunk = find_choice dissection choice in
+      (* A [Proof] move is only legal on a single-tick section. Checking it
+         here rejects the operation with [Proof_unexpected_section_size]
+         instead of silently transitioning the game to [Final_move] on a
+         multi-tick section. *)
+      let*? () =
+        check_proof_distance_is_one
+          ~start_tick:start_chunk.tick
+          ~stop_tick:stop_chunk.tick
+      in
       let*? pvm_step =
         Sc_rollup_proof_repr.unserialize_pvm_step ~pvm proof.pvm_step
       in
