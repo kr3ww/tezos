@@ -1,4 +1,4 @@
-import { TezosToolkit } from "@taquito/taquito";
+import { TezosToolkit, OpKind } from "@taquito/taquito";
 import { InMemorySigner } from "@taquito/signer";
 import { writable } from "svelte/store";
 import type { NamedLeaderBoardItem, Score } from "./models";
@@ -87,23 +87,48 @@ export type PreconfirmedReceipt = {
     operation: any;
 };
 
+// Estimate the operation together with the reveal that gets prepended for a
+// fresh key. Single-operation estimation (estimate.transfer) ignores the
+// reveal entirely, and the reveal auto-prepended at preparation time carries
+// hardcoded L1-tuned fee/gas defaults that underpay the per-byte component of
+// the Michelson-runtime minimal fee. Batch estimation returns a leading
+// reveal estimate computed from the live fee parameters.
+const estimateWithReveal = async (transferParams: any) => {
+    const estimates = await Tezos.estimate.batch([
+        { kind: OpKind.TRANSACTION, ...transferParams },
+    ]);
+    const tx = estimates[estimates.length - 1];
+    const reveal = estimates.length > 1 ? estimates[0] : null;
+    return { reveal, tx };
+};
+
 export const sendOperationSync = async (
     contract: any,
     err_msg: string
 ): Promise<PreconfirmedReceipt> => {
     const startTime = performance.now();
-    // Estimate explicitly (Taquito >= 24.3.0 estimation uses the live
-    // Michelson-runtime fee parameters from mempool/filter) and prepare with
-    // the estimated values: [prepare] alone does not estimate (fee 0, hard
-    // gas limit), and the minimal fee scales with the declared gas limit, so
-    // fees and limits must be set consistently.
-    const est = await Tezos.estimate.transfer(contract.toTransferParams({}));
+    // Estimate explicitly and prepare with the estimated values: [prepare]
+    // alone does not estimate (fee 0, hard gas limit), and the minimal fee
+    // scales with the declared gas limit, so fees and limits must be set
+    // consistently.
+    const { reveal, tx } = await estimateWithReveal(
+        contract.toTransferParams({})
+    );
     const params = contract.toTransferParams({
-        fee: est.suggestedFeeMutez,
-        gasLimit: est.gasLimit,
-        storageLimit: est.storageLimit,
+        fee: tx.suggestedFeeMutez,
+        gasLimit: tx.gasLimit,
+        storageLimit: tx.storageLimit,
     });
     const prepared = await Tezos.prepare.transaction(params);
+    // Replace the placeholder values of the auto-prepended reveal with its
+    // real estimate.
+    if (reveal)
+        for (const content of prepared.opOb.contents as any[])
+            if (content.kind === "reveal") {
+                content.fee = String(reveal.suggestedFeeMutez);
+                content.gas_limit = String(reveal.gasLimit);
+                content.storage_limit = String(reveal.storageLimit);
+            }
     const forgeParams = await Tezos.prepare.toForge(prepared);
     const forgedBytes = await Tezos.rpc.forgeOperations(forgeParams);
     // 0x03 is the watermark of generic operations.
@@ -145,16 +170,22 @@ export const sendOperation = async (contract: any, err_msg: string) => {
             // Estimate explicitly and send with consistent values: the
             // default send() flow declares more gas than it estimated fees
             // for, which the Michelson runtime rejects as underpaying.
-            const est = await Tezos.estimate
-                .transfer(contract.toTransferParams({}))
-                .catch((e: unknown) => {
-                    logError(e, `estimate ${err_msg}`);
-                    throw e;
-                });
+            const { reveal, tx } = await estimateWithReveal(
+                contract.toTransferParams({})
+            ).catch((e: unknown) => {
+                logError(e, `estimate ${err_msg}`);
+                throw e;
+            });
             const op = await contract.send({
-                fee: est.suggestedFeeMutez,
-                gasLimit: est.gasLimit,
-                storageLimit: est.storageLimit,
+                // The Michelson runtime checks the fee sum of the whole
+                // batch, so the transaction also carries the reveal's share
+                // (send() gives the auto-prepended reveal a default fee that
+                // underpays on its own).
+                fee:
+                    tx.suggestedFeeMutez +
+                    (reveal ? reveal.suggestedFeeMutez : 0),
+                gasLimit: tx.gasLimit,
+                storageLimit: tx.storageLimit,
             }).catch((e: unknown) => {
                 logError(e, err_msg);
                 throw e;
