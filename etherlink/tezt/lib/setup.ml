@@ -157,8 +157,8 @@ let observer_counter =
   ref 0
 
 let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
-    ?(fail_on_divergence = true) ~sc_rollup_node ?rpc_server ?websockets
-    ?history_mode ?tx_queue ?l2_chain evm_node =
+    ?(fail_on_divergence = true) ?rpc_port ~sc_rollup_node ?rpc_server
+    ?websockets ?history_mode ?tx_queue ?l2_chain evm_node =
   let config_file = Temp.file (sf "config-%d.json" !observer_counter) in
   incr observer_counter ;
   let patch_config =
@@ -208,6 +208,7 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   let node_setup =
     Evm_node.make_setup
       ~config_file
+      ?rpc_port
       ?history_mode
       ?websockets
       ?initial_kernel:(Evm_node.initial_kernel evm_node)

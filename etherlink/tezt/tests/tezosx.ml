@@ -3664,6 +3664,8 @@ let test_ic_2048_demo_launcher ~runtime () =
   let* observer =
     Tezt_etherlink.Setup.run_new_observer_node
       ~patch_config
+        (* Stable port so browser and wallet configurations survive relaunches. *)
+      ~rpc_port:58693
       ~sc_rollup_node:None
       sandbox
   in
@@ -3719,7 +3721,7 @@ let test_ic_2048_demo_launcher ~runtime () =
   Log.report
     "1. Serve the dApp:  cd 2048_demo/dapp && npm install && npm run dev" ;
   Log.report
-    "2. Open:  http://localhost:5173/?rpc=%s&api=none&kt1=%s"
+    "2. Open:  http://localhost:4000/?rpc=%s&api=none&kt1=%s"
     observer_rpc
     kt1 ;
   Log.report

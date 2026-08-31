@@ -55,6 +55,7 @@ val run_new_observer_node :
   ?finalized_view:bool ->
   ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
   ?fail_on_divergence:bool ->
+  ?rpc_port:int ->
   sc_rollup_node:Sc_rollup_node.t option ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
