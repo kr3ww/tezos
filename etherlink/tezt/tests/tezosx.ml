@@ -3630,14 +3630,21 @@ let test_ic_2048_demo_launcher ~runtime () =
     in
     (* The dApp and the wallet call the node RPC from the browser: the node
        must send permissive CORS headers. *)
-    let cors = JSON.annotate ~origin:"cors" (`A [`String "*"]) in
+    let origins = JSON.annotate ~origin:"cors" (`A [`String "*"]) in
+    (* Taquito sends [Content-Type: application/json] on every request, which
+       makes browsers preflight them: the allowed headers must be advertised
+       too. *)
+    let headers =
+      JSON.annotate ~origin:"cors" (`A [`String "*"; `String "Content-Type"])
+    in
     let public_rpc =
       let existing = JSON.(json |-> "public_rpc") in
-      if JSON.is_null existing then
-        JSON.annotate
-          ~origin:"public_rpc"
-          (`O [("cors_origins", `A [`String "*"])])
-      else JSON.put ("cors_origins", cors) existing
+      let existing =
+        if JSON.is_null existing then JSON.annotate ~origin:"public_rpc" (`O [])
+        else existing
+      in
+      JSON.put ("cors_origins", origins) existing
+      |> JSON.put ("cors_headers", headers)
     in
     JSON.put ("public_rpc", public_rpc) json
   in
