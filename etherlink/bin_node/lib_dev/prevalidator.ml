@@ -843,14 +843,10 @@ let get_da_fee_per_byte () =
   let open Lwt_result_syntax in
   let* w = get_worker () in
   let state = Worker.state w in
-  (* Mirror the DA fee actually enforced by the Michelson-runtime
-     prevalidation, which reads it from the durable storage: the EVM-side
-     [tezosx_infos.da_fee_per_bytes] can differ, and advertising it in
-     [mempool/filter] makes fee estimators (Taquito >= 24.3.0) underpay. *)
-  let* da_fee =
-    Tezlink_durable_storage.da_fee_per_byte_mutez state.session.state
+  let da_fee_wei =
+    Tezos_types.Tez.Wei state.session.tezosx_infos.da_fee_per_bytes
   in
-  return Tezos_types.Tez.(nanotez_of_wei (to_wei da_fee))
+  return (Tezos_types.Tez.nanotez_of_wei da_fee_wei)
 
 let get_michelson_base_fee_per_gas () =
   let open Lwt_result_syntax in
