@@ -977,8 +977,8 @@ let injection_operation_sync :
   Tezos_rpc.Service.post_service
     ~description:
       "Inject an operation and wait for its preconfirmed receipt (instant \
-       confirmations PoC). Returns the operation hash, the level of the \
-       block being built, and the operation with its receipt."
+       confirmations PoC). Returns the operation hash, the level of the block \
+       being built, and the operation with its receipt."
     ~query:Tezos_rpc.Query.empty
     ~input:Data_encoding.bytes
     ~output:

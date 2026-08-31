@@ -1067,9 +1067,7 @@ let build_dir ~l2_chain_id ~node_version ~add_operation ~add_operation_sync
          in
          let* op_receipt_bytes =
            match
-             List.find
-               (fun (h, _, _) -> Operation_hash.equal h hash)
-               entries
+             List.find (fun (h, _, _) -> Operation_hash.equal h hash) entries
            with
            | Some (_, _, op_receipt_bytes) -> return op_receipt_bytes
            | None ->

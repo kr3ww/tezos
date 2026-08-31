@@ -181,8 +181,7 @@ let add_operation_sync (type f) ~(mode : f Mode.t) ~keep_alive ~timeout ~tick
   let open Lwt_result_syntax in
   match mode with
   | Rpc _ ->
-      failwith
-        "Synchronous injection is not supported by RPC mode nodes (PoC)"
+      failwith "Synchronous injection is not supported by RPC mode nodes (PoC)"
   | Observer | Sequencer ->
       (* Subscribe before injecting so the result cannot be missed. *)
       let stream, stopper = Broadcast.create_transaction_result_stream () in
@@ -202,13 +201,10 @@ let add_operation_sync (type f) ~(mode : f Mode.t) ~keep_alive ~timeout ~tick
         match found with
         | Some {result = Ok (Michelson_receipts receipts_blob); _} ->
             let*! head = Evm_context.head_info () in
-            let (Ethereum_types.Qty next_number) =
-              head.next_blueprint_number
-            in
+            let (Ethereum_types.Qty next_number) = head.next_blueprint_number in
             return (hash, Z.to_int32 next_number, receipts_blob)
         | Some {result = Ok (Etherlink_receipt _); _} ->
-            failwith
-              "Unexpected EVM receipt for a Michelson operation (PoC)"
+            failwith "Unexpected EVM receipt for a Michelson operation (PoC)"
         | Some {result = Error reason; _} ->
             failwith "Operation was dropped: %s" reason
         | None ->

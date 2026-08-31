@@ -1551,8 +1551,8 @@ let dispatch_request (type f) ~websocket
                         | Some (Ok (Broadcast.Michelson_receipts _)) ->
                             rpc_error
                               (Rpc_errors.transaction_rejected
-                                 "Unexpected Michelson receipt for an \
-                                  Ethereum transaction"
+                                 "Unexpected Michelson receipt for an Ethereum \
+                                  transaction"
                                  (Some hash))
                         | Some (Error reason) ->
                             rpc_error
