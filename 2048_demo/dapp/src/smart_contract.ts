@@ -60,9 +60,66 @@ export const set2048 = (address: string | undefined) => {
 
 const MAXIMUM_GAS_LIMIT = 10000
 
+// PoC (L2-1986): instant confirmations. Inject the operation through the
+// synchronous injection RPC of the Michelson runtime and get its
+// preconfirmed receipt back, without waiting for a block or the indexer.
+// This is the `confirmation(0)` experience: the receipt is backed by the
+// sequencer's commitment to include the operation in the announced level,
+// before that block is published.
+export type PreconfirmedReceipt = {
+    hash: string;
+    level: number;
+    operation: any;
+};
+
+export const sendOperationSync = async (
+    contract: any,
+    err_msg: string
+): Promise<PreconfirmedReceipt> => {
+    const startTime = performance.now();
+    const params = contract.toTransferParams({
+        gasLimit: MAXIMUM_GAS_LIMIT,
+        fee: 47,
+    });
+    const prepared = await Tezos.prepare.transaction(params);
+    const forgeParams = await Tezos.prepare.toForge(prepared);
+    const forgedBytes = await Tezos.rpc.forgeOperations(forgeParams);
+    // 0x03 is the watermark of generic operations.
+    const signed = await Tezos.signer.sign(forgedBytes, new Uint8Array([3]));
+    const response = await fetch(`${rpcUrl()}/injection/operation_sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(signed.sbytes),
+    });
+    if (!response.ok) {
+        const body = await response.text();
+        throw new Error(
+            `sync injection failed (${response.status} ${err_msg}): ${body}`
+        );
+    }
+    const receipt = (await response.json()) as PreconfirmedReceipt;
+    console.log(
+        `Preconfirmed ${receipt.hash} at level ${receipt.level} in ${(
+            performance.now() - startTime
+        ).toFixed(0)}ms`
+    );
+    return receipt;
+};
+
 export const sendOperation = async (contract: any, err_msg: string) => {
     switch (currentNetwork) {
         case "Tezlink": {
+            try {
+                // Instant confirmation path: the preconfirmed receipt is the
+                // confirmation, no indexer polling needed.
+                await sendOperationSync(contract, err_msg);
+                break;
+            } catch (e) {
+                logError(
+                    e,
+                    `sendOperationSync() ${err_msg} — falling back to block confirmation`
+                );
+            }
             const op = await contract.send({ gasLimit: MAXIMUM_GAS_LIMIT, fee: 47 }).catch((e: unknown) => {
                 logError(e, err_msg);
                 throw e;
