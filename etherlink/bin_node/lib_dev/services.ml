@@ -351,7 +351,7 @@ let eth_subscribe_direct ~(kind : Ethereum_types.Subscription.kind) ro_ctxt =
         let stream =
           Lwt_stream.filter_map
             (function
-              | Broadcast.{hash = _; result = Ok receipt} ->
+              | Broadcast.{hash = _; result = Ok (Etherlink_receipt receipt)} ->
                   Some
                     (Ethereum_types.Subscription.NewPreconfirmedReceipts receipt)
               | _ -> None)
@@ -1546,7 +1546,14 @@ let dispatch_request (type f) ~websocket
                     | Ok hash -> (
                         let* receipt = receipt_from_stream hash in
                         match receipt with
-                        | Some (Ok receipt) -> rpc_ok receipt
+                        | Some (Ok (Broadcast.Etherlink_receipt receipt)) ->
+                            rpc_ok receipt
+                        | Some (Ok (Broadcast.Michelson_receipts _)) ->
+                            rpc_error
+                              (Rpc_errors.transaction_rejected
+                                 "Unexpected Michelson receipt for an \
+                                  Ethereum transaction"
+                                 (Some hash))
                         | Some (Error reason) ->
                             rpc_error
                               (Rpc_errors.transaction_rejected

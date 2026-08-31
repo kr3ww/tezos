@@ -1261,7 +1261,7 @@ module State = struct
               in
               Telemetry.Attributes.Transaction.execution_gas execution_gas
               :: common
-          | L2_types.Tezos -> common
+          | L2_types.Tezos _ -> common
         in
         Octez_telemetry.Trace.add_attrs otel_attrs ;
         ctxt.session.evm_state <- evm_state ;

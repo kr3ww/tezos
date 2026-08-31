@@ -448,7 +448,9 @@ module Tezos_block = struct
   end
 end
 
-type single_tx_receipt = Ethereum of Transaction_receipt.t | Tezos
+type single_tx_receipt =
+  | Ethereum of Transaction_receipt.t
+  | Tezos of bytes option
 
 type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
 

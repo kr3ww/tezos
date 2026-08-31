@@ -172,6 +172,54 @@ let add_operation (type f) ~(mode : f Mode.t) ~keep_alive ~timeout raw_op =
       in
       return hash
 
+(* PoC (L2-1986): inject an operation and wait for its preconfirmed receipt.
+   Requires the instant confirmations experimental feature: the receipt is
+   produced by the speculative execution of the operation and streamed on the
+   local transaction result stream. *)
+let add_operation_sync (type f) ~(mode : f Mode.t) ~keep_alive ~timeout ~tick
+    raw_op =
+  let open Lwt_result_syntax in
+  match mode with
+  | Rpc _ ->
+      failwith
+        "Synchronous injection is not supported by RPC mode nodes (PoC)"
+  | Observer | Sequencer ->
+      (* Subscribe before injecting so the result cannot be missed. *)
+      let stream, stopper = Broadcast.create_transaction_result_stream () in
+      let wait () =
+        let* hash = add_operation ~mode ~keep_alive ~timeout raw_op in
+        let*! _ = tick () in
+        let*! found =
+          Lwt.pick
+            [
+              Lwt_stream.find
+                (fun (r : Broadcast.transaction_result) -> r.hash = hash)
+                stream;
+              (let*! () = Lwt_unix.sleep 10. in
+               Lwt.return_none);
+            ]
+        in
+        match found with
+        | Some {result = Ok (Michelson_receipts receipts_blob); _} ->
+            let*! head = Evm_context.head_info () in
+            let (Ethereum_types.Qty next_number) =
+              head.next_blueprint_number
+            in
+            return (hash, Z.to_int32 next_number, receipts_blob)
+        | Some {result = Ok (Etherlink_receipt _); _} ->
+            failwith
+              "Unexpected EVM receipt for a Michelson operation (PoC)"
+        | Some {result = Error reason; _} ->
+            failwith "Operation was dropped: %s" reason
+        | None ->
+            failwith
+              "Timed out waiting for the preconfirmed receipt. Are instant \
+               confirmations enabled on this node?"
+      in
+      Lwt.finalize wait (fun () ->
+          Lwt_watcher.shutdown stopper ;
+          Lwt.return_unit)
+
 let start_public_server (type f) ~(mode : f Mode.t)
     ~(rpc_server_family : f Rpc_types.rpc_server_family) ~l2_chain_id ~tick
     ?evm_services (config : Configuration.t) ro_ctxt =
@@ -204,6 +252,14 @@ let start_public_server (type f) ~(mode : f Mode.t)
     let*! _ = tick () in
     return hash
   in
+  let add_operation_sync raw_op =
+    add_operation_sync
+      ~mode
+      ~keep_alive:config.keep_alive
+      ~timeout:config.rpc_timeout
+      ~tick
+      raw_op
+  in
   let* register_tezos_services =
     match rpc_server_family with
     | Rpc_types.Single_chain_node_rpc_server Michelson ->
@@ -222,6 +278,7 @@ let start_public_server (type f) ~(mode : f Mode.t)
                   ~l2_chain_id)
              (Tezlink_services_impl.make ro_ctxt)
              ~add_operation:add_operation_with_tick
+             ~add_operation_sync
              ~get_da_fee_per_byte:Prevalidator.get_da_fee_per_byte
              ~get_michelson_base_fee_per_gas:
                Prevalidator.get_michelson_base_fee_per_gas
@@ -247,7 +304,8 @@ let start_public_server (type f) ~(mode : f Mode.t)
                  (Tezosx_rpc.add_rpc_directory
                     ro_ctxt
                     ~l2_chain_id
-                    ~add_operation:add_operation_with_tick)
+                    ~add_operation:add_operation_with_tick
+                    ~add_operation_sync)
                  Tezos_rpc.Directory.empty
                  runtimes
         | Error e ->

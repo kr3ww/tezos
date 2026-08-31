@@ -145,7 +145,14 @@ module Tezos_block : sig
   end
 end
 
-type single_tx_receipt = Ethereum of Transaction_receipt.t | Tezos
+(** Receipt of a transaction executed individually by the single transaction
+    execution entrypoint. For the Michelson runtime, the payload is the raw
+    cumulative operation receipts blob stored by the kernel (same encoding as
+    the [operations] field of the assembled Tezos block), or [None] when the
+    kernel predates its eager storage. *)
+type single_tx_receipt =
+  | Ethereum of Transaction_receipt.t
+  | Tezos of bytes option
 
 type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
 

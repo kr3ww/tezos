@@ -74,12 +74,20 @@ val notify_dropped : hash:Ethereum_types.hash -> reason:string -> unit
     application of the sequencer *)
 val notify_block_hash : Ethereum_types.block_hash -> unit
 
+(** Receipt produced by a pre-confirmed execution: an Ethereum transaction
+    receipt, or the raw cumulative Michelson operation receipts blob stored by
+    the kernel (same encoding as the [operations] field of the assembled Tezos
+    block). *)
+type preconfirmed_receipt =
+  | Etherlink_receipt of Transaction_receipt.t
+  | Michelson_receipts of bytes
+
 (** Type representing the result of a transaction pre-confirmed execution. *)
 type transaction_result = {
   hash : Ethereum_types.hash;
   (* If the transaction was successfully executed, [result] contains the corresponding receipt.
      Otherwise, it contains an error message explaining why the execution failed. *)
-  result : (Transaction_receipt.t, string) result;
+  result : (preconfirmed_receipt, string) result;
 }
 
 (** [create_transaction_result_stream ()] returns a new stream that can be used to be

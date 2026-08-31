@@ -127,8 +127,11 @@ let on_inclusion (txn : Broadcast.transaction) hash =
       match receipt with
       | Ethereum r ->
           Broadcast.notify_transaction_result
-            {hash = r.transactionHash; result = Ok r}
-      | Tezos -> ())
+            {hash = r.transactionHash; result = Ok (Etherlink_receipt r)}
+      | Tezos (Some receipts) ->
+          Broadcast.notify_transaction_result
+            {hash; result = Ok (Michelson_receipts receipts)}
+      | Tezos None -> ())
     opt_receipt ;
   return_unit
 

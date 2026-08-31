@@ -964,6 +964,31 @@ let injection_operation :
     Tezos_rpc.Service.t =
   Tezos_shell_services.Injection_services.S.operation
 
+(* PoC (L2-1986): synchronous injection returning the preconfirmed receipt of
+   the operation, before the block containing it is published. *)
+let injection_operation_sync :
+    ( [`POST],
+      unit,
+      unit,
+      unit,
+      bytes,
+      Operation_hash.t * int32 * Data_encoding.json )
+    Tezos_rpc.Service.t =
+  Tezos_rpc.Service.post_service
+    ~description:
+      "Inject an operation and wait for its preconfirmed receipt (instant \
+       confirmations PoC). Returns the operation hash, the level of the \
+       block being built, and the operation with its receipt."
+    ~query:Tezos_rpc.Query.empty
+    ~input:Data_encoding.bytes
+    ~output:
+      Data_encoding.(
+        obj3
+          (req "hash" Operation_hash.encoding)
+          (req "level" int32)
+          (req "operation" json))
+    Tezos_rpc.Path.(root / "injection" / "operation_sync")
+
 let get_script :
     ( [`GET],
       tezlink_rpc_context,

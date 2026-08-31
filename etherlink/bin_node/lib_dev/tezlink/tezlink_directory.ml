@@ -1002,8 +1002,8 @@ let register_monitor_heads ~l2_chain_id (module Backend : Tezlink_backend_sig.S)
       Tezos_rpc.Answer.return_stream {next; shutdown})
 
 (** Builds the root directory. *)
-let build_dir ~l2_chain_id ~node_version ~add_operation ~get_da_fee_per_byte
-    ~get_michelson_base_fee_per_gas backend =
+let build_dir ~l2_chain_id ~node_version ~add_operation ~add_operation_sync
+    ~get_da_fee_per_byte ~get_michelson_base_fee_per_gas backend =
   let (module Backend : Tezlink_backend_sig.S) = backend in
   let base_dir =
     Tezos_rpc.Directory.register_dynamic_directory
@@ -1041,17 +1041,76 @@ let build_dir ~l2_chain_id ~node_version ~add_operation ~get_da_fee_per_byte
        ~convert_output:(fun hash ->
          hash |> Ethereum_types.hash_to_bytes |> Operation_hash.of_string_exn
          |> Result_syntax.return)
+  |> register
+       ~service:Tezos_services.injection_operation_sync
+       ~impl:(fun () () (raw_operation : bytes) ->
+         let open Lwt_result_syntax in
+         let* eth_hash, level, receipts_blob =
+           add_operation_sync raw_operation
+         in
+         let hash =
+           eth_hash |> Ethereum_types.hash_to_bytes
+           |> Operation_hash.of_string_exn
+         in
+         (* Decode the cumulative receipts blob stored by the single
+            transaction execution entrypoint with the protocols of the
+            current head. *)
+         let*! head_block = Backend.block `Main (`Head 0l) in
+         let ( (module Proto : Tezlink_protocol),
+               (module Next_proto : Tezlink_protocol) ) =
+           protocol_for_block_or_level head_block
+         in
+         let module Block_header = Make_block_header (Proto) (Next_proto) in
+         let*? entries =
+           Block_header.Block_services.deserialize_operations_header
+             receipts_blob
+         in
+         let* op_receipt_bytes =
+           match
+             List.find
+               (fun (h, _, _) -> Operation_hash.equal h hash)
+               entries
+           with
+           | Some (_, _, op_receipt_bytes) -> return op_receipt_bytes
+           | None ->
+               failwith
+                 "Operation %a not found in the preconfirmed receipts"
+                 Operation_hash.pp
+                 hash
+         in
+         let* receipt_json =
+           match
+             Data_encoding.Binary.of_bytes
+               Proto.operation_data_and_receipt_encoding
+               op_receipt_bytes
+           with
+           | Ok op ->
+               return
+                 (Data_encoding.Json.construct
+                    Proto.operation_data_and_receipt_encoding
+                    op)
+           | Error e ->
+               failwith
+                 "Failed to decode the preconfirmed receipt of %a: %a"
+                 Operation_hash.pp
+                 hash
+                 Data_encoding.Binary.pp_read_error
+                 e
+         in
+         return (hash, level, receipt_json))
 
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
 (* module entrypoint *)
 let register_tezlink_services ~l2_chain_id ~node_version ~add_operation
-    ~get_da_fee_per_byte ~get_michelson_base_fee_per_gas backend =
+    ~add_operation_sync ~get_da_fee_per_byte ~get_michelson_base_fee_per_gas
+    backend =
   let directory =
     build_dir
       ~l2_chain_id
       ~node_version
       ~add_operation
+      ~add_operation_sync
       ~get_da_fee_per_byte
       ~get_michelson_base_fee_per_gas
       backend

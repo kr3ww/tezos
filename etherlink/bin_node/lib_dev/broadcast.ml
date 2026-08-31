@@ -230,9 +230,13 @@ let notify_dropped ~hash ~reason = notify (Dropped_transaction {hash; reason})
 
 let notify_block_hash hash = notify (Block_hash hash)
 
+type preconfirmed_receipt =
+  | Etherlink_receipt of Transaction_receipt.t
+  | Michelson_receipts of bytes
+
 type transaction_result = {
   hash : Ethereum_types.hash;
-  result : (Transaction_receipt.t, string) result;
+  result : (preconfirmed_receipt, string) result;
 }
 
 (** Stream on which only pre-confirmed results are streamed  *)

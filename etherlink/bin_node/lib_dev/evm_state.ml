@@ -366,7 +366,17 @@ let execute_single_transaction ~storage_version ~data_dir ~pool
   if read_receipt then
     let* receipt = Durable_storage.read Current_receipts evm_state in
     return (L2_types.Ethereum receipt, evm_state)
-  else return (L2_types.Tezos, evm_state)
+  else
+    (* The kernel eagerly stores the cumulative Michelson operation receipts
+       under the transactional copy of the durable storage while the
+       single-transaction frame stays open; absent on kernels predating that
+       eager storage. *)
+    let root =
+      "/tmp" ^ Durable_storage_path.michelson_block_root ~storage_version
+    in
+    let path = Durable_storage_path.Block.current_operations_receipts ~root in
+    let* receipts = Durable_storage.read_opt (Raw_path path) evm_state in
+    return (L2_types.Tezos receipts, evm_state)
 
 let execute_entrypoint ~data_dir ~pool ~native_execution_policy ~config
     evm_state ~input_path ~input ~output_path ~entrypoint =

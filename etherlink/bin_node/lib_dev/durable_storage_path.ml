@@ -454,6 +454,9 @@ module Block = struct
   let current_receipts ~root =
     current_block_parent ~root ^ "/transactions_receipts"
 
+  let current_operations_receipts ~root =
+    current_block_parent ~root ^ "/operations_receipts"
+
   let current_transactions_objects ~root =
     current_block_parent ~root ^ "/transactions_objects"
 end

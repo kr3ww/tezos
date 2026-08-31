@@ -70,7 +70,7 @@ module Attributes = struct
     let receipt_type (receipt : L2_types.single_tx_receipt) =
       ( "etherlink.transaction.receipt_type",
         `String
-          (match receipt with Ethereum _ -> "Ethereum" | Tezos -> "Tezos") )
+          (match receipt with Ethereum _ -> "Ethereum" | Tezos _ -> "Tezos") )
   end
 
   module Block = struct

@@ -305,6 +305,11 @@ module Block : sig
   (** Path to the current block receipts. *)
   val current_receipts : root:path -> path
 
+  (** Path to the Michelson operation receipts of the block being built,
+      eagerly stored by the single transaction execution entrypoint with the
+      same encoding as the [operations] field of the assembled Tezos block. *)
+  val current_operations_receipts : root:path -> path
+
   (** Path to the current block transactions objects. *)
   val current_transactions_objects : root:path -> path
 end

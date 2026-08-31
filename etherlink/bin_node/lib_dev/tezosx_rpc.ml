@@ -5,7 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let add_rpc_directory ro_ctxt ~l2_chain_id ~add_operation dir = function
+let add_rpc_directory ro_ctxt ~l2_chain_id ~add_operation ~add_operation_sync
+    dir = function
   | Tezosx.Tezos ->
       Tezos_rpc.Directory.merge
         (Tezlink_directory.register_tezlink_services
@@ -17,6 +18,7 @@ let add_rpc_directory ro_ctxt ~l2_chain_id ~add_operation dir = function
                 ~l2_chain_id)
            (Tezos_backend.make ro_ctxt)
            ~add_operation
+           ~add_operation_sync
            ~get_da_fee_per_byte:Prevalidator.get_da_fee_per_byte
            ~get_michelson_base_fee_per_gas:
              Prevalidator.get_michelson_base_fee_per_gas)
