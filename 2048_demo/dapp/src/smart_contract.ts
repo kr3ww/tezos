@@ -74,7 +74,6 @@ export const set2048 = (address: string | undefined) => {
     contract2048 = address;
 };
 
-const MAXIMUM_GAS_LIMIT = 10000
 
 // PoC (L2-1986): instant confirmations. Inject the operation through the
 // synchronous injection RPC of the Michelson runtime and get its
@@ -93,9 +92,16 @@ export const sendOperationSync = async (
     err_msg: string
 ): Promise<PreconfirmedReceipt> => {
     const startTime = performance.now();
+    // Estimate explicitly (Taquito >= 24.3.0 estimation uses the live
+    // Michelson-runtime fee parameters from mempool/filter) and prepare with
+    // the estimated values: [prepare] alone does not estimate (fee 0, hard
+    // gas limit), and the minimal fee scales with the declared gas limit, so
+    // fees and limits must be set consistently.
+    const est = await Tezos.estimate.transfer(contract.toTransferParams({}));
     const params = contract.toTransferParams({
-        gasLimit: MAXIMUM_GAS_LIMIT,
-        fee: 47,
+        fee: est.suggestedFeeMutez,
+        gasLimit: est.gasLimit,
+        storageLimit: est.storageLimit,
     });
     const prepared = await Tezos.prepare.transaction(params);
     const forgeParams = await Tezos.prepare.toForge(prepared);
@@ -136,7 +142,20 @@ export const sendOperation = async (contract: any, err_msg: string) => {
                     `sendOperationSync() ${err_msg} — falling back to block confirmation`
                 );
             }
-            const op = await contract.send({ gasLimit: MAXIMUM_GAS_LIMIT, fee: 47 }).catch((e: unknown) => {
+            // Estimate explicitly and send with consistent values: the
+            // default send() flow declares more gas than it estimated fees
+            // for, which the Michelson runtime rejects as underpaying.
+            const est = await Tezos.estimate
+                .transfer(contract.toTransferParams({}))
+                .catch((e: unknown) => {
+                    logError(e, `estimate ${err_msg}`);
+                    throw e;
+                });
+            const op = await contract.send({
+                fee: est.suggestedFeeMutez,
+                gasLimit: est.gasLimit,
+                storageLimit: est.storageLimit,
+            }).catch((e: unknown) => {
                 logError(e, err_msg);
                 throw e;
             });

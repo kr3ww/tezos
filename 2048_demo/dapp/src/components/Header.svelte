@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, createEventDispatcher } from "svelte";
 	import { BeaconWallet } from "@taquito/beacon-wallet";
-	import { NetworkType } from "@airgap/beacon-types";
+	import { NetworkType } from "@ecadlabs/beacon-types";
 	import { InMemorySigner } from "@taquito/signer";
 	import { b58Encode, PrefixV2 } from "@taquito/utils";
 	import { generateKeyPair } from "@stablelib/ed25519";

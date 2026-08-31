@@ -22,10 +22,10 @@
     "vite-compatible-readable-stream": "^3.6.1"
   },
   "dependencies": {
-    "@taquito/beacon-wallet": "^23.0.2",
-    "@taquito/signer": "^23.0.2",
-    "@taquito/taquito": "^23.0.2",
-    "@taquito/utils": "^23.0.2",
+    "@taquito/beacon-wallet": "^25.0.0",
+    "@taquito/signer": "^25.0.0",
+    "@taquito/taquito": "^25.0.0",
+    "@taquito/utils": "^25.0.0",
     "@tzkt/sdk-api": "^2.2.1"
   }
 }
