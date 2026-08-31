@@ -117,9 +117,25 @@ const genRow = (dimension: number, y: number): Row =>
 const genTablet = (dimension: number): Tablet =>
   Array.from({ length: dimension }, (_, y) => genRow(dimension, y));
 
+// A position is playable while there is an empty cell or two equal adjacent
+// tiles. The contract has no explicit game-over state: a move on a full grid
+// fails when it tries to spawn the new tile, so the loss must be detected
+// client-side from the board.
+const hasMoves = (tablet: Tablet): boolean => {
+  const n = tablet.length;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const v = tablet[y][x].value;
+      if (v === 0) return true;
+      if (x + 1 < n && tablet[y][x + 1].value === v) return true;
+      if (y + 1 < n && tablet[y + 1][x].value === v) return true;
+    }
+  return false;
+};
+
 const nextState = (state: GameState, newTablet: Tablet): GameState => ({
   ...state,
-  finished: false,
+  finished: !hasMoves(newTablet),
   tablet: newTablet,
 });
 

@@ -259,6 +259,24 @@ export const sendOperationSync = async (
         );
     }
     const receipt = (await response.json()) as PreconfirmedReceipt;
+    // An operation can be included but fail at application (e.g. a game move
+    // rejected by the contract): surface it instead of returning a receipt
+    // that carries no storage. Counters were consumed, so no rollback.
+    const failedContent = (receipt.operation.contents ?? []).find(
+        (c: any) =>
+            c.metadata?.operation_result &&
+            c.metadata.operation_result.status !== "applied"
+    );
+    if (failedContent) {
+        const result = failedContent.metadata.operation_result;
+        const err: any = new Error(
+            `operation included but ${result.status} (${err_msg}): ${JSON.stringify(
+                result.errors ?? []
+            )}`
+        );
+        err.onChainFailure = true;
+        throw err;
+    }
     console.log(
         `Preconfirmed ${receipt.hash} at level ${receipt.level} in ${(
             performance.now() - startTime
@@ -278,6 +296,12 @@ export const sendOperation = async (
                 // confirmation, no indexer polling needed.
                 return await sendOperationSync(contract, err_msg);
             } catch (e) {
+                if ((e as any)?.onChainFailure) {
+                    // The operation was included and failed: retrying through
+                    // the fallback path would only pay fees to fail again.
+                    logError(e, err_msg);
+                    throw e;
+                }
                 logError(
                     e,
                     `sendOperationSync() ${err_msg} — falling back to block confirmation`

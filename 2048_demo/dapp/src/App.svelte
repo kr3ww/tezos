@@ -60,6 +60,7 @@
     }
 
     if ($busy) return; // don't allow moves while busy
+    if (gameState?.finished) return; // game over: start a new game to play on
 
     if (isGameKey(event.key) && gameState?.actions[event.key]) {
       event.preventDefault();
@@ -95,6 +96,9 @@
 
     <!-- Game board centered below -->
     <section class="board-wrap">
+      {#if gameState.finished}
+        <div class="game-over">Game over — press New Game to play again</div>
+      {/if}
       <Tablet tablet={gameState.tablet} />
     </section>
   {/if}
@@ -107,6 +111,14 @@
 </main>
 
 <style>
+  .game-over {
+    text-align: center;
+    font-weight: 700;
+    font-size: 22px;
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+
   :global(:root) {
     --bg: #faf8ef;
     --text: #776e65;
