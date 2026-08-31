@@ -1275,6 +1275,8 @@ module type Tezlink = sig
 
   val umami : bool
 
+  val game_2048 : bool
+
   val external_tzkt : string option
 
   val external_tzkt_api : string option
@@ -1456,6 +1458,16 @@ module Tezlink () : Tezlink = struct
       ~set_long:"umami"
       ~unset_long:"no-umami"
       ~description:"Run an Umami v2 instance (requires --tzkt)"
+      false
+
+  let game_2048 =
+    Clap.flag
+      ~section
+      ~set_long:"game-2048"
+      ~unset_long:"no-game-2048"
+      ~description:
+        "Serve the 2048 game demo backed by instant confirmations (starts an \
+         additional observer node)"
       false
 
   let external_tzkt =

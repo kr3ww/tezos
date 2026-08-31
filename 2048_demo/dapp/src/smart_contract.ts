@@ -46,7 +46,11 @@ const urlParams =
     typeof window !== "undefined"
         ? new URLSearchParams(window.location.search)
         : new URLSearchParams();
-const paramOverride = (key: string): string | null => urlParams.get(key);
+const paramOverride = (key: string): string | null =>
+    urlParams.get(key) ??
+    ((typeof window !== "undefined" &&
+        (window as any).__DEMO_CONFIG__?.[key]) ||
+        null);
 
 export const rpcUrl = (): string =>
     paramOverride("rpc") ?? RPC_BY_NETWORK[currentNetwork];

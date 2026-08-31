@@ -751,9 +751,26 @@ let init_umami agent ~sequencer_endpoint ~tzkt_api_endpoint ~tzkt_url
   let port = proxy_internal_port umami_proxy in
   Umami_process.run ?runner ~port ()
 
+(* The dApp and the wallets call the node RPCs from a browser: the node must
+   send permissive CORS headers. *)
+let cors_patch json =
+  JSON.update
+    "public_rpc"
+    (fun json ->
+      JSON.update
+        "cors_headers"
+        (fun _ ->
+          JSON.annotate ~origin:"patch-config:cors_headers" @@ `A [`String "*"])
+        json
+      |> JSON.update "cors_origins" (fun _ ->
+             JSON.annotate ~origin:"patch-config:cors_origins"
+             @@ `A [`String "*"]))
+    json
+
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
-    ~(sequencer_proxy : proxy_info) (verbose : bool)
-    (time_between_blocks : Evm_node.time_between_blocks) agent =
+    ~(sequencer_proxy : proxy_info) ~(instant_confirmations : bool)
+    (verbose : bool) (time_between_blocks : Evm_node.time_between_blocks) agent
+    =
   let chain_id = 1 in
   let () = toplog "Initializing the tezlink scenario" in
   let tezlink_config = Temp.file "tezlink-config.yaml" in
@@ -812,24 +829,14 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
       ~private_rpc_port
       ~extra_arguments
       ~patch_config:(fun json ->
-        JSON.update
-          "public_rpc"
-          (fun json ->
-            JSON.update
-              "cors_headers"
-              (fun _ ->
-                JSON.annotate ~origin:"patch-config:cors_headers"
-                @@ `A [`String "*"])
-              json
-            |> JSON.update "cors_origins" (fun _ ->
-                   JSON.annotate ~origin:"patch-config:cors_origins"
-                   @@ `A [`String "*"]))
-          json
+        cors_patch json
         |> Evm_node.patch_config_with_experimental_feature
              ~drop_duplicate_when_injection:true
              ~blueprints_publisher_order_enabled:true
              ~rpc_server:Resto
              ~spawn_rpc
+             ?preconfirmation_stream_enabled:
+               (if instant_confirmations then Some true else None)
              ())
       ~name:"tezlink-sandboxed-sequencer"
       ~mode
@@ -839,7 +846,158 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
   in
   let () = toplog "Launching the sandbox L2 node: done" in
   let* () = add_prometheus_source ~evm_node cloud agent name in
-  unit
+  return (evm_node, output, preimages_dir)
+
+(* Observer with instant confirmations enabled: it executes preconfirmed
+   operations speculatively and serves the synchronous injection RPC the 2048
+   dApp relies on. *)
+let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
+    ~preimages_dir ~(observer_proxy : proxy_info) agent =
+  let rpc_port = proxy_internal_port observer_proxy in
+  let mode =
+    Evm_node.Observer
+      {
+        rollup_node_endpoint = None;
+        evm_node_endpoint = Evm_node.endpoint sequencer_node;
+      }
+  in
+  let* evm_node =
+    Tezos.Evm_node.Agent.init
+      ~initial_kernel
+      ~preimages_dir
+      ~patch_config:(fun json ->
+        cors_patch json
+        |> Evm_node.patch_config_with_experimental_feature
+             ~rpc_server:Resto
+             ?preconfirmation_stream_enabled:(Some true)
+             ())
+      ~name:"tezlink-ic-observer"
+      ~mode
+      ~rpc_port
+      cloud
+      agent
+  in
+  add_prometheus_source ~evm_node cloud agent "tezlink-ic-observer"
+
+let ranked_2048_source = "2048_demo/smart_contract/ranked_2048.tz"
+
+(* Originate the ranked 2048 contract from the orchestrator, through the
+   sequencer's public endpoint, and wait for it to be readable. *)
+let originate_ranked_2048 ~endpoint =
+  let wallet_dir = Temp.dir "game-2048-wallet" in
+  let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
+  let client = Client.create ~base_dir:wallet_dir ~endpoint () in
+  let* kt1 =
+    Client.originate_contract
+      ~wait:"none"
+      ~alias:"ranked2048"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.alias
+      ~prg:ranked_2048_source
+      ~init:"(Pair {} (Pair {} (Pair {} (Pair {} (Pair {} {})))))"
+      ~burn_cap:Tez.one
+      client
+  in
+  let storage_url =
+    sf
+      "%s/chains/main/blocks/head/context/contracts/%s/storage"
+      (Client.string_of_endpoint endpoint)
+      kt1
+  in
+  let rec wait_for_contract retries =
+    if retries <= 0 then
+      Test.fail "The ranked 2048 contract was not originated in time"
+    else
+      let* res =
+        Curl.get_raw ~name:"wait_ranked_2048" storage_url |> Runnable.run
+      in
+      match JSON.parse_opt ~origin:"ranked_2048_storage" res with
+      | Some json when JSON.is_null json |> not ->
+          let () = toplog "Ranked 2048 contract originated at %s" kt1 in
+          return kt1
+      | _ ->
+          let* () = Lwt_unix.sleep 0.5 in
+          wait_for_contract (retries - 1)
+  in
+  wait_for_contract 40
+
+module Game_2048_process = struct
+  module Parameters = struct
+    type persistent_state = unit
+
+    type session_state = unit
+
+    let base_default_name = "game-2048"
+
+    let default_colors = Evm_node.daemon_default_colors
+  end
+
+  include Daemon.Make (Parameters)
+
+  let run ?runner ~path ~port () =
+    let daemon =
+      create ?runner ~name:Parameters.base_default_name ~path:"sh" ()
+    in
+    run
+      ?runner
+      daemon
+      ()
+      [
+        "-c";
+        sf
+          "cd %s && node_modules/.bin/vite preview --host 0.0.0.0 --port %d"
+          path
+          port;
+      ]
+end
+
+(* Ship the dApp sources to the agent, build them, expose the deployment
+   configuration as [config.json], and serve the build. *)
+let init_game_2048 ~agent ~(game_proxy : proxy_info)
+    ~(observer_proxy : proxy_info) ~kt1 =
+  let runner = Agent.runner agent in
+  let observer_rpc =
+    Client.string_of_endpoint (proxy_external_endpoint ~runner observer_proxy)
+  in
+  let game_port = proxy_internal_port game_proxy in
+  let game_dir = "game-2048" in
+  let tarball = Temp.file "game-2048.tar.gz" in
+  let* () =
+    Process.run
+      "tar"
+      [
+        "czf";
+        tarball;
+        "--exclude=node_modules";
+        "--exclude=dist";
+        "-C";
+        "2048_demo";
+        "dapp";
+      ]
+  in
+  let* remote_tarball = Agent.copy agent ~source:tarball in
+  let* () =
+    run_cmd
+      agent
+      (sf
+         "rm -rf %s && mkdir -p %s && tar xzf %s -C %s --strip-components=1"
+         game_dir
+         game_dir
+         remote_tarball
+         game_dir)
+  in
+  let* () =
+    run_cmd agent (sf "cd %s && npm install && npm run build" game_dir)
+  in
+  let* () =
+    create_config_file
+      ~agent
+      (sf "%s/dist/config.json" game_dir)
+      {|{"rpc": %S, "api": "none", "kt1": %S}|}
+      observer_rpc
+      kt1
+  in
+  Game_2048_process.run ?runner ~path:game_dir ~port:game_port ()
 
 let rec loop n =
   let n = n + 1 in
@@ -858,6 +1016,8 @@ type umami_proxys = {
   umami_proxy : proxy_info;
 }
 
+type game_proxys = {game_proxy : proxy_info; observer_proxy : proxy_info}
+
 let add_service cloud ~name ~url =
   let () = toplog "New service: %s: %s" name url in
   Cloud.add_service cloud ~name ~url
@@ -869,7 +1029,7 @@ let add_proxy_service cloud runner name ?(url = Fun.id) proxy =
   add_service cloud ~name ~url:(url endpoint)
 
 let add_services cloud runner ~sequencer_endpoint ~tzkt_api_endpoint_opt
-    ~faucet_proxys_opt ~umami_proxys_opt ~bridge_proxy_opt =
+    ~faucet_proxys_opt ~umami_proxys_opt ~bridge_proxy_opt ~game_proxys_opt =
   let add_proxy_service = add_proxy_service cloud runner in
   let* () =
     let name_check = "Check Tezlink RPC endpoint" in
@@ -933,6 +1093,13 @@ let add_services cloud runner ~sequencer_endpoint ~tzkt_api_endpoint_opt
     | None -> unit
     | Some bridge_proxy -> add_proxy_service "Bridge" bridge_proxy
   in
+  let* () =
+    match game_proxys_opt with
+    | None -> unit
+    | Some {game_proxy; observer_proxy} ->
+        let* () = add_proxy_service "2048 game" game_proxy in
+        add_proxy_service "2048 observer RPC" observer_proxy
+  in
   unit
 
 type dns_domains = {
@@ -942,6 +1109,8 @@ type dns_domains = {
   faucet_api_domain : string;
   umami_domain : string;
   bridge_domain : string;
+  observer_domain : string;
+  game_domain : string;
 }
 
 let nginx_config_of_proxy_opt agent = function
@@ -994,6 +1163,8 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               faucet_api_domain = make_domain "faucet.api";
               umami_domain = make_domain "umami";
               bridge_domain = make_domain "bridge";
+              observer_domain = make_domain "observer";
+              game_domain = make_domain "2048";
             })
           Cli.parent_dns_domain
       in
@@ -1101,6 +1272,29 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             in
             some bridge_proxy
       in
+      let game_proxys_opt =
+        if Cli.game_2048 then
+          Some
+            {
+              game_proxy =
+                make_proxy
+                  tezlink_sequencer_agent
+                  ~path:None
+                  ~dns_domain:
+                    (Option.map (fun doms -> doms.game_domain) dns_domains)
+                  None
+                  activate_ssl;
+              observer_proxy =
+                make_proxy
+                  tezlink_sequencer_agent
+                  ~path:(Some "/tezlink")
+                  ~dns_domain:
+                    (Option.map (fun doms -> doms.observer_domain) dns_domains)
+                  None
+                  activate_ssl;
+            }
+        else None
+      in
       let* () =
         add_services
           cloud
@@ -1110,20 +1304,26 @@ let register (module Cli : Scenarios_cli.Tezlink) =
           ~faucet_proxys_opt
           ~umami_proxys_opt
           ~bridge_proxy_opt
+          ~game_proxys_opt
       in
       let () = toplog "Starting Tezlink sequencer" in
-      let* () =
+      let* sequencer_setup_opt =
         match sequencer_endpoint with
         | Internal sequencer_proxy ->
-            init_tezlink_sequencer
-              cloud
-              name
-              ~sequencer_proxy
-              Cli.verbose
-              Cli.time_between_blocks
-              tezlink_sequencer_agent
-        | External _ -> unit
-      and* () =
+            let* setup =
+              init_tezlink_sequencer
+                cloud
+                name
+                ~sequencer_proxy
+                ~instant_confirmations:Cli.game_2048
+                Cli.verbose
+                Cli.time_between_blocks
+                tezlink_sequencer_agent
+            in
+            some setup
+        | External _ -> none
+      in
+      let* () =
         match tzkt_api_endpoint_opt with
         | None | Some (External _) -> unit
         | Some (Internal tzkt_proxy) ->
@@ -1211,6 +1411,42 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             unit
       in
       let* () =
+        match (game_proxys_opt, sequencer_setup_opt) with
+        | None, _ -> unit
+        | Some _, None ->
+            Test.fail
+              "The 2048 game runs against the sandbox sequencer: it is \
+               incompatible with --external-sequencer-endpoint."
+        | ( Some {game_proxy; observer_proxy},
+            Some (sequencer_node, initial_kernel, preimages_dir) ) ->
+            let () = toplog "Starting the instant-confirmations observer" in
+            let* () =
+              init_tezlink_observer
+                cloud
+                ~sequencer_node
+                ~initial_kernel
+                ~preimages_dir
+                ~observer_proxy
+                tezlink_sequencer_agent
+            in
+            let () = toplog "Originating the ranked 2048 contract" in
+            let sequencer_client_endpoint =
+              match sequencer_endpoint with
+              | Internal sequencer_proxy ->
+                  proxy_external_endpoint ~runner sequencer_proxy
+              | External _ -> assert false
+            in
+            let* kt1 =
+              originate_ranked_2048 ~endpoint:sequencer_client_endpoint
+            in
+            let () = toplog "Building and serving the 2048 dApp" in
+            init_game_2048
+              ~agent:tezlink_sequencer_agent
+              ~game_proxy
+              ~observer_proxy
+              ~kt1
+      in
+      let* () =
         let* rpc_nginx_config =
           nginx_config_of_service_endpoint
             tezlink_sequencer_agent
@@ -1247,9 +1483,20 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         let* bridge_nginx_config =
           nginx_config_of_proxy_opt tezlink_sequencer_agent bridge_proxy_opt
         in
+        let* observer_nginx_config =
+          nginx_config_of_proxy_opt
+            tezlink_sequencer_agent
+            (Option.map (fun proxys -> proxys.observer_proxy) game_proxys_opt)
+        in
+        let* game_nginx_config =
+          nginx_config_of_proxy_opt
+            tezlink_sequencer_agent
+            (Option.map (fun proxys -> proxys.game_proxy) game_proxys_opt)
+        in
         match
           rpc_nginx_config @ tzkt_nginx_config @ faucet_api_nginx_config
           @ faucet_nginx_config @ umami_nginx_config @ bridge_nginx_config
+          @ observer_nginx_config @ game_nginx_config
         with
         | [] -> unit
         | nginx_configs ->
