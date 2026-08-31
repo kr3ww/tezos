@@ -3479,6 +3479,125 @@ let test_tx_queue_mixed_transaction_types ~runtime () =
       ~error_msg:"Expected %R mutez but got %L") ;
   unit
 
+(* PoC (L2-1986): a Michelson operation injected through the synchronous
+   injection RPC gets its receipt back with sub-block latency, and that
+   receipt matches the one served by the block operations RPC once the block
+   is published. *)
+let test_ic_michelson_sync_injection ~runtime () =
+  Setup.register_sandbox_with_oberver_test
+    ~title:"Instant confirmations return Michelson receipts on sync injection"
+    ~tags:["observer"; "instant_confirmations"; "michelson"; "sync_injection"]
+    ~with_runtimes:[runtime]
+    ~uses_client:true
+    ~tez_bootstrap_accounts:[Constant.bootstrap1]
+    ~genesis_timestamp:Test_helpers.genesis_timestamp
+    ~patch_config:
+      (Evm_node.patch_config_with_experimental_feature
+         ~preconfirmation_stream_enabled:true
+         ())
+  @@ fun {sandbox; observer} ->
+  (* Produce a first block so the operation can branch on a stored block. *)
+  let*@ _ =
+    Rpc.produce_block ~timestamp:(Test_helpers.get_timestamp 0) sandbox
+  in
+  let* client_tezlink = tezlink_client sandbox in
+  let sandbox_tezlink = tezlink_foreign_endpoint sandbox in
+  let* branch = RPC_core.call sandbox_tezlink @@ RPC.get_chain_block_hash () in
+  let* op =
+    Operation.Manager.(
+      operation
+        ~branch
+        [
+          make
+            ~source:Constant.bootstrap1
+            ~fee:1_000_000
+            ~gas_limit:5_000
+            (transfer ~dest:Constant.bootstrap2 ~amount:1_000_000 ());
+        ]
+        client_tezlink)
+  in
+  let* signature = Operation.sign op client_tezlink in
+  let* (`Hex raw_op) = Operation.hex ~signature op client_tezlink in
+  (* Propose the next block timestamp: the sequencer only preconfirms once it
+     knows the timestamp of the block being built. *)
+  let timestamp = Test_helpers.get_timestamp 1 in
+  let*@ () = Rpc.propose_next_block_timestamp ~timestamp sandbox in
+  (* Synchronous injection on the observer: returns once the operation has
+     been speculatively executed there, before any block is produced. *)
+  let sync_injection =
+    RPC_core.make
+      ~data:(Data (`String raw_op))
+      POST
+      ["injection"; "operation_sync"]
+      Fun.id
+  in
+  let start_time = Unix.gettimeofday () in
+  let* response =
+    RPC_core.call_json (tezlink_foreign_endpoint observer) sync_injection
+  in
+  let latency = Unix.gettimeofday () -. start_time in
+  Check.(
+    (response.code = 200)
+      int
+      ~error_msg:"Sync injection failed with code %L (expected %R)") ;
+  let receipt_hash = JSON.(response.body |-> "hash" |> as_string) in
+  let receipt_level = JSON.(response.body |-> "level" |> as_int) in
+  let receipt_contents = JSON.(response.body |-> "operation" |-> "contents") in
+  Log.info
+    "Preconfirmed receipt of %s for level %d received in %.3fs"
+    receipt_hash
+    receipt_level
+    latency ;
+  Check.(
+    (List.length (JSON.as_list receipt_contents) = 1)
+      int
+      ~error_msg:"Expected %R operation content in the receipt, got %L") ;
+  let preconfirmed_status =
+    JSON.(
+      receipt_contents |=> 0 |-> "metadata" |-> "operation_result" |-> "status"
+      |> as_string)
+  in
+  Check.(
+    (preconfirmed_status = "applied")
+      string
+      ~error_msg:"Expected the preconfirmed operation to be %R, got %L") ;
+  (* Publish the block and compare the preconfirmed receipt with the receipt
+     served by the block operations RPC. *)
+  let*@ nb_txs = Rpc.produce_block ~timestamp sandbox in
+  Check.(
+    (nb_txs = 1)
+      int
+      ~error_msg:"Expected %R transaction in the block but got %L") ;
+  let* block_operations =
+    RPC_core.call sandbox_tezlink @@ RPC.get_chain_block_operations ()
+  in
+  let manager_pass = JSON.(block_operations |=> 3) in
+  Check.(
+    (List.length (JSON.as_list manager_pass) = 1)
+      int
+      ~error_msg:"Expected %R operation in the manager pass, got %L") ;
+  let block_op = JSON.(manager_pass |=> 0) in
+  Check.(
+    (JSON.(block_op |-> "hash" |> as_string) = receipt_hash)
+      string
+      ~error_msg:
+        "Operation hash in the block (%L) differs from the preconfirmed one \
+         (%R)") ;
+  Check.(
+    (JSON.encode (JSON.(block_op |-> "contents"))
+    = JSON.encode receipt_contents)
+      string
+      ~error_msg:
+        "Receipt served by the block differs from the preconfirmed \
+         one:\nblock: %L\npreconfirmed: %R") ;
+  (* The announced level matches the level of the published block. *)
+  let* head = get_tezlink_block_header sandbox in
+  Check.(
+    (receipt_level = JSON.(head |-> "level" |> as_int))
+      int
+      ~error_msg:"Announced level %L differs from the published block level %R") ;
+  unit
+
 let test_instant_confirmations ~runtime () =
   Setup.register_sandbox_with_oberver_test
     ~title:"Instant confirmations are executed and outputs do not diverge"
@@ -7425,6 +7544,7 @@ let () =
   test_tx_queue_mixed_transaction_types ~runtime:Tezos () ;
   test_manager_key_on_block_hash () ;
   test_instant_confirmations ~runtime:Tezos () ;
+  test_ic_michelson_sync_injection ~runtime:Tezos () ;
   test_state_root_blueprint_uniqueness ~runtime:Tezos () ;
   test_state_root_pure_michelson_divergence () ;
   test_nested_crac () ;
