@@ -101,12 +101,26 @@ type Limits = { fee: number; gasLimit: number; storageLimit: number };
 // a stale head makes the simulation fail.
 const limitsCache = new Map<string, Limits>();
 
+// Gas padding on top of the estimate, per call kind. Doubled every time a
+// call runs out of gas anyway (moves get costlier with the board state and
+// with internal calls like update_score), so limit failures self-heal
+// instead of repeating.
+const gasPads = new Map<string, number>();
+const initialGasPad = 500;
+
+const limitsCacheKey = (transferParams: any) =>
+    `${transferParams.to}:${transferParams.parameter?.entrypoint ?? ""}`;
+
+const invalidateLimits = (transferParams: any) => {
+    const key = limitsCacheKey(transferParams);
+    limitsCache.delete(key);
+    gasPads.set(key, (gasPads.get(key) ?? initialGasPad) * 2);
+};
+
 const estimateWithReveal = async (
     transferParams: any
 ): Promise<{ reveal: Limits | null; tx: Limits }> => {
-    const cacheKey = `${transferParams.to}:${
-        transferParams.parameter?.entrypoint ?? ""
-    }`;
+    const cacheKey = limitsCacheKey(transferParams);
     const cached = limitsCache.get(cacheKey);
     if (cached) return { reveal: null, tx: cached };
     const run = () =>
@@ -124,7 +138,7 @@ const estimateWithReveal = async (
     // Pad gas and storage for state-dependent variance across moves; the
     // declared gas raises the minimal fee (45 nanotez per gas here), so the
     // fee is padded accordingly.
-    const gasPad = 500;
+    const gasPad = gasPads.get(cacheKey) ?? initialGasPad;
     const tx: Limits = {
         fee: txEst.suggestedFeeMutez + Math.ceil(gasPad * 0.045) + 5,
         gasLimit: txEst.gasLimit + gasPad,
@@ -141,6 +155,24 @@ const estimateWithReveal = async (
             : null,
         tx,
     };
+};
+
+// Wait until the head block reaches [level], so state reads and estimations
+// reflect every operation preconfirmed up to that level.
+const waitForLevel = async (level: number) => {
+    for (let tries = 0; tries < 50; tries++) {
+        try {
+            const response = await fetch(
+                `${rpcUrl()}/chains/main/blocks/head/header`
+            );
+            const header = await response.json();
+            if (Number(header.level) >= level) return;
+        } catch (e) {
+            logError(e, "waitForLevel");
+        }
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    throw new Error(`Timed out waiting for level ${level} to be published`);
 };
 
 // The preconfirmed receipt carries the resulting state: the new storage of
@@ -269,12 +301,18 @@ export const sendOperationSync = async (
     );
     if (failedContent) {
         const result = failedContent.metadata.operation_result;
+        const errors = JSON.stringify(result.errors ?? []);
         const err: any = new Error(
-            `operation included but ${result.status} (${err_msg}): ${JSON.stringify(
-                result.errors ?? []
-            )}`
+            `operation included but ${result.status} (${err_msg}): ${errors}`
         );
         err.onChainFailure = true;
+        // Limit failures (out of gas/storage) are not the contract rejecting
+        // the call: they are recoverable by re-estimating with wider limits.
+        err.limitFailure =
+            /Gas_exhaustion|_exhausted|Storage_exhaustion|storage_limit/i.test(
+                errors
+            );
+        err.receiptLevel = receipt.level;
         throw err;
     }
     console.log(
@@ -296,9 +334,24 @@ export const sendOperation = async (
                 // confirmation, no indexer polling needed.
                 return await sendOperationSync(contract, err_msg);
             } catch (e) {
-                if ((e as any)?.onChainFailure) {
-                    // The operation was included and failed: retrying through
-                    // the fallback path would only pay fees to fail again.
+                const failure = e as any;
+                if (failure?.onChainFailure) {
+                    if (failure?.limitFailure) {
+                        // The operation was included but ran over its declared
+                        // limits. Wait for its block to be published so the
+                        // estimation sees the settled state, re-estimate with
+                        // a doubled gas pad, and retry once.
+                        logError(
+                            e,
+                            `${err_msg} — re-estimating after a limit failure`
+                        );
+                        invalidateLimits(contract.toTransferParams({}));
+                        if (failure.receiptLevel)
+                            await waitForLevel(failure.receiptLevel);
+                        return await sendOperationSync(contract, err_msg);
+                    }
+                    // A deterministic script failure: retrying would only pay
+                    // fees to fail identically.
                     logError(e, err_msg);
                     throw e;
                 }
