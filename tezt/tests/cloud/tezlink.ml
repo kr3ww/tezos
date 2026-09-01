@@ -781,6 +781,12 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
       ~eth_bootstrap_accounts:[]
       ~tez_bootstrap_accounts
       ~with_runtimes:[Tezos]
+        (* The instant-confirmations observer validates the blueprint
+           signatures against the sequencer key of the kernel config: without
+           it, the observer dies before becoming ready. *)
+      ?sequencer:
+        (if instant_confirmations then Some Constant.bootstrap1.public_key
+         else None)
       ()
   in
   let*! () =
@@ -815,7 +821,10 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
         sequencer_config;
         network = None;
         funded_addresses = [];
-        sequencer_keys = [];
+        sequencer_keys =
+          (if instant_confirmations then
+             [Account.uri_of_secret_key Constant.bootstrap1.secret_key]
+           else []);
         michelson_hard_gas_limit_per_block = None;
       }
   in
