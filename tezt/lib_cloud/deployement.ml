@@ -537,6 +537,10 @@ module Ssh_host = struct
         ("/tmp/alert_manager", "/tmp/alert_manager");
         ("/tmp/otel", "/tmp/otel");
         ("/tmp/nginx", "/tmp/nginx");
+        (* Persist Let's Encrypt certificates on the VM across container
+           recreations: certbot reuses a valid certificate when it finds one,
+           so redeploying does not hit the duplicate-certificate rate limit. *)
+        ("/etc/letsencrypt", "/etc/letsencrypt");
       ]
     in
     let* registry_uri_opt =
