@@ -1332,6 +1332,28 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             some setup
         | External _ -> none
       in
+      (* The observer is started right after the sequencer: it only becomes
+         ready once it has caught up with the sequencer's head, so starting
+         it after the slow services (TzKT compiles from source) makes its
+         readiness wait time out. *)
+      let* () =
+        match (game_proxys_opt, sequencer_setup_opt) with
+        | None, _ -> unit
+        | Some _, None ->
+            Test.fail
+              "The 2048 game runs against the sandbox sequencer: it is \
+               incompatible with --external-sequencer-endpoint."
+        | ( Some {observer_proxy; _},
+            Some (sequencer_node, initial_kernel, preimages_dir) ) ->
+            let () = toplog "Starting the instant-confirmations observer" in
+            init_tezlink_observer
+              cloud
+              ~sequencer_node
+              ~initial_kernel
+              ~preimages_dir
+              ~observer_proxy
+              tezlink_sequencer_agent
+      in
       let* () =
         match tzkt_api_endpoint_opt with
         | None | Some (External _) -> unit
@@ -1420,24 +1442,9 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             unit
       in
       let* () =
-        match (game_proxys_opt, sequencer_setup_opt) with
-        | None, _ -> unit
-        | Some _, None ->
-            Test.fail
-              "The 2048 game runs against the sandbox sequencer: it is \
-               incompatible with --external-sequencer-endpoint."
-        | ( Some {game_proxy; observer_proxy},
-            Some (sequencer_node, initial_kernel, preimages_dir) ) ->
-            let () = toplog "Starting the instant-confirmations observer" in
-            let* () =
-              init_tezlink_observer
-                cloud
-                ~sequencer_node
-                ~initial_kernel
-                ~preimages_dir
-                ~observer_proxy
-                tezlink_sequencer_agent
-            in
+        match game_proxys_opt with
+        | None -> unit
+        | Some {game_proxy; observer_proxy} ->
             let () = toplog "Originating the ranked 2048 contract" in
             let sequencer_client_endpoint =
               match sequencer_endpoint with
