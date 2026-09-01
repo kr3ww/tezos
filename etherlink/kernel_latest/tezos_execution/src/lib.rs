@@ -2946,15 +2946,27 @@ where
     let origination_index_before = journal.michelson.origination_index();
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
-    let (mut processed_ops, applied) = apply_batch(
+    let (mut processed_ops, applied) = match apply_batch(
         &mut safe_rk,
         registry,
         journal,
         validation_info,
         block_ctx,
         &mut nonce_counter,
-    )
-    .map_err(OperationError::BlockAbort)?;
+    ) {
+        Ok(applied) => applied,
+        Err(why) => {
+            // The caller may treat this error as recoverable and keep the
+            // block going. The frame must close now: left open, its eventual
+            // revert would also drop every later transaction's writes.
+            safe_rk.revert_both().map_err(|e| {
+                OperationError::BlockAbort(format!(
+                    "{why}, and reverting the scope failed: {e}"
+                ))
+            })?;
+            return Err(OperationError::BlockAbort(why));
+        }
+    };
 
     if applied {
         log!(
