@@ -313,8 +313,6 @@ where
         Err(err) => err,
     };
 
-    // A transaction that fails takes the whole block with it, as dropping
-    // `/tmp` did before the keyspaces. Disjoint roots, so both go.
     match safe_rk.revert_both() {
         // The transaction's own error is the one the caller asked about.
         Ok(()) => Err(err),

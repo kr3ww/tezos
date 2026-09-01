@@ -40,32 +40,32 @@ pub struct RuntimeKeyspaces<Host, KS> {
 }
 
 impl<Host, KS> RuntimeKeyspaces<Host, KS> {
-    /// The `/base` keyspace.
+    /// Returns the `/base` keyspace.
     pub fn base(&self) -> &KS {
         &self.base
     }
 
-    /// The `/base` keyspace, for the writers.
+    /// Returns the `/base` keyspace, mutably.
     pub fn base_mut(&mut self) -> &mut KS {
         &mut self.base
     }
 
-    /// The `/evm/eth_accounts` keyspace.
+    /// Returns the `/evm/eth_accounts` keyspace.
     pub fn eth_accounts(&self) -> &KS {
         &self.keyspaces.eth_accounts
     }
 
-    /// The `/evm/eth_accounts` keyspace, for the writers.
+    /// Returns the `/evm/eth_accounts` keyspace, mutably.
     pub fn eth_accounts_mut(&mut self) -> &mut KS {
         &mut self.keyspaces.eth_accounts
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// Returns the host, for the durable accesses that have no keyspace yet.
     pub fn host(&self) -> &Host {
         &self.host
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// Returns the host, for the durable accesses that have no keyspace yet.
     pub fn host_mut(&mut self) -> &mut Host {
         &mut self.host
     }
@@ -251,7 +251,7 @@ struct Keyspaces<KS> {
 }
 
 impl<KS> Keyspaces<KS> {
-    /// Lends each keyspace in turn. Putting a keyspace under transactional
+    /// Returns each keyspace in turn. Putting a keyspace under transactional
     /// control means adding an entry here.
     fn iter_mut(&mut self) -> impl Iterator<Item = &mut KS> {
         [&mut self.eth_accounts].into_iter()
