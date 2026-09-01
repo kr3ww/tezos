@@ -322,23 +322,35 @@ let create_firewall_rule ~name ~network ~ports ~source_ranges ~priority () =
     List.map (fun p -> sf "tcp:%d" p) ports |> String.concat ","
   in
   let source_ranges_str = String.concat "," source_ranges in
-  Process.run
-    "gcloud"
-    [
-      "compute";
-      "firewall-rules";
-      "create";
-      name;
-      "--network";
-      network;
-      "--allow";
-      ports_str;
-      "--source-ranges";
-      source_ranges_str;
-      "--priority";
-      string_of_int priority;
-      "--quiet";
-    ]
+  let* status =
+    Process.spawn
+      "gcloud"
+      [
+        "compute";
+        "firewall-rules";
+        "create";
+        name;
+        "--network";
+        network;
+        "--allow";
+        ports_str;
+        "--source-ranges";
+        source_ranges_str;
+        "--priority";
+        string_of_int priority;
+        "--quiet";
+      ]
+    |> Process.wait
+  in
+  match status with
+  | WEXITED 0 -> Lwt.return_unit
+  | _ ->
+      (* Tolerate a rule left by a previous deployment on the same
+         infrastructure: creation is not idempotent, so check that the rule
+         indeed exists (and fail otherwise). *)
+      Process.run
+        "gcloud"
+        ["compute"; "firewall-rules"; "describe"; name; "--quiet"]
 
 let delete_firewall_rule ~name () =
   Lwt.catch
