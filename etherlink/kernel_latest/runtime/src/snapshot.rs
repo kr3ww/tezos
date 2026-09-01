@@ -1019,6 +1019,32 @@ mod tests {
     }
 
     #[test]
+    fn resume_takes_back_only_the_outermost_copy() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"pre-block").unwrap();
+
+        // The PVM cuts a run that had a transaction frame open in the block.
+        {
+            let mut snapshot = open_over(&mut host, live);
+            snapshot.set(&key(b"/balance"), b"block").unwrap();
+            snapshot.checkpoint(&mut host).unwrap();
+            snapshot.set(&key(b"/balance"), b"mid-tx").unwrap();
+        }
+
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+        snapshot.resume(&mut host).unwrap();
+
+        // The block frame comes back without the unfinished transaction's
+        // writes: only depth 0 is resumed.
+        assert_eq!(snapshot.depth(), 1);
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"block".to_vec()));
+        snapshot.revert_inner().unwrap();
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"pre-block".to_vec()));
+    }
+
+    #[test]
     fn resume_then_commit_keeps_the_accumulated_work() {
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_a()).unwrap();
