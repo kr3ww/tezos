@@ -258,22 +258,14 @@ where
         .mark_for_reboot()
         .expect("This function should never fail");
     match single_run(rk) {
-        // Mark the open frames so the next run takes them back.
-        Ok(SingleRunStatus::Reboot) => {
-            rk.create_reboot_marker()
-                .expect("This function should never fail");
-            Ok(())
-        }
+        Ok(SingleRunStatus::Reboot) => Ok(()),
         Ok(SingleRunStatus::Finished) => {
-            rk.end_kernel_run();
             rk.host_mut()
                 .clear_reboot_mark()
                 .expect("This function should never fail");
             Ok(())
         }
         Err(err) => {
-            // Revert any frame the failed run left open.
-            rk.end_kernel_run();
             rk.host_mut()
                 .clear_reboot_mark()
                 .expect("This function should never fail");

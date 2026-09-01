@@ -2,304 +2,214 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Storage-backed, revertible transactions over a keyspace.
+//! Revertible transactions over a keyspace, backed by durable storage.
 //!
-//! [`SnapshottedKeySpace`] reads and writes the live keyspace, and keeps one
-//! backup per open frame. [`SafeKeyspace::commit_inner`] keeps the writes of
-//! the innermost frame, [`SafeKeyspace::revert_inner`] undoes them.
+//! A [`SnapshottedKeySpace`] is a durable root under a stack of working copies.
+//! [`SafeKeyspace::checkpoint`] pushes a copy filled from the layer below, and
+//! reads and writes go to the innermost copy. [`SafeKeyspace::commit_inner`]
+//! moves that copy into the layer below; [`SafeKeyspace::revert_inner`] deletes
+//! it. The durable root changes only when a commit closes the outermost copy.
 //!
-//! A reboot loses the stack, but not the backups: they are in storage.
-//! [`SnapshottedKeySpace::create_reboot_marker`] writes down how many frames
-//! were open, and [`SnapshottedKeySpace::start`] reads that back. Without a
-//! marker, `start` begins a fresh stack.
+//! The stack is in memory and a reboot loses it. The copies are durable and
+//! survive, so [`SafeKeyspace::resume`] pushes one back without filling it.
 //!
-//! A run that cannot close its frames has [`SafeKeyspace::revert_all`], which
-//! puts the live state back to the bedrock.
-//!
-//! A run the PVM cuts short leaves no marker and runs no [`Drop`], so its
-//! bedrock survives. [`PreviousRun`] tells `start`, which puts the live state
-//! back to it instead of adopting it.
-//!
-//! Every backup is named after the keyspace it copies, under the `/__snapshot`
-//! prefix it keeps for itself.
+//! Copies are named `/__snapshot/frame/<depth>/<root>`. A copy left behind by
+//! an abandoned run needs no cleanup: every block uses the same few depths, and
+//! [`SafeKeyspace::checkpoint`] overwrites the copy before anything reads it.
 
 use thiserror::Error;
 use trait_set::trait_set;
 
-use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
     Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, KeySpaceWriteError, Name,
     NameError,
 };
 
+/// Why a frame could not be opened or closed.
 #[derive(Debug, PartialEq, Eq, Error)]
 pub enum SnapshotError {
+    /// A keyspace overlapping the working copy's name is already loaded.
     #[error(transparent)]
     Loader(#[from] KeySpaceLoaderError),
-    #[error(transparent)]
-    MarkerWrite(#[from] KeySpaceWriteError),
-    /// A `commit_inner` or `revert_inner` with no frame open.
+    /// A close with an empty stack.
     #[error("no open frame to close")]
     NoOpenFrame,
-    /// A `commit_all` with a frame still open: the live state it would promote
-    /// is covered by a frame no close has accepted yet.
-    #[error("a frame is still open")]
-    FrameStillOpen,
-    /// More frames open at once than a frame number counts.
+    /// A depth past [`FrameNumber::MAX`].
     #[error("too many open frames")]
     TooManyFrames,
+    /// The root's name plus a frame prefix exceeds the keyspace name limit.
     #[error(transparent)]
     InvalidName(#[from] NameError),
-    /// Reading whether the previous run was cut short failed.
-    #[error("cannot read whether the previous run was cut short: {0:?}")]
-    PreviousRun(RuntimeError),
 }
 
-/// What the run before this one left behind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviousRun {
-    /// It reached its end, or there was no previous run.
-    Complete,
-    /// The PVM cut it short, so its writes sit in the live keyspace with no
-    /// close behind them. Read from `WasmHost::last_run_aborted`.
-    Aborted,
-}
-
+/// Prefix every working copy is named under.
 const FRAME_PREFIX: &str = "/__snapshot/frame";
-const BEDROCK_PREFIX: &str = "/__snapshot/bedrock";
-const META_PREFIX: &str = "/__snapshot/meta";
 
-/// The one key a marked run leaves behind, holding how many frames it left
-/// open, little-endian. Absent, no run marked itself; `0` is the bedrock alone.
-const FRAME_MARKER: Key = Key::from_static(b"/reboot/frames");
-
-/// The number a frame is named by. [`FRAME_NUMBER_HEX_DIGITS`] follows it.
+/// The number a frame is named by.
 type FrameNumber = u32;
 
-/// Width a frame number is spelled on in a name: a [`FrameNumber`] in
-/// hexadecimal.
-const FRAME_NUMBER_HEX_DIGITS: usize = FRAME_NUMBER_BYTES * 2;
+/// Number of hex digits a frame number is written on, so that every frame name
+/// of one root has the same length.
+const FRAME_NUMBER_HEX_DIGITS: usize = std::mem::size_of::<FrameNumber>() * 2;
 
-/// Width a frame number takes in storage: a [`FrameNumber`] little-endian.
-const FRAME_NUMBER_BYTES: usize = std::mem::size_of::<FrameNumber>();
-
-/// Returns the [`FrameNumber`] of a frame at the given `depth`.
+/// Returns the number naming the frame at `depth`.
 ///
-/// Fails with [`SnapshotError::TooManyFrames`] if `depth` is larger than the maximum supported frame number.
+/// Errors with [`SnapshotError::TooManyFrames`] when `depth` exceeds
+/// [`FrameNumber::MAX`].
 fn frame_number(depth: usize) -> Result<FrameNumber, SnapshotError> {
     FrameNumber::try_from(depth).map_err(|_| SnapshotError::TooManyFrames)
 }
 
-/// Name of `root`'s backup at the frame numbered `depth`.
+/// Returns the name of `root`'s working copy at `depth`.
 ///
-/// The `depth` is always formatted to be [`FRAME_NUMBER_HEX_DIGITS`] long. Frame names for
-/// a given `root` thus always have the same length.
+/// Errors with [`NameError::NameTooLong`] when the result exceeds the keyspace
+/// name limit. The depth is zero-padded to a fixed width, so a root that fits
+/// at one depth fits at every depth.
 fn frame_name(root: &Name, depth: FrameNumber) -> Result<Name, NameError> {
     Name::try_from(format!(
         "{FRAME_PREFIX}/{depth:0FRAME_NUMBER_HEX_DIGITS$x}{root}"
     ))
 }
 
-/// Name of `root`'s bedrock, the copy sitting below the frames. Its own prefix,
-/// so no frame depth can ever name it.
-fn bedrock_name(root: &Name) -> Result<Name, NameError> {
-    Name::try_from(format!("{BEDROCK_PREFIX}{root}"))
-}
-
-/// Name of `root`'s meta keyspace, holding its reboot marker. Its own prefix,
-/// so no frame depth can ever name it.
-fn meta_name(root: &Name) -> Result<Name, NameError> {
-    Name::try_from(format!("{META_PREFIX}{root}"))
-}
-
-/// A keyspace with a stack of revertible frames over it.
+/// A durable keyspace under a stack of working copies.
 ///
-/// Implements [`KeySpace`] by reading and writing the live keyspace.
-///
-/// `KS: KeySpace` is bound on the struct because [`Drop`] needs it, and a `Drop`
-/// impl must repeat the bounds of its struct.
-pub struct SnapshottedKeySpace<KS: KeySpace> {
-    /// The live keyspace. Every [`KeySpace`] call goes to it.
-    live: KS,
-    /// A copy of the live state taken at [`Self::start`]. Not a frame: it is not
-    /// counted by [`SafeKeyspace::depth`] and no close consumes it.
-    bedrock: KS,
-    /// One backup per open frame, outermost first. `frames[d]` is the live state
-    /// as it was when depth `d` opened.
+/// Implements [`KeySpace`] on the innermost copy, or on the durable root when
+/// the stack is empty.
+pub struct SnapshottedKeySpace<KS> {
+    /// The durable keyspace. Written only by a commit that closes the outermost
+    /// frame.
+    root: KS,
+    /// One working copy per open frame, outermost first. `frames[d]` holds the
+    /// state depth `d` reads and writes.
     frames: Vec<KS>,
-    /// The keyspace holding this root's marker. Kept for the whole run because
-    /// [`Drop`] has to read it and has no loader.
-    meta: KS,
 }
 
 impl<KS: KeySpace> SnapshottedKeySpace<KS> {
-    /// Start over `live`.
+    /// Takes `root` under transactional control, with an empty stack. Reads and
+    /// writes reach `root` directly until a frame opens.
     ///
-    /// If a previous run left a marker, its backups are taken back and the
-    /// caller resumes at the depth it was cut at. Otherwise the stack starts
-    /// empty.
-    ///
-    /// The marker is cleared here, so a run that wants to survive the next
-    /// reboot has to mark itself again.
-    ///
-    /// A marker wins over `previous`: its backups are taken back either way.
-    /// With no marker, `previous` decides which way the copy goes.
-    pub fn start(
-        loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        live: KS,
-        previous: PreviousRun,
-    ) -> Result<Self, SnapshotError> {
-        // Frame names are the longest generated names for this root. Since the
-        // fixed-width depth makes every frame name equally long, validating depth 0
-        // ensures that frame names at every valid depth can be constructed.
-        frame_name(live.name(), 0)?;
-        let meta = loader.load_or_create(meta_name(live.name())?)?;
-        let bedrock = loader.load_or_create(bedrock_name(live.name())?)?;
-        let mut this = Self {
-            live,
-            bedrock,
+    /// Errors with [`SnapshotError::InvalidName`] when `root`'s name leaves no
+    /// room for its working copy names, so a root that could never be
+    /// checkpointed fails here instead of at the first
+    /// [`SafeKeyspace::checkpoint`].
+    pub fn new(root: KS) -> Result<Self, SnapshotError> {
+        // Frame names are all the same length, so depth 0 stands in for all.
+        frame_name(root.name(), 0)?;
+        Ok(Self {
+            root,
             frames: Vec::new(),
-            meta,
-        };
-        match this.reboot_frames() {
-            Some(open) => {
-                // Take the backups as they stand, never copied over: that content
-                // is what the previous run has to close against.
-                for depth in 0..open {
-                    this.frames
-                        .push(loader.load_or_create(this.backup_name(depth)?)?);
-                }
-                this.meta.clear();
-            }
-            None => match previous {
-                // Nothing to take back: the live state becomes the bedrock.
-                PreviousRun::Complete => this.bedrock.copy_from(&this.live),
-                // Nothing to keep either: the bedrock comes back over it.
-                PreviousRun::Aborted => this.live.copy_from(&this.bedrock),
-            },
-        }
-        Ok(this)
+        })
     }
 
-    /// How many frames the run that marked itself for a reboot left open,
-    /// `None` if no run did.
-    fn reboot_frames(&self) -> Option<usize> {
-        self.meta
-            .get_prefix_exact::<FRAME_NUMBER_BYTES>(&FRAME_MARKER)
-            .map(|open| FrameNumber::from_le_bytes(open) as usize)
+    /// Returns the innermost working copy, or the durable root when the stack is
+    /// empty.
+    fn top(&self) -> &KS {
+        self.frames.last().unwrap_or(&self.root)
     }
 
-    /// Name of this run's backup at `depth`.
-    fn backup_name(&self, depth: usize) -> Result<Name, SnapshotError> {
-        Ok(frame_name(self.live.name(), frame_number(depth)?)?)
+    /// Returns [`Self::top`] mutably.
+    fn top_mut(&mut self) -> &mut KS {
+        self.frames.last_mut().unwrap_or(&mut self.root)
     }
 
-    /// The bedrock, for tests. They cannot load it themselves: the run holds the
-    /// only handle on that name.
+    /// Returns the durable root, for tests. They cannot load it themselves,
+    /// since the stack holds the only handle on that name.
     #[cfg(test)]
-    fn bedrock(&self) -> &KS {
-        &self.bedrock
+    fn root(&self) -> &KS {
+        &self.root
     }
 
-    /// Back up the live state at the next depth, replacing anything already
-    /// stored there.
+    /// Returns the name of this stack's working copy at `depth`.
+    fn frame_name(&self, depth: usize) -> Result<Name, SnapshotError> {
+        Ok(frame_name(self.root.name(), frame_number(depth)?)?)
+    }
+
+    /// Pushes a working copy for the next depth, filled from the layer below.
+    ///
+    /// The copy holds the full state, not just the frame's own writes: reads
+    /// find keys the frame never wrote, deletes remove them, and a commit is a
+    /// single move. The fill also overwrites whatever an earlier run left at
+    /// the copy's name.
     fn open_frame(
         &mut self,
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
     ) -> Result<(), SnapshotError> {
-        let mut backup = loader.load_or_create(self.backup_name(self.frames.len())?)?;
-        backup.copy_from(&self.live);
-        self.frames.push(backup);
+        let mut frame = loader.load_or_create(self.frame_name(self.frames.len())?)?;
+        frame.copy_from(self.top());
+        self.frames.push(frame);
         Ok(())
     }
 
-    /// Close the innermost frame. With `restore`, the live state comes back from
-    /// its backup first. The bedrock is not a frame, so an empty stack closes
-    /// nothing.
+    /// Pops the innermost frame, moving its copy into the layer below when
+    /// `keep` and deleting it otherwise.
     ///
-    /// The marker is written on the way out of a run and `start` clears it on
-    /// the way in, so it is always absent here: there is no count to keep in
-    /// step.
-    fn close_frame(&mut self, restore: bool) -> Result<(), SnapshotError> {
-        let mut backup = self.frames.pop().ok_or(SnapshotError::NoOpenFrame)?;
-        if restore {
-            self.live.move_from(&mut backup);
+    /// Errors with [`SnapshotError::NoOpenFrame`] on an empty stack.
+    fn close_frame(&mut self, keep: bool) -> Result<(), SnapshotError> {
+        let mut frame = self.frames.pop().ok_or(SnapshotError::NoOpenFrame)?;
+        if keep {
+            // One move, so a commit is never cut half way through.
+            self.top_mut().move_from(&mut frame);
         } else {
-            backup.clear();
+            frame.clear();
         }
         Ok(())
     }
 }
 
-/// A keyspace that can open and close revertible frames over itself.
+/// A keyspace that opens and closes revertible frames over itself.
 ///
 /// Implemented by [`SnapshottedKeySpace`] and by mutable borrows of one.
 pub trait SafeKeyspace: KeySpace {
-    /// The live keyspace the frames back up.
+    /// The type the working copies are loaded as.
     type Live: KeySpace;
 
-    /// Open a frame: back up the live state so a later close can bring it back.
+    /// Opens a frame. Writes from here on land on a copy the layer below does
+    /// not see until a commit.
+    ///
+    /// Errors with [`SnapshotError::TooManyFrames`] past the deepest nameable
+    /// frame, and [`SnapshotError::Loader`] when the copy's name is already
+    /// loaded.
     fn checkpoint(
         &mut self,
         loader: &mut impl KeySpaceLoader<KeySpace = Self::Live>,
     ) -> Result<(), SnapshotError>;
 
-    /// How many frames are open. A scope reads it on entry and closes back down
-    /// to it, which also closes any frame a callee forgot.
+    /// Reopens the frame a previous run left at the next depth, taking its
+    /// working copy as it stands.
+    ///
+    /// Nothing checks that the copy exists: resuming a frame no run left open
+    /// pushes an empty copy, and committing that copy erases the layer below.
+    /// Only call this when a block in progress in storage proves the frame
+    /// exists.
+    ///
+    /// Same errors as [`Self::checkpoint`].
+    fn resume(
+        &mut self,
+        loader: &mut impl KeySpaceLoader<KeySpace = Self::Live>,
+    ) -> Result<(), SnapshotError>;
+
+    /// Returns the number of open frames.
     fn depth(&self) -> usize;
 
-    /// Keep the writes of the innermost frame and drop its backup. Errors with
-    /// [`SnapshotError::NoOpenFrame`] if no frame is open.
+    /// Moves the innermost frame's copy into the layer below, and pops it.
+    ///
+    /// Errors with [`SnapshotError::NoOpenFrame`] on an empty stack.
     fn commit_inner(&mut self) -> Result<(), SnapshotError>;
 
-    /// Undo the writes of the innermost frame, from its backup, then drop it.
-    /// Same errors as [`Self::commit_inner`].
-    fn revert_inner(&mut self) -> Result<(), SnapshotError>;
-
-    /// Give up the run: revert the live state to the bedrock, dropping every
-    /// write since, and close every frame that was open. The backups are
-    /// emptied so they do not sit in storage, and the marker is cleared: a
-    /// given-up run is never resumed.
-    fn revert_all(&mut self);
-
-    /// Replace the bedrock with the live state. The next [`Self::revert_all`]
-    /// will restore the live state to this point.
+    /// Deletes the innermost frame's copy, and pops it.
     ///
-    /// Errors with [`SnapshotError::FrameStillOpen`] if a frame is open: the
-    /// live state would carry writes no close has accepted.
-    fn commit_all(&mut self) -> Result<(), SnapshotError>;
-
-    /// Write down how many frames are open, so the next
-    /// [`SnapshottedKeySpace::start`] takes their backups back. Call it before
-    /// yielding to a reboot.
-    fn create_reboot_marker(&mut self) -> Result<(), SnapshotError>;
+    /// Errors with [`SnapshotError::NoOpenFrame`] on an empty stack.
+    fn revert_inner(&mut self) -> Result<(), SnapshotError>;
 }
 
 trait_set! {
-    /// A host that reaches durable storage and mints the keyspaces a
+    /// A host that reaches durable storage and loads the keyspaces a
     /// [`SafeKeyspace`] transaction runs over.
     ///
-    /// Blanket-implemented: a host meeting both halves already is one, so there
-    /// is nothing to write, and both supertraits stay in reach through it.
+    /// Blanket-implemented for every host meeting both bounds.
     pub trait KeyspaceHost<KS: SafeKeyspace> =
         StorageV1 + KeySpaceLoader<KeySpace = KS::Live>;
-}
-
-/// An unmarked run's backups are never read again: `start` only takes them back
-/// on a marker, and this is the branch with none. Leaving them would be just as
-/// correct, they are emptied so they do not sit in storage. The marker needs
-/// nothing: this is the branch where it is already absent.
-///
-/// The live keyspace is left alone either way: a drop is not a revert.
-impl<KS: KeySpace> Drop for SnapshottedKeySpace<KS> {
-    fn drop(&mut self) {
-        if self.reboot_frames().is_some() {
-            return;
-        }
-        self.frames.iter_mut().for_each(KS::clear);
-        self.bedrock.clear();
-    }
 }
 
 impl<KS: KeySpace> SafeKeyspace for SnapshottedKeySpace<KS> {
@@ -312,46 +222,29 @@ impl<KS: KeySpace> SafeKeyspace for SnapshottedKeySpace<KS> {
         self.open_frame(loader)
     }
 
+    fn resume(
+        &mut self,
+        loader: &mut impl KeySpaceLoader<KeySpace = KS>,
+    ) -> Result<(), SnapshotError> {
+        let frame = loader.load_or_create(self.frame_name(self.frames.len())?)?;
+        self.frames.push(frame);
+        Ok(())
+    }
+
     fn depth(&self) -> usize {
         self.frames.len()
     }
 
     fn commit_inner(&mut self) -> Result<(), SnapshotError> {
-        self.close_frame(false)
-    }
-
-    fn revert_inner(&mut self) -> Result<(), SnapshotError> {
         self.close_frame(true)
     }
 
-    fn revert_all(&mut self) {
-        // Every backup above the bedrock is dead: the live state is going back
-        // below all of them. Empty them before dropping the handles, or they
-        // would sit in storage with nothing left to clear them.
-        self.frames.iter_mut().for_each(KS::clear);
-        self.frames.clear();
-        // A given-up run is never resumed: the marker goes with it.
-        self.meta.clear();
-        self.live.copy_from(&self.bedrock);
-    }
-
-    fn create_reboot_marker(&mut self) -> Result<(), SnapshotError> {
-        // One write, so a marking is never cut half way through.
-        let open = frame_number(self.frames.len())?;
-        self.meta.set(&FRAME_MARKER, open.to_le_bytes())?;
-        Ok(())
-    }
-
-    fn commit_all(&mut self) -> Result<(), SnapshotError> {
-        if !self.frames.is_empty() {
-            return Err(SnapshotError::FrameStillOpen);
-        }
-        self.bedrock.copy_from(&self.live);
-        Ok(())
+    fn revert_inner(&mut self) -> Result<(), SnapshotError> {
+        self.close_frame(false)
     }
 }
 
-/// A mutable borrow of a [`SafeKeyspace`] is one too: same transaction.
+/// Forwards to the borrowed stack: a borrow is the same transaction.
 impl<S: SafeKeyspace> SafeKeyspace for &mut S {
     type Live = S::Live;
 
@@ -360,6 +253,13 @@ impl<S: SafeKeyspace> SafeKeyspace for &mut S {
         loader: &mut impl KeySpaceLoader<KeySpace = Self::Live>,
     ) -> Result<(), SnapshotError> {
         (**self).checkpoint(loader)
+    }
+
+    fn resume(
+        &mut self,
+        loader: &mut impl KeySpaceLoader<KeySpace = Self::Live>,
+    ) -> Result<(), SnapshotError> {
+        (**self).resume(loader)
     }
 
     fn depth(&self) -> usize {
@@ -373,32 +273,23 @@ impl<S: SafeKeyspace> SafeKeyspace for &mut S {
     fn revert_inner(&mut self) -> Result<(), SnapshotError> {
         (**self).revert_inner()
     }
-
-    fn revert_all(&mut self) {
-        (**self).revert_all()
-    }
-
-    fn create_reboot_marker(&mut self) -> Result<(), SnapshotError> {
-        (**self).create_reboot_marker()
-    }
-
-    fn commit_all(&mut self) -> Result<(), SnapshotError> {
-        (**self).commit_all()
-    }
 }
 
-/// Delegates every operation to the live keyspace.
+/// Delegates to the innermost working copy, or to the durable root when the
+/// stack is empty.
 impl<KS: KeySpace> KeySpace for SnapshottedKeySpace<KS> {
+    /// Returns the durable root's name, at every depth. The keys of an open
+    /// frame resolve under that frame's copy, not under this name.
     fn name(&self) -> &Name {
-        self.live.name()
+        self.root.name()
     }
 
     fn get(&self, key: &Key) -> Option<Vec<u8>> {
-        self.live.get(key)
+        self.top().get(key)
     }
 
     fn read(&self, key: &Key, offset: usize, buffer: &mut [u8]) -> Option<usize> {
-        self.live.read(key, offset, buffer)
+        self.top().read(key, offset, buffer)
     }
 
     fn set(
@@ -406,7 +297,7 @@ impl<KS: KeySpace> KeySpace for SnapshottedKeySpace<KS> {
         key: &Key,
         value: impl AsRef<[u8]>,
     ) -> Result<(), KeySpaceWriteError> {
-        self.live.set(key, value)
+        self.top_mut().set(key, value)
     }
 
     fn write(
@@ -415,40 +306,43 @@ impl<KS: KeySpace> KeySpace for SnapshottedKeySpace<KS> {
         offset: usize,
         data: impl AsRef<[u8]>,
     ) -> Result<usize, KeySpaceWriteError> {
-        self.live.write(key, offset, data)
+        self.top_mut().write(key, offset, data)
     }
 
     fn value_length(&self, key: &Key) -> Option<usize> {
-        self.live.value_length(key)
+        self.top().value_length(key)
     }
 
     fn contains(&self, key: &Key) -> bool {
-        self.live.contains(key)
+        self.top().contains(key)
     }
 
     fn delete(&mut self, key: &Key) -> bool {
-        self.live.delete(key)
+        self.top_mut().delete(key)
     }
 
     fn clear(&mut self) {
-        self.live.clear()
+        self.top_mut().clear()
     }
 
-    /// Replaces the live associations only: `self`'s stack covers this write
-    /// like any other.
+    /// Copies into the innermost frame's copy, which a close covers like any
+    /// other write.
     fn copy_from(&mut self, other: &Self) {
-        self.live.copy_from(&other.live)
+        self.top_mut().copy_from(other.top())
     }
 
-    /// Like [`Self::copy_from`], and empties `other`'s live root. Each stack
-    /// covers its own live root and no other, so a move between two roots is
-    /// atomic only if both hold an open frame.
+    /// Moves `other`'s innermost copy into `self`'s, emptying `other`'s. Each
+    /// stack covers only its own root, so reverting the move as a whole needs
+    /// an open frame on both.
     fn move_from(&mut self, other: &mut Self) {
-        self.live.move_from(&mut other.live)
+        let source = other.top_mut();
+        self.top_mut().move_from(source)
     }
 
+    /// Returns the hash of the innermost working copy, so a block's state root
+    /// covers the work its frame holds.
     fn hash(&self) -> Vec<u8> {
-        self.live.hash()
+        self.top().hash()
     }
 }
 
@@ -474,35 +368,29 @@ mod tests {
         Key::from_bytes(k).unwrap()
     }
 
-    /// Read `k` in the backup `name`, once its handle has been released.
-    fn read_backup(host: &mut MockKernelHost, name: Name, k: &[u8]) -> Option<Vec<u8>> {
+    /// Read `k` in the working copy `name`, once its handle has been released.
+    fn read_frame(host: &mut MockKernelHost, name: Name, k: &[u8]) -> Option<Vec<u8>> {
         let ks = host.load_or_create(name).unwrap();
         ks.get(&key(k))
     }
 
-    /// ROOT_A's backup below the frames. The probes derive their names;
-    /// `frame_name_keys_by_depth` is where the spelling is pinned.
-    fn bedrock_a() -> Name {
-        bedrock_name(&root_a()).unwrap()
-    }
-
-    /// ROOT_A's backup at `depth`.
+    /// ROOT_A's working copy at `depth`. The exact name format is pinned by
+    /// `frame_name_keys_by_depth`.
     fn frame_a(depth: FrameNumber) -> Name {
         frame_name(&root_a(), depth).unwrap()
     }
 
-    /// ROOT_B's backup at `depth`.
+    /// ROOT_B's working copy at `depth`.
     fn frame_b(depth: FrameNumber) -> Name {
         frame_name(&root_b(), depth).unwrap()
     }
 
-    /// Start over `live` and open the block frame.
+    /// Take `root` under control and open the block frame.
     fn open_over<KS: KeySpace>(
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        live: KS,
+        root: KS,
     ) -> SnapshottedKeySpace<KS> {
-        let mut snapshot =
-            SnapshottedKeySpace::start(loader, live, PreviousRun::Complete).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(root).unwrap();
         snapshot.checkpoint(loader).unwrap();
         snapshot
     }
@@ -511,13 +399,13 @@ mod tests {
     fn close_down_to(
         snapshot: &mut impl SafeKeyspace,
         scope: usize,
-        restore: bool,
+        keep: bool,
     ) -> Result<(), SnapshotError> {
         while snapshot.depth() > scope {
-            if restore {
-                snapshot.revert_inner()?;
-            } else {
+            if keep {
                 snapshot.commit_inner()?;
+            } else {
+                snapshot.revert_inner()?;
             }
         }
         Ok(())
@@ -528,7 +416,7 @@ mod tests {
     #[test]
     fn frame_name_keys_by_depth() {
         let root: Name = "/tez/tez_accounts".parse().unwrap();
-        // Each backup is named by its depth, spelled on a fixed width.
+        // Each copy is named by its depth, zero-padded to a fixed width.
         assert_eq!(
             frame_name(&root, 0).unwrap().as_ref(),
             "/__snapshot/frame/00000000/tez/tez_accounts"
@@ -565,6 +453,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_frame_is_named_out_of_its_root() {
+        let root = root_b();
+        let frame = frame_name(&root, 0).unwrap();
+        // The copy sits under its own prefix, so no key of the root it covers
+        // can ever address it, and no depth can address another root's copy.
+        assert!(frame.as_ref().starts_with(FRAME_PREFIX));
+        assert!(!frame.as_ref().starts_with(root.as_ref()));
+        assert_ne!(frame, frame_name(&root_a(), 0).unwrap());
+    }
+
     /// A root of `N` bytes: a slash and then filler.
     fn root_of<const N: usize>() -> Name {
         let mut root = [b'a'; N];
@@ -578,31 +477,28 @@ mod tests {
         FRAME_PREFIX.len() + "/".len() + FRAME_NUMBER_HEX_DIGITS;
 
     #[test]
-    fn a_root_whose_backups_have_no_name_never_starts() {
+    fn a_root_whose_frames_have_no_name_is_refused() {
         let mut host = MockKernelHost::default();
-        // The longest root the bedrock still names, so the frames are the only
-        // backup it is too long for.
-        let root = root_of::<{ MAX_KEYSPACE_NAME_SIZE - BEDROCK_PREFIX.len() }>();
+        // One byte more than the copies leave room for.
+        let root = root_of::<{ MAX_KEYSPACE_NAME_SIZE - FRAME_NAME_OVERHEAD + 1 }>();
         assert!(frame_name(&root, 0).is_err());
-        assert!(bedrock_name(&root).is_ok());
         let live = host.load_or_create(root).unwrap();
 
-        // Refused at the top of the run, not at the first checkpoint that would
-        // have tried to back it up.
+        // Refused when the root is taken under control, not at the first
+        // checkpoint that would have tried to copy it.
         assert!(matches!(
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete),
+            SnapshottedKeySpace::new(live),
             Err(SnapshotError::InvalidName(NameError::NameTooLong))
         ));
     }
 
     #[test]
-    fn a_root_that_starts_backs_up_at_every_depth() {
+    fn a_root_that_starts_opens_frames_at_every_depth() {
         let mut host = MockKernelHost::default();
-        // The longest root whose backups still have names.
+        // The longest root whose copies still have names.
         let root = root_of::<{ MAX_KEYSPACE_NAME_SIZE - FRAME_NAME_OVERHEAD }>();
         let live = host.load_or_create(root).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
 
         // Deeper than one digit, on a root with no byte to spare.
         for _ in 0..12 {
@@ -611,20 +507,141 @@ mod tests {
         assert_eq!(snapshot.depth(), 12);
     }
 
+    // ----- The root is only written by a commit -----
+
     #[test]
-    fn the_bedrock_is_named_out_of_the_frames() {
-        let root: Name = "/tez/tez_accounts".parse().unwrap();
-        // Its own prefix, so no frame depth can ever collide with it.
+    fn an_open_frame_keeps_its_writes_off_the_root() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
+        snapshot.set(&key(b"/new"), b"value").unwrap();
+
+        // The caller sees its own writes.
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
+        // The root does not see them yet.
         assert_eq!(
-            bedrock_name(&root).unwrap().as_ref(),
-            "/__snapshot/bedrock/tez/tez_accounts"
+            snapshot.root().get(&key(b"/balance")),
+            Some(b"initial".to_vec())
         );
+        assert_eq!(snapshot.root().get(&key(b"/new")), None);
+    }
+
+    #[test]
+    fn a_commit_hands_the_writes_down_to_the_root() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
+
+        snapshot.commit_inner().unwrap();
+
+        assert_eq!(
+            snapshot.root().get(&key(b"/balance")),
+            Some(b"updated".to_vec())
+        );
+        // The copy is emptied, not left in storage.
+        drop(snapshot);
+        assert_eq!(read_frame(&mut host, frame_a(0), b"/balance"), None);
+    }
+
+    #[test]
+    fn a_nested_commit_stops_at_the_frame_below() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
+
+        snapshot.commit_inner().unwrap();
+
+        // Accepted by the frame below, which has yet to close.
+        assert_eq!(snapshot.depth(), 1);
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
+        assert_eq!(
+            snapshot.root().get(&key(b"/balance")),
+            Some(b"initial".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_frame_reads_through_to_the_root() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+        // A key no frame ever wrote is still readable, at every depth.
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.checkpoint(&mut host).unwrap();
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
+    }
+
+    #[test]
+    fn with_no_frame_open_writes_reach_the_root() {
+        let mut host = MockKernelHost::default();
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+
+        // No transaction is open, so there is nothing to hold the write back.
+        // `/base` is kept this way on purpose.
+        snapshot.set(&key(b"/blueprint"), b"stored").unwrap();
+
+        assert_eq!(snapshot.depth(), 0);
+        assert_eq!(
+            snapshot.root().get(&key(b"/blueprint")),
+            Some(b"stored".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_run_that_never_commits_leaves_the_root_untouched() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        // A run the PVM cuts short: the frames are left open, nothing closes.
+        {
+            let mut snapshot = open_over(&mut host, live);
+            snapshot.checkpoint(&mut host).unwrap();
+            snapshot.set(&key(b"/balance"), b"half-written").unwrap();
+        }
+
+        let live = host.load_or_create(root_a()).unwrap();
+        assert_eq!(live.get(&key(b"/balance")), Some(b"initial".to_vec()));
+    }
+
+    #[test]
+    fn a_checkpoint_overwrites_a_copy_an_earlier_run_left() {
+        let mut host = MockKernelHost::default();
+        // Leave garbage at depth 0 and release the handle.
+        {
+            let mut stale = host.load_or_create(frame_a(0)).unwrap();
+            stale.set(&key(b"/stale"), b"garbage").unwrap();
+        }
+
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+
+        // The copy is filled from the root, not merged into what stood there.
+        assert_eq!(snapshot.get(&key(b"/stale")), None);
+        snapshot.commit_inner().unwrap();
+        assert_eq!(snapshot.root().get(&key(b"/stale")), None);
     }
 
     // ----- Transaction level -----
 
     #[test]
-    fn commit_inner_keeps_live_writes() {
+    fn commit_inner_keeps_frame_writes() {
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
@@ -639,12 +656,10 @@ mod tests {
 
         assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
         assert_eq!(snapshot.get(&key(b"/new")), Some(b"value".to_vec()));
-        // The backup is emptied.
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/balance"), None);
     }
 
     #[test]
-    fn revert_inner_restores_pre_block_state() {
+    fn revert_inner_restores_pre_frame_state() {
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
@@ -677,880 +692,396 @@ mod tests {
     }
 
     #[test]
-    fn starting_unmarked_overwrites_a_stale_bedrock() {
+    fn a_delete_inside_a_frame_is_revertible() {
         let mut host = MockKernelHost::default();
-        // Leave garbage at depth -1, with no marker, and release the handle.
-        {
-            let mut stale = host.load_or_create(bedrock_a()).unwrap();
-            stale.set(&key(b"/stale"), b"garbage").unwrap();
-        }
-
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
-        // `start` must replace that content, not merge into it.
         let mut snapshot = open_over(&mut host, live);
 
-        snapshot.set(&key(b"/balance"), b"updated").unwrap();
+        // A key the frame never wrote, only removed.
+        assert!(snapshot.delete(&key(b"/balance")));
+        assert_eq!(snapshot.get(&key(b"/balance")), None);
+
         snapshot.revert_inner().unwrap();
 
-        // Merged instead, `/stale` would leak into the live root on revert.
         assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/stale")), None);
-        assert_eq!(snapshot.bedrock().get(&key(b"/stale")), None);
     }
 
     #[test]
-    fn starting_after_a_trap_gives_up_the_interrupted_block() {
+    fn a_delete_inside_a_frame_reaches_the_root_on_commit() {
         let mut host = MockKernelHost::default();
-        // A run the PVM cut short runs no `Drop`, so its bedrock survives.
-        {
-            let mut bedrock = host.load_or_create(bedrock_a()).unwrap();
-            bedrock.set(&key(b"/balance"), b"promoted").unwrap();
-        }
-        // Its own writes stay in the live root.
         let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"half-written").unwrap();
-        live.set(&key(b"/leftover"), b"garbage").unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+        live.set(&key(b"/nonce"), b"7").unwrap();
 
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Aborted).unwrap();
+        let mut snapshot = open_over(&mut host, live);
+        assert!(snapshot.delete(&key(b"/balance")));
 
-        // The interrupted block is gone, as deleting `/tmp` did before.
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"promoted".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/leftover")), None);
-        assert_eq!(snapshot.depth(), 0);
+        snapshot.commit_inner().unwrap();
+
+        // The commit replaces the root's content wholesale, so a delete made
+        // inside the frame reaches the root too.
+        assert_eq!(snapshot.root().get(&key(b"/balance")), None);
+        assert_eq!(snapshot.root().get(&key(b"/nonce")), Some(b"7".to_vec()));
     }
 
     #[test]
-    fn a_trap_does_not_undo_a_run_that_reached_its_end() {
+    fn clear_inside_a_frame_is_revertible() {
         let mut host = MockKernelHost::default();
-        {
-            let mut bedrock = host.load_or_create(bedrock_a()).unwrap();
-            bedrock.set(&key(b"/balance"), b"stale").unwrap();
-        }
         let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"promoted").unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
 
-        // Same storage, but a complete previous run: the stale bedrock is
-        // replaced, not applied.
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
+        let mut snapshot = open_over(&mut host, live);
 
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"promoted".to_vec()));
+        snapshot.clear();
+        assert_eq!(snapshot.get(&key(b"/balance")), None);
+        // Only the copy was emptied.
         assert_eq!(
-            snapshot.bedrock().get(&key(b"/balance")),
-            Some(b"promoted".to_vec())
+            snapshot.root().get(&key(b"/balance")),
+            Some(b"initial".to_vec())
         );
-    }
 
-    // ----- Marker -----
-
-    #[test]
-    fn start_without_a_marker_opens_no_frame() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"live-data").unwrap();
-
-        // No marker, so nothing is taken back.
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-
-        // The live root is untouched.
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"live-data".to_vec()));
-    }
-
-    #[test]
-    fn a_committed_block_left_unmarked_starts_over() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"committed").unwrap();
-        snapshot.commit_inner().unwrap();
-        drop(snapshot);
-
-        // No marker, so the next run starts over.
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"committed".to_vec()));
-    }
-
-    #[test]
-    fn a_committed_block_leaves_the_next_run_a_fresh_bedrock() {
-        // The bedrock is where `revert_all` lands, so it has to hold the state
-        // this run started from, not the one an earlier run did.
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"committed").unwrap();
-        snapshot.commit_inner().unwrap();
-        drop(snapshot);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        snapshot.set(&key(b"/balance"), b"in flight").unwrap();
-        snapshot.revert_all();
-
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"committed".to_vec()));
-    }
-
-    #[test]
-    fn a_reverted_block_left_unmarked_starts_over() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"aborted").unwrap();
-        snapshot.revert_inner().unwrap();
-        drop(snapshot);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
-    }
-
-    #[test]
-    fn start_is_independent_per_root() {
-        let mut host = MockKernelHost::default();
-        let mut live_a = host.load_or_create(root_a()).unwrap();
-        live_a.set(&key(b"/balance"), b"initial").unwrap();
-
-        // Work on ROOT_A, mark, then drop: a reboot mid-block.
-        {
-            let mut snapshot = open_over(&mut host, live_a);
-            snapshot.set(&key(b"/balance"), b"partial").unwrap();
-            snapshot.create_reboot_marker().unwrap();
-            drop(snapshot);
-        }
-
-        // The marker is per root, so ROOT_A's says nothing about ROOT_B.
-        let live_b = host.load_or_create(root_b()).unwrap();
-        let snapshot_b =
-            SnapshottedKeySpace::start(&mut host, live_b, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot_b.depth(), 0);
-        drop(snapshot_b);
-
-        // ROOT_A takes its own frame back and reverts it.
-        let live_a = host.load_or_create(root_a()).unwrap();
-        let mut snapshot_a =
-            SnapshottedKeySpace::start(&mut host, live_a, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot_a.depth(), 1);
-        snapshot_a.revert_inner().unwrap();
-        assert_eq!(snapshot_a.get(&key(b"/balance")), Some(b"initial".to_vec()));
-    }
-
-    // ----- Nested frames -----
-
-    #[test]
-    fn commit_inner_keeps_checkpoint_writes() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"updated").unwrap();
-        snapshot.commit_inner().unwrap();
-
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
-        // The nested backup is emptied.
-        assert_eq!(read_backup(&mut host, frame_b(1), b"/balance"), None);
-        snapshot.commit_inner().unwrap();
-    }
-
-    #[test]
-    fn revert_inner_restores_pre_checkpoint_state() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"updated").unwrap();
-        snapshot.set(&key(b"/new"), b"value").unwrap();
         snapshot.revert_inner().unwrap();
 
         assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/new")), None);
-        assert_eq!(read_backup(&mut host, frame_b(1), b"/balance"), None);
-        snapshot.commit_inner().unwrap();
-    }
-
-    #[test]
-    fn revert_inner_clears_root_empty_at_the_checkpoint() {
-        let mut host = MockKernelHost::default();
-        let live = host.load_or_create(root_b()).unwrap();
-        // ROOT_B is empty when the nested frame opens.
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/created"), b"during-op").unwrap();
-        snapshot.revert_inner().unwrap();
-
-        assert_eq!(snapshot.get(&key(b"/created")), None);
-        snapshot.commit_inner().unwrap();
     }
 
     #[test]
     fn two_phase_keeps_validation_drops_application() {
-        // As validate_and_apply_operation does: commit the validation, revert
-        // the application, and the fee debit survives.
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"100").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
 
-        // Phase 1: validation succeeds and is kept.
+        // As validate_and_apply_operation does: commit the validation, revert
+        // the application.
         snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"fee-debited").unwrap();
+        snapshot.set(&key(b"/balance"), b"90").unwrap();
         snapshot.commit_inner().unwrap();
 
-        // Phase 2: application fails and is undone.
         snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"applied").unwrap();
-        snapshot.set(&key(b"/storage"), b"junk").unwrap();
+        snapshot.set(&key(b"/balance"), b"0").unwrap();
+        snapshot.set(&key(b"/applied"), b"yes").unwrap();
         snapshot.revert_inner().unwrap();
 
-        // The fee debit from validation survives; the application is gone.
-        assert_eq!(
-            snapshot.get(&key(b"/balance")),
-            Some(b"fee-debited".to_vec())
-        );
-        assert_eq!(snapshot.get(&key(b"/storage")), None);
-        snapshot.commit_inner().unwrap();
+        // The fee the validation debited survives, the application does not.
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"90".to_vec()));
+        assert_eq!(snapshot.get(&key(b"/applied")), None);
     }
 
     #[test]
     fn closing_a_scope_absorbs_a_checkpoint_left_open() {
-        // Closing down to a recorded depth also closes what a callee left open.
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
+        let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
-
         let scope = snapshot.depth();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"applied").unwrap();
-        // The callee's frame, opened after the scope's write and never closed.
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/storage"), b"forwarder").unwrap();
 
-        close_down_to(&mut snapshot, scope, true).unwrap();
+        // A callee opens a frame and never closes it.
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
 
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/storage")), None);
+        close_down_to(&mut snapshot, scope, false).unwrap();
+
         assert_eq!(snapshot.depth(), scope);
-        snapshot.commit_inner().unwrap();
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
     }
 
     #[test]
     fn accepting_a_scope_absorbs_a_checkpoint_left_open() {
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
+        let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
-
         let scope = snapshot.depth();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"applied").unwrap();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/storage"), b"forwarder").unwrap();
 
-        close_down_to(&mut snapshot, scope, false).unwrap();
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
 
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"applied".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/storage")), Some(b"forwarder".to_vec()));
+        close_down_to(&mut snapshot, scope, true).unwrap();
+
         assert_eq!(snapshot.depth(), scope);
-        snapshot.commit_inner().unwrap();
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
     }
 
     #[test]
     fn a_scope_already_at_its_depth_closes_nothing() {
-        // Closing at its own depth does nothing, so a scope that closes twice
-        // does not eat the frame below it.
         let mut host = MockKernelHost::default();
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
         let scope = snapshot.depth();
-        close_down_to(&mut snapshot, scope, false).unwrap();
-        close_down_to(&mut snapshot, scope, true).unwrap();
-        assert_eq!(snapshot.depth(), scope);
-
-        // The frame below is intact: a revert still undoes the block.
         snapshot.set(&key(b"/balance"), b"updated").unwrap();
-        snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
+
+        // A second close at the same depth must not eat the frame below.
+        close_down_to(&mut snapshot, scope, false).unwrap();
+
+        assert_eq!(snapshot.depth(), scope);
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"updated".to_vec()));
     }
 
     #[test]
     fn nested_checkpoints_roll_back_independently() {
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
-        live.set(&key(b"/v"), b"0").unwrap();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/counter"), b"0").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
 
-        snapshot.checkpoint(&mut host).unwrap(); // depth 1
-        snapshot.set(&key(b"/v"), b"1").unwrap();
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/counter"), b"1").unwrap();
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/counter"), b"2").unwrap();
 
-        snapshot.checkpoint(&mut host).unwrap(); // depth 2
-        snapshot.set(&key(b"/v"), b"2").unwrap();
-
-        // Undo the inner frame: back to "1".
         snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"1".to_vec()));
+        assert_eq!(snapshot.get(&key(b"/counter")), Some(b"1".to_vec()));
 
-        // Undo the outer frame: back to "0".
         snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"0".to_vec()));
-
-        snapshot.commit_inner().unwrap();
+        assert_eq!(snapshot.get(&key(b"/counter")), Some(b"0".to_vec()));
     }
 
     #[test]
     fn a_nested_frame_is_disjoint_from_depth_zero() {
-        // Each frame closes against its own state, not the one below it.
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
-        live.set(&key(b"/account"), b"pre-block").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/account"), b"mid-block").unwrap();
-
-        // The nested revert goes back to mid-block, not pre-block.
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/account"), b"in-op").unwrap();
-        snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/account")), Some(b"mid-block".to_vec()));
-
-        // The frame below still holds pre-block.
-        snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/account")), Some(b"pre-block".to_vec()));
-    }
-
-    // ----- KeySpace delegation -----
-
-    /// An accessor bounded by [`KeySpace`] alone, which knows nothing of frames.
-    fn accessor_roundtrip(ks: &mut impl KeySpace) -> Option<Vec<u8>> {
-        ks.set(&key(b"/written"), b"by-accessor").unwrap();
-        assert!(ks.contains(&key(b"/written")));
-        assert_eq!(ks.value_length(&key(b"/written")), Some(11));
-        let read_back = ks.get(&key(b"/written"));
-        assert!(ks.delete(&key(b"/written")));
-        ks.set(&key(b"/written"), b"by-accessor").unwrap();
-        read_back
-    }
-
-    #[test]
-    fn accessors_behave_the_same_on_a_transactional_keyspace() {
-        let mut host = MockKernelHost::default();
-
-        // The same accessor, on a plain root then on a snapshotted one.
-        let mut plain = host.load_or_create(root_a()).unwrap();
-        let from_plain = accessor_roundtrip(&mut plain);
-
-        let live = host.load_or_create(root_b()).unwrap();
-        let mut snapshot = open_over(&mut host, live);
-        let from_snapshotted = accessor_roundtrip(&mut snapshot);
-
-        assert_eq!(from_plain, from_snapshotted);
-        // `name` gives the live root, never a backup.
-        assert_eq!(snapshot.name(), &root_b());
-
-        // Its writes are still in a frame, so a revert undoes them.
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/written"), b"clobbered").unwrap();
-        snapshot.revert_inner().unwrap();
-        assert_eq!(
-            snapshot.get(&key(b"/written")),
-            Some(b"by-accessor".to_vec())
-        );
-
-        // `hash` is not asserted: the mock hashes a call counter, not the data.
-        snapshot.commit_inner().unwrap();
-    }
-
-    #[test]
-    fn delegated_writes_land_on_the_live_root() {
-        let mut host = MockKernelHost::default();
-        let live = host.load_or_create(root_b()).unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"written-through").unwrap();
-        snapshot.commit_inner().unwrap();
-
-        // The write is on the live root, so reloading it after the drop sees it.
-        drop(snapshot);
-        let live = host.load_or_create(root_b()).unwrap();
-        assert_eq!(
-            live.get(&key(b"/balance")),
-            Some(b"written-through".to_vec())
-        );
-        assert_eq!(live.name(), &root_b());
-    }
-
-    // ----- In-place lifecycle -----
-
-    /// Leave a marked, half-finished block in storage, as a run does when it
-    /// yields to a reboot.
-    fn interrupted_transaction(host: &mut MockKernelHost) {
         let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"pre-block").unwrap();
-        let mut snapshot = open_over(host, live);
+
+        let mut snapshot = open_over(&mut host, live);
         snapshot.set(&key(b"/balance"), b"mid-block").unwrap();
-        snapshot.create_reboot_marker().unwrap();
-        drop(snapshot);
-    }
 
-    #[test]
-    fn start_reuses_the_backup_a_reboot_left() {
-        // A reboot loses the stack, not the backups, so taking them back must
-        // not copy over them.
-        let mut host = MockKernelHost::default();
-        interrupted_transaction(&mut host);
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"in-transaction").unwrap();
+        snapshot.revert_inner().unwrap();
 
-        assert_eq!(
-            read_backup(&mut host, frame_a(0), b"/balance"),
-            Some(b"pre-block".to_vec())
-        );
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 1);
-        // The interrupted run's writes are still live, and the backup below
-        // the frames was taken back as it stood.
+        // The nested revert lands on the block's state, not on the root's.
         assert_eq!(snapshot.get(&key(b"/balance")), Some(b"mid-block".to_vec()));
         assert_eq!(
-            snapshot.bedrock().get(&key(b"/balance")),
+            snapshot.root().get(&key(b"/balance")),
             Some(b"pre-block".to_vec())
         );
-    }
-
-    #[test]
-    fn start_resumes_then_revert_undoes_the_whole_block() {
-        let mut host = MockKernelHost::default();
-        interrupted_transaction(&mut host);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        snapshot.set(&key(b"/balance"), b"more-partial").unwrap();
-        snapshot.revert_inner().unwrap();
-
-        // Back to pre-block, dropping both runs' writes.
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"pre-block".to_vec()));
-    }
-
-    #[test]
-    fn start_resumes_then_commit_keeps_accumulated_work() {
-        let mut host = MockKernelHost::default();
-        interrupted_transaction(&mut host);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        snapshot.set(&key(b"/balance"), b"reboot2").unwrap();
-        snapshot.commit_inner().unwrap();
-
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"reboot2".to_vec()));
-    }
-
-    #[test]
-    fn a_close_leaves_no_backup_behind() {
-        // Commit and revert both empty the backup they used.
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"initial").unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"committed").unwrap();
-        snapshot.commit_inner().unwrap();
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/balance"), None);
-
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"aborted").unwrap();
-        snapshot.revert_inner().unwrap();
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/balance"), None);
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"committed".to_vec()));
-    }
-
-    #[test]
-    fn a_run_that_closed_its_frame_starts_over() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"before").unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        snapshot.revert_inner().unwrap();
-
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"before".to_vec()));
-        drop(snapshot);
-
-        // No marker, so there is nothing to take back.
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-    }
-
-    #[test]
-    fn a_lone_frame_survives_a_reboot() {
-        // A single open frame is counted like any other.
-        let mut host = MockKernelHost::default();
-        {
-            let mut live = host.load_or_create(root_a()).unwrap();
-            live.set(&key(b"/v"), b"before").unwrap();
-            let mut snapshot =
-                SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete)
-                    .unwrap();
-            snapshot.checkpoint(&mut host).unwrap();
-            snapshot.set(&key(b"/v"), b"during").unwrap();
-            snapshot.create_reboot_marker().unwrap();
-            drop(snapshot);
-        }
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 1);
-        snapshot.revert_inner().unwrap();
-
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"before".to_vec()));
-    }
-
-    #[test]
-    fn a_nested_stack_survives_a_reboot() {
-        // The count covers the whole stack, so it all comes back and each
-        // frame still closes against its own state.
-        let mut host = MockKernelHost::default();
-        {
-            let mut live = host.load_or_create(root_a()).unwrap();
-            live.set(&key(b"/v"), b"before").unwrap();
-            let mut snapshot =
-                SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete)
-                    .unwrap();
-            snapshot.checkpoint(&mut host).unwrap();
-            snapshot.set(&key(b"/v"), b"block").unwrap();
-            snapshot.checkpoint(&mut host).unwrap();
-            snapshot.set(&key(b"/v"), b"operation").unwrap();
-            snapshot.create_reboot_marker().unwrap();
-            drop(snapshot);
-        }
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 2);
-
-        // The inner frame undoes the operation, the outer one the block.
-        snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"block".to_vec()));
-        snapshot.revert_inner().unwrap();
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"before".to_vec()));
-        assert!(matches!(
-            snapshot.revert_inner(),
-            Err(SnapshotError::NoOpenFrame)
-        ));
-    }
-
-    #[test]
-    fn the_backup_below_the_frames_is_never_closed() {
-        // It sits at a depth no frame can claim, and closing the last frame
-        // leaves it alone.
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"before").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        snapshot.commit_inner().unwrap();
-
-        assert_eq!(snapshot.depth(), 0);
-        // Depth 0 named the frame just closed, not this one.
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/v"), None);
-        assert_eq!(
-            snapshot.bedrock().get(&key(b"/v")),
-            Some(b"before".to_vec())
-        );
-
-        // Marked, so the drop keeps it and its name can be read.
-        snapshot.create_reboot_marker().unwrap();
-        drop(snapshot);
-        assert_eq!(
-            read_backup(&mut host, bedrock_a(), b"/v"),
-            Some(b"before".to_vec())
-        );
-    }
-
-    #[test]
-    fn an_unmarked_drop_empties_the_backups_but_not_the_live_root() {
-        // Nothing will read these backups again, so they are emptied.
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"before").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        // Two frames open and no marker: a run cut short.
-        snapshot.checkpoint(&mut host).unwrap();
-        drop(snapshot);
-
-        assert_eq!(read_backup(&mut host, bedrock_a(), b"/v"), None);
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/v"), None);
-        assert_eq!(read_backup(&mut host, frame_a(1), b"/v"), None);
-
-        // The live root keeps the writes: a drop is not a revert.
-        let live = host.load_or_create(root_a()).unwrap();
-        assert_eq!(live.get(&key(b"/v")), Some(b"during".to_vec()));
-    }
-
-    #[test]
-    fn a_marked_drop_leaves_every_backup_standing() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"before").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.create_reboot_marker().unwrap();
-        drop(snapshot);
-
-        assert_eq!(
-            read_backup(&mut host, bedrock_a(), b"/v"),
-            Some(b"before".to_vec())
-        );
-        assert_eq!(
-            read_backup(&mut host, frame_a(0), b"/v"),
-            Some(b"before".to_vec())
-        );
-        assert_eq!(
-            read_backup(&mut host, frame_a(1), b"/v"),
-            Some(b"during".to_vec())
-        );
-    }
-
-    #[test]
-    fn a_marked_run_that_starts_again_leaves_the_marker_consumed() {
-        // The marker covers one reboot only: taken back once, then gone.
-        let mut host = MockKernelHost::default();
-        interrupted_transaction(&mut host);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 1);
-        drop(snapshot);
-
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
     }
 
     #[test]
     fn closing_when_idle_is_refused() {
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"untouched").unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
 
-        // Closing with no frame open is an error, not a no-op.
-        assert!(matches!(
-            snapshot.commit_inner(),
-            Err(SnapshotError::NoOpenFrame)
-        ));
-        assert!(matches!(
-            snapshot.revert_inner(),
-            Err(SnapshotError::NoOpenFrame)
-        ));
-        // Either way the live root is untouched.
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"untouched".to_vec()));
+        // The root is not a frame: there is nothing to close.
+        assert_eq!(snapshot.commit_inner(), Err(SnapshotError::NoOpenFrame));
+        assert_eq!(snapshot.revert_inner(), Err(SnapshotError::NoOpenFrame));
     }
 
     #[test]
     fn a_scope_whose_frame_a_callee_took_closes_nothing() {
-        // A callee that closed too many frames leaves the caller nothing to
-        // close, over writes already committed. Only a bare close reports it.
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_b()).unwrap();
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = open_over(&mut host, live);
+
+        let scope = snapshot.depth();
+        // A callee closes one frame too many, taking the scope's own.
+        snapshot.revert_inner().unwrap();
+
+        // The scope closes down to a depth it is already below: nothing left.
+        close_down_to(&mut snapshot, scope, false).unwrap();
+        assert_eq!(snapshot.depth(), 0);
+    }
+
+    #[test]
+    fn closing_a_whole_stack_leaves_no_copy_behind() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
         live.set(&key(b"/balance"), b"initial").unwrap();
 
         let mut snapshot = open_over(&mut host, live);
-        let scope = snapshot.depth();
         snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/balance"), b"applied").unwrap();
+        snapshot.checkpoint(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"deep").unwrap();
 
-        // The callee closes its own frame, then the caller's.
-        snapshot.commit_inner().unwrap();
-        snapshot.commit_inner().unwrap();
+        // Closing down to zero also closes the frames a callee left open.
+        close_down_to(&mut snapshot, 0, false).unwrap();
+
         assert_eq!(snapshot.depth(), 0);
-
-        // The caller's close finds an empty stack and does nothing.
-        close_down_to(&mut snapshot, scope, true).unwrap();
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"applied".to_vec()));
-
-        assert!(matches!(
-            snapshot.revert_inner(),
-            Err(SnapshotError::NoOpenFrame)
-        ));
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
+        drop(snapshot);
+        for depth in 0..3 {
+            assert_eq!(read_frame(&mut host, frame_a(depth), b"/balance"), None);
+        }
     }
 
     #[test]
-    fn wrapper_reopens_across_blocks() {
-        // One snapshot for the whole run, one frame per block.
+    fn a_close_leaves_no_copy_behind() {
         let mut host = MockKernelHost::default();
         let live = host.load_or_create(root_a()).unwrap();
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
+        let mut snapshot = open_over(&mut host, live);
+        snapshot.set(&key(b"/written"), b"value").unwrap();
 
-        // With no frame open, writes go straight to the live root.
-        snapshot.set(&key(b"/v"), b"genesis").unwrap();
+        snapshot.revert_inner().unwrap();
+        drop(snapshot);
 
-        // Block 1 commits.
+        // A reverted copy is emptied rather than left sitting in storage.
+        assert_eq!(read_frame(&mut host, frame_a(0), b"/written"), None);
+    }
+
+    // ----- KeySpace delegation -----
+
+    #[test]
+    fn accessors_behave_the_same_on_a_transactional_keyspace() {
+        fn exercise(ks: &mut impl KeySpace) {
+            ks.set(&key(b"/probe"), b"value").unwrap();
+            assert!(ks.contains(&key(b"/probe")));
+            assert_eq!(ks.value_length(&key(b"/probe")), Some(5));
+            assert_eq!(ks.get(&key(b"/probe")), Some(b"value".to_vec()));
+            assert_eq!(ks.write(&key(b"/probe"), 0, b"VALUE").unwrap(), 5);
+            assert_eq!(ks.get(&key(b"/probe")), Some(b"VALUE".to_vec()));
+            assert!(ks.delete(&key(b"/probe")));
+            assert!(!ks.contains(&key(b"/probe")));
+        }
+
+        let mut host = MockKernelHost::default();
+        let mut plain = host.load_or_create(root_b()).unwrap();
+        exercise(&mut plain);
+        drop(plain);
+
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = open_over(&mut host, live);
+        exercise(&mut snapshot);
+
+        // And what an accessor wrote is still covered by the frame.
+        snapshot.set(&key(b"/probe"), b"kept").unwrap();
+        snapshot.revert_inner().unwrap();
+        assert_eq!(snapshot.get(&key(b"/probe")), None);
+    }
+
+    #[test]
+    fn the_name_is_the_root_at_every_depth() {
+        let mut host = MockKernelHost::default();
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+
+        // The name stays the root's at every depth, whatever copy serves the
+        // reads and writes.
+        assert_eq!(snapshot.name(), &root_a());
         snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/v"), b"block-1").unwrap();
+        assert_eq!(snapshot.name(), &root_a());
+    }
+
+    #[test]
+    fn the_hash_follows_the_open_frame() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+
+        let at_root = snapshot.hash();
+        snapshot.checkpoint(&mut host).unwrap();
+        // A fresh copy holds the same state as the layer it covers.
+        assert_eq!(snapshot.hash(), at_root);
+
+        snapshot.set(&key(b"/balance"), b"updated").unwrap();
+        // A block's state root commits to the work its frame holds, not to the
+        // root that work has yet to reach.
+        assert_ne!(snapshot.hash(), at_root);
+        assert_eq!(snapshot.root().hash(), at_root);
+    }
+
+    // ----- Across a reboot -----
+
+    #[test]
+    fn resume_takes_back_the_frame_a_reboot_left() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        // A run that yields with the block frame open.
+        {
+            let mut snapshot = open_over(&mut host, live);
+            snapshot.set(&key(b"/balance"), b"mid-block").unwrap();
+        }
+
+        // The next run reattaches instead of opening a new frame.
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+        snapshot.resume(&mut host).unwrap();
+
+        assert_eq!(snapshot.depth(), 1);
+        // The copy comes back as it stood, never copied over.
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"mid-block".to_vec()));
+        assert_eq!(
+            snapshot.root().get(&key(b"/balance")),
+            Some(b"initial".to_vec())
+        );
+    }
+
+    #[test]
+    fn resume_then_commit_keeps_the_accumulated_work() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        {
+            let mut snapshot = open_over(&mut host, live);
+            snapshot.set(&key(b"/first"), b"tx").unwrap();
+        }
+
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+        snapshot.resume(&mut host).unwrap();
+        snapshot.set(&key(b"/second"), b"tx").unwrap();
         snapshot.commit_inner().unwrap();
 
-        // Block 2 reverts: back to block 1's state, not genesis.
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/v"), b"block-2").unwrap();
+        // Both runs' work reaches the root together.
+        assert_eq!(snapshot.root().get(&key(b"/first")), Some(b"tx".to_vec()));
+        assert_eq!(snapshot.root().get(&key(b"/second")), Some(b"tx".to_vec()));
+    }
+
+    #[test]
+    fn resume_then_revert_drops_the_whole_block() {
+        let mut host = MockKernelHost::default();
+        let mut live = host.load_or_create(root_a()).unwrap();
+        live.set(&key(b"/balance"), b"initial").unwrap();
+
+        {
+            let mut snapshot = open_over(&mut host, live);
+            snapshot.set(&key(b"/balance"), b"mid-block").unwrap();
+        }
+
+        let live = host.load_or_create(root_a()).unwrap();
+        let mut snapshot = SnapshottedKeySpace::new(live).unwrap();
+        snapshot.resume(&mut host).unwrap();
+        snapshot.set(&key(b"/balance"), b"later-still").unwrap();
         snapshot.revert_inner().unwrap();
 
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"block-1".to_vec()));
-    }
-
-    // ----- Bedrock -----
-
-    #[test]
-    fn commit_all_moves_the_floor_the_next_revert_all_lands_on() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"pre-run").unwrap();
-
-        let mut snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        snapshot.set(&key(b"/balance"), b"settled").unwrap();
-        snapshot.commit_all().unwrap();
-
-        snapshot.set(&key(b"/balance"), b"later").unwrap();
-        snapshot.set(&key(b"/scratch"), b"junk").unwrap();
-        snapshot.revert_all();
-
-        // The floor moved to the `commit_all` point, so the run start is out
-        // of reach and only the writes after it are dropped.
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"settled".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/scratch")), None);
-    }
-
-    #[test]
-    fn commit_all_with_a_frame_open_is_refused() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"pre-run").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"in-block").unwrap();
-
-        // The live state is covered by a frame no close has accepted, so it is
-        // not a floor anyone can fall back to.
-        assert!(matches!(
-            snapshot.commit_all(),
-            Err(SnapshotError::FrameStillOpen)
-        ));
-
-        // Refused, so the floor is still where the run started.
-        assert_eq!(snapshot.depth(), 1);
-        snapshot.revert_all();
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"pre-run".to_vec()));
-    }
-
-    #[test]
-    fn revert_all_restores_the_state_the_run_started_from() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/balance"), b"pre-run").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/balance"), b"block").unwrap();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.set(&key(b"/created"), b"in-op").unwrap();
-
-        // Two frames left open, as a run that closed neither.
-        snapshot.revert_all();
-
-        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"pre-run".to_vec()));
-        assert_eq!(snapshot.get(&key(b"/created")), None);
-        // Giving up closes the whole stack: nothing is left to close against.
+        // The revert drops the whole block: both runs' writes.
         assert_eq!(snapshot.depth(), 0);
+        assert_eq!(snapshot.get(&key(b"/balance")), Some(b"initial".to_vec()));
     }
 
     #[test]
-    fn a_bedrock_reverted_run_empties_its_backups() {
+    fn two_roots_at_the_same_depth_do_not_alias() {
         let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"pre-run").unwrap();
+        let live_a = host.load_or_create(root_a()).unwrap();
+        let live_b = host.load_or_create(root_b()).unwrap();
 
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        snapshot.checkpoint(&mut host).unwrap();
-        snapshot.revert_all();
-        // The revert emptied the frames, so the drop only has the bedrock
-        // left to clear.
-        drop(snapshot);
+        let mut a = open_over(&mut host, live_a);
+        let mut b = open_over(&mut host, live_b);
 
-        assert_eq!(read_backup(&mut host, bedrock_a(), b"/v"), None);
-        assert_eq!(read_backup(&mut host, frame_a(0), b"/v"), None);
-        assert_eq!(read_backup(&mut host, frame_a(1), b"/v"), None);
+        a.set(&key(b"/probe"), b"from-a").unwrap();
+        b.set(&key(b"/probe"), b"from-b").unwrap();
 
-        // The next run starts over from the reverted live state.
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"pre-run".to_vec()));
-    }
+        // Same depth, distinct copies.
+        assert_ne!(frame_a(0), frame_b(0));
+        assert_eq!(a.get(&key(b"/probe")), Some(b"from-a".to_vec()));
+        assert_eq!(b.get(&key(b"/probe")), Some(b"from-b".to_vec()));
 
-    #[test]
-    fn a_reverted_run_drops_its_marker() {
-        let mut host = MockKernelHost::default();
-        let mut live = host.load_or_create(root_a()).unwrap();
-        live.set(&key(b"/v"), b"pre-run").unwrap();
-
-        let mut snapshot = open_over(&mut host, live);
-        snapshot.set(&key(b"/v"), b"during").unwrap();
-        snapshot.create_reboot_marker().unwrap();
-        snapshot.revert_all();
-        drop(snapshot);
-
-        // The marker went with the revert, so the next start begins fresh
-        // rather than resuming the given-up run.
-        let live = host.load_or_create(root_a()).unwrap();
-        let snapshot =
-            SnapshottedKeySpace::start(&mut host, live, PreviousRun::Complete).unwrap();
-        assert_eq!(snapshot.depth(), 0);
-        assert_eq!(snapshot.get(&key(b"/v")), Some(b"pre-run".to_vec()));
+        // And one root's close says nothing about the other's.
+        a.revert_inner().unwrap();
+        assert_eq!(a.get(&key(b"/probe")), None);
+        assert_eq!(b.get(&key(b"/probe")), Some(b"from-b".to_vec()));
     }
 }

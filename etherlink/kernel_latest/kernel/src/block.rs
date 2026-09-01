@@ -638,12 +638,19 @@ where
     };
 
     let mut safe_rk = rk.to_safe_host(world_states);
-    if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
-        // We are going to execute a new block, we copy the storage to allow
-        // to revert if the block fails.
-        safe_rk.host_mut().start()?;
-        // Open a keyspace frame alongside the `/tmp` copy.
-        safe_rk.checkpoint()?;
+    match block_in_progress_provenance {
+        BlockInProgressProvenance::Blueprint => {
+            // We are going to execute a new block, we copy the storage to allow
+            // to revert if the block fails.
+            safe_rk.host_mut().start()?;
+            // Open a keyspace frame alongside the `/tmp` copy.
+            safe_rk.checkpoint()?;
+        }
+        BlockInProgressProvenance::Storage => {
+            // The block was interrupted by a reboot: keep its `/tmp` copy and
+            // reopen the keyspace frame that was left beside it.
+            safe_rk.resume()?;
+        }
     }
 
     let processed_blueprint = block_in_progress.number;

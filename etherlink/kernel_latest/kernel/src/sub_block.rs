@@ -43,7 +43,7 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
 
@@ -242,6 +242,9 @@ where
                     "Critical: Transaction and BIP block numbers do not match"
                 ));
             }
+            // The block was started by a previous run: its `/tmp` copy is
+            // kept, so reopen the keyspace frame that was left beside it.
+            safe_rk.resume()?;
             bip
         }
         None => {
@@ -301,10 +304,9 @@ where
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
-            // The frame stays open until `assemble_block`, in a later run:
-            // mark it. Here and not before `compute`, so the marker only
-            // announces progress that is stored.
-            safe_rk.create_reboot_marker()?;
+            // The frame stays open until `assemble_block`, in a later run.
+            // Nothing to save before rebooting: the frame's working copy is
+            // already in storage, like the block in progress.
             return Ok(());
         }
         Ok(BlockInProgressComputationResult::RebootNeeded) => {
@@ -336,7 +338,7 @@ pub fn assemble_block<Host, KS>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: WasmHost + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let __attrs = [
@@ -366,6 +368,7 @@ where
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
+    safe_rk.resume()?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
         safe_rk.host_mut(),
