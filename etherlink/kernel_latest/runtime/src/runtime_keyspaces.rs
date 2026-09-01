@@ -131,6 +131,29 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         Ok(())
     }
 
+    /// Checks that every keyspace holds exactly `expected` open frames.
+    ///
+    /// A scope passes the depth it opened at, to catch a callee that left a
+    /// frame open or closed one it did not open.
+    ///
+    /// Errors with [`UnexpectedDepth`] on the first keyspace at another depth.
+    pub fn check_depth(&self, expected: usize) -> Result<(), UnexpectedDepth>
+    where
+        KS: SafeKeyspace,
+    {
+        for keyspace in self.keyspaces.iter() {
+            let depth = keyspace.depth();
+            if depth != expected {
+                return Err(UnexpectedDepth {
+                    name: keyspace.name().clone(),
+                    depth,
+                    expected,
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Wraps the host in the `/tmp` copy ([`SafeStorage`]) and borrows the
     /// keyspaces alongside it, for the scope of one block.
     pub fn to_safe_host(
@@ -148,6 +171,18 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
             },
         }
     }
+}
+
+/// A keyspace holds a different number of open frames than the caller expected.
+#[derive(Debug, PartialEq, Eq, Error)]
+#[error("{name} holds {depth} open frame(s), expected {expected}")]
+pub struct UnexpectedDepth {
+    /// The keyspace found at the wrong depth.
+    pub name: Name,
+    /// Open frames it holds.
+    pub depth: usize,
+    /// Open frames the caller expected.
+    pub expected: usize,
 }
 
 /// A root [`RuntimeKeyspaces::revert_both`] could not revert.
@@ -226,6 +261,11 @@ impl<KS> Keyspaces<KS> {
     /// control means adding an entry here.
     fn iter_mut(&mut self) -> impl Iterator<Item = &mut KS> {
         [&mut self.eth_accounts].into_iter()
+    }
+
+    /// Immutable counterpart of [`Self::iter_mut`].
+    fn iter(&self) -> impl Iterator<Item = &KS> {
+        [&self.eth_accounts].into_iter()
     }
 }
 
@@ -345,6 +385,43 @@ mod tests {
         assert_eq!(
             rk.host_mut().store_read_all(&PROBE_PATH).unwrap(),
             b"committed"
+        );
+    }
+
+    #[test]
+    fn a_scope_finds_the_depth_it_entered_at() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        rk.checkpoint().unwrap();
+        let scope = 1;
+        rk.check_depth(scope).unwrap();
+
+        // A callee that opens and closes its own frame leaves the scope where
+        // it found it.
+        rk.checkpoint().unwrap();
+        rk.commit_inner().unwrap();
+        rk.check_depth(scope).unwrap();
+
+        // A callee that leaves its frame open is caught, with both depths.
+        rk.checkpoint().unwrap();
+        assert_eq!(
+            rk.check_depth(scope),
+            Err(UnexpectedDepth {
+                name: ETH_ACCOUNTS_KEYSPACE_NAME,
+                depth: 2,
+                expected: 1,
+            })
+        );
+
+        // A callee that closed too many frames is caught too.
+        rk.revert_inner().unwrap();
+        rk.revert_inner().unwrap();
+        assert_eq!(
+            rk.check_depth(scope),
+            Err(UnexpectedDepth {
+                name: ETH_ACCOUNTS_KEYSPACE_NAME,
+                depth: 0,
+                expected: 1,
+            })
         );
     }
 

@@ -630,57 +630,58 @@ impl TezosXChainConfig {
         Host: KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
-        match transaction {
-            TezosXTransaction::Ethereum(transaction) => {
-                let (origin_runtime, id) = match &transaction.content {
-                    TransactionContent::Ethereum(_)
-                    | TransactionContent::EthereumDelayed(_)
-                    | TransactionContent::Deposit(_)
-                    | TransactionContent::FaDeposit(_) => (1, index), // Ethereum
-                    TransactionContent::TezosDelayed(raw_operation) => {
-                        let operation = TezlinkOperation {
-                            tx_hash: transaction.tx_hash,
-                            content: TezlinkContent::Tezos(raw_operation.clone()),
-                        };
-
-                        return self.apply_tezos_operation(
-                            block_in_progress,
-                            rk,
-                            registry,
-                            outbox_queue,
-                            operation,
-                            block_constants,
-                            sequencer_pool_address,
-                            tracer_input,
-                            false, // da fees are disabled for delayed operations
-                            skip_signature_check,
-                            skip_fees_check,
-                            true, // branch already checked at delayed-inbox entry
-                            http_trace_enabled,
+        let result = match transaction {
+            TezosXTransaction::Ethereum(transaction) => match &transaction.content {
+                TransactionContent::Ethereum(_)
+                | TransactionContent::EthereumDelayed(_)
+                | TransactionContent::Deposit(_)
+                | TransactionContent::FaDeposit(_) => {
+                    // Runtime 1 is the EVM runtime.
+                    let crac_id = tezosx_journal::CracId::new(1, index);
+                    // Cumulative base for the per-block internal-op cap.
+                    let internal_operations_base =
+                        crate::apply::count_internal_operations(
+                            &block_in_progress.cumulative_tezos_operation_receipts.list,
                         );
-                    } // Tezos
-                };
-                let crac_id = tezosx_journal::CracId::new(origin_runtime, id);
-                // Cumulative base for the per-block internal-op cap.
-                let internal_operations_base = crate::apply::count_internal_operations(
-                    &block_in_progress.cumulative_tezos_operation_receipts.list,
-                );
-                crate::apply::apply_transaction(
-                    rk,
-                    registry,
-                    outbox_queue,
-                    &block_constants.evm_runtime_block_constants,
-                    *transaction,
-                    crac_id,
-                    index,
-                    sequencer_pool_address,
-                    tracer_input,
-                    &self.limits,
-                    http_trace_enabled,
-                    internal_operations_base,
-                    &self.debug_features,
-                )
-            }
+                    crate::apply::apply_transaction(
+                        rk,
+                        registry,
+                        outbox_queue,
+                        &block_constants.evm_runtime_block_constants,
+                        *transaction,
+                        crac_id,
+                        index,
+                        sequencer_pool_address,
+                        tracer_input,
+                        &self.limits,
+                        http_trace_enabled,
+                        internal_operations_base,
+                        &self.debug_features,
+                    )
+                }
+                TransactionContent::TezosDelayed(raw_operation) => {
+                    let operation = TezlinkOperation {
+                        tx_hash: transaction.tx_hash,
+                        content: TezlinkContent::Tezos(raw_operation.clone()),
+                    };
+
+                    self.apply_tezos_operation(
+                        block_in_progress,
+                        rk,
+                        registry,
+                        outbox_queue,
+                        operation,
+                        block_constants,
+                        sequencer_pool_address,
+                        tracer_input,
+                        false, // da fees are disabled for delayed operations
+                        skip_signature_check,
+                        skip_fees_check,
+                        true, // branch already checked at delayed-inbox entry
+                        http_trace_enabled,
+                    )
+                }
+            },
             TezosXTransaction::Tezos(operation) => self.apply_tezos_operation(
                 block_in_progress,
                 rk,
@@ -696,7 +697,9 @@ impl TezosXChainConfig {
                 false, // branch validated at inclusion for sequencer-injected ops
                 http_trace_enabled,
             ),
-        }
+        };
+        rk.check_depth(1)?;
+        result
     }
 
     pub fn finalize_and_store<Host, KS>(

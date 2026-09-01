@@ -2058,6 +2058,9 @@ mod tests {
             let outbox_queue =
                 OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap();
 
+            // apply_transaction expects the block's frame to be open.
+            rk.checkpoint().unwrap();
+
             // skip_fees_check keeps the assertion focused on the internal-op
             // cap; fee payment on the delayed path is covered elsewhere.
             let result = chain_config
@@ -2645,6 +2648,9 @@ mod tests {
         let limits = EvmLimits::default();
         let cumulative_gas_in_run = max_gas_per_reboot(&limits) - evm_gas_limit_per_op;
         rk.host_mut().add_execution_gas(cumulative_gas_in_run);
+
+        // apply_transaction expects the block's frame to be open.
+        rk.checkpoint().unwrap();
 
         let result = compute(
             &mut rk,
