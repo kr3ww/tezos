@@ -11614,6 +11614,68 @@ mod tests {
         );
     }
 
+    /// A gateway call answered with a 5xx aborts the block, and the abort
+    /// must close the scope it interrupts: the keyspace frame is reverted,
+    /// not left open under the next operation.
+    #[test]
+    fn an_aborting_gateway_call_reverts_the_scope() {
+        let mut rk = RuntimeKeyspaces::default();
+        let src = bootstrap1();
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .expect("Gateway KT1 address should be valid");
+        init_account(rk.host_mut(), &src.pkh, 100);
+        reveal_account(rk.host_mut(), &src);
+
+        let eth_destination = "0x1234567890123456789012345678901234567890";
+        let arena = Arena::new();
+        let params_micheline = gateway_call_transfer_param(&arena, eth_destination);
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            100,
+            src,
+            50_u64.into(),
+            Contract::Originated(gateway_kt1),
+            Parameters {
+                entrypoint: Entrypoint::try_from("call").unwrap(),
+                value: params_micheline
+                    .encode(&mut Gas::default())
+                    .unwrap()
+                    .unwrap(),
+            },
+        );
+
+        let registry = crate::test_utils::MockRegistry::new("KT1_mock_abort")
+            .with_serve_response(500, b"boom".to_vec());
+        let mut journal = TezosXJournal::new(
+            tezosx_journal::CracId::new(1, 0),
+            TezosXHashes::zero(),
+            tezos_ethereum::block::BlockConstants::dummy(),
+        );
+        let err = validate_and_apply_operation(
+            &mut rk,
+            &registry,
+            &mut journal,
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        )
+        .expect_err("a 5xx from the registry should abort the block");
+
+        assert!(
+            matches!(err, OperationError::BlockAbort(_)),
+            "Expected BlockAbort, got {err:?}"
+        );
+        // The abort closed its frame: nothing is left open on the stack.
+        rk.check_depth(0).unwrap();
+    }
+
     // --- Tezos alias forwarder tests ---
 
     /// Test that sending funds to a Tezos alias KT1 triggers the forwarding
