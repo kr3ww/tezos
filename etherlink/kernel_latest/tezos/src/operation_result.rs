@@ -377,6 +377,30 @@ pub enum OperationError {
     BlockAbort(String),
 }
 
+/// A frame that fails to open or close is a storage failure, not an invalid
+/// operation: it aborts the whole block.
+impl From<tezos_evm_runtime::snapshot::SnapshotError> for OperationError {
+    fn from(err: tezos_evm_runtime::snapshot::SnapshotError) -> Self {
+        Self::BlockAbort(format!("keyspace frame: {err}"))
+    }
+}
+
+/// A failed revert leaves writes in an unknown state that a later operation
+/// would build on: it aborts the whole block.
+impl From<tezos_evm_runtime::runtime_keyspaces::RevertError> for OperationError {
+    fn from(err: tezos_evm_runtime::runtime_keyspaces::RevertError) -> Self {
+        Self::BlockAbort(format!("reverting the scope: {err}"))
+    }
+}
+
+/// A failed promotion leaves storage half-promoted, which nothing repairs: it
+/// aborts the whole block.
+impl From<tezos_evm_runtime::runtime_keyspaces::PromoteError> for OperationError {
+    fn from(err: tezos_evm_runtime::runtime_keyspaces::PromoteError) -> Self {
+        Self::BlockAbort(format!("promoting the scope: {err}"))
+    }
+}
+
 fn elements_to_bson(elts: &[(&[u8], &[u8])]) -> Vec<u8> {
     // As per the BSON specification (https://bsonspec.org/spec.html), the BSON
     // document is made of the concatenation of the following values:

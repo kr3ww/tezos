@@ -2857,12 +2857,6 @@ pub fn get_required_da_fees(
     Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
 }
 
-/// A frame that fails to open or close is a storage failure, not an invalid
-/// operation: it aborts the block.
-fn frame_abort(err: tezos_evm_runtime::snapshot::SnapshotError) -> OperationError {
-    OperationError::BlockAbort(format!("keyspace frame: {err:?}"))
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
@@ -2900,7 +2894,7 @@ where
 
     safe_rk.host_mut().start()?;
     // Open a keyspace frame alongside the `/tmp` copy.
-    safe_rk.checkpoint().map_err(frame_abort)?;
+    safe_rk.checkpoint()?;
 
     log!(Debug, "Verifying that the batch is valid");
 
@@ -2913,16 +2907,14 @@ where
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
-            safe_rk.revert_inner().map_err(frame_abort)?;
-            safe_rk.host_mut().revert()?;
+            safe_rk.revert_both()?;
             return Err(OperationError::Validation(validity_err));
         }
     };
 
     log!(Debug, "Batch is valid!");
 
-    safe_rk.commit_inner().map_err(frame_abort)?;
-    safe_rk.host_mut().promote()?;
+    safe_rk.promote_both()?;
     // Skip trace promotion (and its store_has probe) when the tracer is off:
     // no trace data was written, so there is nothing to move out of /tmp.
     if block_ctx.tracing_enabled {
@@ -2933,7 +2925,7 @@ where
     }
     safe_rk.host_mut().start()?;
     // Open a new frame for the application phase.
-    safe_rk.checkpoint().map_err(frame_abort)?;
+    safe_rk.checkpoint()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -2973,8 +2965,7 @@ where
             Debug,
             "Committing the changes because the batch was successfully applied."
         );
-        safe_rk.commit_inner().map_err(frame_abort)?;
-        safe_rk.host_mut().promote()?;
+        safe_rk.promote_both()?;
         if block_ctx.tracing_enabled {
             safe_rk.host_mut().promote_trace()?;
         }
@@ -2987,8 +2978,7 @@ where
             "Reverting the changes because some operation failed."
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
-        safe_rk.revert_inner().map_err(frame_abort)?;
-        safe_rk.host_mut().revert()?;
+        safe_rk.revert_both()?;
         // Clear the in-memory EVM journal: safe_rk.host_mut().revert() only
         // rolls back Tezos durable storage but cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()

@@ -414,10 +414,7 @@ where
         number,
         error
     );
-    rk.host_mut().revert()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
-    rk.revert_inner()?;
+    rk.revert_both()?;
     drop_blueprint(rk.base_mut(), number)?;
     Ok(())
 }
@@ -521,12 +518,9 @@ where
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(rk.host_mut())?;
     }
-    rk.host_mut().promote()?;
+    rk.promote_both()?;
     rk.host_mut().promote_trace()?;
     rk.host_mut().promote_http_trace()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: promote
-    // both.
-    rk.commit_inner()?;
     drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
     store_current_block_header(rk.base_mut(), &block_header)?;
 

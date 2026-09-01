@@ -185,27 +185,65 @@ pub struct UnexpectedDepth {
     pub expected: usize,
 }
 
-/// A root [`RuntimeKeyspaces::revert_both`] could not revert.
+/// What [`RuntimeKeyspaces::revert_both`] could not revert.
 #[derive(Debug, Error)]
 pub enum RevertError {
-    #[error("cannot revert the /tmp copy: {0:?}")]
+    /// The `/tmp` copy could not be dropped.
+    #[error("cannot revert the `/tmp` copy: {0:?}")]
     TmpCopy(RuntimeError),
+    /// A keyspace frame could not be closed.
     #[error("cannot revert the keyspace frames: {0}")]
     Frames(#[from] SnapshotError),
 }
 
-impl<Host, KS> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS>
+/// What [`RuntimeKeyspaces::promote_both`] could not promote. Each variant says
+/// how far the promotion got.
+#[derive(Debug, Error)]
+pub enum PromoteError {
+    /// The `/tmp` copy could not be moved onto the paths it shadows. The frame
+    /// is untouched.
+    #[error("cannot promote the `/tmp` copy: {0:?}")]
+    TmpCopy(RuntimeError),
+    /// A keyspace frame could not be closed, after the `/tmp` copy was
+    /// promoted.
+    #[error("cannot promote the keyspace frames: {0}")]
+    Frames(#[from] SnapshotError),
+}
+
+impl<Host, KS> RuntimeKeyspaces<SafeStorage<&mut Host>, KS>
 where
     Host: StorageV1,
     KS: SafeKeyspace,
 {
-    /// Revert both roots this scope covers, the `/tmp` copy and the keyspace
-    /// frames. Both are attempted before either is reported.
+    /// Drops both sets of writes: deletes the `/tmp` copy and reverts the one
+    /// frame this scope opened.
+    ///
+    /// Exactly one frame: a nested scope shares the stack with the block around
+    /// it, and closing more would revert the block's own frame. Use
+    /// [`Self::check_depth`] to detect a frame a callee left open.
+    ///
+    /// Both reverts are attempted before either failure is reported.
     pub fn revert_both(&mut self) -> Result<(), RevertError> {
         let tmp_copy = self.host_mut().revert();
         let frames = self.revert_inner();
         tmp_copy.map_err(RevertError::TmpCopy)?;
         frames?;
+        Ok(())
+    }
+
+    /// Keeps both sets of writes: moves the `/tmp` copy onto the paths it
+    /// shadows, then commits the one frame this scope opened.
+    ///
+    /// Exactly one frame, as in [`Self::revert_both`]. The `/tmp` copy goes
+    /// first: when it fails the frame is left open, so the caller can still
+    /// revert the block.
+    ///
+    /// The two moves are separate storage calls. A run interrupted between them
+    /// leaves the paths promoted but the frame open, and nothing repairs that
+    /// state.
+    pub fn promote_both(&mut self) -> Result<(), PromoteError> {
+        self.host_mut().promote().map_err(PromoteError::TmpCopy)?;
+        self.commit_inner()?;
         Ok(())
     }
 }
@@ -422,6 +460,83 @@ mod tests {
                 depth: 0,
                 expected: 1,
             })
+        );
+    }
+
+    /// A key of the `/evm/world_state` root, which the `/tmp` copy shadows
+    /// and no keyspace covers.
+    const WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/probe");
+
+    #[test]
+    fn promote_both_keeps_the_tmp_copy_and_the_frame() {
+        use crate::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+
+        let mut rk = MockRuntimeKeyspaces::default();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PATH, b"before")
+            .unwrap();
+        rk.eth_accounts_mut().set(&PROBE, b"before").unwrap();
+
+        {
+            let mut scope =
+                rk.to_safe_host(vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)]);
+            scope.host_mut().start().unwrap();
+            scope.checkpoint().unwrap();
+
+            scope
+                .host_mut()
+                .store_write_all(&WORLD_STATE_PATH, b"in-block")
+                .unwrap();
+            scope.eth_accounts_mut().set(&PROBE, b"in-block").unwrap();
+
+            scope.promote_both().unwrap();
+            scope.check_depth(0).unwrap();
+        }
+
+        // Both the shadowed path and the keyspace kept the block's writes.
+        assert_eq!(
+            rk.host_mut().store_read_all(&WORLD_STATE_PATH).unwrap(),
+            b"in-block"
+        );
+        assert_eq!(
+            rk.host_mut().store_read_all(&PROBE_PATH).unwrap(),
+            b"in-block"
+        );
+    }
+
+    #[test]
+    fn revert_both_leaves_both_roots_where_they_were() {
+        use crate::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+
+        let mut rk = MockRuntimeKeyspaces::default();
+        rk.host_mut()
+            .store_write_all(&WORLD_STATE_PATH, b"before")
+            .unwrap();
+        rk.eth_accounts_mut().set(&PROBE, b"before").unwrap();
+
+        {
+            let mut scope =
+                rk.to_safe_host(vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)]);
+            scope.host_mut().start().unwrap();
+            scope.checkpoint().unwrap();
+
+            scope
+                .host_mut()
+                .store_write_all(&WORLD_STATE_PATH, b"in-block")
+                .unwrap();
+            scope.eth_accounts_mut().set(&PROBE, b"in-block").unwrap();
+
+            scope.revert_both().unwrap();
+            scope.check_depth(0).unwrap();
+        }
+
+        assert_eq!(
+            rk.host_mut().store_read_all(&WORLD_STATE_PATH).unwrap(),
+            b"before"
+        );
+        assert_eq!(
+            rk.host_mut().store_read_all(&PROBE_PATH).unwrap(),
+            b"before"
         );
     }
 
