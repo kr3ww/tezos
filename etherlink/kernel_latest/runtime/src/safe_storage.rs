@@ -31,6 +31,20 @@ pub struct SafeStorage<Runtime> {
     pub world_states: Vec<OwnedPath>,
 }
 
+mod sealed {
+    pub trait Sealed {}
+
+    impl<Runtime> Sealed for super::SafeStorage<Runtime> {}
+}
+
+/// A host whose writes land in a mirror that a revert discards.
+///
+/// Implemented by [`SafeStorage`] only, and sealed: no other crate can
+/// claim it.
+pub trait TransactionalHost: sealed::Sealed {}
+
+impl<Runtime> TransactionalHost for SafeStorage<Runtime> {}
+
 impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {

@@ -8,6 +8,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use crate::storage::world_state_handler::{KT1_B58_SIZE, NATIVE_TOKEN_TICKETER_PATH};
 
 pub mod block;
+pub mod block_scope;
 pub mod code;
 pub mod fees;
 pub mod sequencer_key_change;
