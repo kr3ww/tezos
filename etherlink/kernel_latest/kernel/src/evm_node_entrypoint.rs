@@ -228,13 +228,6 @@ where
     let Some(mut base) = load_base_or_log(&mut kernel_host) else {
         return;
     };
-    let mut rk = match RuntimeKeyspaces::init(&mut kernel_host) {
-        Ok(rk) => rk,
-        Err(err) => {
-            log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
-            return;
-        }
-    };
     let input = match base.get(&TEZOSX_SIMULATION_INPUT_KEY) {
         Some(bytes) => bytes,
         None => {
@@ -285,7 +278,7 @@ where
         transaction_bytes.len()
     );
 
-    let chain_config = fetch_tezosx_configuration(rk.host_mut(), &base);
+    let chain_config = fetch_tezosx_configuration(&mut kernel_host, &base);
     let blueprint_header = match read_current_blueprint_header(&base) {
         Ok(h) => h,
         Err(err) => {
@@ -315,7 +308,7 @@ where
         };
 
     let block_in_progress = bip_from_blueprint(
-        rk.host(),
+        &kernel_host,
         &chain_config,
         blueprint_header.number,
         H256::zero(),
@@ -327,7 +320,7 @@ where
     );
 
     let block_constants = match chain_config.constants(
-        rk.host_mut(),
+        &mut kernel_host,
         &block_in_progress,
         U256::zero(),
         H160::zero(),
@@ -366,106 +359,138 @@ where
     // `apply_transaction`, which builds and owns its own journal, so it has
     // neither a journal to seed here nor traces to collect — hence the empty
     // trace list it returns below.
-    let (execution_result, traces) = match transaction {
-        chains::TezosXTransaction::Tezos(operation) => {
-            // Seed the journal's origination nonce exactly as
-            // `TezosXChainConfig::apply_tezos_operation` does, so pre-applied
-            // KT1s match the ones application produces: a Michelson operation
-            // uses its real hash, a deposit its blueprint-supplied `tx_hash`.
-            // `apply_tezos_operation` also reads this back as the receipt's
-            // operation hash.
-            let michelson = match &operation.content {
-                chains::TezlinkContent::Tezos(inner) => match inner.hash() {
-                    Ok(hash) => hash,
-                    Err(err) => {
-                        log!(
-                            Error,
-                            "Tezos X simulation: failed to hash operation: {:?}",
-                            err
-                        );
-                        return;
+    let mut safe_host = SafeStorage {
+        host: &mut kernel_host,
+        world_states: chain_config.world_states(blueprint_header.number),
+    };
+    if let Err(err) = safe_host.start() {
+        log!(
+            Error,
+            "Tezos X simulation: cannot snapshot the state: {:?}",
+            err
+        );
+        return;
+    }
+    let simulated = 'simulate: {
+        let mut rk = match RuntimeKeyspaces::init(&mut safe_host) {
+            Ok(rk) => rk,
+            Err(err) => {
+                log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
+                break 'simulate None;
+            }
+        };
+        let (execution_result, traces) = match transaction {
+            chains::TezosXTransaction::Tezos(operation) => {
+                // Seed the journal's origination nonce exactly as
+                // `TezosXChainConfig::apply_tezos_operation` does, so pre-applied
+                // KT1s match the ones application produces: a Michelson operation
+                // uses its real hash, a deposit its blueprint-supplied `tx_hash`.
+                // `apply_tezos_operation` also reads this back as the receipt's
+                // operation hash.
+                let michelson = match &operation.content {
+                    chains::TezlinkContent::Tezos(inner) => match inner.hash() {
+                        Ok(hash) => hash,
+                        Err(err) => {
+                            log!(
+                                Error,
+                                "Tezos X simulation: failed to hash operation: {:?}",
+                                err
+                            );
+                            break 'simulate None;
+                        }
+                    },
+                    chains::TezlinkContent::Deposit(_) => {
+                        OperationHash::from(operation.tx_hash)
                     }
-                },
-                chains::TezlinkContent::Deposit(_) => {
-                    OperationHash::from(operation.tx_hash)
-                }
-            };
-            // Built through `prepare_tezosx_journal` like every applied
-            // journal, so this path cannot drift from block production on the
-            // setup it shares. The live simulation block goes in, not
-            // `BlockConstants::dummy()`, so a CRAC dispatched here observes
-            // `BASEFEE`, `GASLIMIT`, ... as execution would. The HTTP-trace
-            // flag is read on the base host, before any `SafeStorage`
-            // wrapping, exactly as the applied path does. The simulation block
-            // carries no prior operation, hence an internal-operation base of
-            // 0, and no tracer: this entrypoint reports HTTP traces, not EVM
-            // call traces.
-            let mut trace_journal = prepare_tezosx_journal(
-                tezosx_journal::CracId::new(0, 0),
-                &TezosXHashes::from_michelson_operation(michelson),
-                &block_constants.evm_runtime_block_constants,
-                crate::storage::is_http_trace_enabled(&base),
-                &chain_config.debug_features,
-                0,
-                None,
-            );
-            let enable_gas_refund = chain_config
-                .experimental_features
-                .is_michelson_gas_refund_enabled();
-            let execution_result = chains::apply_tezos_operation(
-                chain_config.michelson_chain_id(),
-                &block_in_progress,
-                &mut rk,
-                &registry,
-                &block_constants.michelson_runtime_block_constants,
-                operation,
-                None,
-                skip_signature_check,
-                skip_fees_check,
-                // Simulation / pre-application: do not enforce branch liveness
-                // (lenient, like skip_signature_check; matches L1 run_operation).
-                true,
-                Some(&outbox_queue),
-                Some(&block_constants.evm_runtime_block_constants),
-                &mut trace_journal,
-                enable_gas_refund,
-                // Off the block-production hot path (simulation / pre-application):
-                // conservatively preserve the prior always-promote behavior. The
-                // per-op store_has probe this patch removes is only taken on the
-                // block-production path.
-                true,
-                true,
-                false, // da fees are disabled in simulation
-            )
-            .map(|x| match x {
-                ExecutionResult::Valid(res) => {
-                    ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(res))
-                }
-                ExecutionResult::Invalid => ExecutionResult::Invalid,
-            });
-            (execution_result, trace_journal.into_http_traces())
-        }
-        _ => (
-            chain_config.apply_transaction(
-                &block_in_progress,
-                &mut rk,
-                &registry,
-                &outbox_queue,
-                &block_constants,
-                transaction,
-                0,
-                None,
-                None,
-                skip_signature_check,
-                skip_fees_check,
-                // This is the [tezosx_simulate] entrypoint, not the replay
-                // path: simulation writes its own aggregate traces via
-                // [store_simulation_http_traces], so the per-tx [http_trace*]
-                // capture is not wanted here.
-                false,
+                };
+                // Built through `prepare_tezosx_journal` like every applied
+                // journal, so this path cannot drift from block production on the
+                // setup it shares. The live simulation block goes in, not
+                // `BlockConstants::dummy()`, so a CRAC dispatched here observes
+                // `BASEFEE`, `GASLIMIT`, ... as execution would. The HTTP-trace
+                // flag is read on the base host, before any `SafeStorage`
+                // wrapping, exactly as the applied path does. The simulation block
+                // carries no prior operation, hence an internal-operation base of
+                // 0, and no tracer: this entrypoint reports HTTP traces, not EVM
+                // call traces.
+                let mut trace_journal = prepare_tezosx_journal(
+                    tezosx_journal::CracId::new(0, 0),
+                    &TezosXHashes::from_michelson_operation(michelson),
+                    &block_constants.evm_runtime_block_constants,
+                    crate::storage::is_http_trace_enabled(&base),
+                    &chain_config.debug_features,
+                    0,
+                    None,
+                );
+                let enable_gas_refund = chain_config
+                    .experimental_features
+                    .is_michelson_gas_refund_enabled();
+                let execution_result = chains::apply_tezos_operation(
+                    chain_config.michelson_chain_id(),
+                    &block_in_progress,
+                    &mut rk,
+                    &registry,
+                    &block_constants.michelson_runtime_block_constants,
+                    operation,
+                    None,
+                    skip_signature_check,
+                    skip_fees_check,
+                    // Simulation / pre-application: do not enforce branch liveness
+                    // (lenient, like skip_signature_check; matches L1 run_operation).
+                    true,
+                    Some(&outbox_queue),
+                    Some(&block_constants.evm_runtime_block_constants),
+                    &mut trace_journal,
+                    enable_gas_refund,
+                    // Off the block-production hot path (simulation / pre-application):
+                    // conservatively preserve the prior always-promote behavior. The
+                    // per-op store_has probe this patch removes is only taken on the
+                    // block-production path.
+                    true,
+                    true,
+                    false, // da fees are disabled in simulation
+                )
+                .map(|x| match x {
+                    ExecutionResult::Valid(res) => {
+                        ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(res))
+                    }
+                    ExecutionResult::Invalid => ExecutionResult::Invalid,
+                });
+                (execution_result, trace_journal.into_http_traces())
+            }
+            _ => (
+                chain_config.apply_transaction(
+                    &block_in_progress,
+                    &mut rk,
+                    &registry,
+                    &outbox_queue,
+                    &block_constants,
+                    transaction,
+                    0,
+                    None,
+                    None,
+                    skip_signature_check,
+                    skip_fees_check,
+                    // This is the [tezosx_simulate] entrypoint, not the replay
+                    // path: simulation writes its own aggregate traces via
+                    // [store_simulation_http_traces], so the per-tx [http_trace*]
+                    // capture is not wanted here.
+                    false,
+                ),
+                Vec::new(),
             ),
-            Vec::new(),
-        ),
+        };
+        Some((execution_result, traces))
+    };
+    if let Err(err) = safe_host.revert() {
+        log!(
+            Error,
+            "Tezos X simulation: cannot drop the snapshot: {:?}",
+            err
+        );
+    }
+    let Some((execution_result, traces)) = simulated else {
+        return;
     };
 
     let execution_result = match execution_result {
