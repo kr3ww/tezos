@@ -24,28 +24,45 @@ let build_images : docker_image list =
       {image_ref = "tezos/tezos:" ^ tag; job_name = "tezos-tezos-" ^ tag})
     ["latest"; "octez-evm-node-latest"; "master"]
 
-(* Base and CI images, taken from [Images.Base_images] rather than spelled out
-   here, so that the scanned set cannot drift from the set of images the CI
-   actually runs its jobs in. All of them are built by the [base_images.daily]
-   pipeline and pushed to the protected registry. *)
-let base_image img =
-  let image_ref = Format.asprintf "%a" Tezos_ci.Image.pp img in
-  (* [${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-abcd1234]
-     yields the job name [tezos-debian-trixie-master-abcd1234]. *)
-  let short_name =
-    match String.rindex_opt image_ref '/' with
-    | Some i -> String.sub image_ref (i + 1) (String.length image_ref - i - 1)
-    | None -> image_ref
-  in
-  let job_name =
-    "tezos-" ^ String.map (function ':' -> '-' | c -> c) short_name
-  in
-  {image_ref; job_name}
+(* Base and CI images. The scanned set is derived from
+   [Images.Base_images.all], which records every image declared in that module,
+   i.e. every image the base image pipelines build and push to the protected
+   registry. Nothing is enumerated here, so a new base image -- or a new
+   distribution release -- is scanned as soon as it is declared. *)
+let base_image (entry : Images.Base_images.entry) =
+  {
+    image_ref = Format.asprintf "%a" Tezos_ci.Image.pp entry.image;
+    (* [{name = "debian"; tag = "trixie-master-abcd1234"}] yields the job name
+       [tezos-debian-trixie-master-abcd1234]. *)
+    job_name = Format.asprintf "tezos-%s-%s" entry.name entry.tag;
+  }
+
+(* Base images deliberately left out of the scans, as (name, reason) pairs
+   where the name is the one declared in [Images.Base_images] -- e.g.
+   ["ubuntu-systemd"], which excludes every release of that image.
+
+   Only use this for an image that cannot be scanned, not for one whose findings
+   are inconvenient: an entry here removes the image from the vulnerability
+   report entirely, and stays until someone deletes it. *)
+let excluded_from_scans : (string * string) list = []
 
 let base_images : docker_image list =
-  List.map
-    base_image
-    Images.Base_images.[debian_trixie; ubuntu_22_04; ubuntu_24_04; ubuntu_26_04]
+  let entries = Images.Base_images.all () in
+  (* A name matching no image is a typo, and silently scanning it anyway would
+     hide the mistake -- so fail while generating the pipeline instead. *)
+  List.iter
+    (fun (name, _reason) ->
+      if
+        not
+          (List.exists
+             (fun (entry : Images.Base_images.entry) -> entry.name = name)
+             entries)
+      then failwith ("excluded_from_scans: no base image named " ^ name))
+    excluded_from_scans ;
+  entries
+  |> List.filter (fun (entry : Images.Base_images.entry) ->
+         not (List.mem_assoc entry.name excluded_from_scans))
+  |> List.map base_image
 
 (* Scans the [image] image. A scanning report artifact is produced.
    The source image is pulled, pushed to GCP Artifact Registry at
