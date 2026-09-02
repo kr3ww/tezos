@@ -13,54 +13,41 @@ module Images = Tezos_ci.Images
 module CI = Cacio.Shared
 
 type docker_image = {
-  name : string; (* the name of the image like tezos/tezos *)
-  tag : string; (* the tag like master *)
-  dockerfile : string;
-      (* the docker file associated to this image like build.dockerfile *)
+  image_ref : string; (* the full image reference like tezos/tezos:master *)
   job_name : string;
       (* the unique friendly job name associate to the scanning job *)
 }
 
-let image_ref image = image.name ^ ":" ^ image.tag
-
 let build_images : docker_image list =
   List.map
     (fun tag ->
-      {
-        name = "tezos/tezos";
-        tag;
-        dockerfile = "build.Dockerfile";
-        job_name = "tezos-tezos-" ^ tag;
-      })
+      {image_ref = "tezos/tezos:" ^ tag; job_name = "tezos-tezos-" ^ tag})
     ["latest"; "octez-evm-node-latest"; "master"]
+
+(* Base and CI images, taken from [Images.Base_images] rather than spelled out
+   here, so that the scanned set cannot drift from the set of images the CI
+   actually runs its jobs in. All of them are built by the [base_images.daily]
+   pipeline and pushed to the protected registry. *)
+let base_image img =
+  let image_ref = Format.asprintf "%a" Tezos_ci.Image.pp img in
+  (* [${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-abcd1234]
+     yields the job name [tezos-debian-trixie-master-abcd1234]. *)
+  let short_name =
+    match String.rindex_opt image_ref '/' with
+    | Some i -> String.sub image_ref (i + 1) (String.length image_ref - i - 1)
+    | None -> image_ref
+  in
+  let job_name =
+    "tezos-" ^ String.map (function ':' -> '-' | c -> c) short_name
+  in
+  {image_ref; job_name}
 
 let base_images : docker_image list =
   List.map
-    (fun release ->
-      {
-        name = "${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian";
-        tag =
-          Images.Base_images.(Format.asprintf "%s-%s" release base_images_tag);
-        dockerfile = "images/base-images/Dockerfile.debian";
-        job_name =
-          Images.Base_images.(
-            Format.asprintf "tezos-debian-%s-%s" release base_images_tag);
-      })
-    (Distro.supported_releases Debian)
-  @ List.map
-      (fun release ->
-        {
-          name = "${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu";
-          tag =
-            Images.Base_images.(Format.asprintf "%s-%s" release base_images_tag);
-          dockerfile = "images/base-images/Dockerfile.debian";
-          job_name =
-            Images.Base_images.(
-              Format.asprintf "tezos-ubuntu-%s-%s" release base_images_tag);
-        })
-      (Distro.supported_releases Ubuntu)
+    base_image
+    Images.Base_images.[debian_trixie; ubuntu_22_04; ubuntu_24_04; ubuntu_26_04]
 
-(* Scans [docker_image:docker_tag] image. A scanning report artifact is produced.
+(* Scans the [image] image. A scanning report artifact is produced.
    The source image is pulled, pushed to GCP Artifact Registry at
    [us-central1-docker.pkg.dev/nl-gitlab-runner/image-scanning], and
    scanned via the GCP AR On-Demand Scanning API.
@@ -73,7 +60,7 @@ let base_images : docker_image list =
    [job_container_scanning_merge_reports]). *)
 let job_container_scanning =
   Cacio.parameterize @@ fun image ->
-  let full_image_name = image_ref image in
+  let full_image_name = image.image_ref in
   let report = "gl-container-scanning-report-" ^ image.job_name ^ ".json" in
   CI.job
     ("container_scanning_" ^ image.job_name)
@@ -99,7 +86,7 @@ let job_container_scanning =
    automatically depends on the correct scanning job for the given image. *)
 let job_container_scanning_slack_notification =
   Cacio.parameterize @@ fun image ->
-  let full_image_name = image_ref image in
+  let full_image_name = image.image_ref in
   let report = "gl-container-scanning-report-" ^ image.job_name ^ ".json" in
   CI.job
     ("container_scanning_slack_notification_" ^ image.job_name)
