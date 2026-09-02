@@ -1361,33 +1361,80 @@ module Base_images = struct
      https://gitlab.com/tezos/tezos/-/pipelines/2784125314 (commit d26a8bef). *)
   let base_images_tag = "master-d26a8bef"
 
-  let make_img distro =
-    Image.mk_external
-      ~image_path:(sf "%s/%s-%s" path_prefix distro base_images_tag)
+  (* A base image, kept together with the two parts of its reference so that
+     consumers never have to take the reference apart again. *)
+  type entry = {
+    name : string; (* e.g. [debian-build] *)
+    tag : string; (* e.g. [trixie-master-d26a8bef] *)
+    image : Image.t;
+  }
+
+  (* Every image declared below is recorded here as it is created. Consumers
+     that act on the whole set -- e.g. the CVE scans in [security_scans.ml] --
+     read it through [all] instead of keeping a second copy of the list, so
+     declaring an image below is the only thing needed for it to be picked
+     up. *)
+  let registry : entry list ref = ref []
+
+  let all () = List.rev !registry
+
+  (* Declare the image [<path_prefix>/<name>:<tag>] and record it. [tag] is
+     always derived from [base_images_tag] here, never passed in: this is the
+     only place that tag is spelled, so a per-image tag cannot drift. [release]
+     is [None] for the images that have no distribution release. *)
+  let mk ~name ~release =
+    let tag =
+      match release with
+      | Some release -> sf "%s-%s" release base_images_tag
+      | None -> base_images_tag
+    in
+    let image =
+      Image.mk_external ~image_path:(sf "%s/%s:%s" path_prefix name tag)
+    in
+    registry := {name; tag; image} :: !registry ;
+    image
+
+  let make_img ~name ~release = mk ~name ~release:(Some release)
 
   (* DEB packaging *)
-  let debian_trixie = make_img "debian:trixie"
+  let debian_trixie = make_img ~name:"debian" ~release:"trixie"
 
-  let debian_build_trixie = make_img "debian-build:trixie"
+  let debian_build_trixie = make_img ~name:"debian-build" ~release:"trixie"
 
-  let ubuntu_22_04 = make_img "ubuntu:22.04"
+  let ubuntu_22_04 = make_img ~name:"ubuntu" ~release:"22.04"
 
-  let ubuntu_24_04 = make_img "ubuntu:24.04"
+  let ubuntu_24_04 = make_img ~name:"ubuntu" ~release:"24.04"
 
-  let ubuntu_build_24_04 = make_img "ubuntu-build:24.04"
+  let ubuntu_build_22_04 = make_img ~name:"ubuntu-build" ~release:"22.04"
 
-  let ubuntu_26_04 = make_img "ubuntu:26.04"
+  let ubuntu_build_24_04 = make_img ~name:"ubuntu-build" ~release:"24.04"
 
-  let debian_jsonnet_trixie = make_img "debian-jsonnet:trixie"
+  let ubuntu_build_26_04 = make_img ~name:"ubuntu-build" ~release:"26.04"
 
-  let debian_homebrew_trixie = make_img "debian-homebrew:trixie"
+  let ubuntu_26_04 = make_img ~name:"ubuntu" ~release:"26.04"
+
+  (* The [*-systemd] images are test fixtures: the Debian/Ubuntu package tests
+     run systemd inside them (see [scripts/ci/systemd-packages-test.sh]). *)
+  let debian_systemd_trixie = make_img ~name:"debian-systemd" ~release:"trixie"
+
+  let ubuntu_systemd_22_04 = make_img ~name:"ubuntu-systemd" ~release:"22.04"
+
+  let ubuntu_systemd_24_04 = make_img ~name:"ubuntu-systemd" ~release:"24.04"
+
+  let ubuntu_systemd_26_04 = make_img ~name:"ubuntu-systemd" ~release:"26.04"
+
+  let debian_jsonnet_trixie = make_img ~name:"debian-jsonnet" ~release:"trixie"
+
+  let debian_homebrew_trixie =
+    make_img ~name:"debian-homebrew" ~release:"trixie"
 
   (* [debian-rust-trixie] contains libclang for building rocksdb in CI. *)
-  let debian_rust_trixie = make_img "debian-rust:trixie"
+  let debian_rust_trixie = make_img ~name:"debian-rust" ~release:"trixie"
 
   (* [debian-rust-sdk-bindings-trixie]: all dependencies required to build the
      Rust SDK bindings. Built by [images.debian-rust-sdk-bindings]. *)
-  let debian_rust_sdk_bindings = make_img "debian-rust-sdk-bindings:trixie"
+  let debian_rust_sdk_bindings =
+    make_img ~name:"debian-rust-sdk-bindings" ~release:"trixie"
 
   let docker_version = docker_version
 
@@ -1395,22 +1442,19 @@ module Base_images = struct
 
   let dind_service = sf "docker:%s-dind@%s" docker_version docker_digest
 
-  let alpine_docker_ci = make_img (sf "alpine-docker-ci:%s" docker_version)
+  let alpine_docker_ci =
+    make_img ~name:"alpine-docker-ci" ~release:docker_version
 
   (* [ci-release] is built on top of the internal [debian] base image (so it
      inherits jq, gcloud, datadog, ...). Since !22370. *)
-  let ci_release = make_img "ci-release:trixie"
+  let ci_release = make_img ~name:"ci-release" ~release:"trixie"
 
   (* [alpine-*] CI images, built and pushed by the [images.alpine-ci-all] jobs.
-     Unlike the other base images they have no [<release>] segment (e.g.
-     [debian:bookworm]), so [make_img] -- which appends [-<tag>] to a
-     [<distro>:<release>] name -- would mangle the tag separator. Reference them
-     as [alpine-<component>:<base_images_tag>] instead.
+     Unlike the other base images they have no [<release>] segment, so their tag
+     is [base_images_tag] alone.
      TODO (#8378): give them a release version so they follow the standard
      scheme and can reuse [make_img]. *)
-  let mk_alpine_ci_img name =
-    Image.mk_external
-      ~image_path:(sf "%s/alpine-%s:%s" path_prefix name base_images_tag)
+  let mk_alpine_ci_img name = mk ~name:("alpine-" ^ name) ~release:None
 
   let alpine_runtime = mk_alpine_ci_img "runtime"
 
