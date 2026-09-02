@@ -18,6 +18,7 @@ use revm_etherlink::precompiles::constants::{
 use revm_etherlink::precompiles::send_outbox_message::{
     FastWithdrawalInterface, RouterInterface, Withdrawal,
 };
+use revm_etherlink::storage::block_scope::BlockScope;
 use revm_etherlink::storage::world_state_handler::StorageAccount;
 use revm_etherlink::GasData;
 use revm_etherlink::{
@@ -33,6 +34,7 @@ use tezos_ethereum::tx_common::{
 };
 use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::safe_storage::TransactionalHost;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -44,13 +46,15 @@ use tezos_tezlink::operation_result::{
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
+use tezosx_token::{EvmHolder, Giver, Receiver, Token};
+use tezosx_types::Wei;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
 use crate::chains::{
     michelson_milligas_to_evm_gas, DebugFeatures, EvmLimits, TezlinkBlockConstants,
 };
 use crate::error::Error;
-use crate::fees::{self, tx_execution_gas_limit, FeeUpdates};
+use crate::fees::{tx_execution_gas_limit, FeeUpdates};
 use crate::journal::{self, close_tezosx_journal};
 use crate::transaction::{Transaction, TransactionContent};
 
@@ -615,6 +619,8 @@ fn apply_ethereum_transaction_common<Host>(
     transaction: &EthereumTransactionCommon,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
     is_delayed: bool,
+    // See `TransactionContent::da_fee`.
+    da_fee: U256,
     tracer_input: Option<TracerInput>,
     limits: &EvmLimits,
     crac_id: CracId,
@@ -625,7 +631,7 @@ fn apply_ethereum_transaction_common<Host>(
     debug_features: &DebugFeatures,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, anyhow::Error>
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + TransactionalHost,
 {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -643,43 +649,31 @@ where
         }
     };
 
-    if !is_delayed {
-        // Deduct the DA fee before EVM execution, so that the caller cannot
-        // transfer it out during execution (which would make the post-execution
-        // fee settlement fail and revert the entire block).
-        //
-        // Safety: `is_valid_ethereum_transaction_common` (above) already
-        // verified that `balance >= gas_limit_with_fees * base_fee_per_gas`.
-        // Since `gas_for_fees = ceil(da_fee / minimum_base_fee_per_gas)` and
-        // `base_fee_per_gas >= minimum_base_fee_per_gas`, we have:
-        //   balance >= gas_limit_with_fees * base_fee_per_gas
-        //           >= gas_for_fees * base_fee_per_gas
-        //           >= gas_for_fees * minimum_base_fee_per_gas
-        //           >= da_fee
-        // Nothing modifies the caller's balance between the validation check
-        // and this point, so `sub_balance` cannot fail.
-        let cost = fees::da_fee(
-            block_constants.block_fees.da_fee_per_byte(),
-            &transaction.data,
-            &transaction.access_list,
-            transaction
-                .authorization_list
-                .as_ref()
-                .map_or(0, |al| al.len()),
-        );
-
-        let mut caller_account = StorageAccount::from_address(&h160_to_alloy(&caller))?;
-
-        if let Err(e) =
-            caller_account.sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&cost))
-        {
-            return Err(anyhow::anyhow!(
-                "Failed to charge {caller} additional fees of {}: {}",
-                cost,
-                e
-            ));
-        }
-    }
+    // Move the DA fee into `DaFees` before EVM execution, so that the
+    // caller cannot transfer it out during execution (which would make
+    // the post-execution fee settlement fail and revert the entire
+    // block). A transaction that pays no DA fee has one of zero here,
+    // and Token then touches nothing.
+    //
+    // Safety: `is_valid_ethereum_transaction_common` (above) already
+    // verified that `balance >= gas_limit_with_fees * base_fee_per_gas`.
+    // Since `gas_for_fees = ceil(da_fee / minimum_base_fee_per_gas)` and
+    // `base_fee_per_gas >= minimum_base_fee_per_gas`, we have:
+    //   balance >= gas_limit_with_fees * base_fee_per_gas
+    //           >= gas_for_fees * base_fee_per_gas
+    //           >= gas_for_fees * minimum_base_fee_per_gas
+    //           >= da_fee
+    // Nothing modifies the caller's balance between the validation check
+    // and this point, so the debit cannot fail.
+    Token::transfer_wei(
+        &mut BlockScope::new(rk),
+        Giver::Holder(EvmHolder::Account(caller)),
+        Receiver::Holder(EvmHolder::DaFees),
+        Wei::from_u256(da_fee),
+    )
+    .map_err(|e| {
+        anyhow::anyhow!("Failed to charge {caller} the DA fee of {da_fee}: {e}")
+    })?;
 
     let to = transaction.to;
     let call_data = transaction.data.clone();
@@ -1183,11 +1177,10 @@ pub fn handle_transaction_result<Host>(
     transaction: Transaction,
     index: u32,
     transaction_result: RuntimeTransactionResult,
-    pay_fees: bool,
     sequencer_pool_address: Option<H160>,
 ) -> Result<RuntimeExecutionInfo, anyhow::Error>
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + TransactionalHost,
 {
     match transaction_result {
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
@@ -1216,9 +1209,7 @@ where
             let withdrawals = std::mem::take(&mut execution_outcome.withdrawals);
             push_withdrawals_to_outbox(rk.host_mut(), outbox_queue, withdrawals)?;
 
-            if pay_fees {
-                fee_updates.apply(rk, caller, sequencer_pool_address)?;
-            }
+            fee_updates.apply(rk, sequencer_pool_address)?;
 
             let tx_object = make_object(
                 block_constants.number,
@@ -1285,8 +1276,9 @@ pub fn apply_transaction<Host>(
     debug_features: &DebugFeatures,
 ) -> Result<ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + TransactionalHost,
 {
+    let da_fee = transaction.content.da_fee(&block_constants.block_fees);
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
             rk,
@@ -1295,6 +1287,7 @@ where
             tx,
             transaction.tx_hash,
             false,
+            da_fee,
             tracer_input,
             limits,
             crac_id,
@@ -1309,6 +1302,7 @@ where
             tx,
             transaction.tx_hash,
             true,
+            da_fee,
             tracer_input,
             limits,
             crac_id,
@@ -1360,7 +1354,6 @@ where
                 transaction,
                 index,
                 tx_result,
-                true,
                 sequencer_pool_address,
             )?;
             Ok(ExecutionResult::Valid(execution_result))
@@ -1391,11 +1384,24 @@ pub(crate) mod tests {
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+    use tezos_evm_runtime::safe_storage::SafeStorage;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
+    use tezos_smart_rollup_host::path::OwnedPath;
     use tezos_smart_rollup_keyspace::KeySpace;
     use tezosx_journal::TezosXHashes;
 
     const CHAIN_ID: u32 = 1337;
+
+    /// A started SafeStorage mirror over `host`, copying `world_states`:
+    /// the storage a block runs over, for the handles that move value.
+    pub(crate) fn block_mirror(
+        host: &mut MockKernelHost,
+        world_states: Vec<OwnedPath>,
+    ) -> SafeStorage<&mut MockKernelHost> {
+        let mut safe_host = SafeStorage { host, world_states };
+        safe_host.start().unwrap();
+        safe_host
+    }
 
     fn mock_block_constants() -> BlockConstants {
         let block_fees = BlockFees::new(

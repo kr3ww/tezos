@@ -50,6 +50,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_tezlink::operation::ManagerOperationField;
 use tezosx_types::{michelson_gas_to_mutez, Mutez, Wei};
 
+use tezos_evm_runtime::safe_storage::TransactionalHost;
 use tezos_evm_runtime::{
     extensions::WithGas,
     runtime_keyspaces::{
@@ -625,7 +626,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1 + KeySpaceLoader + WithGas,
+        Host: StorageV1 + KeySpaceLoader + WithGas + TransactionalHost,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {

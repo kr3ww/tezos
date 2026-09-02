@@ -36,7 +36,7 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::safe_storage::{SafeStorage, TransactionalHost, TMP_PATH};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
@@ -125,7 +125,7 @@ pub fn compute<Host>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: StorageV1 + WithGas + KeySpaceLoader,
+    Host: StorageV1 + WithGas + KeySpaceLoader + TransactionalHost,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
@@ -312,7 +312,7 @@ pub fn compute_bip<Host>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas + KeySpaceLoader,
+    Host: StorageV1 + WithGas + KeySpaceLoader + TransactionalHost,
 {
     let constants = chain_config.constants(
         rk.host_mut(),
@@ -711,6 +711,7 @@ where
 mod tests {
     #![allow(clippy::disallowed_methods)]
     use super::*;
+    use crate::apply::tests::block_mirror;
     use crate::apply::TezosExecutionInfo;
     use crate::block_in_progress::BlockInProgress;
     use crate::block_storage::internal_for_tests::{
@@ -2190,7 +2191,9 @@ mod tests {
         // `RuntimeKeyspaces::init` below loads the same keyspace. Drop
         // `tez_accounts` first.
         drop(tez_accounts);
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host =
+            block_mirror(&mut host, chain_config.world_states(U256::zero()));
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let mut block_constants = first_block(&mut rk, &base_ks);
         block_constants.michelson_runtime_block_constants.safe_roots =
             chain_config.world_states(U256::zero());
@@ -2428,7 +2431,9 @@ mod tests {
             // `tez_accounts` first.
             drop(tez_accounts);
             let base_ks = load_base(&mut host).unwrap();
-            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut safe_host =
+                block_mirror(&mut host, chain_config.world_states(U256::zero()));
+            let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
             let mut block_constants = first_block(&mut rk, &base_ks);
             block_constants.michelson_runtime_block_constants.safe_roots =
                 chain_config.world_states(U256::zero());
@@ -2910,7 +2915,8 @@ mod tests {
         // init host
         let mut host = MockKernelHost::default();
         let base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, vec![]);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let registry = RegistryImpl::default();
         let block_constants = first_block(&mut rk, &base);
 
@@ -3010,7 +3016,10 @@ mod tests {
 
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut host, &mut base);
+        let mut safe_host =
+            block_mirror(&mut host, chain_config.world_states(U256::zero()));
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
 
         // Allocate bootstrap2 in Tezlink storage so the SafeStorage
         // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds,
@@ -3019,11 +3028,6 @@ mod tests {
             .expect("Account interface should be correct")
             .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
-
-        let chain_config = {
-            let (host, base) = (rk.host_mut(), &mut base);
-            dummy_tezosx_config_with_tezos_runtime(host, base)
-        };
         let registry = RegistryImpl::default();
         let mut block_constants = first_block(&mut rk, &base);
         block_constants.michelson_runtime_block_constants.safe_roots =
@@ -3854,7 +3858,8 @@ mod tests {
 
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, vec![]);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let registry = RegistryImpl::default();
         let block_constants = first_block(&mut rk, &base);
 
