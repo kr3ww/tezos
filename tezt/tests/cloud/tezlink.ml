@@ -865,19 +865,23 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
    RPC is served by a spawned child that binds a few seconds later, so an
    observer started immediately would get ECONNREFUSED and exit. *)
 let wait_for_sequencer_rpc sequencer_node =
+  (* Probe the exact endpoint the observer queries first, and treat any HTTP
+     success as ready. Do not inspect the body: on a sandbox this endpoint
+     answers [null] (no rollup), which is a ready RPC, not a failure. *)
   let url = Evm_node.endpoint sequencer_node ^ "/evm/smart_rollup_address" in
   let rec aux retries =
     if retries <= 0 then
       Test.fail "The sequencer RPC did not become ready in time"
     else
-      let* res =
-        Lwt.catch
-          (fun () ->
-            Curl.get_raw ~name:"wait_sequencer_rpc" url |> Runnable.run)
-          (fun _ -> return "")
+      let* status =
+        Process.spawn
+          ~name:"wait_sequencer_rpc"
+          "curl"
+          ["-s"; "--fail"; "-o"; "/dev/null"; url]
+        |> Process.wait
       in
-      match JSON.parse_opt ~origin:"smart_rollup_address" res with
-      | Some json when JSON.is_null json |> not -> unit
+      match status with
+      | WEXITED 0 -> unit
       | _ ->
           let* () = Lwt_unix.sleep 1. in
           aux (retries - 1)
