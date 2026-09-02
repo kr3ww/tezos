@@ -112,3 +112,7 @@ ARG BINARIES_DESTINATION_PATH
 COPY ./smart-rollup-installer $BINARIES_DESTINATION_PATH/smart-rollup-installer
 COPY ./evm_kernel.wasm $BINARIES_DESTINATION_PATH/evm_kernel.wasm
 COPY ./octez-evm-node  $BINARIES_DESTINATION_PATH/octez-evm-node
+COPY ./octez-client $BINARIES_DESTINATION_PATH/octez-client
+# The 2048 demo sources (contract + dApp), read by the scenario relative to
+# the orchestrator's working directory (this binaries path).
+COPY ./2048_demo $BINARIES_DESTINATION_PATH/2048_demo

@@ -153,3 +153,11 @@ terraform.rc
 # RISC-V
 /src/riscv/riscv-sandbox
 /src/riscv/riscv-dummy.elf
+
+# Tezlink 2048 cloud demo: keep the dApp and contract sources in the build
+# context, but not the built dependencies (npm installs them on the agent).
+2048_demo/dapp/node_modules
+2048_demo/dapp/dist
+# Re-include octez-client (excluded above as a build artifact): the Tezlink
+# cloud scenario needs it in the image to originate the 2048 contract.
+!octez-client
