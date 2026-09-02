@@ -451,6 +451,21 @@ module Images : sig
     (** The version tag shared by all CI base images. *)
     val base_images_tag : string
 
+    (** A base image, together with the two parts of its reference:
+        [{name = "debian-build"; tag = "trixie-master-d26a8bef"}] describes
+        [<path_prefix>/debian-build:trixie-master-d26a8bef]. Consumers that need
+        a piece of the reference read it from here instead of parsing the
+        rendered image path. *)
+    type entry = {name : string; tag : string; image : Image.t}
+
+    (** All the images declared in this module, in declaration order.
+
+        Every image is registered as it is declared, so this is the complete set
+        of images the base image pipelines build and push to the protected
+        registry. Consumers that act on all of them (e.g. the CVE scans) should
+        derive their list from this rather than enumerating the images again. *)
+    val all : unit -> entry list
+
     val debian_trixie : Image.t
 
     val debian_jsonnet_trixie : Image.t
