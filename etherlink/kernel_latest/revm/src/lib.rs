@@ -21,7 +21,10 @@ use revm::{
         tx::TxEnvBuilder,
         BlockEnv, CfgEnv, ContextSetters, ContextTr, Evm, LocalContext, TxEnv,
     },
-    context_interface::{block::BlobExcessGasAndPrice, journaled_state::JournalTr},
+    context_interface::{
+        block::BlobExcessGasAndPrice,
+        journaled_state::{JournalCheckpoint, JournalTr},
+    },
     handler::{instructions::EthInstructions, EthFrame, Handler},
     inspector::InspectorHandler,
     interpreter::interpreter::EthInterpreter,
@@ -534,6 +537,51 @@ fn install_alias_delegation<
     Ok(())
 }
 
+/// Apply a transaction's injected credit, behind a checkpoint of its
+/// own so that it can be taken back without touching what the caller
+/// had before.
+///
+/// `Ok(None)` when there is nothing to inject: no checkpoint is opened
+/// and [`close_credit_checkpoint`] has nothing to close.
+fn open_credit_checkpoint<Host, R>(
+    journaled_state: &mut Journal<'_, '_, Host, R>,
+    credit: Option<(Address, U256)>,
+) -> Result<Option<JournalCheckpoint>, EvmRunError>
+where
+    Host: StorageV1 + KeySpaceLoader,
+    R: Registry<Journal = tezosx_journal::TezosXJournal>,
+{
+    let Some((address, amount)) = credit.filter(|(_, amount)| *amount > U256::ZERO)
+    else {
+        return Ok(None);
+    };
+    let checkpoint = journaled_state.checkpoint();
+    journaled_state
+        .balance_incr(address, amount)
+        .map_err(EVMError::Database)?;
+    Ok(Some(checkpoint))
+}
+
+/// Close the checkpoint [`open_credit_checkpoint`] opened: keep the
+/// credit when the transaction earned it, take it back otherwise.
+fn close_credit_checkpoint<Host, R>(
+    journaled_state: &mut Journal<'_, '_, Host, R>,
+    checkpoint: Option<JournalCheckpoint>,
+    success: bool,
+) where
+    Host: StorageV1 + KeySpaceLoader,
+    R: Registry<Journal = tezosx_journal::TezosXJournal>,
+{
+    let Some(checkpoint) = checkpoint else {
+        return;
+    };
+    if success {
+        journaled_state.checkpoint_commit();
+    } else {
+        journaled_state.checkpoint_revert(checkpoint);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
 pub fn run_transaction<
@@ -572,6 +620,12 @@ where
         .evm
         .revm_call_depth()
         .unwrap_or(if is_cross_runtime { 1 } else { 0 }) as usize;
+    let injected_credit = match origin {
+        TransactionOrigin::CrossRuntime { credit } => credit,
+        TransactionOrigin::UserInput { .. } | TransactionOrigin::CrossRuntimeStatic => {
+            None
+        }
+    };
     let tx = tx_env(
         rk.eth_accounts_mut(),
         journal,
@@ -609,20 +663,10 @@ where
             alias_delegation,
         )?;
 
-        let credit_checkpoint = match origin {
-            TransactionOrigin::CrossRuntime {
-                credit: Some((addr, amount)),
-            } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
-                evm_context
-                    .ctx
-                    .journaled_state
-                    .balance_incr(addr, amount)
-                    .map_err(EVMError::Database)?;
-                Some(cp)
-            }
-            _ => None,
-        };
+        let credit_checkpoint = open_credit_checkpoint(
+            &mut evm_context.ctx.journaled_state,
+            injected_credit,
+        )?;
 
         // Use `EtherlinkHandler` so our `first_frame_input` override
         // fires; stock `inspect_one_tx` would bypass it.
@@ -638,27 +682,29 @@ where
         let result = match handler.inspect_run(&mut evm_context) {
             Ok(r) => r,
             Err(e) => {
-                if let Some(cp) = credit_checkpoint {
-                    evm_context.ctx.journaled_state.checkpoint_revert(cp);
-                }
+                close_credit_checkpoint(
+                    &mut evm_context.ctx.journaled_state,
+                    credit_checkpoint,
+                    false,
+                );
                 return Err(e.into());
             }
         };
 
         if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
-            if let Some(cp) = credit_checkpoint {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
+            close_credit_checkpoint(
+                &mut evm_context.ctx.journaled_state,
+                credit_checkpoint,
+                false,
+            );
             return Err(EvmKernelError::Runtime(err).into());
         }
 
-        if let Some(cp) = credit_checkpoint {
-            if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
-            } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
-        }
+        close_credit_checkpoint(
+            &mut evm_context.ctx.journaled_state,
+            credit_checkpoint,
+            result.is_success(),
+        );
 
         let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
             evm_context.commit_inner();
@@ -686,20 +732,10 @@ where
             alias_delegation,
         )?;
 
-        let credit_checkpoint = match origin {
-            TransactionOrigin::CrossRuntime {
-                credit: Some((addr, amount)),
-            } if amount > U256::ZERO => {
-                let cp = evm_context.ctx.journaled_state.checkpoint();
-                evm_context
-                    .ctx
-                    .journaled_state
-                    .balance_incr(addr, amount)
-                    .map_err(EVMError::Database)?;
-                Some(cp)
-            }
-            _ => None,
-        };
+        let credit_checkpoint = open_credit_checkpoint(
+            &mut evm_context.ctx.journaled_state,
+            injected_credit,
+        )?;
 
         let is_static_top_frame = matches!(origin, TransactionOrigin::CrossRuntimeStatic);
         let result = match execute_transaction(
@@ -711,27 +747,29 @@ where
         ) {
             Ok(r) => r,
             Err(e) => {
-                if let Some(cp) = credit_checkpoint {
-                    evm_context.ctx.journaled_state.checkpoint_revert(cp);
-                }
+                close_credit_checkpoint(
+                    &mut evm_context.ctx.journaled_state,
+                    credit_checkpoint,
+                    false,
+                );
                 return Err(e.into());
             }
         };
 
         if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
-            if let Some(cp) = credit_checkpoint {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
+            close_credit_checkpoint(
+                &mut evm_context.ctx.journaled_state,
+                credit_checkpoint,
+                false,
+            );
             return Err(EvmKernelError::Runtime(err).into());
         }
 
-        if let Some(cp) = credit_checkpoint {
-            if result.is_success() {
-                evm_context.ctx.journaled_state.checkpoint_commit();
-            } else {
-                evm_context.ctx.journaled_state.checkpoint_revert(cp);
-            }
-        }
+        close_credit_checkpoint(
+            &mut evm_context.ctx.journaled_state,
+            credit_checkpoint,
+            result.is_success(),
+        );
 
         let withdrawals = if matches!(origin, TransactionOrigin::UserInput { .. }) {
             evm_context.commit_inner();
