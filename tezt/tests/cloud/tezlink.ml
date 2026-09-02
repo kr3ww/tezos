@@ -888,12 +888,6 @@ let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
     ~preimages_dir ~(observer_proxy : proxy_info) agent =
   let* () = wait_for_sequencer_rpc sequencer_node in
   let rpc_port = proxy_internal_port observer_proxy in
-  (* Like the sequencer, the observer serves the Michelson RPCs through a
-     spawned Resto process; it needs its own [spawn_rpc] and private RPC
-     ports, otherwise the Resto server collides on the public RPC port
-     ("Address already in use"). *)
-  let private_rpc_port = Agent.next_available_port agent in
-  let spawn_rpc = Agent.next_available_port agent in
   let mode =
     Evm_node.Observer
       {
@@ -905,12 +899,11 @@ let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
     Tezos.Evm_node.Agent.init
       ~initial_kernel
       ~preimages_dir
-      ~private_rpc_port
       ~patch_config:(fun json ->
         cors_patch json
         |> Evm_node.patch_config_with_experimental_feature
+           (* TezosX only supports the Resto RPC server. *)
              ~rpc_server:Resto
-             ~spawn_rpc
              ?preconfirmation_stream_enabled:(Some true)
              ())
       ~name:"tezlink-ic-observer"
