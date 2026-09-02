@@ -836,6 +836,11 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
       ~initial_kernel:output
       ~preimages_dir
       ~private_rpc_port
+        (* Declaring spawn_rpc here (not only in the config patch below) sets
+           it in the node's persistent state, so that [run ~wait] waits for
+           the spawned public RPC to be listening, not only for the main
+           process. An observer started afterwards can then reach it. *)
+      ~spawn_rpc
       ~extra_arguments
       ~patch_config:(fun json ->
         cors_patch json
@@ -864,33 +869,11 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
    sequencer's [is_ready] event fires on the main process while the public
    RPC is served by a spawned child that binds a few seconds later, so an
    observer started immediately would get ECONNREFUSED and exit. *)
-let wait_for_sequencer_rpc sequencer_node =
-  (* Probe the exact endpoint the observer queries first, and treat any HTTP
-     success as ready. Do not inspect the body: on a sandbox this endpoint
-     answers [null] (no rollup), which is a ready RPC, not a failure. *)
-  let url = Evm_node.endpoint sequencer_node ^ "/evm/smart_rollup_address" in
-  let rec aux retries =
-    if retries <= 0 then
-      Test.fail "The sequencer RPC did not become ready in time"
-    else
-      let* status =
-        Process.spawn
-          ~name:"wait_sequencer_rpc"
-          "curl"
-          ["-s"; "--fail"; "-o"; "/dev/null"; url]
-        |> Process.wait
-      in
-      match status with
-      | WEXITED 0 -> unit
-      | _ ->
-          let* () = Lwt_unix.sleep 1. in
-          aux (retries - 1)
-  in
-  aux 60
-
 let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
     ~preimages_dir ~(observer_proxy : proxy_info) agent =
-  let* () = wait_for_sequencer_rpc sequencer_node in
+  (* The sequencer's [init] already waited for its spawned public RPC to be
+     ready (spawn_rpc is declared in its node setup), so it is reachable by
+     the observer here. *)
   let rpc_port = proxy_internal_port observer_proxy in
   let mode =
     Evm_node.Observer

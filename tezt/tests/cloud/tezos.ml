@@ -891,8 +891,8 @@ module Evm_node = struct
     (* Use for compatibility with `tezt-cloud`. *)
     let create ?(group = "Etherlink") ?(copy_binary = true)
         ?(path = Uses.path Constant.octez_evm_node) ?name ?data_dir ~mode
-        ?rpc_port ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port
-        cloud agent =
+        ?rpc_port ?spawn_rpc ?websockets ?initial_kernel ?preimages_dir
+        ?private_rpc_port cloud agent =
       let* path =
         if copy_binary then Agent.copy agent ~source:path
         else
@@ -919,6 +919,7 @@ module Evm_node = struct
           ?runner
           ?data_dir
           ~rpc_port
+          ?spawn_rpc
           ?websockets
           ?initial_kernel
           ?preimages_dir
@@ -927,15 +928,16 @@ module Evm_node = struct
       in
       create ~node_setup ~mode () |> Lwt.return
 
-    let init ?patch_config ?name ~mode ?websockets ?data_dir ?rpc_port ?wait
-        ?extra_arguments ?copy_binary ?initial_kernel ?preimages_dir
-        ?private_rpc_port cloud agent =
+    let init ?patch_config ?name ~mode ?websockets ?data_dir ?rpc_port
+        ?spawn_rpc ?wait ?extra_arguments ?copy_binary ?initial_kernel
+        ?preimages_dir ?private_rpc_port cloud agent =
       let* evm_node =
         create
           ?name
           ?copy_binary
           ~mode
           ?rpc_port
+          ?spawn_rpc
           ?websockets
           ?data_dir
           ?initial_kernel
