@@ -188,16 +188,12 @@ impl FeeUpdates {
     pub fn apply<Host>(
         &self,
         scope: &mut BlockScope<'_, '_, Host>,
-        caller: H160,
         sequencer_pool_address: Option<H160>,
     ) -> Result<(), anyhow::Error>
     where
         Host: StorageV1 + KeySpaceLoader,
     {
-        tezos_evm_logging::log!(
-            tezos_evm_logging::Level::Debug,
-            "Applying {self:?} for {caller}"
-        );
+        tezos_evm_logging::log!(tezos_evm_logging::Level::Debug, "Applying {self:?}");
 
         let evm_world_state = scope.rk_mut().evm_world_state_mut();
         let sequencer = match sequencer_pool_address {
@@ -430,8 +426,7 @@ mod tests {
             address,
             Wei::from_u256(da_fee),
         );
-        let result =
-            fee_updates.apply(&mut BlockScope::in_mirror(&mut rk), address, None);
+        let result = fee_updates.apply(&mut BlockScope::in_mirror(&mut rk), None);
 
         // Assert
         assert!(result.is_ok());
@@ -478,11 +473,8 @@ mod tests {
             address,
             Wei::from_u256(da_fee),
         );
-        let result = fee_updates.apply(
-            &mut BlockScope::in_mirror(&mut rk),
-            address,
-            Some(sequencer_address),
-        );
+        let result = fee_updates
+            .apply(&mut BlockScope::in_mirror(&mut rk), Some(sequencer_address));
 
         // Assert
         assert!(result.is_ok());
@@ -539,7 +531,7 @@ mod tests {
             content.da_fee(&block_fees),
         );
         fee_updates
-            .apply(&mut BlockScope::in_mirror(&mut rk), address, None)
+            .apply(&mut BlockScope::in_mirror(&mut rk), None)
             .unwrap();
 
         // Assert: without a pool the DA fee is burned too, and nothing

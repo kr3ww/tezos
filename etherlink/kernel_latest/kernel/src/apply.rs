@@ -1218,7 +1218,6 @@ pub fn handle_transaction_result<Host>(
     transaction: Transaction,
     index: u32,
     transaction_result: RuntimeTransactionResult,
-    pay_fees: bool,
     sequencer_pool_address: Option<H160>,
 ) -> Result<RuntimeExecutionInfo, anyhow::Error>
 where
@@ -1257,9 +1256,7 @@ where
                 withdrawals,
             )?;
 
-            if pay_fees {
-                fee_updates.apply(scope, caller, sequencer_pool_address)?;
-            }
+            fee_updates.apply(scope, sequencer_pool_address)?;
 
             let tx_object = make_object(
                 block_constants.number,
@@ -1404,7 +1401,6 @@ where
                 transaction,
                 index,
                 tx_result,
-                true,
                 sequencer_pool_address,
             )?;
             Ok(ExecutionResult::Valid(execution_result))
