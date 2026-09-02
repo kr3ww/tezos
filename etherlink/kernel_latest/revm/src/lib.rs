@@ -77,7 +77,25 @@ pub type EvmInspection<'a, 'host, Host, KS, INSP, R> = Evm<
 /// Controls commit behavior and optional balance injection in `run_transaction`.
 pub enum TransactionOrigin {
     /// Original caller: commit EVM journal to durable storage, return withdrawals.
-    UserInput { access_list: AccessList },
+    /// If `prefund` is `Some`, inject a balance credit into the REVM journal
+    /// before executing the transaction.
+    ///
+    /// A non-zero prefund is not free: the checkpoint it lives behind
+    /// stays open for the whole transaction, so it costs one level on
+    /// each of the three stacks that checkpoint spans — `JournalInner`'s
+    /// depth, which is what a nested cross-runtime call is seeded from;
+    /// the Michelson external checkpoints, which are what
+    /// `MichelsonJournal::commit_frame` reads to tell an outermost frame
+    /// from an inner one; and the precompile layered state. Reserved for
+    /// kernel-fed transactions with no cross-runtime leg.
+    ///
+    /// A prefund of zero takes no checkpoint at all, so it costs
+    /// nothing and none of the reverted-transaction semantics the
+    /// checkpoint brings apply to it.
+    UserInput {
+        access_list: AccessList,
+        prefund: Option<(Address, U256)>,
+    },
     /// Cross-runtime call: do NOT commit the journal.
     /// If `credit` is `Some`, inject a balance credit into the REVM journal
     /// before executing the transaction.
@@ -95,6 +113,18 @@ pub enum TransactionOrigin {
     /// this call are unwound (outer-frame state in the same
     /// enclosing transaction is preserved).
     CrossRuntimeStatic,
+}
+
+impl TransactionOrigin {
+    /// A top-level transaction with nothing injected. The rare site that
+    /// prefunds spells the variant out, so that a prefund is visible
+    /// where it happens.
+    pub fn user_input(access_list: AccessList) -> Self {
+        TransactionOrigin::UserInput {
+            access_list,
+            prefund: None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -187,7 +217,7 @@ fn tx_env(
     };
 
     match origin {
-        TransactionOrigin::UserInput { access_list } => {
+        TransactionOrigin::UserInput { access_list, .. } => {
             journal
                 .evm
                 .set_access_list(std::mem::take(access_list))
@@ -667,10 +697,9 @@ where
         .revm_call_depth()
         .unwrap_or(if is_cross_runtime { 1 } else { 0 }) as usize;
     let injected_credit = match origin {
+        TransactionOrigin::UserInput { prefund, .. } => prefund,
         TransactionOrigin::CrossRuntime { credit } => credit,
-        TransactionOrigin::UserInput { .. } | TransactionOrigin::CrossRuntimeStatic => {
-            None
-        }
+        TransactionOrigin::CrossRuntimeStatic => None,
     };
     let tx = tx_env(
         rk.eth_accounts_mut(),
@@ -1429,9 +1458,7 @@ mod test {
             value_sent,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -1514,9 +1541,7 @@ mod test {
             value_sent,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -1595,9 +1620,7 @@ mod test {
             value_sent,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -1702,9 +1725,7 @@ mod test {
             value_sent,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2129,7 +2150,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput { access_list: AccessList::default() },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         match result {
@@ -2224,9 +2245,7 @@ mod test {
             withdrawn_amount,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2323,9 +2342,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap()
         };
@@ -2449,9 +2466,7 @@ mod test {
             U256::MAX,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2502,7 +2517,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput { access_list: AccessList::default() },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         let contract_address = match result_create {
@@ -2533,7 +2548,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput { access_list: AccessList::default() },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         match result_call {
@@ -2581,9 +2596,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         let revert_contract_address = match result_create {
@@ -2666,9 +2679,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2731,9 +2742,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         let revert_contract_address = match result_create {
@@ -2772,9 +2781,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2855,9 +2862,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2915,9 +2920,7 @@ mod test {
             value_sent,
             Some(vec![]),
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         );
 
         assert!(matches!(
@@ -2962,9 +2965,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -2988,9 +2989,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -3054,9 +3053,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         );
         let revert_contract_address = match result_create {
             Ok(ExecutionOutcome {
@@ -3093,9 +3090,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
         assert!(outcome.result.is_success());
@@ -3145,9 +3140,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -3323,9 +3316,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap();
             if !outcome.result.is_success() {
@@ -3360,9 +3351,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap()
         }
@@ -3400,9 +3389,7 @@ mod test {
                 value,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap()
         }
@@ -3428,9 +3415,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             );
 
             match result_create {
@@ -4162,9 +4147,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap();
             match outcome.result {
@@ -4197,9 +4180,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap()
         }
@@ -4435,9 +4416,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap()
         }
@@ -4789,9 +4768,7 @@ mod test {
                 U256::ZERO,
                 None,
                 false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
+                TransactionOrigin::user_input(AccessList::default()),
             )
             .unwrap();
 
@@ -5400,9 +5377,7 @@ mod test {
             value_sent,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .unwrap();
 
@@ -6191,9 +6166,7 @@ mod test {
             value_to_send,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("Transaction should not fail");
 
@@ -6263,9 +6236,7 @@ mod test {
             payment,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(
@@ -6334,9 +6305,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(
@@ -6392,9 +6361,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(
@@ -6448,9 +6415,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(
@@ -6509,9 +6474,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(
@@ -6572,9 +6535,7 @@ mod test {
             U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: AccessList::default(),
-            },
+            TransactionOrigin::user_input(AccessList::default()),
         )
         .expect("transaction should not fail");
         assert!(

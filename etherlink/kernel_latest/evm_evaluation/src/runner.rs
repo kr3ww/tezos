@@ -274,7 +274,7 @@ fn execute_transaction(
         // TODO: add authorization list when Prague tests are enabled.
         None,
         false,
-        TransactionOrigin::UserInput { access_list },
+        TransactionOrigin::user_input(access_list),
     )
 }
 

@@ -721,11 +721,11 @@ where
         limits.maximum_gas_limit,
         transaction.authorization_list.clone(),
         false,
-        TransactionOrigin::UserInput {
-            access_list: revm_etherlink::helpers::legacy::access_list_to_revm(
+        TransactionOrigin::user_input(
+            revm_etherlink::helpers::legacy::access_list_to_revm(
                 transaction.access_list.clone(),
             ),
-        },
+        ),
     );
 
     // Capture HTTP traces before branching on the execution outcome so that
@@ -806,15 +806,9 @@ where
     };
 
     let caller = alloy_to_h160(&FEED_DEPOSIT_ADDR);
-    let mut caller_account = StorageAccount::from_address(&FEED_DEPOSIT_ADDR)?;
     let to = Some(alloy_to_h160(&XTZ_BRIDGE_SOL_ADDR));
     let gas_limit = XTZ_DEPOSIT_EXECUTION_COST;
     let value = deposit.amount;
-    // Prefund the feeder address, refunded on every !is_success() exit
-    // below. `TransactionOrigin::CrossRuntime { credit }` would revert
-    // the credit automatically, but it also skips the journal commit
-    // this top-level transaction needs.
-    caller_account.add_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
     let call_data = handle_xtz_depositCall {
         deposit: SolXTZDeposit::from(deposit),
     }
@@ -835,7 +829,7 @@ where
         tracer_input,
     );
 
-    match revm_run_transaction(
+    let outcome = revm_run_transaction(
         rk,
         registry,
         &mut journal,
@@ -850,34 +844,27 @@ where
         maximum_gas_limit,
         None,
         false,
+        // The feeder address holds nothing of its own: the deposited
+        // value is credited to it inside the transaction's journal, so
+        // it is committed with the transaction and rolled back with it.
+        // A deposit the EVM reverts, or one that fails outright, leaves
+        // no value stranded on the feeder and no receiver credited.
+        //
+        // The prefund's checkpoint costs a level on the journal stacks
+        // for the whole transaction. Affordable here precisely because
+        // the kernel-managed XTZ bridge runs no cross-runtime leg, so
+        // there is no CRAC seeding for the extra depth to skew.
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
+            prefund: Some((FEED_DEPOSIT_ADDR, u256_to_alloy(&value))),
         },
-    ) {
-        Ok(execution_outcome) => {
-            // An EVM-internal revert returns `Ok` with a non-success result,
-            // so we must also refund the prefund here, otherwise the deposit
-            // value is stranded on FEED_DEPOSIT_ADDR while the receiver is
-            // uncredited.
-            if !execution_outcome.result.is_success() {
-                caller_account
-                    .sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
-            }
-            close_tezosx_journal(
-                rk.host_mut(),
-                journal,
-                Some(&execution_outcome.result),
-            )?;
-
-            Ok(execution_outcome)
-        }
-        Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
-            // Something went wrong, we remove the added balance for the xtz deposit.
-            caller_account.sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
-            Err(err)
-        }
-    }
+    );
+    close_tezosx_journal(
+        rk.host_mut(),
+        journal,
+        outcome.as_ref().ok().map(|outcome| &outcome.result),
+    )?;
+    outcome
 }
 
 sol! {
@@ -998,9 +985,7 @@ where
         maximum_gas_limit,
         None,
         false,
-        TransactionOrigin::UserInput {
-            access_list: revm::context::transaction::AccessList::default(),
-        },
+        TransactionOrigin::user_input(revm::context::transaction::AccessList::default()),
     );
 
     match outcome {

@@ -444,9 +444,7 @@ pub fn main() {
                         transaction.value[indexes.value],
                         transaction.authorization_list.clone(),
                         false,
-                        TransactionOrigin::UserInput {
-                            access_list: access_lists,
-                        },
+                        TransactionOrigin::user_input(access_lists),
                     );
 
                     let total_gas_refunded =

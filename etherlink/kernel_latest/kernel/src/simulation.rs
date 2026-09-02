@@ -555,9 +555,9 @@ impl Evaluation {
             None,
             true,
             // TODO: Replace this by the decoded access lists if any.
-            TransactionOrigin::UserInput {
-                access_list: revm::context::transaction::AccessList::default(),
-            },
+            TransactionOrigin::user_input(
+                revm::context::transaction::AccessList::default(),
+            ),
         );
 
         let traces = journal.take_http_traces();
@@ -878,9 +878,9 @@ mod tests {
             revm::primitives::U256::ZERO,
             None,
             false,
-            TransactionOrigin::UserInput {
-                access_list: revm::context::transaction::AccessList::default(),
-            },
+            TransactionOrigin::user_input(
+                revm::context::transaction::AccessList::default(),
+            ),
         );
         assert!(
             outcome.is_ok(),

@@ -711,12 +711,15 @@ mod tests {
     use tezos_smart_rollup_encoding::michelson::MichelsonBytes;
 
     use crate::{
-        apply::{EthereumTransactionResult, ExecutionResult, RuntimeTransactionResult},
+        apply::{
+            pure_xtz_deposit, EthereumTransactionResult, ExecutionResult,
+            RuntimeTransactionResult,
+        },
         bridge::{DepositInfo, DepositReceiver, DEPOSIT_EVENT_TOPIC},
         chains::EvmLimits,
     };
     use revm_etherlink::precompiles::constants::FEED_DEPOSIT_ADDR;
-    use revm_etherlink::storage::world_state_handler::StorageAccount;
+    use revm_etherlink::storage::world_state_handler::{AccountInfo, StorageAccount};
 
     use super::{apply_tezosx_xtz_deposit, BridgeError, Deposit, Mutez};
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
@@ -730,6 +733,41 @@ mod tests {
                 uint256 inboxMsgId
             );
         }
+    }
+
+    fn deposit_block_constants(limits: &EvmLimits) -> BlockConstants {
+        BlockConstants::first_block(
+            U256::zero(),
+            U256::zero(),
+            BlockFees::new(limits.minimum_base_fee_per_gas, U256::zero(), U256::zero()),
+            limits.maximum_gas_limit,
+            H160::zero(),
+            &SpecId::default(),
+        )
+    }
+
+    /// Durable EVM balance of `address`, as the deposit left it.
+    fn evm_balance<Host, KS: tezos_smart_rollup_keyspace::KeySpace>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+        address: &alloy_primitives::Address,
+    ) -> alloy_primitives::U256 {
+        StorageAccount::from_address(address)
+            .unwrap()
+            .info(rk.eth_accounts_mut())
+            .unwrap()
+            .balance
+    }
+
+    /// The account record as the deposit left it, or `None` if the
+    /// deposit left none at all.
+    fn evm_account_record<Host, KS: tezos_smart_rollup_keyspace::KeySpace>(
+        rk: &RuntimeKeyspaces<Host, KS>,
+        address: &alloy_primitives::Address,
+    ) -> Option<AccountInfo> {
+        StorageAccount::from_address(address)
+            .unwrap()
+            .info_without_migration(rk.eth_accounts())
+            .unwrap()
     }
 
     fn dummy_deposit() -> Deposit {
@@ -1000,18 +1038,7 @@ mod tests {
             &mut rk,
             registry,
             &deposit,
-            &BlockConstants::first_block(
-                U256::zero(),
-                U256::zero(),
-                BlockFees::new(
-                    limits.minimum_base_fee_per_gas,
-                    U256::zero(),
-                    U256::zero(),
-                ),
-                limits.maximum_gas_limit,
-                H160::zero(),
-                &SpecId::default(),
-            ),
+            &deposit_block_constants(&limits),
             [0; TRANSACTION_HASH_SIZE],
             None,
             &limits,
@@ -1039,6 +1066,17 @@ mod tests {
         );
         assert_eq!(event.inboxLevel, alloy_primitives::U256::from(3));
         assert_eq!(event.inboxMsgId, alloy_primitives::U256::from(4));
+
+        // The feeder is credited the deposit inside the transaction and
+        // spends all of it: it ends the deposit with nothing.
+        assert_eq!(
+            evm_balance(&mut rk, &FEED_DEPOSIT_ADDR),
+            alloy_primitives::U256::ZERO
+        );
+        assert_eq!(
+            evm_balance(&mut rk, &alloy_primitives::Address::from_slice(&[2u8; 20])),
+            alloy_primitives::U256::from(1)
+        );
     }
 
     #[test]
@@ -1056,18 +1094,7 @@ mod tests {
             &mut rk,
             registry,
             &deposit,
-            &BlockConstants::first_block(
-                U256::zero(),
-                U256::zero(),
-                BlockFees::new(
-                    limits.minimum_base_fee_per_gas,
-                    U256::zero(),
-                    U256::zero(),
-                ),
-                limits.maximum_gas_limit,
-                H160::zero(),
-                &SpecId::default(),
-            ),
+            &deposit_block_constants(&limits),
             [0; TRANSACTION_HASH_SIZE],
             None,
             &limits,
@@ -1089,18 +1116,7 @@ mod tests {
             &mut rk,
             registry,
             &deposit,
-            &BlockConstants::first_block(
-                U256::zero(),
-                U256::zero(),
-                BlockFees::new(
-                    limits.minimum_base_fee_per_gas,
-                    U256::zero(),
-                    U256::zero(),
-                ),
-                limits.maximum_gas_limit,
-                H160::zero(),
-                &SpecId::default(),
-            ),
+            &deposit_block_constants(&limits),
             [0; TRANSACTION_HASH_SIZE],
             None,
             &limits,
@@ -1119,13 +1135,117 @@ mod tests {
         assert!(!outcome.result.is_success());
         assert!(outcome.result.logs().is_empty());
 
-        // Even though the EVM call returned Ok with a non-success result
-        // (balance overflow on the receiver), the prefund must be refunded
-        // on the `Ok`-with-revert arm too, so no value is stranded on
-        // FEED_DEPOSIT_ADDR.
-        let feed_account = StorageAccount::from_address(&FEED_DEPOSIT_ADDR).unwrap();
-        let feed_info = feed_account.info(rk.eth_accounts_mut()).unwrap();
-        assert_eq!(feed_info.balance, alloy_primitives::U256::ZERO);
+        // The EVM call returned Ok with a non-success result (balance
+        // overflow on the receiver): the deposited value must be nowhere,
+        // neither stranded on the feeder nor credited to the receiver,
+        // which keeps what the first deposit gave it.
+        assert_eq!(
+            evm_balance(&mut rk, &FEED_DEPOSIT_ADDR),
+            alloy_primitives::U256::ZERO
+        );
+        assert_eq!(
+            evm_balance(&mut rk, &alloy_primitives::Address::from_slice(&[2u8; 20])),
+            alloy_primitives::U256::MAX
+        );
+        // The reverted deposit is rolled back whole, the feeder's nonce
+        // bump included: the record still reads as the first, successful
+        // deposit left it.
+        assert_eq!(
+            evm_account_record(&rk, &FEED_DEPOSIT_ADDR).unwrap().nonce,
+            1
+        );
+    }
+
+    #[test]
+    fn deposit_revert_leaves_feeder_unclassified() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let registry = &RegistryImpl::default();
+        init_precompile_bytecodes(rk.eth_accounts_mut(), true).unwrap();
+
+        // Fill the receiver so the deposit's transfer overflows and the
+        // bridge call reverts, with no earlier deposit to attribute the
+        // feeder's record to.
+        let receiver = alloy_primitives::Address::from_slice(&[2u8; 20]);
+        let mut receiver_account = StorageAccount::from_address(&receiver).unwrap();
+        receiver_account
+            .set_info_without_code(
+                rk.eth_accounts_mut(),
+                AccountInfo {
+                    balance: alloy_primitives::U256::MAX,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let deposit = dummy_deposit();
+        let limits = EvmLimits::default();
+        let execution_result = apply_tezosx_xtz_deposit(
+            &mut rk,
+            registry,
+            &deposit,
+            &deposit_block_constants(&limits),
+            [0; TRANSACTION_HASH_SIZE],
+            None,
+            &limits,
+        )
+        .unwrap();
+        let ExecutionResult::Valid(RuntimeTransactionResult::Ethereum(
+            EthereumTransactionResult {
+                execution_outcome, ..
+            },
+        )) = execution_result
+        else {
+            panic!("Deposit is invalid")
+        };
+        assert!(!execution_outcome.result.is_success());
+
+        // Read before anything else looks at the feeder: `evm_balance`
+        // goes through `StorageAccount::info`, which materialises the
+        // default record for an absent account, and would make the
+        // record assertion below true by itself.
+        let feeder = evm_account_record(&rk, &FEED_DEPOSIT_ADDR);
+        // The reverted deposit is rolled back whole, so the feeder is
+        // left untouched by `DatabaseCommit`: default record, no nonce
+        // bump and no `Native` classification.
+        assert_eq!(feeder, Some(AccountInfo::default()));
+        assert_eq!(evm_balance(&mut rk, &receiver), alloy_primitives::U256::MAX);
+    }
+
+    #[test]
+    fn deposit_execution_failing_before_the_evm_credits_nobody() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let registry = &RegistryImpl::default();
+        init_precompile_bytecodes(rk.eth_accounts_mut(), true).unwrap();
+
+        let deposit = dummy_deposit();
+        let limits = EvmLimits::default();
+        // A per-transaction gas cap the deposit's own gas limit exceeds
+        // makes the run fail before executing anything, so
+        // `pure_xtz_deposit` returns `Err` rather than a failed result.
+        let outcome = pure_xtz_deposit(
+            &mut rk,
+            registry,
+            &deposit,
+            &deposit_block_constants(&limits),
+            [0; TRANSACTION_HASH_SIZE],
+            0,
+            None,
+        );
+        assert!(outcome.is_err());
+
+        // Both read before anything else looks at these accounts:
+        // `evm_balance` would materialise the default record it is meant
+        // to prove absent.
+        let feeder = evm_account_record(&rk, &FEED_DEPOSIT_ADDR);
+        let receiver =
+            evm_account_record(&rk, &alloy_primitives::Address::from_slice(&[2u8; 20]));
+        // Nothing was committed, but the caller's nonce read materialised
+        // the default record on the way in; the receiver was never
+        // looked at.
+        assert_eq!(feeder, Some(AccountInfo::default()));
+        assert!(receiver.is_none());
     }
 
     #[test]
