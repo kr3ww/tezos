@@ -533,10 +533,18 @@ let try_reattach () =
         Lwt.catch
           (fun () ->
             let* status =
+              (* Reattach only if the orchestrator screen session is actually
+                 alive, not merely if its log file lingers: a killed run leaves
+                 [screenlog.0] behind and a [Dead] session, and attaching to
+                 that instead of redeploying strands the next run. *)
               Process.spawn
                 ?runner:(Agent.runner proxy_agent)
-                "ls"
-                ["screenlog.0"]
+                "sh"
+                [
+                  "-c";
+                  "test -f screenlog.0 && screen -ls 2>/dev/null | grep \
+                   tezt-cloud | grep -vq Dead";
+                ]
               |> Process.wait
             in
             match status with
