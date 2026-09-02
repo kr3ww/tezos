@@ -20,6 +20,7 @@ use revm_etherlink::precompiles::constants::{
 use revm_etherlink::precompiles::send_outbox_message::{
     FastWithdrawalInterface, RouterInterface, Withdrawal,
 };
+use revm_etherlink::storage::block_scope::BlockScope;
 use revm_etherlink::storage::world_state_handler::StorageAccount;
 use revm_etherlink::{
     helpers::legacy::{alloy_to_wei, h160_to_alloy, u256_to_alloy, wei_to_alloy},
@@ -667,7 +668,7 @@ where
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
 fn apply_ethereum_transaction_common<Host>(
-    rk: &mut RuntimeKeyspaces<'_, Host>,
+    scope: &mut BlockScope<'_, '_, Host>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     block_constants: &BlockConstants,
     transaction: &EthereumTransactionCommon,
@@ -689,7 +690,7 @@ where
 {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
-        rk.eth_accounts_mut(),
+        scope.rk_mut().eth_accounts_mut(),
         transaction,
         block_constants,
         effective_gas_price,
@@ -723,7 +724,9 @@ where
         // this debit.
         let mut caller_account = StorageAccount::from_address(&h160_to_alloy(&caller))?;
 
-        if let Err(e) = caller_account.sub_balance(rk.eth_accounts_mut(), da_fee) {
+        if let Err(e) =
+            caller_account.sub_balance(scope.rk_mut().eth_accounts_mut(), da_fee)
+        {
             return Err(anyhow::anyhow!(
                 "Failed to charge {caller} additional fees of {}: {}",
                 da_fee,
@@ -744,7 +747,7 @@ where
         journal::TezosXHashes::from_evm_transaction(B256::from(transaction_hash));
 
     let (execution_outcome, crac_receipts) = journal::with_tezosx_journal(
-        rk,
+        scope.rk_mut(),
         crac_id,
         &operation_hashes,
         block_constants,
@@ -1209,7 +1212,7 @@ where
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
 pub fn handle_transaction_result<Host>(
-    rk: &mut RuntimeKeyspaces<'_, Host>,
+    scope: &mut BlockScope<'_, '_, Host>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_constants: &BlockConstants,
     transaction: Transaction,
@@ -1248,10 +1251,14 @@ where
             log!(Benchmarking, "reason: {:?}", execution_outcome.result);
 
             let withdrawals = std::mem::take(&mut execution_outcome.withdrawals);
-            push_withdrawals_to_outbox(rk.host_mut(), outbox_queue, withdrawals)?;
+            push_withdrawals_to_outbox(
+                scope.rk_mut().host_mut(),
+                outbox_queue,
+                withdrawals,
+            )?;
 
             if pay_fees {
-                fee_updates.apply(rk, caller, sequencer_pool_address)?;
+                fee_updates.apply(scope, caller, sequencer_pool_address)?;
             }
 
             let tx_object = make_object(
@@ -1286,7 +1293,7 @@ where
             consumed_milligas,
         } => {
             push_withdrawals_to_outbox(
-                rk.host_mut(),
+                scope.rk_mut().host_mut(),
                 outbox_queue,
                 etherlink_withdrawals,
             )?;
@@ -1302,7 +1309,7 @@ where
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
 pub fn apply_transaction<Host>(
-    rk: &mut RuntimeKeyspaces<'_, Host>,
+    scope: &mut BlockScope<'_, '_, Host>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_constants: &BlockConstants,
@@ -1324,7 +1331,7 @@ where
     let da_fee = transaction.content.da_fee(&block_constants.block_fees);
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
-            rk,
+            scope,
             registry,
             block_constants,
             tx,
@@ -1339,7 +1346,7 @@ where
             debug_features,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
-            rk,
+            scope,
             registry,
             block_constants,
             tx,
@@ -1356,7 +1363,7 @@ where
         TransactionContent::Deposit(deposit) => {
             log!(Benchmarking, "Transaction type: DEPOSIT");
             apply_tezosx_xtz_deposit(
-                rk,
+                scope.rk_mut(),
                 registry,
                 deposit,
                 block_constants,
@@ -1368,7 +1375,7 @@ where
         TransactionContent::FaDeposit(fa_deposit) => {
             log!(Benchmarking, "Transaction type: FA_DEPOSIT");
             apply_fa_deposit(
-                rk,
+                scope.rk_mut(),
                 registry,
                 fa_deposit,
                 block_constants,
@@ -1391,7 +1398,7 @@ where
     match apply_result {
         ExecutionResult::Valid(tx_result) => {
             let execution_result = handle_transaction_result(
-                rk,
+                scope,
                 outbox_queue,
                 block_constants,
                 transaction,
@@ -1435,13 +1442,43 @@ pub(crate) mod tests {
         },
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+    use tezos_evm_runtime::runtime_keyspaces::{
+        MockRuntimeKeyspaces, COMMON_WORLD_STATE_ROOT_PATH, ETH_ACCOUNTS_ROOT_PATH,
+        EVM_WORLD_STATE_ROOT_PATH, TEZ_ACCOUNTS_ROOT_PATH, TEZ_WORLD_STATE_ROOT_PATH,
+    };
+    use tezos_evm_runtime::safe_storage::SafeStorage;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
+    use tezos_smart_rollup_host::path::OwnedPath;
     use tezos_smart_rollup_keyspace::KeySpace;
     use tezosx_journal::TezosXHashes;
     use tezosx_types::{Wei, ONE_MUTEZ_WEI};
 
     const CHAIN_ID: u32 = 1337;
+
+    /// The roots of the runtime keyspaces, for a mirror holding all of them.
+    pub(crate) fn world_states() -> Vec<OwnedPath> {
+        [
+            EVM_WORLD_STATE_ROOT_PATH,
+            TEZ_WORLD_STATE_ROOT_PATH,
+            TEZ_ACCOUNTS_ROOT_PATH,
+            ETH_ACCOUNTS_ROOT_PATH,
+            COMMON_WORLD_STATE_ROOT_PATH,
+        ]
+        .iter()
+        .map(OwnedPath::from)
+        .collect()
+    }
+
+    /// A started SafeStorage mirror over `host`, copying `world_states`:
+    /// the storage a block runs over, for the handles that move value.
+    pub(crate) fn block_mirror(
+        host: &mut MockKernelHost,
+        world_states: Vec<OwnedPath>,
+    ) -> SafeStorage<&mut MockKernelHost> {
+        let mut safe_host = SafeStorage::new(host, world_states);
+        safe_host.start().unwrap();
+        safe_host
+    }
 
     fn mock_block_constants() -> BlockConstants {
         let block_fees = BlockFees::new(

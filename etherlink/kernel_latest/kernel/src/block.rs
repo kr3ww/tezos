@@ -109,7 +109,7 @@ pub fn can_fit_in_reboot(
 
 #[allow(clippy::too_many_arguments)]
 pub fn compute<Host>(
-    rk: &mut RuntimeKeyspaces<'_, Host>,
+    scope: &mut BlockScope<'_, '_, Host>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     chain_config: &TezosXChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -136,7 +136,7 @@ where
         log!(Benchmarking, "Transaction data size: {}", data_size);
 
         if !chain_config.can_fit_in_reboot(
-            rk.host().executed_gas().into(),
+            scope.rk().host().executed_gas().into(),
             &transaction,
             block_constants,
         )? {
@@ -158,7 +158,7 @@ where
             "apply_transaction",
             chain_config.apply_transaction(
                 block_in_progress,
-                rk,
+                scope,
                 registry,
                 outbox_queue,
                 block_constants,
@@ -182,7 +182,7 @@ where
                     chain_config.michelson_to_evm_gas_multiplier(block_constants);
                 block_in_progress.register_valid_transaction(
                     execution_info,
-                    rk,
+                    scope.rk_mut(),
                     multiplier,
                 )?;
             }
@@ -294,7 +294,7 @@ where
 
 #[allow(clippy::too_many_arguments)]
 pub fn compute_bip<Host>(
-    rk: &mut RuntimeKeyspaces<'_, Host>,
+    scope: &mut BlockScope<'_, '_, Host>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     chain_config: &TezosXChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -310,13 +310,13 @@ where
     Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     let constants = chain_config.constants(
-        rk.evm_world_state_mut(),
+        scope.rk_mut().evm_world_state_mut(),
         &block_in_progress,
         da_fee_per_byte,
         coinbase,
     )?;
     let result = compute(
-        rk,
+        scope,
         registry,
         chain_config,
         outbox_queue,
@@ -330,7 +330,7 @@ where
         BlockInProgressComputationResult::RebootNeeded => {
             log!(Info, "Ask for reboot.");
             storage::store_block_in_progress(
-                rk.common_world_state_mut(),
+                scope.rk_mut().common_world_state_mut(),
                 &block_in_progress,
             )?;
             Ok(BlockComputationResult::RebootNeeded)
@@ -339,13 +339,18 @@ where
             included_delayed_transactions,
         } => {
             crate::gas_price::register_block(
-                rk.common_world_state_mut(),
+                scope.rk_mut().common_world_state_mut(),
                 block_in_progress.cumulative_execution_gas,
                 block_in_progress.timestamp,
                 block_in_progress.queue_length(),
             )?;
             let new_block = chain_config
-                .finalize_and_store(rk, block_in_progress, &constants, chain_header)
+                .finalize_and_store(
+                    scope.rk_mut(),
+                    block_in_progress,
+                    &constants,
+                    chain_header,
+                )
                 .context("Failed to finalize the block in progress")?;
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions,
@@ -608,7 +613,7 @@ where
     let opening = block_opening(&block_in_progress_provenance);
     let closed_block = BlockScope::run(&mut rk, opening, |scope| {
         let computation_result = compute_bip(
-            scope.rk_mut(),
+            scope,
             &registry,
             chain_config,
             &outbox_queue,
@@ -771,6 +776,7 @@ mod tests {
     #![allow(clippy::disallowed_methods)]
     use super::*;
     use crate::apply::tests::make_transfer_with_contract;
+    use crate::apply::tests::{block_mirror, world_states};
     use crate::apply::TezosExecutionInfo;
     use crate::block_in_progress::BlockInProgress;
     use crate::block_storage::internal_for_tests::{
@@ -2842,6 +2848,9 @@ mod tests {
             content: TransactionContent::TezosDelayed(call),
         }));
 
+        drop(rk);
+        let mut safe_host = block_mirror(&mut host, world_states());
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let block_constants = first_block(&mut rk, &base_ks);
         let block_in_progress = BlockInProgress::new(
             block_constants.evm_runtime_block_constants.number,
@@ -2853,7 +2862,7 @@ mod tests {
         let result = chain_config
             .apply_transaction(
                 &block_in_progress,
-                &mut rk,
+                &mut BlockScope::in_mirror(&mut rk),
                 &registry,
                 &outbox_queue,
                 &block_constants,
@@ -3081,7 +3090,8 @@ mod tests {
             }));
 
             let base_ks = load_base(&mut host).unwrap();
-            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut safe_host = block_mirror(&mut host, world_states());
+            let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
             let block_constants = first_block(&mut rk, &base_ks);
 
             // Seed the block's prior internal-op count to `base`: a single
@@ -3111,7 +3121,7 @@ mod tests {
             let result = chain_config
                 .apply_transaction(
                     &block_in_progress,
-                    &mut rk,
+                    &mut BlockScope::in_mirror(&mut rk),
                     &registry,
                     &outbox_queue,
                     &block_constants,
@@ -3216,6 +3226,9 @@ mod tests {
             None,
         ));
 
+        drop(rk);
+        let mut safe_host = block_mirror(&mut host, world_states());
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let block_constants = first_block(&mut rk, &base_ks);
         let mut bip = BlockInProgress::new(
             block_constants.evm_runtime_block_constants.number,
@@ -3230,7 +3243,7 @@ mod tests {
         let result = chain_config
             .apply_transaction(
                 &bip,
-                &mut rk,
+                &mut BlockScope::in_mirror(&mut rk),
                 &RegistryImpl::default(),
                 &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
                 &block_constants,
@@ -3269,7 +3282,8 @@ mod tests {
         let chain_config =
             dummy_tezosx_config_with_tezos_runtime(&mut host, bk.base_mut());
         let base_ks = bk.into_base();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, world_states());
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         set_balance(
             rk.eth_accounts_mut(),
             &dummy_eth_caller(),
@@ -3309,7 +3323,7 @@ mod tests {
         chain_config
             .apply_transaction(
                 &block_in_progress,
-                &mut rk,
+                &mut BlockScope::in_mirror(&mut rk),
                 &RegistryImpl::default(),
                 &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
                 &block_constants,
@@ -3326,6 +3340,7 @@ mod tests {
             )
             .unwrap();
         drop(rk);
+        safe_host.promote().unwrap();
         drop(base_ks);
         assert!(has_value(
             &host,
@@ -3353,7 +3368,8 @@ mod tests {
         let chain_config =
             dummy_tezosx_config_with_tezos_runtime(&mut host, bk.base_mut());
         let base_ks = bk.into_base();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, world_states());
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let bootstrap = bootstrap1();
         set_tezos_account_info(
             rk.tez_accounts_mut(),
@@ -3400,7 +3416,7 @@ mod tests {
         chain_config
             .apply_transaction(
                 &block_in_progress,
-                &mut rk,
+                &mut BlockScope::in_mirror(&mut rk),
                 &RegistryImpl::default(),
                 &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
                 &block_constants,
@@ -3417,6 +3433,7 @@ mod tests {
             )
             .unwrap();
         drop(rk);
+        safe_host.promote().unwrap();
         drop(base_ks);
         assert!(has_value(
             &host,
@@ -4296,7 +4313,8 @@ mod tests {
         // init host
         let mut host = MockKernelHost::default();
         let base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, vec![]);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let registry = RegistryImpl::default();
         let block_constants = first_block(&mut rk, &base);
 
@@ -4334,7 +4352,7 @@ mod tests {
 
         // act
         let result = compute(
-            &mut rk,
+            &mut BlockScope::in_mirror(&mut rk),
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
@@ -4394,7 +4412,9 @@ mod tests {
 
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut host, &mut base);
+        let mut safe_host = block_mirror(&mut host, world_states());
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
 
         // Allocate bootstrap2 in Tezlink storage so the SafeStorage
         // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds,
@@ -4403,11 +4423,6 @@ mod tests {
             .expect("Account interface should be correct")
             .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
-
-        let chain_config = {
-            let (host, base) = (rk.host_mut(), &mut base);
-            dummy_tezosx_config_with_tezos_runtime(host, base)
-        };
         let registry = RegistryImpl::default();
         let block_constants = first_block(&mut rk, &base);
 
@@ -4473,7 +4488,7 @@ mod tests {
         rk.host_mut().add_execution_gas(cumulative_gas_in_run);
 
         let result = compute(
-            &mut rk,
+            &mut BlockScope::in_mirror(&mut rk),
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
@@ -5523,7 +5538,8 @@ mod tests {
 
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut safe_host = block_mirror(&mut host, vec![]);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
         let registry = RegistryImpl::default();
         let block_constants = first_block(&mut rk, &base);
 
@@ -5558,7 +5574,7 @@ mod tests {
         };
 
         let result = compute(
-            &mut rk,
+            &mut BlockScope::in_mirror(&mut rk),
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
