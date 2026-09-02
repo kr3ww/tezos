@@ -1405,9 +1405,23 @@ module Base_images = struct
 
   let ubuntu_24_04 = make_img ~name:"ubuntu" ~release:"24.04"
 
+  let ubuntu_build_22_04 = make_img ~name:"ubuntu-build" ~release:"22.04"
+
   let ubuntu_build_24_04 = make_img ~name:"ubuntu-build" ~release:"24.04"
 
+  let ubuntu_build_26_04 = make_img ~name:"ubuntu-build" ~release:"26.04"
+
   let ubuntu_26_04 = make_img ~name:"ubuntu" ~release:"26.04"
+
+  (* The [*-systemd] images are test fixtures: the Debian/Ubuntu package tests
+     run systemd inside them (see [scripts/ci/systemd-packages-test.sh]). *)
+  let debian_systemd_trixie = make_img ~name:"debian-systemd" ~release:"trixie"
+
+  let ubuntu_systemd_22_04 = make_img ~name:"ubuntu-systemd" ~release:"22.04"
+
+  let ubuntu_systemd_24_04 = make_img ~name:"ubuntu-systemd" ~release:"24.04"
+
+  let ubuntu_systemd_26_04 = make_img ~name:"ubuntu-systemd" ~release:"26.04"
 
   let debian_jsonnet_trixie = make_img ~name:"debian-jsonnet" ~release:"trixie"
 

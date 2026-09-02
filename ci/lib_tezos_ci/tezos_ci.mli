@@ -478,7 +478,21 @@ module Images : sig
 
     val debian_build_trixie : Image.t
 
+    val ubuntu_build_22_04 : Image.t
+
     val ubuntu_build_24_04 : Image.t
+
+    val ubuntu_build_26_04 : Image.t
+
+    (** Test-fixture images running systemd, used by the Debian/Ubuntu package
+        installation and upgrade tests. *)
+    val debian_systemd_trixie : Image.t
+
+    val ubuntu_systemd_22_04 : Image.t
+
+    val ubuntu_systemd_24_04 : Image.t
+
+    val ubuntu_systemd_26_04 : Image.t
 
     val debian_homebrew_trixie : Image.t
 
