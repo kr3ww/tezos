@@ -414,12 +414,22 @@ check-python-linting:
 check-python-typecheck:
 	@$(MAKE) -C docs typecheck
 
+# docs/ lint and typecheck cover only docs/; the CI helper scripts are Python
+# too. This runs inside oc.python_check, which is not allow_failure and gates
+# every merge request touching any .py file, so failure is restricted to real
+# defects: --fail-under=0 disables the score threshold (--fail-on alone does
+# not -- pylint still exits 16 on a convention-only message), and --fail-on=E,W
+# reinstates errors and warnings as failures.
+check-scripts-python-linting:
+	@poetry run pylint --rcfile=.pylintrc --fail-under=0 --fail-on=E,W scripts/ci/*.py
+
 check-ocaml-linting:
 	@./scripts/semgrep/lint-all-ocaml-sources.sh
 
 check-opam-linting:
 	@find . ! -path "./_opam/*" -name "*.opam" -exec opam lint {} +
 
+.PHONY: check-scripts-python-linting
 .PHONY: fmt fmt-ocaml fmt-python
 fmt: fmt-ocaml fmt-python fmt-shell
 
