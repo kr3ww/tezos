@@ -335,7 +335,17 @@ let job_publish =
     ~image:Tezos_ci.Images.Base_images.alpine_test
     ~stage:Publish
     ~description
-    ~needs:[(Artifacts, job_build_all `full build_target)]
+    ~needs:
+      ((Artifacts, job_build_all `full build_target)
+      ::
+      (match kind with
+      | `master -> []
+      | `release ->
+          (* Publish after the release assets: the versions.json deployed
+             with them decides the promotion to the docs/ root and feeds
+             switcher.json. *)
+          [(Job, Tezos_ci_jobs.Release_tag.job_deploy_release_page_assets mode)])
+      )
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~environment:
@@ -401,4 +411,16 @@ let register () =
        documentation website layout or publication scripts before they reach \
        the production website."
     [(Auto, job_publish `master `test)] ;
+  (* Publish the documentation of each release: to its docs/vX.../ tree,
+     and to the docs/ root if it is the latest stable release. Test release
+     pipelines publish to the staging bucket instead. *)
+  List.iter
+    (fun pipeline ->
+      Cacio.register_jobs pipeline [(Auto, job_publish `release `real)])
+    Cacio.[Major_release_tag; Minor_release_tag; Beta_release_tag] ;
+  List.iter
+    (fun pipeline ->
+      Cacio.register_jobs pipeline [(Auto, job_publish `release `test)])
+    Cacio.
+      [Major_release_tag_test; Minor_release_tag_test; Beta_release_tag_test] ;
   ()
