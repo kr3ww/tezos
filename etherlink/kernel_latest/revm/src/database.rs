@@ -166,6 +166,9 @@ where
         }
     }
 
+    // The commit funnel: revm owns the balances it computed, this writes
+    // them out. Every EVM-internal move lands here and nowhere else.
+    #[allow(clippy::disallowed_methods)]
     fn update_account(&mut self, address: Address, account_state: AccountState) {
         let existing_origin = match self.existing_origin(&address) {
             Ok(origin) => origin,

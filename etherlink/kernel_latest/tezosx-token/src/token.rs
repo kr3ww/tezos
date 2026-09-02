@@ -85,6 +85,9 @@ fn update<A>(account: AccountRef, change: Change<A>) -> BalanceUpdate<A> {
 /// The native-token module's entry points.
 pub struct Token;
 
+// The only sanctioned caller of the primitive ledger mutators: this is
+// what the seal on them buys.
+#[allow(clippy::disallowed_methods)]
 impl Token {
     /// Move `amount` wei from `from` to `to`, and report the debit (or
     /// mint) and the credit (or burn) it performed, in that order.

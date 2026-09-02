@@ -118,6 +118,8 @@ fn prepare_filler_source(
     }
 }
 
+// Test harness: writes the balances an Ethereum-spec fixture declares.
+#[allow(clippy::disallowed_methods)]
 fn initialize_accounts(eth_accounts: &mut impl KeySpace, unit: &TestUnit) {
     write_host!("\n[START] Accounts initialisation");
 

@@ -382,6 +382,10 @@ impl Evaluation {
 
     /// Execute the simulation, returning both the result and the HTTP
     /// traces captured during cross-runtime execution.
+    // Funds the simulated caller with fictional balances so it can
+    // afford what it is simulating. The storage they are written to is
+    // discarded when the simulation ends, so they move no value.
+    #[allow(clippy::disallowed_methods)]
     pub fn run<Host, KS>(
         &self,
         rk: &mut RuntimeKeyspaces<'_, Host, KS>,

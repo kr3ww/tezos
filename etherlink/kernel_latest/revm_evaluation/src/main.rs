@@ -202,6 +202,8 @@ fn read_all_fixtures<P: AsRef<Path>>(fixtures_dir: P, report: &mut Report) -> Fi
     fixtures
 }
 
+// Test harness: writes the balances an Ethereum-spec fixture declares.
+#[allow(clippy::disallowed_methods)]
 fn fill_state(eth_accounts: &mut impl KeySpace, state: HashMap<Address, Account>) {
     for (address, info) in state {
         let mut storage_account = StorageAccount::from_address(&address).unwrap();

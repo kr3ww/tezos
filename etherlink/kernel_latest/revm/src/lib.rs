@@ -3,6 +3,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+// Test modules build account records with `set_info` /
+// `set_info_without_code` to seed the balances, nonces and code a case
+// needs. Fixture setup, not a move of value.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 use crate::{journal::Journal, storage::world_state_handler::StorageAccount};
 use database::EtherlinkVMDB;
 pub use error::{EvmDbError, EvmKernelError, EvmRunError};

@@ -9,4 +9,14 @@
 disallowed-methods = [
     # there's a pothole in alloc_extend causing panics, be careful when using it
     { path = "typed_arena::Arena::alloc_extend", reason = "alloc_extend can panic, see Note: alloc_extend" },
+
+    # Native-token mutators. Every kernel-authored move of native tez
+    # goes through `tezosx_token::Token`, which is the only sanctioned
+    # caller of the ledger primitives below.
+    { path = "revm_etherlink::storage::world_state_handler::StorageAccount::set_info", reason = "balance-carrying info write outside Token — use the balance-preserving writer or go through Token::*" },
+    { path = "revm_etherlink::storage::world_state_handler::StorageAccount::set_info_without_code", reason = "balance-carrying info write outside Token — use the balance-preserving writer or go through Token::*" },
+    { path = "tezosx_token::ledger::EvmLedger::credit", reason = "primitive ledger mutator — go through Token::*" },
+    { path = "tezosx_token::ledger::EvmLedger::debit", reason = "primitive ledger mutator — go through Token::*" },
+    { path = "tezosx_token::ledger::EvmLedger::record_mint", reason = "primitive ledger mutator — go through Token::*" },
+    { path = "tezosx_token::ledger::EvmLedger::record_burn", reason = "primitive ledger mutator — go through Token::*" },
 ]
