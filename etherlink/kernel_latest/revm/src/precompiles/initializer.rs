@@ -53,24 +53,21 @@ fn init_precompile_bytecode(
     predeployed: &'static PredeployedContract,
 ) -> Result<(), EvmDbError> {
     let mut created_account = StorageAccount::from_address(addr)?;
-    let mut account_info = created_account.info(eth_accounts)?;
+    let mut update = created_account.info_update(eth_accounts)?;
 
-    if account_info.code_hash == predeployed.code_hash {
+    if update.code_hash() == predeployed.code_hash {
         return Ok(());
     }
 
-    if account_info.code_hash != KECCAK_EMPTY {
-        CodeStorage::delete(eth_accounts, &account_info.code_hash)?;
+    if update.code_hash() != KECCAK_EMPTY {
+        CodeStorage::delete(eth_accounts, &update.code_hash())?;
     }
 
-    let code = Bytecode::new_legacy(Bytes::from_static(predeployed.code));
-    account_info.code_hash = predeployed.code_hash;
-    created_account.set_info(eth_accounts, account_info)?;
-    CodeStorage::add(
-        eth_accounts,
-        code.original_byte_slice(),
-        Some(predeployed.code_hash),
-    )?;
+    update.set_code(
+        Bytecode::new_legacy(Bytes::from_static(predeployed.code)),
+        predeployed.code_hash,
+    );
+    created_account.update_info(eth_accounts, update)?;
 
     Ok(())
 }

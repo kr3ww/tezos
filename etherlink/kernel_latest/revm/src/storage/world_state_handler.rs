@@ -224,8 +224,9 @@ impl Default for AccountInfo {
 impl AccountInfo {
     // Upper bound used for optimizing reads in the durable storage.
     // The fixed fields take 77 bytes and the origin field is bounded
-    // by the longest canonical native address; `set_info` enforces the
-    // bound at write time so a bounded read can never truncate.
+    // by the longest canonical native address; `rlp_bytes_checked`
+    // enforces the bound as it encodes, so a bounded read can never
+    // truncate.
     //
     // The record can only grow: the fixed fields (balance, nonce, code
     // hash) are constant-size and the origin moves from `Unclassified`
@@ -243,6 +244,18 @@ impl AccountInfo {
             code_hash: info.code_hash,
             origin,
             code: info.code,
+        }
+    }
+
+    /// Wrap this record as an [`AccountInfoUpdate`], carrying its
+    /// balance where nothing can reach it.
+    fn into_update(self) -> AccountInfoUpdate {
+        AccountInfoUpdate {
+            balance: self.balance,
+            nonce: self.nonce,
+            code_hash: self.code_hash,
+            origin: self.origin,
+            code: self.code,
         }
     }
 
@@ -267,6 +280,53 @@ impl AccountInfo {
             });
         }
         Ok(bytes)
+    }
+}
+
+/// A pending write of an account's info record that cannot change the
+/// stored balance.
+///
+/// Read through [`StorageAccount::info_update`] or
+/// [`StorageAccount::info_update_or_default_without_migration`], and
+/// written back by [`StorageAccount::update_info`]. The balance is held
+/// privately and exposed by nothing, so a read-modify-write of the
+/// nonce, the code or the classification moves no value by
+/// construction. Nothing outside this module can wrap a record either,
+/// so the balance in an update is always one that was read from
+/// storage.
+pub struct AccountInfoUpdate {
+    /// The balance the update was built from, written back verbatim.
+    balance: U256,
+    pub nonce: u64,
+    pub origin: AccountOrigin,
+    code_hash: B256,
+    code: Option<Bytecode>,
+}
+
+impl AccountInfoUpdate {
+    /// The code hash the record holds, which is what the account's
+    /// bytecode is stored under.
+    pub fn code_hash(&self) -> B256 {
+        self.code_hash
+    }
+
+    /// Replace the account's code. The hash travels with the bytecode
+    /// it belongs to, so neither can be set without the other and
+    /// [`StorageAccount::update_info`] cannot file code under a hash
+    /// that is not its own.
+    pub fn set_code(&mut self, code: Bytecode, code_hash: B256) {
+        self.code = Some(code);
+        self.code_hash = code_hash;
+    }
+
+    fn into_info(self) -> AccountInfo {
+        AccountInfo {
+            balance: self.balance,
+            nonce: self.nonce,
+            code_hash: self.code_hash,
+            origin: self.origin,
+            code: self.code,
+        }
     }
 }
 
@@ -423,6 +483,34 @@ impl StorageAccount {
         }
     }
 
+    /// Read this account's record and open it for a balance-preserving
+    /// update, migrating a legacy split-field record on the way like
+    /// [`Self::info`] does.
+    pub fn info_update(
+        &self,
+        eth_accounts: &mut impl KeySpace,
+    ) -> Result<AccountInfoUpdate, EvmDbError> {
+        Ok(self.info(eth_accounts)?.into_update())
+    }
+
+    /// Same as [`Self::info_update`] without the legacy-format
+    /// migration: no record means a default one, so the update carries a
+    /// zero balance and writing it back creates the record.
+    ///
+    /// A live account still in the split-field layout has no record on
+    /// this path and so reads as absent — its balance is in the legacy
+    /// keys, which only [`Self::info`] migrates. Callers that must not
+    /// zero such an account want [`Self::info_update`].
+    pub fn info_update_or_default_without_migration(
+        &self,
+        eth_accounts: &impl KeySpace,
+    ) -> Result<AccountInfoUpdate, EvmDbError> {
+        Ok(self
+            .info_without_migration(eth_accounts)?
+            .unwrap_or_default()
+            .into_update())
+    }
+
     /// Persist an already-encoded info record at this account's
     /// `/info`.
     ///
@@ -452,17 +540,9 @@ impl StorageAccount {
     pub fn set_info(
         &mut self,
         eth_accounts: &mut impl KeySpace,
-        mut new_infos: AccountInfo,
+        new_infos: AccountInfo,
     ) -> Result<(), EvmDbError> {
-        if let Some(code) = new_infos.code.take() {
-            CodeStorage::add(
-                eth_accounts,
-                code.original_byte_slice(),
-                Some(new_infos.code_hash),
-            )?;
-        }
-        let value = new_infos.rlp_bytes_checked()?;
-        self.write_info_record(eth_accounts, &value)
+        self.write_info(eth_accounts, new_infos)
     }
 
     /// Same as [`Self::set_info`] but ignores the in-memory bytecode
@@ -472,6 +552,36 @@ impl StorageAccount {
         eth_accounts: &mut impl KeySpace,
         new_infos: AccountInfo,
     ) -> Result<(), EvmDbError> {
+        let value = new_infos.rlp_bytes_checked()?;
+        self.write_info_record(eth_accounts, &value)
+    }
+
+    /// Write back an [`AccountInfoUpdate`], persisting the bytecode
+    /// [`AccountInfoUpdate::set_code`] attached to it, if any, under the
+    /// hash that came with it. A record read from storage carries no
+    /// bytecode, only its hash.
+    pub fn update_info(
+        &mut self,
+        eth_accounts: &mut impl KeySpace,
+        update: AccountInfoUpdate,
+    ) -> Result<(), EvmDbError> {
+        self.write_info(eth_accounts, update.into_info())
+    }
+
+    /// Encode `new_infos` at this account's `/info`, moving its
+    /// in-memory bytecode to the code storage first.
+    fn write_info(
+        &mut self,
+        eth_accounts: &mut impl KeySpace,
+        mut new_infos: AccountInfo,
+    ) -> Result<(), EvmDbError> {
+        if let Some(code) = new_infos.code.take() {
+            CodeStorage::add(
+                eth_accounts,
+                code.original_byte_slice(),
+                Some(new_infos.code_hash),
+            )?;
+        }
         let value = new_infos.rlp_bytes_checked()?;
         self.write_info_record(eth_accounts, &value)
     }
@@ -487,7 +597,7 @@ impl StorageAccount {
         info.balance = current
             .checked_add(amount)
             .ok_or(EvmDbError::BalanceOverflow { current, amount })?;
-        self.set_info(eth_accounts, info)
+        self.write_info(eth_accounts, info)
     }
 
     // In the future we might want to optimize reading to not use `info`.
@@ -501,7 +611,7 @@ impl StorageAccount {
         info.balance = current
             .checked_sub(amount)
             .ok_or(EvmDbError::BalanceUnderflow { current, amount })?;
-        self.set_info(eth_accounts, info)
+        self.write_info(eth_accounts, info)
     }
 
     pub fn storage_key(&self, index: &U256) -> Result<Key, KeyError> {
@@ -1055,6 +1165,120 @@ mod test {
         assert_eq!(
             durable(&account.deposit_key(&index).unwrap()),
             format!("{prefix}/deposits_table/1").into_bytes()
+        );
+    }
+
+    #[test]
+    fn update_info_preserves_the_balance() {
+        use tezosx_interfaces::RuntimeId;
+
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
+        let eth_accounts = rk.eth_accounts_mut();
+        let addr = Address::from_slice(&[0x11; 20]);
+        let mut account = StorageAccount::from_address(&addr).unwrap();
+
+        let balance = U256::from(4_242u64);
+        account
+            .set_info_without_code(
+                eth_accounts,
+                AccountInfo {
+                    balance,
+                    nonce: 7,
+                    ..AccountInfo::default()
+                },
+            )
+            .unwrap();
+
+        let mut update = account.info_update(eth_accounts).unwrap();
+        update.nonce = 9;
+        update.set_code(Bytecode::new(), B256::from_slice(&[0x22; 32]));
+        update.origin = AccountOrigin::Alias(AliasInfo {
+            runtime: RuntimeId::Tezos,
+            native_address: "tz1abcdef".to_string(),
+        });
+        account.update_info(eth_accounts, update).unwrap();
+
+        let read_back = account.info(eth_accounts).unwrap();
+        assert_eq!(read_back.balance, balance);
+        assert_eq!(read_back.nonce, 9);
+        assert_eq!(read_back.code_hash, B256::from_slice(&[0x22; 32]));
+        assert_eq!(
+            read_back.origin,
+            AccountOrigin::Alias(AliasInfo {
+                runtime: RuntimeId::Tezos,
+                native_address: "tz1abcdef".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn info_update_or_default_without_migration_stands_in_a_default() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
+        let eth_accounts = rk.eth_accounts_mut();
+        let addr = Address::from_slice(&[0x44; 20]);
+        let mut account = StorageAccount::from_address(&addr).unwrap();
+
+        // No record: the update carries a zero balance, and writing it
+        // back creates the record with one.
+        let update = account
+            .info_update_or_default_without_migration(eth_accounts)
+            .unwrap();
+        account.update_info(eth_accounts, update).unwrap();
+        assert_eq!(account.info(eth_accounts).unwrap().balance, U256::ZERO);
+
+        account
+            .set_info_without_code(
+                eth_accounts,
+                AccountInfo {
+                    balance: U256::from(9u64),
+                    ..AccountInfo::default()
+                },
+            )
+            .unwrap();
+
+        // A record that exists: writing its update back leaves the
+        // stored balance alone.
+        let update = account
+            .info_update_or_default_without_migration(eth_accounts)
+            .unwrap();
+        account.update_info(eth_accounts, update).unwrap();
+        assert_eq!(
+            account.info(eth_accounts).unwrap().balance,
+            U256::from(9u64)
+        );
+    }
+
+    #[test]
+    fn update_info_persists_the_code() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
+        let eth_accounts = rk.eth_accounts_mut();
+        let addr = Address::from_slice(&[0x33; 20]);
+        let mut account = StorageAccount::from_address(&addr).unwrap();
+
+        let balance = U256::from(1_000u64);
+        account
+            .set_info_without_code(
+                eth_accounts,
+                AccountInfo {
+                    balance,
+                    ..AccountInfo::default()
+                },
+            )
+            .unwrap();
+
+        let code = bytecode_from_static(XTZ_BRIDGE_SOL_CONTRACT.code).unwrap();
+        let mut update = account.info_update(eth_accounts).unwrap();
+        update.set_code(code.clone(), XTZ_BRIDGE_SOL_CONTRACT.code_hash);
+        account.update_info(eth_accounts, update).unwrap();
+
+        assert_eq!(account.info(eth_accounts).unwrap().balance, balance);
+        check_account_code_info_fetching(
+            eth_accounts,
+            code,
+            XTZ_BRIDGE_SOL_CONTRACT.code_hash,
         );
     }
 }
