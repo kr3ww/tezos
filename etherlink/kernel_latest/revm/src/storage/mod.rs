@@ -9,6 +9,7 @@ use crate::storage::world_state_handler::{KT1_B58_SIZE, NATIVE_TOKEN_TICKETER_PA
 
 pub mod block;
 pub mod code;
+pub mod fees;
 pub mod sequencer_key_change;
 pub mod version;
 pub mod world_state_handler;

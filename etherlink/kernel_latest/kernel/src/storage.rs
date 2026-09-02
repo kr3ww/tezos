@@ -187,8 +187,6 @@ pub const SEQUENCER_POOL_PATH: RefPath =
 /// the durable path `/base/l1_level`.
 const L1_LEVEL_KEY: Key = Key::from_static(b"/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
-
 /// Key to the last info per level timestamp seen, inside the `/base`
 /// keyspace. Resolves to the durable path `/base/info_per_level/timestamp`.
 const INFO_PER_LEVEL_TIMESTAMP_KEY: Key = Key::from_static(b"/info_per_level/timestamp");
@@ -691,22 +689,6 @@ pub fn store_da_fee(
 
 pub fn read_da_fee(host: &impl StorageV1) -> Result<U256, Error> {
     read_u256_le(host, &EVM_DA_FEE).map_err(Error::from)
-}
-
-pub fn update_burned_fees(
-    host: &mut impl StorageV1,
-    burned_fee: U256,
-) -> Result<(), Error> {
-    let path = &EVM_BURNED_FEES;
-    let current = read_u256_le(host, path).unwrap_or_else(|_| U256::zero());
-    let new = current.saturating_add(burned_fee);
-    write_u256_le(host, path, new).map_err(Error::from)
-}
-
-#[cfg(test)]
-pub fn read_burned_fees(host: &mut impl StorageV1) -> U256 {
-    let path = &EVM_BURNED_FEES;
-    read_u256_le(host, path).unwrap_or_else(|_| U256::zero())
 }
 
 pub fn read_sequencer_pool_address<Host>(host: &Host) -> Option<H160>
@@ -1545,26 +1527,6 @@ mod tests {
                 .store_read_all(&super::LEGACY_STORAGE_VERSION_PATH)
                 .is_err());
         }
-    }
-
-    #[test]
-    fn update_burned_fees() {
-        // Arrange
-        let mut host = MockKernelHost::default();
-
-        let fst = 17.into();
-        let snd = 19.into();
-
-        // Act
-        let result_fst = super::update_burned_fees(&mut host, fst);
-        let result_snd = super::update_burned_fees(&mut host, snd);
-
-        // Assert
-        assert!(result_fst.is_ok());
-        assert!(result_snd.is_ok());
-
-        let burned = super::read_burned_fees(&mut host);
-        assert_eq!(fst + snd, burned);
     }
 
     #[test]

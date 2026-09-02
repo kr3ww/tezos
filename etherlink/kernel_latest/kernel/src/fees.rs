@@ -22,7 +22,10 @@ use crate::transaction::TransactionContent;
 
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::helpers::legacy::{h160_to_alloy, u256_to_alloy};
-use revm_etherlink::{storage::world_state_handler::StorageAccount, EvmKernelError};
+use revm_etherlink::{
+    storage::fees::update_burned_fees, storage::world_state_handler::StorageAccount,
+    EvmKernelError,
+};
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -198,11 +201,11 @@ impl FeeUpdates {
                     .burn_amount
                     .saturating_add(self.compensate_sequencer_amount);
 
-                crate::storage::update_burned_fees(rk.host_mut(), burned_fee)?;
+                update_burned_fees(rk.host_mut(), u256_to_alloy(&burned_fee))?;
                 return Ok(());
             }
             Some(sequencer) => {
-                crate::storage::update_burned_fees(rk.host_mut(), self.burn_amount)?;
+                update_burned_fees(rk.host_mut(), u256_to_alloy(&self.burn_amount))?;
                 sequencer
             }
         };
@@ -335,6 +338,7 @@ mod tests {
     use primitive_types::{H160, U256};
     use revm::context::result::{ExecutionResult, Output, ResultGas};
     use revm_etherlink::helpers::legacy::alloy_to_u256;
+    use revm_etherlink::storage::fees::read_burned_fees;
     use revm_etherlink::ExecutionOutcome;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
@@ -420,7 +424,7 @@ mod tests {
         let new_balance = get_balance(rk.eth_accounts_mut(), address);
         assert_eq!(balance / 2, new_balance);
 
-        let burned = crate::storage::read_burned_fees(rk.host_mut());
+        let burned = alloy_to_u256(&read_burned_fees(rk.host()));
 
         // no sequencer reward address set - so everything is burned
         assert_eq!(burn_amount + compensate_sequencer_amount, burned);
@@ -465,7 +469,7 @@ mod tests {
         let new_balance = get_balance(rk.eth_accounts_mut(), address);
         assert_eq!(balance / 2, new_balance);
 
-        let burned = crate::storage::read_burned_fees(rk.host_mut());
+        let burned = alloy_to_u256(&read_burned_fees(rk.host()));
         assert_eq!(burn_amount, burned);
 
         let sequencer_new_balance = get_balance(rk.eth_accounts_mut(), sequencer_address);
