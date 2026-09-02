@@ -860,8 +860,33 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
 (* Observer with instant confirmations enabled: it executes preconfirmed
    operations speculatively and serves the synchronous injection RPC the 2048
    dApp relies on. *)
+(* Poll the sequencer public RPC until it answers. With [spawn_rpc] the
+   sequencer's [is_ready] event fires on the main process while the public
+   RPC is served by a spawned child that binds a few seconds later, so an
+   observer started immediately would get ECONNREFUSED and exit. *)
+let wait_for_sequencer_rpc sequencer_node =
+  let url = Evm_node.endpoint sequencer_node ^ "/evm/smart_rollup_address" in
+  let rec aux retries =
+    if retries <= 0 then
+      Test.fail "The sequencer RPC did not become ready in time"
+    else
+      let* res =
+        Lwt.catch
+          (fun () ->
+            Curl.get_raw ~name:"wait_sequencer_rpc" url |> Runnable.run)
+          (fun _ -> return "")
+      in
+      match JSON.parse_opt ~origin:"smart_rollup_address" res with
+      | Some json when JSON.is_null json |> not -> unit
+      | _ ->
+          let* () = Lwt_unix.sleep 1. in
+          aux (retries - 1)
+  in
+  aux 60
+
 let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
     ~preimages_dir ~(observer_proxy : proxy_info) agent =
+  let* () = wait_for_sequencer_rpc sequencer_node in
   let rpc_port = proxy_internal_port observer_proxy in
   (* Like the sequencer, the observer serves the Michelson RPCs through a
      spawned Resto process; it needs its own [spawn_rpc] and private RPC
