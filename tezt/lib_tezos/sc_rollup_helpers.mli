@@ -145,7 +145,11 @@ val prepare_installer_kernel_with_multiple_setup_file :
   installer_result Lwt.t
 
 (** [setup_l1 protocol] initializes a protocol with the given parameters, and
-    returns the L1 node and client. *)
+    returns the L1 node and client.
+
+    [canonical_rollup_address] sets [smart_rollup_canonical_rollup_address].
+    Only the [canonical_rollup_signal] outbox messages of this rollup enable
+    protocol features, such as the NDS host functions. *)
 val setup_l1 :
   ?timestamp:Client.timestamp ->
   ?bootstrap_smart_rollups:Protocol.bootstrap_smart_rollup list ->
@@ -160,6 +164,7 @@ val setup_l1 :
   ?dal_incentives:bool ->
   ?dal_rewards_weight:int ->
   ?dal_attested_slots_validity_lag:int ->
+  ?canonical_rollup_address:string ->
   Protocol.t ->
   (Node.t * Client.t) Lwt.t
 

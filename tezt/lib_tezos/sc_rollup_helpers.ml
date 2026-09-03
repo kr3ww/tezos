@@ -334,11 +334,14 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
     ?commitment_period ?challenge_window ?timeout ?whitelist_enable
     ?rpc_external ?(riscv_pvm_enable = false) ?minimal_block_delay
     ?dal_incentives ?dal_rewards_weight ?dal_attested_slots_validity_lag
-    protocol =
+    ?canonical_rollup_address protocol =
   let parameters =
     make_parameter "smart_rollup_commitment_period_in_blocks" commitment_period
     @ make_parameter "smart_rollup_challenge_window_in_blocks" challenge_window
     @ make_parameter "smart_rollup_timeout_period_in_blocks" timeout
+    @ make_string_parameter
+        "smart_rollup_canonical_rollup_address"
+        canonical_rollup_address
     @ make_string_parameter
         "minimal_block_delay"
         (Option.map string_of_int minimal_block_delay)

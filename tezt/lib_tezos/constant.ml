@@ -154,6 +154,15 @@ module WASM = struct
       ~path:"dal_echo_kernel_bandwidth.wasm"
       ()
 
+  (* Test kernel that writes the same keys to the Irmin durable storage and
+     to the NDS. See [src/kernel_nds_dual_write]. *)
+  let nds_dual_write_kernel =
+    Uses.make
+      ~how_to_build:"make -f kernels.mk nds_dual_write_kernel"
+      ~tag:"nds_dual_write_kernel"
+      ~path:"src/lib_scoru_wasm/test/wasm_kernels/nds_dual_write_kernel.wasm"
+      ()
+
   let debug_kernel =
     Uses.make
       ~tag:"debug_kernel"
