@@ -27,7 +27,7 @@
   -open Tezos_base_test_helpers
   -open Tezos_test_helpers
   -open Octez_alcotezt)
- (modules test_dual_state))
+ (modules test_dual_state test_nds_dual_write_kernel))
 
 (executable
  (name main)

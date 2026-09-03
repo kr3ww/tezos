@@ -3278,7 +3278,7 @@ let octez_smart_rollup_wasm_in_memory_dual =
 
 let _octez_smart_rollup_wasm_in_memory_tests =
   tezt
-    ["test_dual_state"]
+    ["test_dual_state"; "test_nds_dual_write_kernel"]
     ~path:"src/lib_smart_rollup_wasm_in_memory/test"
     ~opam:"octez-libs"
     ~deps:
