@@ -87,6 +87,10 @@ pub enum ValidityError {
     InsufficientFee,
     #[error("The public key hash {0} is inconsistent with the public key provided.")]
     InconsistentPublicKey(PublicKeyHash),
+    /// A `fee`, `amount` (Transaction) or `balance` (Origination) quantity
+    /// exceeds the mutez domain (`i64::MAX`).
+    #[error("Amount {0:?} is out of the mutez domain.")]
+    AmountOutOfDomain(Narith),
 }
 
 impl From<gas::OutOfGas> for ValidityError {
@@ -170,8 +174,6 @@ pub enum TransferError {
     MirTypecheckingError(String),
     #[error("Failed to allocate destination")]
     FailedToAllocateDestination,
-    #[error("Failed to compute balance update: {0}")]
-    FailedToComputeBalanceUpdate(String),
     #[error("Failed to apply balance changes")]
     FailedToApplyBalanceChanges,
     #[error("Failed to fetch destination account")]
@@ -239,8 +241,6 @@ pub enum OriginationError {
     FailedToFetchSourceAccount,
     #[error("Failed to fetch originated smart contract")]
     FailedToFetchOriginated,
-    #[error("Failed to compute balance update: {0}")]
-    FailedToComputeBalanceUpdate(String),
     #[error("Failed to applied balance update")]
     FailedToApplyBalanceUpdate,
     #[error(transparent)]
@@ -672,10 +672,6 @@ impl TransferError {
                 ErrorKind::Temporary,
                 "transfer.failed_to_allocate_destination",
             ),
-            TransferError::FailedToComputeBalanceUpdate(_) => fallback(
-                ErrorKind::Temporary,
-                "transfer.failed_to_compute_balance_update",
-            ),
             TransferError::FailedToApplyBalanceChanges => fallback(
                 ErrorKind::Temporary,
                 "transfer.failed_to_apply_balance_changes",
@@ -764,10 +760,6 @@ impl OriginationError {
             OriginationError::FailedToFetchOriginated => fallback(
                 ErrorKind::Temporary,
                 "origination.failed_to_fetch_originated",
-            ),
-            OriginationError::FailedToComputeBalanceUpdate(_) => fallback(
-                ErrorKind::Temporary,
-                "origination.failed_to_compute_balance_update",
             ),
             OriginationError::FailedToApplyBalanceUpdate => fallback(
                 ErrorKind::Temporary,

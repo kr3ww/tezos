@@ -101,8 +101,7 @@ impl From<TransferError> for CracError {
             | TransferError::FailedToFetchDestinationBalance
             | TransferError::FailedToFetchSenderBalance
             | TransferError::FailedToUpdateContractStorage
-            | TransferError::FailedToUpdateDestinationBalance
-            | TransferError::FailedToComputeBalanceUpdate(_) => {
+            | TransferError::FailedToUpdateDestinationBalance => {
                 CracError::BlockAbort(format!("internal error during transfer: {e}"))
             }
             // Peer-runtime brokenness surfaced via MIR `VIEW
@@ -5222,7 +5221,6 @@ pub(crate) mod tests {
             TransferError::FailedToFetchSenderBalance,
             TransferError::FailedToUpdateContractStorage,
             TransferError::FailedToUpdateDestinationBalance,
-            TransferError::FailedToComputeBalanceUpdate(String::new()),
         ];
         for variant in infra {
             let label = format!("{variant:?}");
