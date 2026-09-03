@@ -53,11 +53,11 @@ val lookup_opt :
     the interpreter raises a crash error (unreachable in normal
     operation since NDS functions require Dual storage).
 
-    [nds_host_functions_enabled] gates the runtime behaviour of NDS
-    host functions: when [false], every [nds_*] call becomes a no-op
-    returning [I32 0l] with the same tick cost as a successful real
-    call — no NDS state is read or mutated. Pre-V6 versions are
-    unaffected by this flag. *)
+    [nds_host_functions_enabled] selects the runtime behaviour of NDS
+    host functions. When [false], every [nds_*] call is a no-op that
+    returns the [Nds_not_enabled] error code ([-16]). It costs the same
+    ticks as a successful call. It does not read or change the NDS state.
+    The flag has no effect before V6. *)
 val registry :
   version:Wasm_pvm_state.version ->
   nds_host_functions_enabled:bool ->

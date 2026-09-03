@@ -2142,8 +2142,8 @@ let lookup_opt ~version name =
   (* NDS host functions are gated purely on the version (V6+). The
      [Nds_host_functions] feature flag is enforced at runtime by
      {!registry} — when the flag is off, each [nds_*] call returns
-     a no-op success code. Importing NDS on a flag-off node thus
-     never produces a link error. *)
+     the [Nds_not_enabled] error code. Thus a kernel that imports NDS
+     host functions links even when the flag is off. *)
   let nds_host_function ty name = at_least V6 ty name in
   match name with
   | "read_input" ->
