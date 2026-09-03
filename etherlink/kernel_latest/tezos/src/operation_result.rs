@@ -49,8 +49,8 @@ pub enum ValidityError {
     CounterInTheFuture(CounterError),
     #[error("The manager key for {0} has not been revealed yet.")]
     UnrevealedManagerKey(PublicKeyHash),
-    #[error("Cannot pay {0:?} in fees.")]
-    CantPayFees(Narith),
+    #[error("Cannot pay {0} in fees.")]
+    CantPayFees(Mutez),
     #[error("Empty implicit contract.")]
     EmptyImplicitContract,
     #[error("Storage limit is too high.")]
@@ -59,8 +59,6 @@ pub enum ValidityError {
     InvalidSignature,
     #[error("Failed to fetch account")]
     FailedToFetchAccount,
-    #[error("Failed to compute fee balance update")]
-    FailedToComputeFeeBalanceUpdate,
     #[error("Failed to fetch counter")]
     FailedToFetchCounter,
     #[error("Failed to fetch manager key")]
