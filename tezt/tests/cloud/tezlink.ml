@@ -281,6 +281,11 @@ let run agent ?name cmd args = spawn_run agent ?name cmd args |> Process.check
 let run_cmd agent cmd = run agent "sh" ["-c"; cmd]
 
 let git_clone agent ?branch repo_url directory =
+  (* Remove a leftover clone from a previous run first: the container
+     filesystem persists across runs (and across [clean_up_vms], which only
+     restarts the container), so [git clone] would otherwise fail with
+     "destination path already exists". *)
+  let* () = run agent "rm" ["-rf"; directory] in
   run
     agent
     "git"
@@ -966,8 +971,12 @@ module Game_2048_process = struct
       ()
       [
         "-c";
+        (* Serve the built dApp with [serve] rather than [vite preview]: the
+           latter rejects requests whose Host is not in its allowedHosts
+           allowlist, which the reverse-proxy domain is not. [serve] has no
+           such restriction. *)
         sf
-          "cd %s && node_modules/.bin/vite preview --host 0.0.0.0 --port %d"
+          "cd %s && node_modules/.bin/serve -s dist -l tcp://0.0.0.0:%d -n"
           path
           port;
       ]
@@ -1009,7 +1018,12 @@ let init_game_2048 ~agent ~(game_proxy : proxy_info)
          game_dir)
   in
   let* () =
-    run_cmd agent (sf "cd %s && npm install && npm run build" game_dir)
+    run_cmd
+      agent
+      (sf
+         "cd %s && npm install && npm run build && npm install --no-save \
+          serve@14"
+         game_dir)
   in
   let* () =
     create_config_file
