@@ -273,17 +273,24 @@ module Dual_context :
         nds = Dual_state.Inactive;
       }
 
+    (* Rocksdb can lack the registry of the live handle. *)
     let find (ctxt : _ t) =
       let open Lwt.Syntax in
-      let ({irmin = context_tree; _} : Dual_state.state) =
+      let ({irmin = context_tree; nds} : Dual_state.state) =
         Dual_state.read ctxt.state
       in
       let* pvm_tree = Irmin_context.Tree.find_tree context_tree pvm_state_key in
       match pvm_tree with
       | None -> Lwt.return_none
-      | Some pvm_tree ->
-          let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
-          Some {Dual_state.irmin = pvm_tree; nds}
+      | Some pvm_tree -> (
+          match nds with
+          | Dual_state.Active _ ->
+              (* [from_imm] copies the handle for an independent state. *)
+              Lwt.return_some
+                (Dual_state.from_imm {Dual_state.irmin = pvm_tree; nds})
+          | Dual_state.Inactive ->
+              let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
+              Some {Dual_state.irmin = pvm_tree; nds})
 
     let lookup (state : value) path =
       let ({irmin = pvm_tree; _} : Dual_state.state) = Dual_state.read state in
