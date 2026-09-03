@@ -1010,11 +1010,8 @@ where
                 destination_address,
                 amount,
             }) => {
-                let amount = Narith(amount.try_into().map_err(
-                    |err: num_bigint::TryFromBigIntError<()>| {
-                        TransferError::MirAmountToNarithError(err.to_string())
-                    },
-                )?);
+                let amount_mutez = Mutez::try_from(amount)
+                    .map_err(|e| TransferError::MirAmountToNarithError(e.to_string()))?;
                 let dest_contract = contract_from_address(destination_address.hash)?;
                 // Unparsed through the borrowed walk, which reads through the
                 // `Rc` and clones only leaf payloads, charging before it
@@ -1037,7 +1034,7 @@ where
                     TransferError::MichelineSerializationError(e.to_string())
                 })?;
                 let content = TransferContent {
-                    amount,
+                    amount: amount_mutez.to_narith(),
                     destination: dest_contract,
                     parameters: Parameters {
                         entrypoint: destination_address.entrypoint,
@@ -1062,30 +1059,20 @@ where
                         // `transfer_step`, not `transfer`: the callee's own
                         // internal operations come back to the driver as a
                         // new frame instead of recursing through here.
-                        let step = Mutez::try_from(&content.amount)
-                            .map_err(|e| {
-                                CracError::Operation(
-                                    TransferError::FailedToComputeBalanceUpdate(
-                                        e.to_string(),
-                                    ),
-                                )
-                            })
-                            .and_then(|amount_mutez| {
-                                transfer_step(
-                                    tc_ctx,
-                                    operation_ctx,
-                                    registry,
-                                    journal,
-                                    &frame.sender,
-                                    amount_mutez,
-                                    &content.destination,
-                                    &content.parameters.entrypoint,
-                                    value,
-                                    parser,
-                                    false,
-                                    allow_forged_lazy_storage_id,
-                                )
-                            });
+                        let step = transfer_step(
+                            tc_ctx,
+                            operation_ctx,
+                            registry,
+                            journal,
+                            &frame.sender,
+                            amount_mutez,
+                            &content.destination,
+                            &content.parameters.entrypoint,
+                            value,
+                            parser,
+                            false,
+                            allow_forged_lazy_storage_id,
+                        );
                         match step {
                             Ok(TransferStep {
                                 success,
@@ -1153,7 +1140,8 @@ where
                 micheline_code,
                 address,
             }) => {
-                let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
+                let amount_mutez = Mutez::try_from(amount)
+                    .map_err(|e| TransferError::MirAmountToNarithError(e.to_string()))?;
                 let encode_err = |e: tezos_data_encoding::enc::BinError| {
                     ApplyOperationError::Origination(
                         OriginationError::MichelineSerializationError(e.to_string()),
@@ -1181,28 +1169,20 @@ where
                         ApplyOperationError::InternalOperationReplay.into(),
                     ),
                     Disposition::Apply => {
-                        let receipt = Mutez::try_from(&amount)
-                            .map_err(|e| {
-                                OriginationError::FailedToComputeBalanceUpdate(
-                                    e.to_string(),
-                                )
-                            })
-                            .and_then(|amount_mutez| {
-                                originate_contract(
-                                    tc_ctx,
-                                    address,
-                                    &frame.sender,
-                                    amount_mutez,
-                                    Some(&script.code),
-                                    // Shared, not unwrapped: the other occurrences
-                                    // of a `DUP`ed operation hold the same
-                                    // payload, so `unwrap_or_clone` here would
-                                    // deep-copy it, unmetered and before anything
-                                    // charges for it (L2-1836).
-                                    storage,
-                                    &Origin::Native,
-                                )
-                            });
+                        let receipt = originate_contract(
+                            tc_ctx,
+                            address,
+                            &frame.sender,
+                            amount_mutez,
+                            Some(&script.code),
+                            // Shared, not unwrapped: the other occurrences
+                            // of a `DUP`ed operation hold the same
+                            // payload, so `unwrap_or_clone` here would
+                            // deep-copy it, unmetered and before anything
+                            // charges for it (L2-1836).
+                            storage,
+                            &Origin::Native,
+                        );
                         match receipt {
                             Ok(success) => ContentResult::Applied(success),
                             Err(err) => {
@@ -1218,7 +1198,7 @@ where
                 all_internal_receipts.push(TaggedInternalOp::own(
                     InternalOperationSum::Origination(InternalContentWithMetadata {
                         content: OriginationContent {
-                            balance: amount,
+                            balance: amount_mutez.to_narith(),
                             delegate,
                             script,
                         },
@@ -1605,7 +1585,7 @@ where
                 tc_ctx.rk.tez_accounts_mut(),
                 sender_account,
                 &dest_account,
-                &amount.to_narith(),
+                amount,
             )?;
 
             let delegated_storage_cost_before = operation_ctx.delegated_storage_cost;
@@ -1990,10 +1970,10 @@ pub struct RunCodeParams {
     /// all-zero `tz1`, L1's `Implicit_account_repr.zero`).
     pub payer: Option<PublicKeyHash>,
     /// Value of `AMOUNT`, in mutez.
-    pub amount: u64,
+    pub amount: Mutez,
     /// Value of `BALANCE`, in mutez. Defaults to `self_address`'s own
     /// balance, which is zero if that account does not exist.
-    pub balance: Option<u64>,
+    pub balance: Option<Mutez>,
     /// Gas budget, in milligas.
     pub milligas: u64,
     /// Value of `CHAIN_ID`.
@@ -2109,25 +2089,12 @@ where
     let mut operation_gas = TezlinkOperationGas::start_milligas(params.milligas)
         .map_err(|e| RunCodeError::Execution(e.to_string()))?;
 
-    let balance = match params.balance {
+    let balance: Mutez = match params.balance {
         Some(balance) => balance,
-        None => account
-            .balance(rk.tez_accounts())
-            .map_err(host_err)?
-            .to_narith()
-            .0
-            .try_into()
-            .map_err(|_| {
-                RunCodeError::Execution("Contract balance overflows u64".to_string())
-            })?,
+        None => account.balance(rk.tez_accounts()).map_err(host_err)?,
     };
-    let balance: i64 = balance
-        .try_into()
-        .map_err(|_| RunCodeError::Execution("Balance overflows i64".to_string()))?;
-    let amount: i64 = params
-        .amount
-        .try_into()
-        .map_err(|_| RunCodeError::Execution("Amount overflows i64".to_string()))?;
+    let balance: i64 = balance.into();
+    let amount: i64 = params.amount.into();
 
     // L1 defaults `SOURCE` to `Implicit_account_repr.zero` — the all-zero
     // `tz1`, which is what `ContractTz1Hash::default()` yields.
@@ -3518,6 +3485,7 @@ mod tests {
         use tezosx_interfaces::testing::NotWiredRegistry;
         use tezosx_interfaces::RuntimeId;
         use tezosx_journal::TezosXJournal;
+        use tezosx_types::Mutez;
 
         const KT1: &str = "KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye";
         const KT1_SENDER: &str = "KT1Lc9a9E7vqt6XYtkUbrErDGLQ55HztXV5N";
@@ -3549,8 +3517,8 @@ mod tests {
                 self_address: ContractKt1Hash::from_b58check(KT1).expect("valid KT1"),
                 sender,
                 payer,
-                amount: 0,
-                balance: Some(0),
+                amount: Mutez::ZERO,
+                balance: Some(Mutez::ZERO),
                 milligas: TezlinkOperationGas::MAX_LIMIT,
                 chain_id: ChainId::from([0u8; 4]),
                 level: BlockNumber { block_number: 1 },
@@ -14585,6 +14553,97 @@ mod tests {
         assert_eq!(delta, expected_delta.into());
 
         assert_eq!(success.paid_storage_size_diff, success.storage_size);
+    }
+
+    /// A `CREATE_CONTRACT` internal operation with a negative MIR amount —
+    /// unreachable via typechecked Michelson (mutez literals and arithmetic
+    /// are non-negative by construction) but defensive — fails the
+    /// operation with `MirAmountToNarithError` instead of silently
+    /// originating the contract with a zero balance.
+    #[test]
+    fn create_contract_rejects_negative_amount() {
+        use std::rc::Rc;
+
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+
+        let src = bootstrap1();
+        let sender_account = init_account(rk.tez_accounts_mut(), &src.pkh, 100_000);
+
+        let kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
+        let sender = context::originated_from_kt1(&kt1).unwrap();
+
+        let parser = mir::parser::Parser::new();
+        let micheline_code = parser.arena.alloc(Micheline::from(()));
+        let script = mir::ast::ContractScript {
+            parameter: mir::ast::Type::Unit,
+            storage: mir::ast::Type::Unit,
+            code: mir::ast::Instruction::Seq(vec![]),
+            annotations: std::collections::HashMap::new(),
+            views: std::collections::HashMap::new(),
+        };
+
+        let internal_operations = vec![mir::ast::OperationInfo {
+            operation: mir::ast::Operation::CreateContract(mir::ast::CreateContract {
+                delegate: None,
+                amount: -1,
+                storage: mir::ast::RcTypedValue::new(mir::ast::TypedValue::Unit),
+                code: Rc::new(script),
+                micheline_code,
+                address: ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap(),
+            }),
+            counter: 0,
+        }];
+
+        let mut operation_gas = TezlinkOperationGas::start_milligas(10_000_000)
+            .expect("milligas within limit");
+        let mut tc_ctx = TcCtx {
+            rk: &mut rk,
+            operation_gas: &mut operation_gas,
+            big_map_diff: std::collections::BTreeMap::new(),
+            interpret_context: crate::mir_ctx::InterpretContext::new(),
+            temporary_big_map_id_allocator:
+                tezosx_journal::TemporaryBigMapIdAllocator::new(),
+        };
+        let mut counter = 0u128;
+        let level = BlockNumber { block_number: 0 };
+        let now = Timestamp::from(0);
+        let chain_id = tezos_crypto_rs::hash::ChainId::from([0, 0, 0, 0]);
+        let mut operation_ctx = crate::mir_ctx::OperationCtx {
+            source: &sender_account,
+            counter: &mut counter,
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            source_public_key: &[],
+            crac_chain_depth: 0,
+            crac_origin: None,
+            delegated_storage_cost: 0,
+            applied_counters: std::collections::BTreeSet::new(),
+        };
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        let mut nonce_counter: u16 = 0;
+        let mut all_internal_receipts = Vec::new();
+
+        let result = crate::execute_internal_operations(
+            &mut tc_ctx,
+            &mut operation_ctx,
+            &NotWiredRegistry,
+            &mut journal,
+            internal_operations,
+            &sender,
+            &parser,
+            &mut all_internal_receipts,
+            &mut nonce_counter,
+        );
+
+        match result {
+            Err(ApplyOperationError::Transfer(
+                TransferError::MirAmountToNarithError(_),
+            )) => {}
+            Err(other) => panic!("expected MirAmountToNarithError, got: {other:?}"),
+            Ok(_) => panic!("a negative CREATE_CONTRACT amount must fail, not apply"),
+        }
     }
 
     /// Two back-to-back originations on the same `TcCtx` must each
