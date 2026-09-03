@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Functori <contact@functori.com>
+#
+# SPDX-License-Identifier: MIT
+
+[workspace]
+resolver = "2"
+members = ["kernel"]
+
+[workspace.dependencies]
+tezos-smart-rollup = { path = "../kernel_sdk/sdk" }
+tezos-smart-rollup-host = { path = "../kernel_sdk/host" }
+tezos-smart-rollup-debug = { path = "../kernel_sdk/debug" }
+tezos-smart-rollup-build-utils = { path = "../kernel_sdk/build-utils" }
+
+# The unit tests run this kernel on the slow interpreter, whose cost grows
+# with the module size. Thus optimise for size.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

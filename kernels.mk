@@ -11,6 +11,8 @@ RISCV_KERNELS_ARTIFACTS=$(RISCV_KERNELS) $(addsuffix .checksum, $(RISCV_KERNELS)
 KERNELS=tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm dal_echo_kernel_bandwidth.wasm
 SDK_DIR=src/kernel_sdk
 DEMO_DIR=src/kernel_tx_demo
+NDS_DUAL_WRITE_DIR=src/kernel_nds_dual_write
+NDS_DUAL_WRITE_KERNEL=src/lib_scoru_wasm/test/wasm_kernels/nds_dual_write_kernel.wasm
 
 .PHONY: all
 all: build-dev-deps check test build
@@ -48,6 +50,14 @@ dal_echo_kernel_bandwidth.wasm:
 	@cp src/kernel_dal_echo/target/wasm32-unknown-unknown/release/dal_echo_kernel_bandwidth.wasm $@
 	@wasm-strip $@
 
+# Test-only kernel. Unit tests and tezt load its committed binary. This
+# target rebuilds that binary after a source change.
+.PHONY: nds_dual_write_kernel
+nds_dual_write_kernel:
+	@make -C ${NDS_DUAL_WRITE_DIR} build
+	@cp ${NDS_DUAL_WRITE_DIR}/target/wasm32-unknown-unknown/release/nds_dual_write_kernel.wasm ${NDS_DUAL_WRITE_KERNEL}
+	@wasm-strip ${NDS_DUAL_WRITE_KERNEL}
+
 riscv-echo riscv-echo.checksum:
 	@ make -C ${RISCV_KERNELS_DIR} build
 	@mv ${RISCV_KERNELS_DIR}/$@ $@
@@ -64,26 +74,30 @@ clang-supports-wasm:
 build-dev-deps: clang-supports-wasm build-deps
 	@make -C ${SDK_DIR} build-dev-deps
 	@make -C ${DEMO_DIR} build-dev-deps
+	@make -C ${NDS_DUAL_WRITE_DIR} build-dev-deps
 	@make -C ${RISCV_KERNELS_DIR} build-dev-deps
 
 .PHONY: build-deps
 build-deps:
 	@make -C ${SDK_DIR} build-deps
 	@make -C ${DEMO_DIR} build-deps
+	@make -C ${NDS_DUAL_WRITE_DIR} build-deps
 
 	# Iterate through all the toolchains. 'rustup show' will install the
 	# toolchain in addition to showing toolchain information.
-	@find ${SDK_DIR} ${DEMO_DIR} -iname 'rust-toolchain*' -execdir rustup show active-toolchain \; 2>/dev/null
+	@find ${SDK_DIR} ${DEMO_DIR} ${NDS_DUAL_WRITE_DIR} -iname 'rust-toolchain*' -execdir rustup show active-toolchain \; 2>/dev/null
 
 .PHONY: test
 test:
 	@make -C ${SDK_DIR} test
 	@make -C ${DEMO_DIR} test
+	@make -C ${NDS_DUAL_WRITE_DIR} test
 
 .PHONY: check
 check: build-dev-deps
 	@make -C ${SDK_DIR} check
 	@make -C ${DEMO_DIR} check
+	@make -C ${NDS_DUAL_WRITE_DIR} check
 	@make -C ${RISCV_KERNELS_DIR} check
 
 	# Check formatting of all crates.
@@ -103,5 +117,6 @@ clean:
 	@rm -f ${RISCV_KERNELS_ARTIFACTS}
 	@make -C ${SDK_DIR} clean
 	@make -C ${DEMO_DIR} clean
+	@make -C ${NDS_DUAL_WRITE_DIR} clean
 	@make -C ${RISCV_KERNELS_DIR} clean
 	@rm -f smart-rollup-installer smart-rollup-instrument tx-demo-collector

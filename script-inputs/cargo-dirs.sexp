@@ -529,6 +529,10 @@
 
 (subdir src/kernel_dal_echo/kernel_bandwidth (dirs :standard .cargo \ target))
 
+(subdir src/kernel_nds_dual_write (dirs :standard .cargo \ target))
+
+(subdir src/kernel_nds_dual_write/kernel (dirs :standard .cargo \ target))
+
 (subdir src/kernel_sdk (dirs :standard .cargo \ target))
 
 (subdir src/kernel_sdk/build-utils (dirs :standard .cargo \ target))
