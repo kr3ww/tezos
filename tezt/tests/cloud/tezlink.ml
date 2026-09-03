@@ -904,7 +904,7 @@ let init_tezlink_observer (cloud : Cloud.t) ~sequencer_node ~initial_kernel
 let ranked_2048_source = "2048_demo/smart_contract/ranked_2048.tz"
 
 (* Originate the ranked 2048 contract from the orchestrator, through the
-   sequencer's public endpoint, and wait for it to be readable. *)
+   given sequencer endpoint, and wait for it to be readable. *)
 let originate_ranked_2048 ~endpoint =
   let wallet_dir = Temp.dir "game-2048-wallet" in
   let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
@@ -1459,10 +1459,14 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         | None -> unit
         | Some {game_proxy; observer_proxy} ->
             let () = toplog "Originating the ranked 2048 contract" in
+            (* Use the sequencer's internal endpoint: it is reachable as soon
+               as the node is up, whereas the external HTTPS endpoint only
+               works once the nginx reverse proxy is configured, which happens
+               after this step. *)
             let sequencer_client_endpoint =
               match sequencer_endpoint with
               | Internal sequencer_proxy ->
-                  proxy_external_endpoint ~runner sequencer_proxy
+                  proxy_internal_endpoint sequencer_proxy
               | External _ -> assert false
             in
             let* kt1 =
