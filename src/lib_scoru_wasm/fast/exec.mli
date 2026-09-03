@@ -31,12 +31,18 @@ open Tezos_webassembly_interpreter
     involving this kernel. *)
 val preload_kernel : hooks:Hooks.t -> Durable.t -> unit Lwt.t
 
-(** [compute durable buffers] execute [wasm_entrypoint] once. Defaults to
-    {!Constants.wasm_entrypoint} when omitted. *)
+(** [compute ~nds ~nds_host_functions_enabled durable buffers] executes
+    [wasm_entrypoint] once. Defaults to {!Constants.wasm_entrypoint} when
+    omitted.  [nds] is the NDS handle of a [Dual] storage ([None] on
+    [Durable_only]); the [nds_*] host functions mutate it in place, so
+    only the new [durable] is returned.  [nds_host_functions_enabled] is
+    the runtime NDS gate for this [kernel_run]. *)
 val compute :
   ?wasm_entrypoint:string ->
   hooks:Hooks.t ->
   version:Wasm_pvm_state.version ->
+  nds:Octez_riscv_nds_common.Nds.t option ->
+  nds_host_functions_enabled:bool ->
   reveal_builtins:Builtins.reveals ->
   write_debug:Builtins.write_debug ->
   Durable.t ->
