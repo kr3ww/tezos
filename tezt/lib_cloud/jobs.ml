@@ -146,6 +146,32 @@ let clean_up_vms () =
                        the list"
                       (String.concat ";" images_name) ;
                   let main_image = List.hd main_images in
+                  (* Explicitly terminate the orchestrator screen session and
+                     remove its log inside the container. A stuck run leaves a
+                     detached (i.e. non-dead) [tezt-cloud] session and a
+                     [screenlog.0] behind; without this, restarting the
+                     container does not always clear them, and the next launch
+                     reattaches to the corpse instead of redeploying. Tolerate
+                     failure: there may be nothing to clean. *)
+                  let* _ =
+                    Gcloud.compute_ssh
+                      ~zone
+                      ~vm_name
+                      ~ssh_private_key_filename
+                      "docker"
+                      [
+                        "exec";
+                        main_image;
+                        "sh";
+                        "-c";
+                        "screen -S tezt-cloud -X quit 2>/dev/null; screen \
+                         -wipe >/dev/null 2>&1; pkill -9 -f \
+                         '[t]ezt-cloud-orchestrator' 2>/dev/null; rm -f \
+                         screenlog.0 /root/screenlog.0 \
+                         /tmp/tezt-runners/screenlog.0; true";
+                      ]
+                    |> Process.wait
+                  in
                   let* _ =
                     Gcloud.compute_ssh
                       ~zone
