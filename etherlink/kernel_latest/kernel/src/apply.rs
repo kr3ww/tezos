@@ -152,6 +152,30 @@ pub enum Validity {
     InvalidNotEnoughGasForFees,
 }
 
+/// Overrides that only apply to the `tezosx_simulate` entry point — never
+/// to real block production or pre-application, which always use
+/// `SimulationOverrides::default()`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SimulationOverrides {
+    /// Skip the nonce and min-base-fee checks, since a simulated call has
+    /// neither a real nonce nor a fee it needs to bid a market rate for.
+    /// The balance/pre-pay check is not skipped: callers must credit the
+    /// caller's balance beforehand instead — see
+    /// [crate::evm_node_entrypoint::credit_simulated_transaction_balance].
+    pub skip_fees_check: bool,
+    /// When set, the caller is taken from here instead of ecrecover-ing the
+    /// transaction's (possibly absent) signature — i.e. this doubles as the
+    /// "skip the signature check" flag.
+    pub simulated_caller: Option<H160>,
+}
+
+// RESP: Moved `credit_simulated_transaction_balance` (and its dedicated
+// no-op test) into evm_node_entrypoint.rs, next to its only call site.
+// `SimulationOverrides`'s doc comment above now points at its new home.
+// The other test (`test_tx_skip_signature_check_uses_simulated_caller`,
+// below in this file's test module) still needs it as setup, so it now
+// imports it from `crate::evm_node_entrypoint` instead. fmt/clippy/tests
+// all green.
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
 //       arguably, effective_gas_price should be set on EthereumTransactionCommon
 //       directly - initialised when constructed.
@@ -163,7 +187,13 @@ pub fn is_valid_ethereum_transaction_common(
     effective_gas_price: U256,
     is_delayed: bool,
     limits: &EvmLimits,
+    overrides: SimulationOverrides,
 ) -> Result<Validity, Error> {
+    let SimulationOverrides {
+        skip_fees_check,
+        simulated_caller,
+    } = overrides;
+
     // Chain id is correct.
     if transaction.chain_id.is_some()
         && Some(block_constant.chain_id) != transaction.chain_id
@@ -172,38 +202,47 @@ pub fn is_valid_ethereum_transaction_common(
         return Ok(Validity::InvalidChainId);
     }
 
-    // ensure that the user was willing to at least pay the base fee
-    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
-        log!(Benchmarking, "Transaction status: ERROR_MAX_BASE_FEE");
-        return Ok(Validity::InvalidMaxBaseFee);
+    if !skip_fees_check {
+        // ensure that the user was willing to at least pay the base fee
+        if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
+            log!(Benchmarking, "Transaction status: ERROR_MAX_BASE_FEE");
+            return Ok(Validity::InvalidMaxBaseFee);
+        }
     }
 
-    // The transaction signature is valid.
-    let caller = match transaction.caller() {
-        Ok(caller) => caller,
-        Err(_err) => {
-            log!(Benchmarking, "Transaction status: ERROR_SIGNATURE.");
-            // Transaction with undefined caller are ignored, i.e. the caller
-            // could not be derived from the signature.
-            return Ok(Validity::InvalidSignature);
+    let caller = match simulated_caller {
+        Some(caller) => caller,
+        None => {
+            // The transaction signature is valid.
+            match transaction.caller() {
+                Ok(caller) => caller,
+                Err(_err) => {
+                    log!(Benchmarking, "Transaction status: ERROR_SIGNATURE.");
+                    // Transaction with undefined caller are ignored, i.e. the caller
+                    // could not be derived from the signature.
+                    return Ok(Validity::InvalidSignature);
+                }
+            }
         }
     };
 
     let account = StorageAccount::from_address(&h160_to_alloy(&caller))?;
-    let info = account.info(eth_accounts)?;
-
-    // The transaction nonce is valid.
-    if info.nonce != transaction.nonce {
-        log!(Benchmarking, "Transaction status: ERROR_NONCE.");
-        return Ok(Validity::InvalidNonce);
-    };
-
-    // The sender account balance contains at least the cost.
     let total_gas_limit = U256::from(transaction.gas_limit_with_fees());
     let cost = total_gas_limit.saturating_mul(effective_gas_price);
+
+    let info = account.info(eth_accounts)?;
+
+    if !skip_fees_check {
+        // The transaction nonce is valid.
+        if info.nonce != transaction.nonce {
+            log!(Benchmarking, "Transaction status: ERROR_NONCE.");
+            return Ok(Validity::InvalidNonce);
+        };
+    }
+
+    // The sender account balance contains at least the cost.
     // The sender can afford the max gas fee he set, see EIP-1559
     let max_fee = total_gas_limit.saturating_mul(transaction.max_fee_per_gas);
-
     if info.balance < u256_to_alloy(&cost) || info.balance < u256_to_alloy(&max_fee) {
         log!(Benchmarking, "Transaction status: ERROR_PRE_PAY.");
         return Ok(Validity::InvalidPrePay);
@@ -221,14 +260,20 @@ pub fn is_valid_ethereum_transaction_common(
         }
     }
 
-    // check that enough gas is provided to cover fees
-    let Ok(gas_limit) =
-        tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
-    else {
-        log!(Benchmarking, "Transaction status: ERROR_GAS_FEE.");
-        return Ok(Validity::InvalidNotEnoughGasForFees);
+    let capped_gas_limit = if skip_fees_check {
+        // The simulated caller has not committed to paying the DA fee, so
+        // there is nothing to reserve out of the execution gas budget.
+        u64::min(transaction.gas_limit, limits.maximum_gas_limit)
+    } else {
+        // check that enough gas is provided to cover fees
+        let Ok(gas_limit) =
+            tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
+        else {
+            log!(Benchmarking, "Transaction status: ERROR_GAS_FEE.");
+            return Ok(Validity::InvalidNotEnoughGasForFees);
+        };
+        u64::min(gas_limit, limits.maximum_gas_limit)
     };
-    let capped_gas_limit = u64::min(gas_limit, limits.maximum_gas_limit);
     Ok(Validity::Valid(caller, capped_gas_limit))
 }
 
@@ -626,11 +671,15 @@ fn apply_ethereum_transaction_common<Host, KS>(
     // CRAC sub-operations enforce L1's per-block cap cumulatively.
     internal_operations_base: u128,
     debug_features: &DebugFeatures,
+    // See [is_valid_ethereum_transaction_common]: only ever non-default on
+    // the `tezosx_simulate` entry point.
+    overrides: SimulationOverrides,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, anyhow::Error>
 where
     KS: SafeKeyspace,
     Host: KeyspaceHost<KS>,
 {
+    let skip_fees_check = overrides.skip_fees_check;
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         rk.eth_accounts_mut(),
@@ -639,6 +688,7 @@ where
         effective_gas_price,
         is_delayed,
         limits,
+        overrides,
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => {
@@ -647,7 +697,7 @@ where
         }
     };
 
-    if !is_delayed {
+    if !is_delayed && !skip_fees_check {
         // Deduct the DA fee before EVM execution, so that the caller cannot
         // transfer it out during execution (which would make the post-execution
         // fee settlement fail and revert the entire block).
@@ -1289,6 +1339,9 @@ pub fn apply_transaction<Host, KS>(
     // CRAC paths enforce the per-block cap cumulatively (like the native path).
     internal_operations_base: u128,
     debug_features: &DebugFeatures,
+    // See [is_valid_ethereum_transaction_common]: only ever non-default on
+    // the `tezosx_simulate` entry point.
+    overrides: SimulationOverrides,
 ) -> Result<ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     KS: SafeKeyspace,
@@ -1308,6 +1361,7 @@ where
             http_trace_enabled,
             internal_operations_base,
             debug_features,
+            overrides,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
             rk,
@@ -1322,6 +1376,7 @@ where
             http_trace_enabled,
             internal_operations_base,
             debug_features,
+            overrides,
         )?,
         TransactionContent::Deposit(deposit) => {
             log!(Benchmarking, "Transaction type: DEPOSIT");
@@ -1380,8 +1435,9 @@ where
 pub(crate) mod tests {
 
     use crate::{
-        apply::{is_valid_ethereum_transaction_common, Validity},
+        apply::{is_valid_ethereum_transaction_common, SimulationOverrides, Validity},
         chains::EvmLimits,
+        evm_node_entrypoint::credit_simulated_transaction_balance,
         fees::gas_for_fees,
     };
     use primitive_types::{H160, U256};
@@ -1439,7 +1495,7 @@ pub(crate) mod tests {
             .expect("Should have been able to sign")
     }
 
-    fn valid_tx(gas_limit: u64) -> EthereumTransactionCommon {
+    pub(crate) fn valid_tx(gas_limit: u64) -> EthereumTransactionCommon {
         let transaction = EthereumTransactionCommon::new(
             TransactionType::Eip1559,
             Some(CHAIN_ID.into()),
@@ -1492,6 +1548,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::Valid(address, 21000),
@@ -1525,6 +1582,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidPrePay,
@@ -1558,11 +1616,59 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidSignature,
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
+        );
+    }
+
+    #[test]
+    fn test_tx_skip_signature_check_uses_simulated_caller() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let eth_accounts = rk.eth_accounts_mut();
+        let block_constants = mock_block_constants();
+
+        // Unsigned, wrong nonce: none of that matters once
+        // simulated_caller/skip_fees_check are set for tezosx_simulate. The
+        // balance still has to be credited beforehand though — that is now
+        // `credit_simulated_transaction_balance`'s job, exactly as the
+        // `tezosx_simulate` entry point does before calling
+        // `is_valid_ethereum_transaction_common`.
+        let gas_price = U256::from(21000);
+        let simulated_caller =
+            address_from_str("0000000000000000000000000000000000000042");
+        let mut transaction = valid_tx(21000);
+        transaction.signature = None;
+        transaction.nonce = 42;
+
+        credit_simulated_transaction_balance(
+            eth_accounts,
+            &transaction,
+            gas_price,
+            Some(simulated_caller),
+        )
+        .expect("Balance top-up should not have raised an error");
+
+        // act
+        let res = is_valid_ethereum_transaction_common(
+            eth_accounts,
+            &transaction,
+            &block_constants,
+            gas_price,
+            false,
+            &EvmLimits::default(),
+            SimulationOverrides {
+                skip_fees_check: true,
+                simulated_caller: Some(simulated_caller),
+            },
+        );
+        assert_eq!(
+            Validity::Valid(simulated_caller, 21000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction should have used the simulated caller"
         );
     }
 
@@ -1593,6 +1699,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidNonce,
@@ -1626,6 +1733,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidChainId,
@@ -1659,6 +1767,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,
@@ -1693,6 +1802,7 @@ pub(crate) mod tests {
             gas_price,
             false,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert_eq!(
             Validity::InvalidNotEnoughGasForFees,
@@ -1707,6 +1817,7 @@ pub(crate) mod tests {
             gas_price,
             true,
             &EvmLimits::default(),
+            SimulationOverrides::default(),
         );
         assert!(
             matches!(
