@@ -92,6 +92,12 @@ type history_mode = Archive | Full
 
 let string_of_history_mode = function Archive -> "archive" | Full -> "full"
 
+type commit_on = Block | Commitment
+
+let string_of_commit_on = function
+  | Block -> "block"
+  | Commitment -> "commitment"
+
 type argument =
   | Data_dir of string
   | Config_file of string
@@ -115,6 +121,8 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  | Commit_on of commit_on
+  | L1_monitor_finalized
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -140,6 +148,8 @@ let make_argument = function
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
   | Acl_secure -> ["--acl-override"; "secure"]
   | Slow_vm_fallback -> ["--slow-vm-fallback"]
+  | Commit_on commit_on -> ["--commit-on"; string_of_commit_on commit_on]
+  | L1_monitor_finalized -> ["--l1-monitor-finalized"]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -162,7 +172,9 @@ let is_redundant = function
   | Injector_retention_period _, Injector_retention_period _
   | Acl_allow_all, Acl_allow_all
   | Acl_secure, Acl_secure
-  | Slow_vm_fallback, Slow_vm_fallback ->
+  | Slow_vm_fallback, Slow_vm_fallback
+  | Commit_on _, Commit_on _
+  | L1_monitor_finalized, L1_monitor_finalized ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -186,7 +198,9 @@ let is_redundant = function
   | Injector_retention_period _, _
   | Acl_allow_all, _
   | Acl_secure, _
-  | Slow_vm_fallback, _ ->
+  | Slow_vm_fallback, _
+  | Commit_on _, _
+  | L1_monitor_finalized, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -233,7 +247,11 @@ module Parameters = struct
     runner : Runner.t option;
   }
 
-  type session_state = {mutable ready : bool; mutable level : int known}
+  type session_state = {
+    mutable ready : bool;
+    mutable level : int known;
+    l1_monitor_finalized : bool;
+  }
 
   let base_default_name = "sc-rollup-node"
 
@@ -321,12 +339,13 @@ let base_dir sc_node = sc_node.persistent_state.base_dir
 let kind sc_node = sc_node.persistent_state.kind
 
 let monitors_finalized sc_node =
-  (* Rollup nodes that monitors finalized L1 heads are the ones for RISC-V
-     rollups. *)
-  (* TODO: TZX-59
-     Add an argument to pass `--l1-monitor-finalized` and also use this as
-     a condition here. *)
+  (* RISC-V rollup nodes always monitor finalized L1 heads. *)
   kind sc_node = "riscv"
+  ||
+  match sc_node.status with
+  | Running {session_state = {l1_monitor_finalized; _}; _} ->
+      l1_monitor_finalized
+  | Not_running -> false
 
 let string_of_purpose = function
   | Operating -> "operating"
@@ -686,7 +705,7 @@ let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir ~kind
     (Node node)
 
 let do_runlike_command ?env ?endpoint ?event_level ?event_sections_levels
-    ?password_file node arguments =
+    ?password_file ~l1_monitor_finalized node arguments =
   if node.status <> Not_running then
     Test.fail "Smart contract rollup node %s is already running" node.name ;
   let on_terminate _status =
@@ -702,7 +721,7 @@ let do_runlike_command ?env ?endpoint ?event_level ?event_sections_levels
     ?event_level
     ?event_sections_levels
     node
-    {ready = false; level = Unknown}
+    {ready = false; level = Unknown; l1_monitor_finalized}
     arguments
     ~on_terminate
 
@@ -710,18 +729,21 @@ let run ?env ?endpoint ?(legacy = false) ?(restart = false) ?mode ?event_level
     ?event_sections_levels ?(wait_ready = true) ?password_file node
     rollup_address extra_arguments =
   let* () = if restart then terminate node else return () in
-  let cmd =
+  let arguments, cmd =
     if legacy then
       let arguments = legacy_node_args node rollup_address in
       let arguments = add_missing_arguments ~arguments ~extra_arguments in
-      ["run"] @ make_arguments arguments
+      (arguments, ["run"] @ make_arguments arguments)
     else
       let default_mode, cmd, arguments = node_args node rollup_address in
       let arguments = add_missing_arguments ~arguments ~extra_arguments in
       let final_mode =
         match mode with Some m -> string_of_mode m | None -> default_mode
       in
-      ["run"; final_mode] @ cmd @ make_arguments arguments
+      (arguments, ["run"; final_mode] @ cmd @ make_arguments arguments)
+  in
+  let l1_monitor_finalized =
+    List.exists (function L1_monitor_finalized -> true | _ -> false) arguments
   in
   let* () =
     do_runlike_command
@@ -730,6 +752,7 @@ let run ?env ?endpoint ?(legacy = false) ?(restart = false) ?mode ?event_level
       ?event_level
       ?event_sections_levels
       ?password_file
+      ~l1_monitor_finalized
       node
       cmd
   in
