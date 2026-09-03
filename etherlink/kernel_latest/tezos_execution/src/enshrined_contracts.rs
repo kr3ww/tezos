@@ -14,7 +14,9 @@ use mir::{
     gas::OutOfGas,
 };
 use num_bigint::BigUint;
-use num_traits::{ToPrimitive, Zero};
+use num_traits::ToPrimitive;
+#[cfg(test)]
+use num_traits::Zero;
 use primitive_types::U256;
 use sha3::{Digest, Keccak256};
 use std::collections::HashMap;
@@ -39,6 +41,7 @@ use tezosx_interfaces::{
     X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
+use tezosx_types::Mutez;
 
 use crate::account_storage::TezosAccount;
 use crate::mir_ctx::{
@@ -1632,13 +1635,13 @@ where
             .balance(rk.tez_accounts())
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
     };
-    if !current.0.is_zero() {
+    if current != Mutez::ZERO {
         ctx.operation_gas()
             .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
             .map_err(TransferError::OutOfGas)?;
         let (rk, _, _) = ctx.cross_runtime_split();
         account
-            .set_balance(rk.tez_accounts_mut(), &0u64.into())
+            .set_balance(rk.tez_accounts_mut(), &Mutez::ZERO)
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     }
     Ok(response_body)

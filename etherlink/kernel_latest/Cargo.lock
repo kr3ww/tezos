@@ -3355,6 +3355,7 @@ dependencies = [
  "tezosx-constants",
  "tezosx-interfaces",
  "tezosx-journal",
+ "tezosx-types",
  "thiserror 1.0.69",
  "typed-arena",
 ]
@@ -3670,6 +3671,7 @@ dependencies = [
  "tezos-smart-rollup-keyspace",
  "tezos_crypto_rs",
  "tezos_data_encoding",
+ "tezosx-types",
  "thiserror 1.0.69",
  "typed-arena",
 ]

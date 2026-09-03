@@ -24,6 +24,7 @@ tezos-protocol.workspace = true
 
 rlp.workspace = true
 mir.workspace = true
+tezosx-types.workspace = true
 
 [dev-dependencies]
 fixed-hash = { version = "0.8", features = ["rand"] }

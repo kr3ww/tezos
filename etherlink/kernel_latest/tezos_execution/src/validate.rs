@@ -26,6 +26,7 @@ use crate::{
     storage_fees::HARD_STORAGE_LIMIT_PER_OPERATION,
     BalanceUpdate,
 };
+use tezosx_types::Mutez;
 
 /// Inspired from `contract_storage.ml` in the Tezos protocol
 /// This function verifies that the counter given in argument is the
@@ -299,7 +300,8 @@ pub fn execute_validation(
 
     let mut source_balance = source_account
         .balance(tez_accounts)
-        .map_err(|_| ValidityError::FailedToFetchBalance)?;
+        .map_err(|_| ValidityError::FailedToFetchBalance)?
+        .to_narith();
     let mut source_counter = source_account
         .counter(tez_accounts)
         .map_err(|_| ValidityError::FailedToFetchCounter)?;
@@ -348,8 +350,10 @@ pub fn execute_validation(
         }
     }
 
+    let source_balance_mutez = Mutez::try_from(&source_balance)
+        .map_err(|_| ValidityError::FailedToUpdateBalance)?;
     source_account
-        .set_balance(tez_accounts, &source_balance)
+        .set_balance(tez_accounts, &source_balance_mutez)
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
 
     source_account

@@ -134,6 +134,8 @@ pub enum Error {
     Overflow(String),
     #[error("Typechecking error: {0}")]
     TcError(String),
+    #[error("Balance outside the mutez domain: {0}")]
+    BalanceOutOfDomain(String),
     #[error("BigInt conversion error: {0}")]
     TryFromBigIntError(TryFromBigIntError<BigUint>),
     #[error("Internal invariant violation: {0}")]
@@ -264,6 +266,9 @@ impl From<IndexableStorageError> for Error {
             IndexableStorageError::ImplicitToOriginated => Error::ImplicitToOriginated,
             IndexableStorageError::OriginatedToImplicit => Error::OriginatedToImplicit,
             IndexableStorageError::TcError(msg) => Error::TcError(msg),
+            IndexableStorageError::BalanceOutOfDomain(msg) => {
+                Error::BalanceOutOfDomain(msg)
+            }
             IndexableStorageError::TryFromBigIntError(msg) => {
                 Error::TryFromBigIntError(msg)
             }
@@ -295,6 +300,7 @@ impl From<GenStorageError> for Error {
             GenStorageError::ImplicitToOriginated => Error::ImplicitToOriginated,
             GenStorageError::OriginatedToImplicit => Error::OriginatedToImplicit,
             GenStorageError::TcError(msg) => Error::TcError(msg),
+            GenStorageError::BalanceOutOfDomain(msg) => Error::BalanceOutOfDomain(msg),
             GenStorageError::TryFromBigIntError(msg) => Error::TryFromBigIntError(msg),
             GenStorageError::Internal(msg) => Error::Internal(msg),
         }

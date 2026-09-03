@@ -54,6 +54,8 @@ pub enum IndexableStorageError {
     OriginatedToImplicit,
     #[error("Typechecking error: {0}")]
     TcError(String),
+    #[error("Balance outside the mutez domain: {0}")]
+    BalanceOutOfDomain(String),
     #[error("BigInt conversion error: {0}")]
     TryFromBigIntError(TryFromBigIntError<BigUint>),
     #[error("Internal invariant violation: {0}")]
@@ -97,6 +99,9 @@ impl From<GenStorageError> for IndexableStorageError {
                 IndexableStorageError::OriginatedToImplicit
             }
             GenStorageError::TcError(msg) => IndexableStorageError::TcError(msg),
+            GenStorageError::BalanceOutOfDomain(msg) => {
+                IndexableStorageError::BalanceOutOfDomain(msg)
+            }
             GenStorageError::TryFromBigIntError(msg) => {
                 IndexableStorageError::TryFromBigIntError(msg)
             }
