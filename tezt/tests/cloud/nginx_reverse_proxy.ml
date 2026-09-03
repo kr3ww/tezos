@@ -69,13 +69,15 @@ let init ~agent ~site config =
     |> Process.check
   in
 
-  (* Enable the reverse proxy configuration *)
+  (* Enable the reverse proxy configuration. Force the symlink ([-sfn]) so a
+     leftover link from a previous run in the persistent container filesystem
+     does not make this fail with "File exists". *)
   let* () =
     Process.spawn
       ?runner
       "ln"
       [
-        "-s";
+        "-sfn";
         Format.sprintf "/etc/nginx/sites-available/%s" site;
         Format.sprintf "/etc/nginx/sites-enabled/%s" site;
       ]
