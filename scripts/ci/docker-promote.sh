@@ -124,4 +124,36 @@ if [ -n "${VULN_PREDICATE:-}" ] && [ -f "${VULN_PREDICATE}" ]; then
   done
 fi
 
+# Dependency SBOM attestation: the promoted tags are new tags, and a cosign
+# attestation is bound to the digest it was created for, so the SBOM attached
+# to the source tag does not follow. Regenerating it here is exact: it is
+# derived from the repository's lock files, and this pipeline is checked out
+# at the revision being promoted.
+#
+# TODO: https://gitlab.com/tezos/tezos/-/issues/8320
+#   Wire SBOM_PRODUCTS in the remaining promote pipelines, as for
+#   VULN_PREDICATE above. Where it is unset the promoted tags keep the
+#   signature and the BuildKit attestations but carry no dependency SBOM.
+if [ -n "${SBOM_PRODUCTS:-}" ]; then
+  echo "### Attaching dependency SBOM attestations"
+  ./scripts/ci/generate_dependency_sbom.sh \
+    --products "${SBOM_PRODUCTS}" \
+    --output dependency-sbom.spdx.json
+
+  # One invocation for every tag: the script authenticates and installs cosign
+  # once, which costs about as much as an attestation.
+  attest_refs=""
+  for target_tag in ${target_tags}; do
+    for docker_image in ${docker_images}; do
+      attest_refs="${attest_refs} ${docker_image}:${target_tag}"
+    done
+  done
+
+  # shellcheck disable=SC2086
+  ./scripts/ci/docker_attest_dependency_sbom.sh \
+    dependency-sbom.spdx.json ${attest_refs}
+else
+  echo "### SBOM_PRODUCTS is not set: not attaching a dependency SBOM."
+fi
+
 echo "### Successfully promoted '${source_tag}' to:${target_tags}"

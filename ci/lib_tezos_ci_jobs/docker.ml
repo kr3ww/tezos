@@ -35,6 +35,23 @@ let release_script contents =
         Tezos_ci.Images.Base_images.debian_rust_trixie
   | `released | `experimental -> docker_release_script
 
+(* Products whose binaries an image ships, for the dependency SBOM
+   ([scripts/ci/generate_dependency_sbom.sh]). *)
+type sbom_product = Octez | Etherlink
+
+let sbom_products products =
+  String.concat
+    " "
+    (List.map (function Octez -> "octez" | Etherlink -> "etherlink") products)
+
+(* The Etherlink executables ([octez-evm-node], which links
+   [etherlink/lib_wasm_runtime]) are in the experimental list only, so an image
+   built from the released list alone contains no Etherlink crate. *)
+let sbom_products_of_contents contents =
+  match contents with
+  | `released -> sbom_products [Octez]
+  | `experimental | `experimental_with_evm -> sbom_products [Octez; Etherlink]
+
 let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
   let arch_str = Tezos_ci.Runner.Arch.show_uniform arch in
   CI.job
@@ -53,6 +70,10 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
         (* build.Dockerfile COPYs and runs these via [make build-deps]. *)
         "scripts/install_build_deps.sh";
         "scripts/install_build_deps.rust.sh";
+        (* Scripts producing and attaching the dependency SBOM, called by
+           [docker_release.sh]. *)
+        "scripts/ci/generate_dependency_sbom.sh";
+        "scripts/ci/docker_attest_dependency_sbom.sh";
       ]
     ~allow_failure:No
     ~retry:Tezos_ci.dind_retry
@@ -74,6 +95,7 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
               "script-inputs/released-executables \
                script-inputs/experimental-executables"
           | `released -> "script-inputs/released-executables" );
+        ("SBOM_PRODUCTS", sbom_products_of_contents contents);
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
@@ -126,7 +148,7 @@ let job_docker =
     arch
 
 let make_job_docker_merge_manifests ~__POS__ ~name ~description ~needs ~scripts
-    mode =
+    ~contents mode =
   CI.job
     name
     ~__POS__
@@ -140,6 +162,10 @@ let make_job_docker_merge_manifests ~__POS__ ~name ~description ~needs ~scripts
       [
         ("DOCKER_VERSION", version);
         ("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false");
+        (* The merged tag needs its own dependency SBOM attestation: a cosign
+           attestation is bound to the digest it was created for, and the
+           multi-arch index has a digest of its own. *)
+        ("SBOM_PRODUCTS", sbom_products_of_contents contents);
       ]
     ?environment:
       (match mode with
@@ -176,6 +202,7 @@ let job_docker_merge_manifests_snapshot =
         "./scripts/ci/docker_image_names.sh --image-tag master-$(date +%Y%m%d)";
         "./scripts/ci/docker_merge_manifests.sh";
       ]
+    ~contents
     `real
 
 let job_docker_merge_manifests =
@@ -204,6 +231,7 @@ let job_docker_merge_manifests =
         "./scripts/ci/docker_initialize.sh --image-names";
         "./scripts/ci/docker_merge_manifests.sh";
       ]
+    ~contents
     mode
 
 let job_docker_promote_weekly =
@@ -217,7 +245,13 @@ let job_docker_promote_weekly =
     ~needs:[(Job, job_docker_merge_manifests_snapshot `experimental_with_evm)]
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
-    ~variables:[("DOCKER_VERSION", version); ("CI_DOCKER_HUB", "true")]
+    ~variables:
+      [
+        ("DOCKER_VERSION", version);
+        ("CI_DOCKER_HUB", "true");
+        (* The [weekly] tag is a new tag, so it needs its own attestation. *)
+        ("SBOM_PRODUCTS", sbom_products_of_contents `experimental_with_evm);
+      ]
     ~environment:Gitlab_ci.Types.{name = "docker-publish"; action = Some Access}
     ~script:
       [

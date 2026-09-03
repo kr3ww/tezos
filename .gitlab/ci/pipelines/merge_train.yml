@@ -3191,7 +3191,9 @@ oc.docker:amd64:
     - Dockerfile
     - build.Dockerfile
     - docker-bake.hcl
+    - scripts/ci/docker_attest_dependency_sbom.sh
     - scripts/ci/docker_release.sh
+    - scripts/ci/generate_dependency_sbom.sh
     - scripts/create_docker_image.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
@@ -3221,6 +3223,7 @@ oc.docker:amd64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
     IMAGE_ARCH_PREFIX: amd64_
+    SBOM_PRODUCTS: octez etherlink
   retry:
     max: 2
     when:
@@ -3237,7 +3240,9 @@ oc.docker:arm64:
     - Dockerfile
     - build.Dockerfile
     - docker-bake.hcl
+    - scripts/ci/docker_attest_dependency_sbom.sh
     - scripts/ci/docker_release.sh
+    - scripts/ci/generate_dependency_sbom.sh
     - scripts/create_docker_image.sh
     - scripts/install_build_deps.rust.sh
     - scripts/install_build_deps.sh
@@ -3266,6 +3271,7 @@ oc.docker:arm64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
     IMAGE_ARCH_PREFIX: arm64_
+    SBOM_PRODUCTS: octez etherlink
   retry:
     max: 2
     when:

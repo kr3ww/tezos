@@ -101,3 +101,11 @@ REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${D
 # Verify the SLSA provenance + SBOM attestations on every pushed image.
 # Exits non-zero if any of them is missing or malformed.
 ./scripts/ci/docker_verify_attestation.sh
+
+# Build the SBOM of the Rust crates the binaries are compiled from and attach
+# it to every released image. It is generated from the repository's lock files,
+# so it does not depend on the image build.
+./scripts/ci/generate_dependency_sbom.sh \
+  --products "${SBOM_PRODUCTS:?SBOM_PRODUCTS is not set}" \
+  --output dependency-sbom.spdx.json
+./scripts/ci/docker_attest_dependency_sbom.sh dependency-sbom.spdx.json

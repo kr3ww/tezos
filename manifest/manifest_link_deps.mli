@@ -15,6 +15,18 @@ module LinkTypes : sig
     | Nds_on_disk
 
   type t = RustDep of rust_dep
+
+  (** The product an archive belongs to, i.e. which binaries link it. *)
+  type product = Octez | Etherlink
+
+  val product_name : product -> string
+
+  (** Every Rust workspace linked into the Octez binaries, as
+      repository-relative paths, with the product that links it. Written to
+      [script-inputs/rust-workspaces] and consumed by
+      [scripts/ci/generate_dependency_sbom.sh], which selects the workspaces of
+      the products shipped in the image being built. *)
+  val linked_rust_lib_paths : (string * product) list
 end
 
 (** Type used to specify [link_deps] when declaring manifest targets. *)

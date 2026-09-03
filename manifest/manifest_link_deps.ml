@@ -22,15 +22,40 @@ module LinkTypes = struct
   (* A sum type was chosen to signal currently only rust deps are supported. *)
   type t = RustDep of rust_dep
 
+  (** The product an archive belongs to, i.e. which binaries link it. A Docker
+      image ships a different set of products per variant, so the SBOM of the
+      crates it contains depends on this. *)
+  type product = Octez | Etherlink
+
+  let product_name = function Octez -> "octez" | Etherlink -> "etherlink"
+
   (** Hardcoded path of Rust lib targets used "behind the scenes"
       to avoid managing them explicitly in manifest targets *)
+  let rust_libs =
+    [
+      ("src/rustzcash_deps", Rustzcash_deps, Octez);
+      ("src/rust_deps", Rust_deps, Octez);
+      ("etherlink/lib_wasm_runtime", Etherlink_wasm_runtime, Etherlink);
+      ("src/rollup_node_rust_deps", Rollup_node_rust_deps, Octez);
+    ]
+
+  (** Rust workspaces built by a hand-written dune (see the exception list in
+      [main.ml]) rather than by a manifest target, and therefore absent from
+      [rust_libs]. They are still linked into the binaries. *)
+  let hand_written_rust_libs = [("src/rust_libcrux", Octez)]
+
+  (** Every Rust workspace linked into the Octez binaries, with the product
+      that links it. Consumed by [scripts/ci/generate_dependency_sbom.sh]
+      through the generated [script-inputs/rust-workspaces]. *)
+  let linked_rust_lib_paths =
+    List.map (fun (path, _, product) -> (path, product)) rust_libs
+    @ hand_written_rust_libs
+
   let rust_lib_of_path path =
-    match path with
-    | "src/rustzcash_deps" -> Some Rustzcash_deps
-    | "src/rust_deps" -> Some Rust_deps
-    | "etherlink/lib_wasm_runtime" -> Some Etherlink_wasm_runtime
-    | "src/rollup_node_rust_deps" -> Some Rollup_node_rust_deps
-    | _ -> None
+    List.find_map
+      (fun (p, archive, _) ->
+        if String.equal p path then Some archive else None)
+      rust_libs
 
   let id link_dep =
     match link_dep with

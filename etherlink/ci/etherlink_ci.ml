@@ -101,6 +101,10 @@ let job_docker_build =
         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
         ("EXECUTABLE_FILES", "script-inputs/octez-evm-node-executable");
+        (* The image ships [octez-evm-node], which links
+           [etherlink/lib_wasm_runtime] on top of the Octez Rust archives. *)
+        ( "SBOM_PRODUCTS",
+          Tezos_ci_jobs.Docker.(sbom_products [Octez; Etherlink]) );
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
@@ -532,6 +536,10 @@ let job_docker_merge =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        (* The merged tag needs its own dependency SBOM attestation: a cosign
+           attestation is bound to the digest it was created for. *)
+        ( "SBOM_PRODUCTS",
+          Tezos_ci_jobs.Docker.(sbom_products [Octez; Etherlink]) );
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)

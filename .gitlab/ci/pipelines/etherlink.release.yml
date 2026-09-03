@@ -152,6 +152,7 @@ etherlink.docker:amd64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
     IMAGE_ARCH_PREFIX: amd64_
+    SBOM_PRODUCTS: octez etherlink
   environment:
     name: docker-publish
     action: access
@@ -189,6 +190,7 @@ etherlink.docker:arm64:
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
     IMAGE_ARCH_PREFIX: arm64_
+    SBOM_PRODUCTS: octez etherlink
   environment:
     name: docker-publish
     action: access
@@ -224,6 +226,7 @@ etherlink.docker:merge_manifests:
   variables:
     CI_DOCKER_HUB: "true"
     DOCKER_VERSION: 28.5.1
+    SBOM_PRODUCTS: octez etherlink
   environment:
     name: docker-publish
     action: access

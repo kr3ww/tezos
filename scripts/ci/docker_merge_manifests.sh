@@ -53,3 +53,31 @@ for docker_image in ${docker_images}; do
     ./scripts/ci/docker_verify_attestation.sh "${docker_image}:${docker_tag}"
   done
 done
+
+# Dependency SBOM attestation.
+#
+# Unlike the BuildKit referrers verified above, which [imagetools create]
+# carries over from the per-arch indexes, a cosign attestation is bound to the
+# digest it was created for, and the multi-arch index has a digest of its own.
+# Without this, the SBOM would be retrievable only from a per-arch digest,
+# never from the tags users pull.
+#
+# The SBOM is regenerated rather than passed between jobs: it is derived from
+# the repository's lock files, so this checkout produces the same document as
+# the build jobs did.
+./scripts/ci/generate_dependency_sbom.sh \
+  --products "${SBOM_PRODUCTS:?SBOM_PRODUCTS is not set}" \
+  --output dependency-sbom.spdx.json
+
+# One invocation for every tag: the script authenticates and installs cosign
+# once, which costs about as much as an attestation.
+attest_refs=""
+for docker_image in ${docker_images}; do
+  for docker_tag in ${docker_tags}; do
+    attest_refs="${attest_refs} ${docker_image}:${docker_tag}"
+  done
+done
+
+# shellcheck disable=SC2086
+./scripts/ci/docker_attest_dependency_sbom.sh \
+  dependency-sbom.spdx.json ${attest_refs}
