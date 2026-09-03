@@ -907,7 +907,8 @@ where
         return Ok(vec![]);
     };
     if let Some(v) = delegated_storage_cost {
-        ctx.add_delegated_storage_cost(v);
+        ctx.add_delegated_storage_cost(v)
+            .map_err(|e| TransferError::StorageFeesConversion(e.to_string()))?;
     }
 
     let kt1 = ContractKt1Hash::from_base58_check(&alias).map_err(|e| {
@@ -1205,7 +1206,7 @@ fn inject_context_headers_raw(
     sender_alias: &str,
     source_alias: &str,
     source_runtime: RuntimeId,
-    amount_mutez: u64,
+    amount_mutez: Mutez,
     gas_limit: Gas,
     timestamp: u64,
     block_number: u32,
@@ -1227,7 +1228,7 @@ fn inject_context_headers_raw(
     );
     headers.insert(
         X_TEZOS_AMOUNT,
-        parse_value(&format_tez_from_mutez(amount_mutez))?,
+        parse_value(&format_tez_from_mutez(amount_mutez.as_u64()))?,
     );
     headers.insert(X_TEZOS_GAS_LIMIT, parse_value(&gas_limit.to_string())?);
     headers.insert(X_TEZOS_TIMESTAMP, parse_value(&format!("{timestamp}"))?);
@@ -1384,7 +1385,8 @@ where
                 })?
         };
         if let Some(v) = sender_resolution.delegated_storage_cost {
-            ctx.add_delegated_storage_cost(v);
+            ctx.add_delegated_storage_cost(v)
+                .map_err(|e| TransferError::StorageFeesConversion(e.to_string()))?;
         }
         ctx.operation_gas()
             .cast_and_consume_milligas(target_budget - sender_resolution.gas_remaining)
@@ -1438,7 +1440,8 @@ where
                     .map_err(|e| TransferError::GatewayError(e.to_string()))?
             };
             if let Some(v) = source_resolution.delegated_storage_cost {
-                ctx.add_delegated_storage_cost(v);
+                ctx.add_delegated_storage_cost(v)
+                    .map_err(|e| TransferError::StorageFeesConversion(e.to_string()))?;
             }
             ctx.operation_gas()
                 .cast_and_consume_milligas(
@@ -1460,7 +1463,7 @@ where
         &sender_alias,
         &source_alias,
         source_runtime,
-        amount_mutez.as_u64(),
+        amount_mutez,
         gas_limit,
         timestamp_u64,
         block_number_u32,
@@ -2281,7 +2284,12 @@ fn classify_and_charge_crac_response(
                 CracError::Operation(TransferError::GatewayError(e.to_string()))
             })?;
         if let Some(v) = storage_cost {
-            ctx.add_delegated_storage_cost(v);
+            let v = Mutez::try_from(v).map_err(|e| {
+                CracError::Operation(TransferError::StorageFeesConversion(e.to_string()))
+            })?;
+            ctx.add_delegated_storage_cost(v).map_err(|e| {
+                CracError::Operation(TransferError::StorageFeesConversion(e.to_string()))
+            })?;
         }
         Ok(response.into_body())
     } else if is_cross_runtime_oog(response.status()) {
@@ -2973,7 +2981,7 @@ pub(crate) mod tests {
             "sender_alias",
             "source_alias",
             RuntimeId::Tezos,
-            42u64, // 42 mutez = 0.000042 TEZ
+            Mutez::try_from(42u64).unwrap(), // 42 mutez = 0.000042 TEZ
             tezosx_interfaces::Gas::new(1000, RuntimeId::Tezos),
             1700000000u64,
             5,
@@ -3008,7 +3016,7 @@ pub(crate) mod tests {
             "sender_alias",
             "source_alias",
             RuntimeId::Tezos,
-            0u64,
+            Mutez::ZERO,
             tezosx_interfaces::Gas::new(0, RuntimeId::Tezos),
             0,
             0,
@@ -3035,7 +3043,7 @@ pub(crate) mod tests {
             "new_alias",
             "source_alias",
             RuntimeId::Tezos,
-            0u64,
+            Mutez::ZERO,
             tezosx_interfaces::Gas::new(0, RuntimeId::Tezos),
             0u64,
             0,
@@ -3558,8 +3566,8 @@ pub(crate) mod tests {
     fn test_dispatch_crac_call_accumulates_delegated_alias_storage_cost() {
         let mut host = MockKernelHost::default();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        let registry =
-            MockRegistry::new("KT1_mock_alias").with_alias_delegated_storage_cost(777);
+        let registry = MockRegistry::new("KT1_mock_alias")
+            .with_alias_delegated_storage_cost(Mutez::try_from(777u64).unwrap());
         let source = AddressHash::from_bytes(&[
             0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
             0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
@@ -3576,12 +3584,12 @@ pub(crate) mod tests {
             tezosx_constants::MICHELSON_MAX_MILLIGAS_PER_OPERATION,
         )
         .unwrap();
-        assert_eq!(ctx.delegated_storage_cost(), 0);
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::ZERO);
         dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap())
             .expect("default MockRegistry serve must succeed");
         assert_eq!(
             ctx.delegated_storage_cost(),
-            2 * 777,
+            Mutez::try_from(2 * 777u64).unwrap(),
             "both sender and source alias materializations must accumulate"
         );
     }
@@ -3613,7 +3621,7 @@ pub(crate) mod tests {
         .unwrap();
         dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap())
             .expect("default MockRegistry serve must succeed");
-        assert_eq!(ctx.delegated_storage_cost(), 0);
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::ZERO);
     }
 
     // The body surcharge on the 4xx path can itself exhaust gas; that must
@@ -3956,7 +3964,7 @@ pub(crate) mod tests {
             "sender",
             "source",
             RuntimeId::Tezos,
-            0u64,
+            Mutez::ZERO,
             tezosx_interfaces::Gas::new(0, RuntimeId::Tezos),
             0u64,
             0,
@@ -3979,7 +3987,7 @@ pub(crate) mod tests {
             "sender",
             "source",
             RuntimeId::Tezos,
-            u64::MAX,
+            Mutez::MAX,
             tezosx_interfaces::Gas::new(u64::MAX, RuntimeId::Tezos),
             u64::MAX,
             u32::MAX,
@@ -3987,7 +3995,7 @@ pub(crate) mod tests {
             0,
         )
         .unwrap();
-        // u64::MAX mutez is a very large TEZ amount
+        // `Mutez::MAX` is a very large TEZ amount
         let amount = headers.get("X-Tezos-Amount").unwrap().to_str().unwrap();
         assert!(!amount.is_empty());
         assert_eq!(
@@ -5249,6 +5257,7 @@ pub(crate) mod tests {
                     amount: Mutez::ZERO,
                 },
             ),
+            TransferError::StorageFeesConversion(String::new()),
             TransferError::ContractDoesNotExist(Contract::Originated(kt1)),
         ];
         for variant in user_facing {
@@ -6027,10 +6036,13 @@ pub(crate) mod tests {
         let mut journal = make_journal();
         let registry = MockRegistry::new("KT1_mock_alias");
         let mut ctx = classify_test_ctx(&mut rk, &mut journal, &registry);
-        assert_eq!(ctx.delegated_storage_cost(), 0);
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::ZERO);
         classify_and_charge_crac_response(response, &mut ctx)
             .expect("2xx response must not error");
-        assert_eq!(ctx.delegated_storage_cost(), 12345);
+        assert_eq!(
+            ctx.delegated_storage_cost(),
+            Mutez::try_from(12345u64).unwrap()
+        );
     }
 
     /// 2xx response with no `X-Tezos-Storage-Cost` header leaves the
@@ -6049,7 +6061,7 @@ pub(crate) mod tests {
         let mut ctx = classify_test_ctx(&mut rk, &mut journal, &registry);
         classify_and_charge_crac_response(response, &mut ctx)
             .expect("2xx response must not error");
-        assert_eq!(ctx.delegated_storage_cost(), 0);
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::ZERO);
     }
 
     /// Two successive 2xx responses on the same ctx sum their delegated
@@ -6076,7 +6088,10 @@ pub(crate) mod tests {
             .body(vec![])
             .unwrap();
         classify_and_charge_crac_response(second, &mut ctx).unwrap();
-        assert_eq!(ctx.delegated_storage_cost(), 350);
+        assert_eq!(
+            ctx.delegated_storage_cost(),
+            Mutez::try_from(350u64).unwrap()
+        );
     }
 
     /// On a non-2xx response the storage-cost header — present or
@@ -6098,8 +6113,77 @@ pub(crate) mod tests {
         assert!(result.is_err(), "4xx must surface an error");
         assert_eq!(
             ctx.delegated_storage_cost(),
-            0,
+            Mutez::ZERO,
             "header on non-2xx must not accumulate"
+        );
+    }
+
+    /// A `X-Tezos-Storage-Cost` header value past the mutez domain
+    /// (`> i64::MAX`) reverts the CRAC call — a catchable operation-level
+    /// error, never a block abort — and leaves the accumulator untouched.
+    #[test]
+    fn test_classify_and_charge_crac_response_storage_cost_out_of_domain_reverts() {
+        let response = http::Response::builder()
+            .status(http::status::StatusCode::OK)
+            .header(X_TEZOS_GAS_CONSUMED, "1000")
+            .header(X_TEZOS_STORAGE_COST, u64::MAX.to_string())
+            .body(vec![])
+            .unwrap();
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut journal = make_journal();
+        let registry = MockRegistry::new("KT1_mock_alias");
+        let mut ctx = classify_test_ctx(&mut rk, &mut journal, &registry);
+        let result = classify_and_charge_crac_response(response, &mut ctx);
+        assert!(
+            matches!(
+                result,
+                Err(CracError::Operation(TransferError::StorageFeesConversion(_)))
+            ),
+            "an out-of-domain storage cost must revert the operation, not abort the block: {result:?}"
+        );
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::ZERO);
+    }
+
+    /// Two in-domain `X-Tezos-Storage-Cost` headers whose sum overflows
+    /// the mutez domain revert the CRAC call on the second response — a
+    /// catchable operation-level error, never a block abort.
+    #[test]
+    fn test_classify_and_charge_crac_response_storage_cost_sum_overflow_reverts() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut journal = make_journal();
+        let registry = MockRegistry::new("KT1_mock_alias");
+        let mut ctx = classify_test_ctx(&mut rk, &mut journal, &registry);
+
+        let first = http::Response::builder()
+            .status(http::status::StatusCode::OK)
+            .header(X_TEZOS_GAS_CONSUMED, "1000")
+            .header(X_TEZOS_STORAGE_COST, Mutez::MAX.as_u64().to_string())
+            .body(vec![])
+            .unwrap();
+        classify_and_charge_crac_response(first, &mut ctx)
+            .expect("a single in-domain header must not error");
+        assert_eq!(ctx.delegated_storage_cost(), Mutez::MAX);
+
+        let second = http::Response::builder()
+            .status(http::status::StatusCode::OK)
+            .header(X_TEZOS_GAS_CONSUMED, "1000")
+            .header(X_TEZOS_STORAGE_COST, "1")
+            .body(vec![])
+            .unwrap();
+        let result = classify_and_charge_crac_response(second, &mut ctx);
+        assert!(
+            matches!(
+                result,
+                Err(CracError::Operation(TransferError::StorageFeesConversion(_)))
+            ),
+            "an accumulator overflow must revert the operation, not abort the block: {result:?}"
+        );
+        assert_eq!(
+            ctx.delegated_storage_cost(),
+            Mutez::MAX,
+            "a reverted accumulation must not mutate the accumulator"
         );
     }
 
@@ -6462,8 +6546,8 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut journal = materialize_alias_journal();
-        let registry =
-            MockRegistry::new(MOCK_KT1_ALIAS).with_alias_delegated_storage_cost(42);
+        let registry = MockRegistry::new(MOCK_KT1_ALIAS)
+            .with_alias_delegated_storage_cost(Mutez::try_from(42u64).unwrap());
         let mut ctx = MockCtx::new(
             &mut rk,
             &mut journal,
@@ -6496,7 +6580,7 @@ pub(crate) mod tests {
                 RuntimeId::Tezos
             )]
         );
-        assert_eq!(delegated_storage_cost, 42);
+        assert_eq!(delegated_storage_cost, Mutez::try_from(42u64).unwrap());
         let [OperationInfo {
             operation: Operation::Emit(emit),
             ..
