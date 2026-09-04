@@ -223,6 +223,12 @@ val pending_staking_parameters :
   Implicit_account_repr.t ->
   (Cycle.t * Staking_parameters_repr.t) list shell_tzresult Lwt.t
 
+val staking_whitelist :
+  'a #RPC_context.simple ->
+  'a ->
+  Implicit_account_repr.t ->
+  Staking_whitelist_repr.t shell_tzresult Lwt.t
+
 val clst_registered :
   'a #RPC_context.simple ->
   'a ->

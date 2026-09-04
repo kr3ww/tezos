@@ -54,6 +54,15 @@ type error +=
   | Stake_modification_with_no_delegate_set
   | Invalid_nonzero_transaction_amount of Tez.t
   | Invalid_staking_parameters_sender
+  | Invalid_staking_whitelist_sender
+  | Delegation_not_whitelisted of {
+      delegate : Implicit_account_repr.t;
+      candidate : Implicit_account_repr.t;
+    }
+  | Staking_to_delegate_not_whitelisted of {
+      delegate : Implicit_account_repr.t;
+      staker : Implicit_account_repr.t;
+    }
   | Missing_shell_header
 
 type mode =

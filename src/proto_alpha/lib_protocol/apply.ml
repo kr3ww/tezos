@@ -49,6 +49,15 @@ type error +=
   | Stake_modification_with_no_delegate_set
   | Invalid_nonzero_transaction_amount of Tez.t
   | Invalid_staking_parameters_sender
+  | Invalid_staking_whitelist_sender
+  | Delegation_not_whitelisted of {
+      delegate : Implicit_account_repr.t;
+      candidate : Implicit_account_repr.t;
+    }
+  | Staking_to_delegate_not_whitelisted of {
+      delegate : Implicit_account_repr.t;
+      staker : Implicit_account_repr.t;
+    }
 
 let () =
   let description =
@@ -284,7 +293,71 @@ let () =
     ~pp:(fun ppf () -> Format.fprintf ppf "Invalid staking parameters sender")
     Data_encoding.empty
     (function Invalid_staking_parameters_sender -> Some () | _ -> None)
-    (fun () -> Invalid_staking_parameters_sender)
+    (fun () -> Invalid_staking_parameters_sender) ;
+  register_error_kind
+    `Permanent
+    ~id:"operations.invalid_staking_whitelist_sender"
+    ~title:"Invalid staking whitelist sender"
+    ~description:"The staking whitelist can only be set by delegates."
+    ~pp:(fun ppf () -> Format.fprintf ppf "Invalid staking whitelist sender")
+    Data_encoding.empty
+    (function Invalid_staking_whitelist_sender -> Some () | _ -> None)
+    (fun () -> Invalid_staking_whitelist_sender) ;
+  register_error_kind
+    `Permanent
+    ~id:"operations.delegation_not_whitelisted"
+    ~title:"Delegation to a delegate with a restrictive staking whitelist"
+    ~description:
+      "The candidate delegator does not appear in the delegate's staking \
+       whitelist."
+    ~pp:(fun ppf (delegate, candidate) ->
+      Format.fprintf
+        ppf
+        "%a is not allowed to delegate to %a: it does not appear in %a's \
+         staking whitelist."
+        Implicit_account_repr.pp
+        candidate
+        Implicit_account_repr.pp
+        delegate
+        Implicit_account_repr.pp
+        delegate)
+    Data_encoding.(
+      obj2
+        (req "delegate" Implicit_account_repr.encoding)
+        (req "candidate" Implicit_account_repr.encoding))
+    (function
+      | Delegation_not_whitelisted {delegate; candidate} ->
+          Some (delegate, candidate)
+      | _ -> None)
+    (fun (delegate, candidate) ->
+      Delegation_not_whitelisted {delegate; candidate}) ;
+  register_error_kind
+    `Permanent
+    ~id:"operations.staking_to_delegate_not_whitelisted"
+    ~title:"Staking to a delegate with a restrictive staking whitelist"
+    ~description:
+      "The staker does not appear in the delegate's staking whitelist."
+    ~pp:(fun ppf (delegate, staker) ->
+      Format.fprintf
+        ppf
+        "%a is not allowed to stake with %a: it does not appear in %a's \
+         staking whitelist."
+        Implicit_account_repr.pp
+        staker
+        Implicit_account_repr.pp
+        delegate
+        Implicit_account_repr.pp
+        delegate)
+    Data_encoding.(
+      obj2
+        (req "delegate" Implicit_account_repr.encoding)
+        (req "staker" Implicit_account_repr.encoding))
+    (function
+      | Staking_to_delegate_not_whitelisted {delegate; staker} ->
+          Some (delegate, staker)
+      | _ -> None)
+    (fun (delegate, staker) ->
+      Staking_to_delegate_not_whitelisted {delegate; staker})
 
 open Apply_results
 open Apply_operation_result
@@ -311,6 +384,23 @@ let apply_delegation ~ctxt ~(sender : Contract.t) ~delegate ~before_operation =
         (* Originated contracts have no stake (yet). *)
         return (ctxt, [])
     | Implicit sender_pkh -> (
+        let* () =
+          match delegate with
+          | Some delegate when Implicit_account_repr.(delegate <> sender_pkh) ->
+              let* allowed =
+                Delegate.Staking_whitelist.is_allowed
+                  ctxt
+                  ~delegate
+                  ~candidate:sender_pkh
+              in
+              let*? () =
+                error_unless
+                  allowed
+                  (Delegation_not_whitelisted {delegate; candidate = sender_pkh})
+              in
+              return_unit
+          | Some _ | None -> return_unit
+        in
         let* sender_delegate_status =
           Contract.get_delegate_status ctxt sender_pkh
         in
@@ -380,12 +470,29 @@ let apply_stake ~ctxt ~sender ~amount ~destination ~before_operation =
       let* {limit_of_staking_over_baking_millionth; _} =
         Delegate.Staking_parameters.of_delegate ctxt delegate
       in
+      let external_staker = Implicit_account_repr.(delegate <> sender) in
       let forbidden =
-        Implicit_account_repr.(delegate <> sender)
+        external_staker
         && Compare.Int32.(limit_of_staking_over_baking_millionth = 0l)
       in
       let*? () =
         error_when forbidden Staking_to_delegate_that_refuses_external_staking
+      in
+      let* () =
+        if external_staker then
+          let* allowed =
+            Delegate.Staking_whitelist.is_allowed
+              ctxt
+              ~delegate
+              ~candidate:sender
+          in
+          let*? () =
+            error_unless
+              allowed
+              (Staking_to_delegate_not_whitelisted {delegate; staker = sender})
+          in
+          return_unit
+        else return_unit
       in
       let* ctxt, balance_updates =
         Staking.stake ctxt ~amount ~sender ~delegate
@@ -488,6 +595,38 @@ let apply_set_delegate_parameters ~ctxt ~sender ~destination
       ~edge_of_baking_over_staking_billionth
   in
   let* ctxt = Delegate.Staking_parameters.register_update ctxt sender t in
+  let result =
+    Transaction_to_contract_result
+      {
+        storage = None;
+        lazy_storage_diff = None;
+        balance_updates = [];
+        ticket_receipt = [];
+        originated_contracts = [];
+        consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
+        storage_size = Z.zero;
+        paid_storage_size_diff = Z.zero;
+        allocated_destination_contract = false;
+        address_registry_diff = [];
+      }
+  in
+  return (ctxt, result, [])
+
+let apply_set_staking_whitelist ~ctxt ~sender ~destination ~whitelist
+    ~before_operation =
+  let open Lwt_result_syntax in
+  let*? ctxt =
+    Gas.consume ctxt Adaptive_issuance_costs.set_staking_whitelist_cost
+  in
+  let*? () =
+    error_unless
+      Implicit_account_repr.(sender = destination)
+      Invalid_self_transaction_destination
+  in
+  let* is_delegate = Contract.is_delegate ctxt sender in
+  let*? () = error_unless is_delegate Invalid_staking_whitelist_sender in
+  let*? whitelist = Staking_whitelist_repr.make whitelist in
+  let* ctxt = Delegate.Staking_whitelist.set ctxt sender whitelist in
   let result =
     Transaction_to_contract_result
       {
@@ -1142,6 +1281,27 @@ let apply_manager_operation : type kind.
                   (Script_int.to_zint limit_of_staking_over_baking_millionth)
                 ~edge_of_baking_over_staking_billionth:
                   (Script_int.to_zint edge_of_baking_over_staking_billionth)
+                ~before_operation:ctxt_before_op
+          | "set_staking_whitelist" ->
+              let* whitelist, ctxt =
+                Script_ir_translator.parse_data
+                  ~elab_conf
+                  ctxt
+                  ~allow_forged_tickets:false
+                  ~allow_forged_lazy_storage_id:false
+                  Script_typed_ir.list_key_hash_t
+                  (Micheline.root parameters)
+              in
+              let whitelist =
+                (* FIXME-PA *)
+                Script_list.to_list whitelist
+                |> List.map Implicit_account_repr.Forbidden.of_pkh
+              in
+              apply_set_staking_whitelist
+                ~ctxt
+                ~sender:source
+                ~destination:pkh
+                ~whitelist
                 ~before_operation:ctxt_before_op
           | _ -> tzfail (Script_tc_errors.No_such_entrypoint entrypoint)
         in

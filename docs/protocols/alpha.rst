@@ -40,6 +40,17 @@ Enshrined Liquid Staking
 Adaptive Issuance
 -----------------
 
+- A delegate can now restrict who is allowed to delegate to it and stake
+  with it by setting a staking whitelist of up to 4 accounts, via a new
+  ``set_staking_whitelist`` pseudo-operation (exposed by
+  ``octez-client set staking whitelist for <baker> to <accounts>`` and
+  ``octez-client clear staking whitelist for <baker>``). An empty
+  whitelist (the default) keeps the historical behavior of accepting
+  delegation/staking from anyone. Changes take effect immediately and
+  only gate future delegation/staking operations: accounts already
+  delegating to, or already staking with, the delegate when it restricts
+  its whitelist are not affected. (MR :gl:`!XXXXX`)
+
 
 Gas improvements
 ----------------

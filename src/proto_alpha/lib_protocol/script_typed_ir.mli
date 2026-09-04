@@ -1790,6 +1790,8 @@ val list_t : Script.location -> ('v, _) ty -> ('v Script_list.t, no) ty tzresult
 
 val list_operation_t : (operation Script_list.t, no) ty
 
+val list_key_hash_t : (Signature.Public_key_hash.t Script_list.t, no) ty
+
 val set_t : Script.location -> 'v comparable_ty -> ('v set, no) ty tzresult
 
 val map_t :

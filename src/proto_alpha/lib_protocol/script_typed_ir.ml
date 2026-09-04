@@ -2041,6 +2041,9 @@ let operation_t = Operation_t
 let list_operation_t =
   List_t (operation_t, assert_ok1 list_metadata operation_metadata)
 
+let list_key_hash_t =
+  List_t (key_hash_t, assert_ok1 list_metadata key_hash_metadata)
+
 let set_t loc t =
   let open Result_syntax in
   let+ metadata = set_metadata loc (ty_metadata t) in

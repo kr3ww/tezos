@@ -2651,6 +2651,25 @@ module Delegate : sig
       (Cycle.t * Staking_parameters_repr.t) list tzresult Lwt.t
   end
 
+  module Staking_whitelist : sig
+    val get :
+      context ->
+      Implicit_account_repr.t ->
+      Staking_whitelist_repr.t tzresult Lwt.t
+
+    val set :
+      context ->
+      Implicit_account_repr.t ->
+      Staking_whitelist_repr.t ->
+      context tzresult Lwt.t
+
+    val is_allowed :
+      context ->
+      delegate:Implicit_account_repr.t ->
+      candidate:Implicit_account_repr.t ->
+      bool tzresult Lwt.t
+  end
+
   module Shared_stake : sig
     val pay_rewards :
       context ->

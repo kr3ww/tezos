@@ -169,6 +169,8 @@ let finalize_unstake = of_string_strict_exn "finalize_unstake"
 
 let set_delegate_parameters = of_string_strict_exn "set_delegate_parameters"
 
+let set_staking_whitelist = of_string_strict_exn "set_staking_whitelist"
+
 let is_deposit = ( = ) deposit
 
 let is_root = ( = ) root
@@ -226,6 +228,7 @@ let smart_encoding =
       builtin_case 7 unstake;
       builtin_case 8 finalize_unstake;
       builtin_case 9 set_delegate_parameters;
+      builtin_case 10 set_staking_whitelist;
       case
         (Tag 255)
         ~title:"named"

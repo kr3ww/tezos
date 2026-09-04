@@ -203,6 +203,15 @@ module Contract : sig
        and type value = Staking_parameters_repr.t
        and type t := Raw_context.t
 
+  (** The whitelist of accounts allowed to delegate to, and stake with, a
+      delegate. Absent (equivalently: {!Staking_whitelist_repr.empty}) means
+      the delegate accepts delegation/staking from anyone. *)
+  module Staking_whitelist :
+    Indexed_data_storage
+      with type key = Contract_repr.t
+       and type value = Staking_whitelist_repr.t
+       and type t := Raw_context.t
+
   (** All contracts (implicit and originated) that are delegated, if any  *)
   module Delegated :
     Data_set_storage

@@ -1409,6 +1409,22 @@ let get_chain_block_context_delegate_pending_staking_parameters
     ]
     Fun.id
 
+let get_chain_block_context_delegate_staking_whitelist ?(chain = "main")
+    ?(block = "head") pkh =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "delegates";
+      pkh;
+      "staking_whitelist";
+    ]
+    (fun whitelist -> JSON.as_list whitelist |> List.map JSON.as_string)
+
 let get_chain_block_context_delegate_current_frozen_deposits ?(chain = "main")
     ?(block = "head") pkh =
   make

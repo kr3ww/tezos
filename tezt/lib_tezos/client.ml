@@ -4667,6 +4667,30 @@ let update_delegate_parameters ?wait ~delegate ?limit ?edge client =
   spawn_update_delegate_parameters ?wait ~delegate ?limit ?edge client
   |> Process.check
 
+let spawn_set_staking_whitelist ?(wait = "none") ~delegate ~whitelist client =
+  spawn_command client
+  @@ [
+       "--wait";
+       wait;
+       "set";
+       "staking";
+       "whitelist";
+       "for";
+       delegate;
+       "to";
+       String.concat "," whitelist;
+     ]
+
+let set_staking_whitelist ?wait ~delegate ~whitelist client =
+  spawn_set_staking_whitelist ?wait ~delegate ~whitelist client |> Process.check
+
+let spawn_clear_staking_whitelist ?(wait = "none") ~delegate client =
+  spawn_command client
+  @@ ["--wait"; wait; "clear"; "staking"; "whitelist"; "for"; delegate]
+
+let clear_staking_whitelist ?wait ~delegate client =
+  spawn_clear_staking_whitelist ?wait ~delegate client |> Process.check
+
 (* Keep an alias to external RPC module to allow RPC calls *)
 module R = RPC
 

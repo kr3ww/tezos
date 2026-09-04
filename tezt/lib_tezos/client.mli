@@ -3340,6 +3340,22 @@ val spawn_update_delegate_parameters :
   t ->
   Process.t
 
+(** Run [octez-client set staking whitelist for <delegate> to <whitelist>], where
+    [whitelist] is joined with commas. *)
+val set_staking_whitelist :
+  ?wait:string -> delegate:string -> whitelist:string list -> t -> unit Lwt.t
+
+(** Same as [set_staking_whitelist], but do not wait for the process to exit. *)
+val spawn_set_staking_whitelist :
+  ?wait:string -> delegate:string -> whitelist:string list -> t -> Process.t
+
+(** Run [octez-client clear staking whitelist for <delegate>]. *)
+val clear_staking_whitelist : ?wait:string -> delegate:string -> t -> unit Lwt.t
+
+(** Same as [clear_staking_whitelist], but do not wait for the process to exit. *)
+val spawn_clear_staking_whitelist :
+  ?wait:string -> delegate:string -> t -> Process.t
+
 module RPC : sig
   (** Perform RPC calls using [octez-client]. *)
 

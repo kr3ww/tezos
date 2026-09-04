@@ -683,6 +683,7 @@ module Delegate = struct
   end
 
   module Staking_parameters = Delegate_staking_parameters
+  module Staking_whitelist = Delegate_staking_whitelist
   module Shared_stake = Shared_stake
 
   module For_RPC = struct

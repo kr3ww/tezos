@@ -336,6 +336,18 @@ let source_arg =
     ~doc:"source of the deposits to be paid\nMust be a known address."
     string_parameter
 
+let staking_whitelist_parameter =
+  Tezos_clic.parameter (fun (cctxt : #Client_context.full) s ->
+      List.map_es
+        (Client_keys.Public_key_hash.parse_source_string cctxt)
+        (String.split_no_empty ',' s))
+
+let staking_whitelist_param ?(name = "whitelist")
+    ?(desc =
+      "comma-separated list of up to 4 accounts (aliases, files, or raw \
+       addresses) allowed to delegate to, and stake with, this baker") next =
+  Tezos_clic.param ~name ~desc staking_whitelist_parameter next
+
 let entrypoint_arg =
   Tezos_clic.arg
     ~long:"entrypoint"

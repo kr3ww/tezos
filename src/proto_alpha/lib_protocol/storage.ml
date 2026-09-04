@@ -357,6 +357,14 @@ module Contract = struct
       end)
       (Staking_parameters_repr)
 
+  module Staking_whitelist =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["staking_whitelist"]
+      end)
+      (Staking_whitelist_repr)
+
   module Delegate =
     Indexed_context.Make_map
       (Registered)

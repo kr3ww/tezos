@@ -64,6 +64,11 @@ Node
 Client
 ------
 
+- Added ``octez-client set staking whitelist for <baker> to <accounts>`` and
+  ``octez-client clear staking whitelist for <baker>``, to let a delegate
+  restrict delegation and staking to a whitelist of up to 4 accounts (e.g. a
+  baker that only wants to accept staking from its own custodians).
+
 Signer
 ------
 

@@ -1022,6 +1022,16 @@ module S = struct
       ~output:(list pending_staking_parameters_encoding)
       RPC_path.(path / "pending_staking_parameters")
 
+  let staking_whitelist =
+    RPC_service.get_service
+      ~description:
+        "Returns the given delegate's staking whitelist: the list of accounts \
+         allowed to delegate to it and stake with it. An empty list means the \
+         delegate accepts delegation/staking from anyone."
+      ~query:RPC_query.empty
+      ~output:Staking_whitelist_repr.encoding
+      RPC_path.(path / "staking_whitelist")
+
   let clst_registered =
     RPC_service.get_service
       ~description:
@@ -1573,6 +1583,8 @@ let register () =
       Delegate.Staking_parameters.of_delegate ctxt pkh) ;
   register1 ~chunked:false S.pending_staking_parameters (fun ctxt pkh () () ->
       Delegate.Staking_parameters.pending_updates ctxt pkh) ;
+  register1 ~chunked:false S.staking_whitelist (fun ctxt pkh () () ->
+      Delegate.Staking_whitelist.get ctxt pkh) ;
   register1 ~chunked:false S.clst_registered (fun ctxt pkh () () ->
       let open Lwt_result_syntax in
       let*? () = stez_under_feature_flag ctxt in
@@ -1693,6 +1705,9 @@ let active_staking_parameters ctxt block pkh =
 
 let pending_staking_parameters ctxt block pkh =
   RPC_context.make_call1 S.pending_staking_parameters ctxt block pkh () ()
+
+let staking_whitelist ctxt block pkh =
+  RPC_context.make_call1 S.staking_whitelist ctxt block pkh () ()
 
 let active_clst_staking_parameters ctxt block pkh =
   RPC_context.make_call1 S.active_clst_staking_parameters ctxt block pkh () ()

@@ -64,6 +64,12 @@ val default_entrypoint_arg : (Entrypoint.t option, full) Tezos_clic.arg
 
 val delegate_arg : (Signature.Public_key_hash.t option, full) Tezos_clic.arg
 
+val staking_whitelist_param :
+  ?name:string ->
+  ?desc:string ->
+  ('a, full) Tezos_clic.params ->
+  (Signature.Public_key_hash.t list -> 'a, full) Tezos_clic.params
+
 val max_priority_arg : (int option, full) Tezos_clic.arg
 
 val minimal_fees_arg : (Tez.t, full) Tezos_clic.arg

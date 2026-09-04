@@ -2717,6 +2717,196 @@ let commands_rw () =
               successor_level ));
     command
       ~group
+      ~desc:"Set staking whitelist for a baker"
+      (args13
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         simulate_switch
+         force_switch
+         gas_limit_arg
+         safety_guard_arg
+         storage_limit_arg
+         counter_arg
+         no_print_source_flag
+         fee_parameter_args
+         replace_by_fees_arg
+         successor_level_arg)
+      (prefixes ["set"; "staking"; "whitelist"; "for"]
+      @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
+      @@ prefixes ["to"]
+      @@ staking_whitelist_param
+           ~name:"whitelist"
+           ~desc:
+             "comma-separated list of up to 4 accounts allowed to delegate to, \
+              and stake with, this baker"
+      @@ stop)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             simulation,
+             force,
+             gas_limit,
+             safety_guard,
+             storage_limit,
+             counter,
+             no_print_source,
+             fee_parameter,
+             replace_by_fees,
+             successor_level )
+           source
+           whitelist
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* () =
+          if Compare.List_length_with.(whitelist <= 4) then return_unit
+          else
+            cctxt#error
+              "A staking whitelist may contain at most 4 accounts, but %d were \
+               given."
+              (List.length whitelist)
+        in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
+        let* () =
+          (* FIXME-PA *)
+          let* is_delegate =
+            is_delegate
+              cctxt
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+          in
+          if is_delegate || force then return_unit
+          else
+            cctxt#error
+              "The provided address is not a delegate. Only delegates can \
+               change their staking whitelist. (You can use --force to inject \
+               the operation anyway)"
+        in
+        let arg =
+          match whitelist with
+          | [] -> Some "{}"
+          | _ ->
+              Some
+                (Format.asprintf
+                   "{ %a }"
+                   (Format.pp_print_list
+                      ~pp_sep:(fun fmt () -> Format.fprintf fmt " ; ")
+                      (fun fmt pkh ->
+                        Format.fprintf
+                          fmt
+                          "%S"
+                          (Signature.Public_key_hash.to_b58check pkh)))
+                   whitelist)
+        in
+        let amount = Tez.zero in
+        let entrypoint = Some Entrypoint.set_staking_whitelist in
+        transfer_command
+          amount
+          contract
+          contract
+          cctxt
+          ( fee,
+            dry_run,
+            verbose_signing,
+            simulation,
+            force,
+            gas_limit,
+            safety_guard,
+            storage_limit,
+            counter,
+            arg,
+            no_print_source,
+            fee_parameter,
+            entrypoint,
+            replace_by_fees,
+            successor_level ));
+    command
+      ~group
+      ~desc:
+        "Clear staking whitelist for a baker (reopens delegation and staking \
+         to everyone)"
+      (args13
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         simulate_switch
+         force_switch
+         gas_limit_arg
+         safety_guard_arg
+         storage_limit_arg
+         counter_arg
+         no_print_source_flag
+         fee_parameter_args
+         replace_by_fees_arg
+         successor_level_arg)
+      (prefixes ["clear"; "staking"; "whitelist"; "for"]
+      @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
+      @@ stop)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             simulation,
+             force,
+             gas_limit,
+             safety_guard,
+             storage_limit,
+             counter,
+             no_print_source,
+             fee_parameter,
+             replace_by_fees,
+             successor_level )
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
+        let* () =
+          (* FIXME-PA *)
+          let* is_delegate =
+            is_delegate
+              cctxt
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+          in
+          if is_delegate || force then return_unit
+          else
+            cctxt#error
+              "The provided address is not a delegate. Only delegates can \
+               change their staking whitelist. (You can use --force to inject \
+               the operation anyway)"
+        in
+        let arg = Some "{}" in
+        let amount = Tez.zero in
+        let entrypoint = Some Entrypoint.set_staking_whitelist in
+        transfer_command
+          amount
+          contract
+          contract
+          cctxt
+          ( fee,
+            dry_run,
+            verbose_signing,
+            simulation,
+            force,
+            gas_limit,
+            safety_guard,
+            storage_limit,
+            counter,
+            arg,
+            no_print_source,
+            fee_parameter,
+            entrypoint,
+            replace_by_fees,
+            successor_level ));
+    command
+      ~group
       ~desc:"Reveal the public key of the contract manager."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["reveal"; "key"; "for"]

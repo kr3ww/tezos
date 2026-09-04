@@ -68,6 +68,9 @@ val finalize_unstake : t
 (** Entrypoint "set_delegate_parameters" *)
 val set_delegate_parameters : t
 
+(** Entrypoint "set_staking_whitelist" *)
+val set_staking_whitelist : t
+
 (** Checks whether an entrypoint is the deposit entrypoint *)
 val is_deposit : t -> bool
 
