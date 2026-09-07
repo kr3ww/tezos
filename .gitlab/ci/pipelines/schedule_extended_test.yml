@@ -1254,7 +1254,7 @@ oc.integration:compiler-rejections:
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
 oc.misc_checks:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-test:master-25648bf0
   stage: sanity
   tags:
   - gcp
@@ -1281,7 +1281,7 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.ocaml_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-25648bf0
   stage: sanity
   tags:
   - gcp
@@ -2043,7 +2043,7 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 sanity_ci:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-25648bf0
   stage: sanity
   tags:
   - gcp
