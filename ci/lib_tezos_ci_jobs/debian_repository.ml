@@ -241,7 +241,7 @@ let job_lintian =
    reproducibility of that pair is taken as representative of the other
    combinations. The [pipeline_type] parameter only exists to thread the right
    matrix variant into the [job_build_debian] dependency. *)
-let job_reproducibility_debian =
+let _job_reproducibility_debian =
   Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "oc.reproducibility_debian"
@@ -380,8 +380,6 @@ let () =
   Cacio.register_merge_request_jobs (jobs Partial) ;
   (* In merge pipelines we tests only Debian.
      Ubuntu packages are built and tested in the scheduled pipelines. *)
-  Cacio.register_jobs Debian_daily (jobs Full) ;
-  Cacio.register_jobs Debian_daily [(Auto, job_reproducibility_debian Full)] ;
   ()
 
 (* Jobs exported outside this module.

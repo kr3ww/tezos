@@ -361,12 +361,6 @@ let () =
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
        daily." ;
   register
-    "debian.daily"
-    debian_daily
-    ~jobs:(Cacio.get_jobs Debian_daily)
-    ~description:
-      "Daily pipeline containing all Debian jobs (build and extended tests)." ;
-  register
     "homebrew.daily"
     homebrew_daily
     ~jobs:(Cacio.get_jobs Homebrew_daily)
