@@ -11,7 +11,8 @@
     Invocation:   dune exec src/lib_scoru_wasm/fast/test/main.exe -- --file test_fast_nds.ml
     Subject:      The NDS host functions on the fast execution engine
                   (Wasmer) agree with the interpreter, state hash for
-                  state hash and tick for tick.
+                  state hash, and both engines report the same tick
+                  count for a kernel_run.
 *)
 
 open Tezos_scoru_wasm
@@ -498,6 +499,9 @@ let check_agree ~level (slow, slow_ticks) (fast, fast_ticks) =
          slow_hash
          H.pp
          fast_hash) ;
+  (* Both engines bill a whole [kernel_run] at [max_nb_ticks], so this
+     compares that budget, not the per-call tick formulas, which only the
+     interpreter charges. *)
   if not (Int64.equal slow_ticks fast_ticks) then
     Stdlib.failwith
       (Printf.sprintf

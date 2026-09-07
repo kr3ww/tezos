@@ -95,6 +95,14 @@ module Simple = struct
       ("trap", Data_encoding.string)
       ~pp1:Format.pp_print_string
 
+  let fast_exec_completed =
+    declare_0
+      ~section
+      ~name:"smart_rollup_node_interpreter_fast_exec_completed"
+      ~msg:"Fast execution completed a kernel_run"
+      ~level:Info
+      ()
+
   let fast_exec_panic =
     declare_1
       ~section
@@ -213,6 +221,8 @@ let fetched_incorrect_pre_image ~expected_hash ~content_hash =
   Simple.(emit fetched_incorrect_pre_image) (expected_hash, content_hash)
 
 let patching_genesis_state patch = Simple.(emit patching_genesis_state) patch
+
+let fast_exec_completed () = Simple.(emit fast_exec_completed) ()
 
 let fast_exec_panic exn = Simple.(emit fast_exec_panic) (Printexc.to_string exn)
 

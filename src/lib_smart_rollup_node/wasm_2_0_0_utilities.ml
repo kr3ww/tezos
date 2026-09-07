@@ -244,6 +244,11 @@ let hooks ~check_invalid_kernel ~fallback_to_slow_vm =
     |> on_fast_exec_panicked panicked_hook
     |> fast_exec_fallback fallback_to_slow_vm
     |> on_fast_exec_wasm_trap Interpreter_event.fast_exec_wasm_trap
+    (* Reports which engine evaluated a [kernel_run], so a kernel the
+       fast engine declines, for an unsatisfied import or a tick budget
+       that does not fit, is visible rather than looking like a normal
+       run. *)
+    |> on_fast_exec_completed Interpreter_event.fast_exec_completed
   in
   if check_invalid_kernel then hooks
   else disable_fast_exec_invalid_kernel_check hooks

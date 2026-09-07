@@ -8986,9 +8986,14 @@ let test_slow_vm_fallback ~kind =
   unit
 
 (* The kernel calls an NDS host function on the fast execution engine,
-   without [--slow-vm-fallback].  No canonical rollup has enabled the
-   feature on this chain, so the call answers [Nds_not_enabled] ([-16]),
-   which the kernel records in its durable storage. *)
+   without [--slow-vm-fallback].  The node builds its fast machine from
+   [Tezos_scoru_wasm_fast.Pvm.Default_params], which carries no feature
+   configuration, so the NDS gate is closed whatever the chain signals
+   and the call answers [Nds_not_enabled] ([-16]), which the kernel
+   records in its durable storage.
+
+   The interpreter would answer that same code, so the test also waits
+   for the node to report a [kernel_run] completed on the fast engine. *)
 let test_nds_host_func_runs_on_fast_vm ~kind =
   let boot_sector () =
     Sc_rollup_helpers.read_kernel
@@ -9005,11 +9010,19 @@ let test_nds_host_func_runs_on_fast_vm ~kind =
         "rollup node runs a kernel calling an NDS host function on the fast VM";
     }
   @@ fun _protocol rollup_node sc_rollup tezos_node tezos_client ->
+  let fast_exec_completed =
+    Sc_rollup_node.wait_for
+      rollup_node
+      ~timeout:30.
+      "smart_rollup_node_interpreter_fast_exec_completed.v0"
+      (fun _json -> Some ())
+  in
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   (* Each block evaluates a [kernel_run] on the fast VM. *)
   let* () = bake_levels 3 tezos_client in
   let* level = Node.get_level tezos_node in
   let* _level = Sc_rollup_node.wait_for_level ~timeout:30. rollup_node level in
+  let* () = fast_exec_completed in
   let* value =
     Sc_rollup_node.RPC.call rollup_node
     @@ Sc_rollup_rpc.get_global_block_durable_state_value
