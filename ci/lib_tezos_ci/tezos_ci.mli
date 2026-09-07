@@ -380,8 +380,6 @@ module Stages : sig
 
   val publish : Stage.t
 
-  val publishing_tests : Stage.t
-
   val manual : Stage.t
 end
 

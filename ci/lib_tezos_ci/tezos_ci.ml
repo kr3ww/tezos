@@ -1241,8 +1241,6 @@ module Stages = struct
 
   let publish = Stage.register "publish"
 
-  let publishing_tests = Stage.register "publishing_tests"
-
   let manual = Stage.register "manual"
 end
 
