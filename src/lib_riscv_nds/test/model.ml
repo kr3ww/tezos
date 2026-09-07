@@ -181,7 +181,7 @@ module Registry = struct
     r.dbs.(Int64.to_int db) <- Bytes_map.empty
 
   (* The databases are persistent maps, so copying the array suffices. *)
-  let duplicate r = {dbs = Array.copy r.dbs}
+  let duplicate r = Some {dbs = Array.copy r.dbs}
 end
 
 module Database = struct

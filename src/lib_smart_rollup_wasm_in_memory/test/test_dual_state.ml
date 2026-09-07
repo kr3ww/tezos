@@ -1453,12 +1453,12 @@ struct
     let open Lwt_result_syntax in
     let _session, prove_nds = Backend.open_prove_session (make_empty_nds ()) in
     match Backend.copy prove_nds with
-    | exception Invalid_argument _ -> return_unit
-    | _ ->
+    | None -> return_unit
+    | Some _ ->
         Test.fail
           ~__LOC__
-          "Backend.copy accepted a Prove-mode handle; it should raise \
-           Invalid_argument"
+          "Backend.copy accepted a Prove-mode handle; it should have answered \
+           None"
 
   (* -------------------------------------------------------------------- *)
   (* Suite                                                                *)

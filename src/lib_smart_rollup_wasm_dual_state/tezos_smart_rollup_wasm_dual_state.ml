@@ -17,7 +17,7 @@ module type NDS_BACKEND = sig
 
   val open_verify_session : Proof.t -> Octez_riscv_nds_common.Nds.t
 
-  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t
+  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t option
 end
 
 (* Documented in the .mli.  Hardcoded as a literal — rather than
@@ -488,7 +488,16 @@ struct
 
     let copy_nds = function
       | Inactive -> Inactive
-      | Active nds -> Active (Backend.copy nds)
+      | Active nds -> (
+          match Backend.copy nds with
+          | Some nds -> Active nds
+          | None ->
+              (* [Backend.copy] only refuses a [Prove]/[Verify] session
+                 handle, which lives inside one step and never in a state
+                 at rest. *)
+              invalid_arg
+                "Dual_state: a Prove- or Verify-mode NDS handle cannot be \
+                 copied")
 
     (* [to_imm] / [from_imm] are the snapshot boundary: the [Active]
        handle is intrinsically mutable, so both directions sever it

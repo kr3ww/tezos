@@ -49,14 +49,14 @@ module type NDS_BACKEND = sig
 
   (** [copy nds] returns a handle independent of [nds]: mutations to
       either handle are invisible to the other; both stay backed by the
-      same underlying store.  Copy-on-write — at most one lazy copy of
-      the registry state, deferred to the next mutation of either side.
+      same underlying store.  One copy of the registry state when [nds]
+      holds it unshared, which is the case for a handle checked out of a
+      store; deferred to the next mutation of either side when it is
+      already shared.
 
-      Only [Normal]-mode handles can be copied — [Prove]/[Verify]
-      handles are transient in-step sessions and never live in a state
-      at rest.  Raises [Invalid_argument] otherwise (same precedent as
-      {!open_prove_session}). *)
-  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t
+      [None] for a [Prove]/[Verify] handle: those are transient in-step
+      sessions and never live in a state at rest. *)
+  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t option
 end
 
 (** Content hash of an empty NDS registry — the expected

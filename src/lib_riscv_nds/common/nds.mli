@@ -90,9 +90,12 @@ val registry_hash : t -> bytes
 
 (** [copy t] is an independent handle over a duplicate of [t]'s registry
     ({!Intf.REGISTRY.duplicate}): mutations to either are invisible to the
-    other, both stay backed by the same store, copy-on-write.  Raises
-    [Invalid_argument] on a [Prove]- or [Verify]-mode handle. *)
-val copy : t -> t
+    other, and both stay backed by the same store.  [None] on a [Prove]-
+    or [Verify]-mode handle, which is a session transient to one step.
+
+    Copy-on-write of the in-memory state: one copy now if [t] holds it
+    unshared, otherwise deferred to the next mutation on either side. *)
+val copy : t -> t option
 
 (** [exists t ~db_index ~key] checks whether [key] exists in database
     [db_index]. *)

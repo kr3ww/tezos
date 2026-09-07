@@ -102,10 +102,14 @@ module type REGISTRY = sig
 
   (** [duplicate registry] is an independent registry with the same
       contents: mutations to either are invisible to the other, and both
-      stay backed by the same store.  Copy-on-write: the next mutation on
-      either side pays for the copy.  [Prove] and [Verify] registries are
-      transient in-step sessions and raise [Invalid_argument]. *)
-  val duplicate : t -> t
+      stay backed by the same store.  [None] for a [Prove] or [Verify]
+      registry, which is a session transient to one step.
+
+      Copy-on-write of the in-memory state, on the same terms as each
+      backend's [to_imm]: eager (one copy now) if [registry] holds
+      unshared state, free if it is already shared with another handle,
+      after which the next mutation on either side pays the copy. *)
+  val duplicate : t -> t option
 end
 
 (** Common signature for database key-value operations.

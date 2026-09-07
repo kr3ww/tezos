@@ -217,8 +217,6 @@ module Make_duplicate_tests (B : sig
     val to_imm : t -> imm
 
     val from_imm : imm -> t
-
-    val duplicate : t -> t
   end
 
   module Database : Intf.DATABASE with type registry := Registry.t
@@ -250,12 +248,19 @@ struct
 
   let hash_str r = Bytes.to_string (B.Registry.hash r)
 
+  (* [duplicate] answers [None] only for a [Prove]/[Verify] registry;
+     every registry here is a [Normal] one. *)
+  let duplicate r =
+    match B.Registry.duplicate r with
+    | Some d -> d
+    | None -> Stdlib.failwith (B.name ^ ": duplicate refused a Normal registry")
+
   let test_duplicate_independence =
     unit_test "duplicate yields an independent registry" @@ fun () ->
     let r = B.create_registry_with_dbs 1 in
     set_exn r ~key:"k" ~value:"v0" ;
     let h0 = hash_str r in
-    let d = B.Registry.duplicate r in
+    let d = duplicate r in
     Check.((hash_str d = h0) string)
       ~error_msg:"duplicate hash %L differs from source hash %R" ;
     set_exn r ~key:"k" ~value:"v1" ;
@@ -352,7 +357,7 @@ struct
     let r = B.create_registry_with_dbs num_dbs in
     apply_ops (module View) r before ;
     let h0 = B.Registry.hash r in
-    let d = B.Registry.duplicate r in
+    let d = duplicate r in
     apply_ops (module View) d after ;
     Bytes.equal (B.Registry.hash r) h0
 
@@ -389,7 +394,7 @@ struct
     let setup, run = split_at split ops in
     let r = B.create_registry_with_dbs num_dbs in
     apply_ops (module View) r setup ;
-    let d = B.Registry.duplicate r in
+    let d = duplicate r in
     List.iteri
       (fun idx op ->
         let (_ : bool) =
@@ -459,9 +464,17 @@ end
 module Memory_duplicate_tests = Make_duplicate_tests (Memory_backend)
 module Disk_duplicate_tests = Make_duplicate_tests (Disk_backend)
 
+(* [duplicate] answers [None] only for a [Prove]/[Verify] registry;
+   the two tests below build [Normal] ones. *)
+
 (** Disk-specific: [duplicate] shares the repository, and captures
     uncommitted in-memory operations — committing the duplicate then
     checking the commit id out restores the duplicated state. *)
+let duplicate_normal r =
+  match Octez_riscv_nds_disk.Normal.Registry.duplicate r with
+  | Some d -> d
+  | None -> Stdlib.failwith "duplicate refused a Normal registry"
+
 let test_duplicate_commit_checkout =
   unit_test "duplicate shares the repo and captures uncommitted state"
   @@ fun () ->
@@ -479,7 +492,7 @@ let test_duplicate_commit_checkout =
   | Ok () -> ()
   | Error _ -> assert false) ;
   (* [r] has uncommitted operations; the duplicate must capture them. *)
-  let d = N.Registry.duplicate r in
+  let d = duplicate_normal r in
   Check.(
     (Bytes.to_string (N.Registry.hash d) = Bytes.to_string (N.Registry.hash r))
       string)
@@ -515,7 +528,7 @@ let test_divergent_duplicates_commit_independently =
   let r = N.Registry.create repo in
   (match N.Registry.resize r 1L with Ok () -> () | Error _ -> assert false) ;
   set_exn r "k" "v0" ;
-  let d = N.Registry.duplicate r in
+  let d = duplicate_normal r in
   (* Diverge the two handles. *)
   set_exn r "k" "v_source" ;
   set_exn d "k" "v_duplicate" ;
@@ -1396,7 +1409,11 @@ struct
     in
     set_exn ~__LOC__ source "before" ;
     let source_hash = hex source in
-    let copy = Nds.copy source in
+    let copy =
+      match Nds.copy source with
+      | Some copy -> copy
+      | None -> Test.fail ~__LOC__ "Nds.copy refused a Normal-mode handle"
+    in
     Check.(
       (hex copy = source_hash)
         string
@@ -1418,23 +1435,23 @@ struct
         ~error_msg:"mutating the source changed the copy hash to %L from %R") ;
     unit
 
-  let expect_invalid_argument ~__LOC__ what nds =
+  let expect_refused ~__LOC__ what nds =
     match Nds.copy nds with
-    | exception Invalid_argument _ -> ()
-    | _ ->
+    | None -> ()
+    | Some _ ->
         Test.fail
           ~__LOC__
-          "Nds.copy accepted a %s-mode handle; it should raise Invalid_argument"
+          "Nds.copy accepted a %s-mode handle; it should have answered None"
           what
 
   let test_copy_rejects_transient_handles () =
     let prove = B.Prove.start_proof (B.create_normal_with_dbs 1) in
-    expect_invalid_argument
+    expect_refused
       ~__LOC__
       "Prove"
       (Nds.wrap B.prove_tag (module B.Prove) prove) ;
     let verify = B.Verify.start_verify (B.Prove.produce_proof prove) in
-    expect_invalid_argument
+    expect_refused
       ~__LOC__
       "Verify"
       (Nds.wrap B.verify_tag (module B.Verify) verify) ;

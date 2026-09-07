@@ -124,6 +124,18 @@ module Make_vm (P : Wasm_vm.Params) = struct
       Tezos_webassembly_interpreter.Output_buffer.snapshot
         pvm_state.buffers.output
     in
+    (* The storage an interpreter fallback replays from.  Unlike
+       [Durable.t], an NDS handle mutates in place, so a [kernel_run] the
+       fast engine abandons halfway leaves its trace there; the NDS half
+       is copied, as the input and output buffers are.  [None] for a
+       [Prove] or [Verify] session, which cannot be copied. *)
+    let snapshot_storage = function
+      | Durable_only _ as storage -> Some storage
+      | Dual {durable; nds} ->
+          Option.map
+            (fun nds -> Dual {durable; nds})
+            (Octez_riscv_nds_common.Nds.copy nds)
+    in
     let backup ?(storage = pvm_state.storage) pvm_state =
       let+ pvm_state, ticks =
         Wasm_vm.compute_step_many
@@ -211,18 +223,15 @@ module Make_vm (P : Wasm_vm.Params) = struct
               Lwt.reraise exn)
         in
         match pvm_state.tick_state with
-        | Snapshot when hooks.fast_exec.fallback ->
-            (* Unlike [Durable.t], an NDS handle mutates in place, so a
-               [kernel_run] the fast engine abandons halfway leaves its
-               trace in the handle.  Replay from a copy-on-write snapshot
-               of it, as from the input and output buffer snapshots. *)
-            let storage =
-              match pvm_state.storage with
-              | Dual {durable; nds} ->
-                  Dual {durable; nds = Octez_riscv_nds_common.Nds.copy nds}
-              | Durable_only _ as storage -> storage
-            in
-            Lwt.catch go_like_the_wind (fun _ -> backup ~storage pvm_state)
+        | Snapshot when hooks.fast_exec.fallback -> (
+            match snapshot_storage pvm_state.storage with
+            | Some storage ->
+                Lwt.catch go_like_the_wind (fun _ -> backup ~storage pvm_state)
+            | None ->
+                (* Nothing to replay from, so no fallback to give: run
+                   the interpreter, which mutates the handle one step at a
+                   time and needs no snapshot. *)
+                backup pvm_state)
         | Snapshot -> go_like_the_wind ()
         | _ -> goto_snapshot_and_retry ())
     | _ ->

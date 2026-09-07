@@ -72,10 +72,9 @@ module Normal = struct
 
     let from_imm imm = Api.octez_riscv_durable_in_memory_registry_from_imm imm
 
-    (* [to_imm] then [from_imm] copies unshared state up to twice (once
-       now, once on the duplicate's first mutation); fine off the hot
-       path. *)
-    let duplicate registry = from_imm (to_imm registry)
+    (* [to_imm] then [from_imm] copies unshared state up to twice: once
+       now, and once more on whichever side mutates first. *)
+    let duplicate registry = Some (from_imm (to_imm registry))
   end
 
   module Database = struct
@@ -155,10 +154,7 @@ module Prove = struct
       Api.octez_riscv_durable_in_memory_prove_registry_clear t db_index
       |> wrap_error
 
-    let duplicate _ =
-      invalid_arg
-        "Octez_riscv_nds_memory.Prove.Registry.duplicate: only a Normal-mode \
-         registry can be duplicated"
+    let duplicate _ = None
   end
 
   module Database = struct
@@ -277,10 +273,7 @@ module Verify = struct
       Api.octez_riscv_durable_in_memory_verify_registry_clear t db_index
       |> raise_on_verification_argument
 
-    let duplicate _ =
-      invalid_arg
-        "Octez_riscv_nds_memory.Verify.Registry.duplicate: only a Normal-mode \
-         registry can be duplicated"
+    let duplicate _ = None
   end
 
   module Database = struct

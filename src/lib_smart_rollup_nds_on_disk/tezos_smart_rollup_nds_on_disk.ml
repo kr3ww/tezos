@@ -38,5 +38,5 @@ let open_verify_session nds_proof =
     (module Octez_riscv_nds_disk.Verify)
     verify_registry
 
-(* [Nds.copy] raises [Invalid_argument] on a [Prove]/[Verify] handle. *)
+(* [Nds.copy] answers [None] on a [Prove]/[Verify] handle. *)
 let copy = Octez_riscv_nds_common.Nds.copy
