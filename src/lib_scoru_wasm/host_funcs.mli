@@ -435,34 +435,6 @@ end
     answers while the runtime gate is closed. *)
 val nds_disabled_code : int32
 
-(** Tick cost of each NDS host function, a function of its inputs alone.
-    The interpreter charges it before running the body; the fast execution
-    engine evaluates the same function before its own body so that a
-    malformed size raises [Invalid_argument] on both engines alike. *)
-module Nds_ticks : sig
-  val registry_resize : unit -> Z.t
-
-  val registry_copy : unit -> Z.t
-
-  val registry_move : unit -> Z.t
-
-  val registry_clear : unit -> Z.t
-
-  val store_exists : key_len:int32 -> Z.t
-
-  val store_read : key_len:int32 -> Z.t
-
-  val store_write : key_len:int32 -> Z.t
-
-  val store_set : key_len:int32 -> Z.t
-
-  val store_delete : key_len:int32 -> Z.t
-
-  val store_value_size : key_len:int32 -> Z.t
-
-  val database_get_hash : unit -> Z.t
-end
-
 (** Bodies of the NDS host functions, parameterised by the memory access
     layer like {!Aux} so the interpreter and the fast execution engine
     share one implementation.  Each function returns the [i32] the kernel

@@ -171,6 +171,12 @@ let kernel =
       (then
         (call $record (call $nds_store_value_size (call $db) (i32.const 1010) (call $key_len)))
         (return)))
+    ;; M: store_exists with a negative key length
+    (if (i32.eq (local.get $c) (i32.const 77))
+      (then
+        (call $record (call $nds_store_exists
+          (call $db) (i32.const 1010) (i32.const -1)))
+        (return)))
     ;; N: database_get_hash with a negative max_bytes
     (if (i32.eq (local.get $c) (i32.const 78))
       (then
@@ -252,6 +258,10 @@ let move ~src ~dst = message ~db:src ~db2:dst 'm'
 let clear db = message ~db 'x'
 
 let db_hash ?(db = 0) ~len () = message ~db ~len 'h'
+
+(* The other commands read their key length with [i32.load16_u], so a
+   dedicated command is the only way to pass a negative one. *)
+let exists_negative_key_len () = message 'M'
 
 (* A negative [max_bytes] is neither a truncation request nor a valid
    destination size. *)
@@ -635,10 +645,16 @@ let test_engines_agree ~fallback () =
   in
   let*! () = check_code slow 'Q' (error Memory_invalid_access) in
   let*! () = check_data slow 'Q' (String.make 6 '\000') in
-  (* Level 7: a negative destination size, which must be answered and
-     not raised. *)
-  let* slow, _fast = run ~level:7l [db_hash_negative_max_bytes ()] slow fast in
+  (* Level 7: negative sizes, which must be answered and not raised. *)
+  let* slow, _fast =
+    run
+      ~level:7l
+      [db_hash_negative_max_bytes (); exists_negative_key_len ()]
+      slow
+      fast
+  in
   let*! () = check_code slow 'N' (error Memory_invalid_access) in
+  let*! () = check_code slow 'M' (error Generic_invalid_access) in
   return_unit
 
 (** With the gate closed, both engines answer [Nds_not_enabled] and the
@@ -663,11 +679,15 @@ let test_gate_closed () =
   let* slow, fast = run ~level:1l [activate] slow fast in
   check_active slow false ;
   check_active fast false ;
-  let* slow, fast = run ~level:2l [resize 1; exists "k1"] slow fast in
+  let* slow, fast =
+    run ~level:2l [resize 1; exists "k1"; exists_negative_key_len ()] slow fast
+  in
   check_active slow false ;
   check_active fast false ;
   let*! () = check_code slow 'z' Host_funcs.nds_disabled_code in
   let*! () = check_code slow 'e' Host_funcs.nds_disabled_code in
+  (* The closed gate answers before the body sees the malformed size. *)
+  let*! () = check_code slow 'M' Host_funcs.nds_disabled_code in
   return_unit
 
 (** With the gate open but the storage still [Durable_only], a call

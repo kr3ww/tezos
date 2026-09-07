@@ -34,8 +34,6 @@ module Host_funcs = struct
   module Nds_aux : Host_funcs.Nds_aux.S with type memory = Wasmer.Memory.t =
     Host_funcs.Nds_aux.Make (Memory_access.Wasmer)
 
-  module Nds_ticks = Host_funcs.Nds_ticks
-
   let nds_disabled_code = Host_funcs.nds_disabled_code
 end
 
@@ -317,14 +315,14 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
         in
         return result)
   in
-  (* Same order as [Host_funcs.nds_implem]: the tick cost first — total in
-     the inputs, so a malformed size raises [Invalid_argument] exactly as
-     on the interpreter — then the runtime gate, then the storage check
-     [Eval] performs at dispatch.  An exception raised here surfaces once
-     [kernel_run] returns ([Tezos_wasmer.Function]) and reaches the
-     [fast_exec.panicked] hook. *)
-  let nds_call ticks body =
-    let (_ : Z.t) = ticks () in
+  (* Same dispatch as [Host_funcs.nds_implem]: the runtime gate, then the
+     storage check [Eval] performs.  Ticks are the interpreter's business;
+     this engine charges [max_nb_ticks] for a whole [kernel_run].
+
+     An exception raised here surfaces once [kernel_run] returns
+     ([Tezos_wasmer.Function]) and reaches the [fast_exec.panicked]
+     hook. *)
+  let nds_call body =
     if not nds_host_functions_enabled then
       Lwt.return Host_funcs.nds_disabled_code
     else
@@ -338,36 +336,31 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> returning1 i32)
       (fun diff ->
-        nds_call Host_funcs.Nds_ticks.registry_resize @@ fun nds ->
-        Host_funcs.Nds_aux.registry_resize ~nds ~diff)
+        nds_call @@ fun nds -> Host_funcs.Nds_aux.registry_resize ~nds ~diff)
   in
   let nds_registry_copy =
     fn
       (i64 @-> i64 @-> returning1 i32)
       (fun src dst ->
-        nds_call Host_funcs.Nds_ticks.registry_copy @@ fun nds ->
-        Host_funcs.Nds_aux.registry_copy ~nds ~src ~dst)
+        nds_call @@ fun nds -> Host_funcs.Nds_aux.registry_copy ~nds ~src ~dst)
   in
   let nds_registry_move =
     fn
       (i64 @-> i64 @-> returning1 i32)
       (fun src dst ->
-        nds_call Host_funcs.Nds_ticks.registry_move @@ fun nds ->
-        Host_funcs.Nds_aux.registry_move ~nds ~src ~dst)
+        nds_call @@ fun nds -> Host_funcs.Nds_aux.registry_move ~nds ~src ~dst)
   in
   let nds_registry_clear =
     fn
       (i64 @-> returning1 i32)
       (fun db_index ->
-        nds_call Host_funcs.Nds_ticks.registry_clear @@ fun nds ->
-        Host_funcs.Nds_aux.registry_clear ~nds ~db_index)
+        nds_call @@ fun nds -> Host_funcs.Nds_aux.registry_clear ~nds ~db_index)
   in
   let nds_store_exists =
     fn
       (i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_exists ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_exists
           ~nds
@@ -380,8 +373,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len offset dst max_bytes ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_read ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_read
           ~nds
@@ -397,8 +389,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len offset src num_bytes ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_write ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_write
           ~nds
@@ -414,8 +405,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len src num_bytes ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_set ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_set
           ~nds
@@ -430,8 +420,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_delete ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_delete
           ~nds
@@ -444,8 +433,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index key_offset key_len ->
-        nds_call (fun () -> Host_funcs.Nds_ticks.store_value_size ~key_len)
-        @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.store_value_size
           ~nds
@@ -458,7 +446,7 @@ let make ~version ~nds_host_functions_enabled ~reveal_builtins ~write_debug
     fn
       (i64 @-> i32 @-> i32 @-> returning1 i32)
       (fun db_index dst max_bytes ->
-        nds_call Host_funcs.Nds_ticks.database_get_hash @@ fun nds ->
+        nds_call @@ fun nds ->
         with_mem @@ fun memory ->
         Host_funcs.Nds_aux.database_get_hash
           ~nds

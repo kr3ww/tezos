@@ -1762,38 +1762,38 @@ end
 
 let nds_disabled_code = Error.code Error.Nds_not_enabled
 
+(* Tick cost of each NDS host function, from its inputs alone.  Charged
+   by [nds_implem] once the body has answered, so a size the body rejects
+   never reaches [Tick_model.of_int32_exn] here. *)
 module Nds_ticks = struct
   (* Worst case: one [Nds.size] plus one [Nds.resize] backend call,
      charged unconditionally so the cost does not branch on the runtime
      [diff] value. *)
-  let registry_resize () = Tick_model.(to_z (nds_size + nds_resize))
+  let registry_resize () = Tick_model.(nds_size + nds_resize)
 
-  let registry_copy () = Tick_model.(to_z nds_copy)
+  let registry_copy () = Tick_model.nds_copy
 
-  let registry_move () = Tick_model.(to_z nds_move)
+  let registry_move () = Tick_model.nds_move
 
-  let registry_clear () = Tick_model.(to_z nds_clear)
+  let registry_clear () = Tick_model.nds_clear
 
   let store_exists ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_access))
+    Tick_model.(read_key_in_memory key_len + nds_access)
 
-  let store_read ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_read))
+  let store_read ~key_len = Tick_model.(read_key_in_memory key_len + nds_read)
 
-  let store_write ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_write))
+  let store_write ~key_len = Tick_model.(read_key_in_memory key_len + nds_write)
 
-  let store_set ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_write))
+  let store_set ~key_len = Tick_model.(read_key_in_memory key_len + nds_write)
 
   let store_delete ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_delete))
+    Tick_model.(read_key_in_memory key_len + nds_delete)
 
   let store_value_size ~key_len =
-    Tick_model.(to_z (read_key_in_memory key_len + nds_read))
+    Tick_model.(read_key_in_memory key_len + nds_read)
 
   let database_get_hash () =
-    Tick_model.(to_z (nds_hash + value_written_in_memory Nds_aux.nds_hash_size))
+    Tick_model.(nds_hash + value_written_in_memory Nds_aux.nds_hash_size)
 end
 
 let nds_implem ~nds_host_functions_enabled ~extract_inputs ~ticks_from_input
@@ -1801,8 +1801,14 @@ let nds_implem ~nds_host_functions_enabled ~extract_inputs ~ticks_from_input
   let open Lwt_syntax in
   let apply body inputs =
     let inputs = extract_inputs inputs in
-    let ticks = ticks_from_input inputs in
     let* code = body inputs in
+    (* Charged after the body through [Tick_model.with_error], as every
+       other host function does: an error code costs [nop], and the
+       formula only sees inputs the body accepted, so a malformed size
+       never reaches the tick arithmetic. *)
+    let ticks =
+      Tick_model.(with_error code (fun () -> ticks_from_input inputs) |> to_z)
+    in
     return ([Values.(Num (I32 code))], ticks)
   in
   if not nds_host_functions_enabled then
