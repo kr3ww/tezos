@@ -185,6 +185,7 @@ val register_test_for_kernels :
 val setup_sequencer :
   ?max_delayed_inbox_blueprint_length:int ->
   ?next_wasm_runtime:bool ->
+  ?evm_node_path:string ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?kernel_compat:string ->

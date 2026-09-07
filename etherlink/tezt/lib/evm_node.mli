@@ -270,6 +270,12 @@ val can_apply_blueprint : t -> bool
 (** Returns the name of the EVM node. *)
 val name : t -> string
 
+(** Returns the path to the binary run by the EVM node. Used to make
+    nodes spawned to follow an existing one (observers, RPC nodes) reuse
+    its binary, which matters when the test drives a released binary
+    instead of the one built from the current sources. *)
+val path : t -> string
+
 (** Returns the data_dir of the EVM node. *)
 val data_dir : t -> string
 

@@ -140,6 +140,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
 let run_new_rpc_endpoint evm_node =
   let node_setup =
     Evm_node.make_setup
+      ~path:(Evm_node.path evm_node)
       ~data_dir:(Evm_node.data_dir evm_node)
       ?config_file:(Evm_node.config_file evm_node)
       ?initial_kernel:(Evm_node.initial_kernel evm_node)
@@ -207,6 +208,7 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   in
   let node_setup =
     Evm_node.make_setup
+      ~path:(Evm_node.path evm_node)
       ~config_file
       ?history_mode
       ?websockets
@@ -357,7 +359,7 @@ let setup_kernel ~l1_contracts ?max_delayed_inbox_blueprint_length
   return output
 
 let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
-    ?next_wasm_runtime ?sequencer_rpc_port
+    ?next_wasm_runtime ?evm_node_path ?sequencer_rpc_port
     ?(sequencer_private_rpc_port : int option) ?kernel_compat ?genesis_timestamp
     ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
@@ -550,6 +552,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
   in
   let sequencer_node_setup =
     Evm_node.make_setup
+      ?path:evm_node_path
       ?rpc_port:sequencer_rpc_port
       ?history_mode
       ?spawn_rpc
@@ -607,8 +610,8 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     }
 
 let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
-    ?sequencer_rpc_port ?sequencer_private_rpc_port ?kernel_compat
-    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?evm_node_path ?sequencer_rpc_port ?sequencer_private_rpc_port
+    ?kernel_compat ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
     ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
     ?commitment_period ?challenge_window
@@ -641,6 +644,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
   setup_sequencer_internal
     ?max_delayed_inbox_blueprint_length
     ?next_wasm_runtime
+    ?evm_node_path
     ?sequencer_rpc_port
     ?sequencer_private_rpc_port
     ?kernel_compat
