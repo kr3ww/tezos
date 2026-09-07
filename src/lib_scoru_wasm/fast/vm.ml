@@ -136,7 +136,7 @@ module Make_vm (P : Wasm_vm.Params) = struct
             (fun nds -> Dual {durable; nds})
             (Octez_riscv_nds_common.Nds.copy nds)
     in
-    let backup ?(storage = pvm_state.storage) pvm_state =
+    let backup storage pvm_state =
       let+ pvm_state, ticks =
         Wasm_vm.compute_step_many
           ~wasm_entrypoint
@@ -181,19 +181,38 @@ module Make_vm (P : Wasm_vm.Params) = struct
               else Lwt.return (pvm_state, accum_ticks)
           | _ -> Lwt.return (pvm_state, ticks)
         in
-        let go_like_the_wind () =
-          let* pvm_state =
-            compute_fast
-              ~wasm_entrypoint
-              ~hooks
-              ~write_debug
-              ~reveal_builtins
-              pvm_state
-          in
+        (* One [kernel_run] on the fast engine, reporting a panic to the
+           hook on the way out. *)
+        let one_kernel_run () =
+          Lwt.catch
+            (fun () ->
+              let* pvm_state =
+                compute_fast
+                  ~wasm_entrypoint
+                  ~hooks
+                  ~write_debug
+                  ~reveal_builtins
+                  pvm_state
+              in
+              let+ () = after_fast_exec () in
+              pvm_state)
+            (fun exn ->
+              let* () =
+                match hooks.fast_exec.panicked with
+                | Some hook -> hook exn
+                | None -> Lwt_syntax.return_unit
+              in
+              Lwt.reraise exn)
+        in
+        (* Carry on from where [one_kernel_run] left off, for as long as
+           the tick budget allows.  Reached through [Lwt.try_bind] below
+           rather than from inside the protected function, so a fallback
+           snapshot lives only as long as the [kernel_run] it was taken
+           for: a level rebooting R times holds one, not R. *)
+        let continue pvm_state =
           let accum_ticks =
             Int64.add accum_ticks (Z.to_int64 pvm_state.max_nb_ticks)
           in
-          let* () = after_fast_exec () in
           let max_steps =
             Int64.sub max_steps (Z.to_int64 pvm_state.max_nb_ticks)
           in
@@ -213,32 +232,24 @@ module Make_vm (P : Wasm_vm.Params) = struct
               pvm_state
           else Lwt.return (pvm_state, accum_ticks)
         in
-        let go_like_the_wind () =
-          Lwt.catch go_like_the_wind (fun exn ->
-              let* () =
-                match hooks.fast_exec.panicked with
-                | Some hook -> hook exn
-                | None -> Lwt_syntax.return_unit
-              in
-              Lwt.reraise exn)
-        in
         match pvm_state.tick_state with
         | Snapshot when hooks.fast_exec.fallback -> (
             match snapshot_storage pvm_state.storage with
             | Some storage ->
-                Lwt.catch go_like_the_wind (fun _ -> backup ~storage pvm_state)
+                Lwt.try_bind one_kernel_run continue (fun _ ->
+                    backup storage pvm_state)
             | None ->
                 (* Nothing to replay from, so no fallback to give: run
                    the interpreter, which mutates the handle one step at a
                    time and needs no snapshot. *)
-                backup pvm_state)
-        | Snapshot -> go_like_the_wind ()
+                backup pvm_state.storage pvm_state)
+        | Snapshot -> Lwt.bind (one_kernel_run ()) continue
         | _ -> goto_snapshot_and_retry ())
     | _ ->
         (* The number of ticks we're asked to do is lower than the maximum number
            of ticks for a top-level cycle or no builtins were supplied. Fast
            Execution cannot be applied in this case. *)
-        backup pvm_state
+        backup pvm_state.storage pvm_state
 
   let compute_step_many = compute_step_many 0L
 
