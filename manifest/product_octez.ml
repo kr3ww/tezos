@@ -5897,6 +5897,27 @@ let octez_crawler =
         octez_telemetry;
       ]
 
+let octez_injector_lib =
+  public_lib
+    "octez-injector"
+    ~path:"src/lib_injector"
+    ~synopsis:"Octez: library for building injectors"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        logs_lwt;
+        octez_base_unix;
+        octez_stdlib_unix |> open_;
+        octez_crypto;
+        octez_micheline |> open_;
+        octez_client_base |> open_;
+        octez_workers |> open_;
+        octez_shell;
+        octez_crawler |> open_;
+        octez_signer_backends;
+        octez_telemetry;
+      ]
+
 let octez_dal_node_lib =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_lib
@@ -5933,6 +5954,9 @@ let octez_dal_node_lib =
         octez_crypto |> open_;
         octez_base_p2p_identity_file |> open_;
         octez_shell_services |> open_;
+        octez_client_base_unix |> open_;
+        octez_signer_backends;
+        octez_injector_lib |> open_;
         opentelemetry;
         opentelemetry_client_cohttp_lwt;
         octez_telemetry;
@@ -6026,27 +6050,6 @@ let octez_rpc_process =
         lwt_unix;
         lwt_exit;
         prometheus_app;
-      ]
-
-let octez_injector_lib =
-  public_lib
-    "octez-injector"
-    ~path:"src/lib_injector"
-    ~synopsis:"Octez: library for building injectors"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        logs_lwt;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_crypto;
-        octez_micheline |> open_;
-        octez_client_base |> open_;
-        octez_workers |> open_;
-        octez_shell;
-        octez_crawler |> open_;
-        octez_signer_backends;
-        octez_telemetry;
       ]
 
 let performance_metrics =
@@ -8328,6 +8331,8 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             octez_stdlib_unix |> open_;
             octez_shell_services |> open_;
             octez_dal_node_lib |> open_;
+            octez_injector_lib |> open_;
+            octez_client_base |> open_;
             client |> if_some |> open_;
             plugin |> if_some |> open_;
             embedded |> open_;
