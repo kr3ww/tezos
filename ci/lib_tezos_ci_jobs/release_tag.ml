@@ -319,8 +319,6 @@ let () =
       (Auto, job_release_page `real `wait_for_deploy);
       (Auto, job_render_site `real ~components:component_deploys);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Major_release_tag_test
@@ -332,8 +330,6 @@ let () =
       (Auto, job_release_page `test `wait_for_deploy);
       (Auto, job_render_site `test ~components:component_deploys);
       (Auto, job_docker_promote_to_latest `test_wait);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Minor *)
   Cacio.register_jobs
@@ -345,8 +341,6 @@ let () =
       (Auto, job_release_page `real `wait_for_deploy);
       (Auto, job_render_site `real);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Minor_release_tag_test
@@ -358,8 +352,6 @@ let () =
       (Auto, job_release_page `test `wait_for_deploy);
       (Auto, job_render_site `test);
       (Auto, job_docker_promote_to_latest `test_wait);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Beta *)
   Cacio.register_jobs
@@ -371,8 +363,6 @@ let () =
       (Auto, job_release_page `real `wait_for_deploy);
       (Auto, job_render_site `real ~components:component_deploys);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Beta_release_tag_test
@@ -383,8 +373,6 @@ let () =
       (Manual, job_deploy_release_page_assets `test);
       (Auto, job_release_page `test `wait_for_deploy);
       (Auto, job_render_site `test ~components:component_deploys);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Non-release *)
   Cacio.register_jobs
@@ -392,8 +380,6 @@ let () =
     [
       (Auto, job_docker_merge_manifests `real);
       (Auto, job_gitlab_publish `non_release_tag);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Non_release_tag_test
@@ -401,8 +387,6 @@ let () =
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
       (Auto, job_gitlab_publish `non_release_tag);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Scheduled *)
   Cacio.register_jobs
@@ -411,8 +395,6 @@ let () =
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
       (Auto, job_gitlab_publish `scheduled_test);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Release page *)
   Cacio.register_jobs
@@ -516,11 +498,6 @@ let register () =
           `real
           ~needs:
             [(Job, job_deploy_release_page_assets_packaging_revision `real)] );
-      (Manual, Debian_repository.job_build_data_packages);
-      (Manual, Debian_repository.job_build_debian Release);
-      (Manual, Debian_repository.job_build_ubuntu Release);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Packaging_revision_test
@@ -538,10 +515,5 @@ let register () =
           `test
           ~needs:
             [(Job, job_deploy_release_page_assets_packaging_revision `test)] );
-      (Manual, Debian_repository.job_build_data_packages);
-      (Manual, Debian_repository.job_build_debian Release);
-      (Manual, Debian_repository.job_build_ubuntu Release);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   ()
