@@ -74,6 +74,37 @@ let pack_outputs results r outputs =
   in
   go results r 0
 
+(** [pack_zero_outputs results outputs] fills [outputs] with the zero of
+    every numeric result type of [results].
+
+    Used when a host callback fails. Wasmer pre-fills the result vector it
+    passes to a callback with one i64-kinded zero per result, whatever the
+    declared types, and converts the slots back by their kind, so a
+    callback that answers success without filling the vector hands back an
+    i64 where its signature promises an i32.
+
+    A reference result has no zero and is left as Wasmer pre-filled it; no
+    host function Octez registers returns one. *)
+let pack_zero_outputs results outputs =
+  Value_vector.init_uninitialized outputs (Function_type.num_results results) ;
+  let set : type a. int -> a Value_type.t -> unit =
+   fun index typ ->
+    match Value_type.zero typ with
+    | Some value ->
+        Value_vector.set Ctypes.(!@outputs) index (Value.pack typ value)
+    | None -> ()
+  in
+  let rec go : type r. r Function_type.results -> int -> unit =
+   fun results index ->
+    match results with
+    | Function_type.No_result -> ()
+    | Function_type.One_result typ -> set index typ
+    | Function_type.Cons_result (typ, results) ->
+        set index typ ;
+        (go [@tailcall]) results (succ index)
+  in
+  go results 0
+
 module Func_callback_maker = (val Types.Func_callback.m)
 
 let () =
@@ -109,12 +140,16 @@ let create : type f. Store.t -> f Function_type.t -> f -> owned * (unit -> unit)
     pack_outputs results result outputs
   in
   let try_run inputs outputs =
+    (* A failed callback reports success to Wasmer, with a zeroed result,
+       and parks its exception for [call_raw] to re-raise once WASM
+       execution returns. Answering with a real trap instead would have
+       Wasmer unwind the JIT frames, which is unreliable for
+       Cranelift-generated code on macOS ARM64 and kills the process with
+       SIGILL. The kernel therefore keeps running to the end of its
+       [kernel_run], on zeroed results, and that whole run is discarded. *)
     match !host_function_exn with
     | Some _ ->
-        (* A previous host callback already failed. Return a no-op success to
-           Wasmer so that it unwinds without triggering signal-based trap
-           propagation. The stored exception will be re-raised after WASM
-           execution returns. *)
+        pack_zero_outputs results outputs ;
         Trap.none
     | None -> (
         try
@@ -122,6 +157,7 @@ let create : type f. Store.t -> f Function_type.t -> f -> owned * (unit -> unit)
           Trap.none
         with exn ->
           host_function_exn := Some exn ;
+          pack_zero_outputs results outputs ;
           Trap.none)
   in
   let try_run = Func_callback_maker.of_fun try_run in

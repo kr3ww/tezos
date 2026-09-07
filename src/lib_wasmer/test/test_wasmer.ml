@@ -266,12 +266,107 @@ let test_wasm_proposals () =
     false
     extended_const_global_module
 
+(* A host callback that fails is reported to Wasmer as a success with a
+   zeroed result, its exception re-raised once WASM execution returns.
+   See [Function.pack_zero_outputs] for why it cannot answer a trap.  The
+   tests below pin what the kernel observes until then: the call that
+   failed and every call after it answer zero, so a kernel keying its
+   control flow on that answer still terminates.  A regression shows up as
+   the second test running until the job times out. *)
+let with_instance wat host f =
+  let store = Store.create (Engine.create Config.default) in
+  let module_ = Module.create store Module.Text wat in
+  Lwt_main.run
+  @@
+  let open Lwt.Syntax in
+  let* instance = Instance.create store module_ [("env", "h", host)] in
+  let exports = Exports.from_instance instance in
+  let+ res = f exports in
+  Exports.delete exports ;
+  Instance.delete instance ;
+  Module.delete module_ ;
+  Store.delete store ;
+  res
+
+exception Host_callback_failed
+
+(* Fails on its first call, then answers 7 — a value the kernel must never
+   see, since every call after the failure is short-circuited. *)
+let failing_host () =
+  let called = ref false in
+  fn
+    (i32 @-> returning1 i32)
+    (fun (_ : int32) ->
+      if !called then Lwt.return 7l
+      else (
+        called := true ;
+        raise Host_callback_failed))
+
+let expect_failure run =
+  let open Lwt.Syntax in
+  Lwt.catch
+    (fun () ->
+      let+ () = run () in
+      Alcotest.fail "the parked exception was not re-raised")
+    (function
+      | Host_callback_failed -> Lwt.return_unit | exn -> Lwt.reraise exn)
+
+let test_failing_host_call_answers_zero () =
+  let wat =
+    {|
+      (module
+        (import "env" "h" (func $h (param i32) (result i32)))
+        (memory (export "memory") 1)
+        (func (export "run")
+          (i32.store (i32.const 0) (call $h (i32.const 0)))
+          (i32.store (i32.const 4) (call $h (i32.const 0)))))
+    |}
+  in
+  with_instance wat (failing_host ()) @@ fun exports ->
+  let open Lwt.Syntax in
+  let run = Exports.fn exports "run" (producer nothing) in
+  let+ () = expect_failure run in
+  let mem = Exports.mem exports "memory" in
+  let read address = Memory.get_string mem ~address ~length:4 in
+  Alcotest.check hex_string "the call that failed" "\000\000\000\000" (read 0) ;
+  Alcotest.check
+    hex_string
+    "the call after the failure"
+    "\000\000\000\000"
+    (read 4)
+
+let test_failing_host_call_does_not_spin () =
+  let wat =
+    {|
+      (module
+        (import "env" "h" (func $h (param i32) (result i32)))
+        (memory (export "memory") 1)
+        (func (export "run")
+          (block $done
+            (loop $next
+              (br_if $done (i32.eqz (call $h (i32.const 0))))
+              (br $next)))))
+    |}
+  in
+  with_instance wat (failing_host ()) @@ fun exports ->
+  let run = Exports.fn exports "run" (producer nothing) in
+  expect_failure run
+
 let tests =
   [
     ( "Memory",
       [
         ("get_string behaves like get", `Quick, test_get_string_behaves_like_get);
         ("set_string behaves like set", `Quick, test_set_string_behaves_like_set);
+      ] );
+    ( "Host functions",
+      [
+        ( "a failing call answers zero",
+          `Quick,
+          test_failing_host_call_answers_zero );
+        ( "a kernel looping on a failing call still stops",
+          `Quick,
+          test_failing_host_call_does_not_spin );
       ] );
     ("Config", [("WebAssembly proposals", `Quick, test_wasm_proposals)]);
   ]

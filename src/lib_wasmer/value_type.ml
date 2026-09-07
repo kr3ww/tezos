@@ -41,6 +41,16 @@ type _ t =
   | AnyRef : Ref.t t
   | FuncRef : Ref.t t
 
+(** [zero typ] is the zero value of [typ]: [None] for a reference type,
+    which has none. *)
+let zero : type a. a t -> a option = function
+  | I32 -> Some 0l
+  | I64 -> Some 0L
+  | F32 -> Some 0.
+  | F64 -> Some 0.
+  | AnyRef -> None
+  | FuncRef -> None
+
 (** [to_valkind typ] converts a value type to the Wasmer C API kind. *)
 let to_valkind : type a. a t -> Types.Valkind.t = function
   | I32 -> Types.Valkind.i32
