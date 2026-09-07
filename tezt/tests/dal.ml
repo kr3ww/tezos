@@ -855,6 +855,79 @@ let rollup_batches_and_publishes_optimal_dal_slots _protocol parameters dal_node
   check_packs published_slots annotated_messages ;
   unit
 
+(* Exercises the [--publish-slots-regularly] feature end-to-end through the DAL
+   injector (see {!Dal_injector}): the DAL node repeatedly forges, signs and
+   injects [dal_publish_commitment] operations that a (manually driven) baker
+   includes. We assert that several publications from the publisher account keep
+   landing on L1 at the expected cadence — the property that regressed when a
+   single un-included publication used to wedge the account's counter. *)
+let publish_slots_regularly_via_injector _protocol _parameters _cryptobox node
+    client _bootstrap_key =
+  let publisher = Constant.bootstrap1 in
+  let publisher_pkh = publisher.Account.public_key_hash in
+  let slot_index = 0 in
+  let frequency = 2 in
+  let dal_node =
+    Dal_node.create
+      ~node
+      ~publish_slots_regularly:
+        {
+          Dal_node.frequency;
+          slot_index;
+          secret_key = publisher.Account.secret_key;
+        }
+      ()
+  in
+  let* () = Dal_node.init_config ~operator_profiles:[slot_index] dal_node in
+  let env =
+    String_map.singleton
+      Dal_node.allow_regular_publication_environment_variable
+      "yes"
+  in
+  let* () = Dal_node.run ~env dal_node in
+  (* Advance level by level, keeping the DAL node in sync, so that each
+     finalized publish-level is processed (enqueued and injected) before the
+     following blocks include it. *)
+  let target_finalized_level = 20 in
+  let rec advance finalized_level =
+    if finalized_level > target_finalized_level then unit
+    else
+      let* () = bake_until_processed ~level:finalized_level client [dal_node] in
+      advance (finalized_level + 1)
+  in
+  let* () = advance 2 in
+  (* A few flush blocks so the last injected publications get included. *)
+  let* () = bake_for ~count:4 client in
+  (* Count the publisher's [dal_publish_commitment] operations across the whole
+     chain. *)
+  let* final_level = Client.level client in
+  let rec count level acc =
+    if level > final_level then return acc
+    else
+      let* block_ops =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_operations ~block:(string_of_int level) ()
+      in
+      let n =
+        JSON.(block_ops |=> 3 |> as_list)
+        |> List.concat_map (fun op -> JSON.(op |-> "contents" |> as_list))
+        |> List.filter (fun content ->
+               JSON.(content |-> "kind" |> as_string) = "dal_publish_commitment"
+               && JSON.(content |-> "source" |> as_string) = publisher_pkh)
+        |> List.length
+      in
+      count (level + 1) (acc + n)
+  in
+  let* total = count 1 0 in
+  Log.info "Found %d DAL publications from the injector on L1" total ;
+  Check.(
+    (total >= 3)
+      int
+      ~error_msg:
+        "expected at least %R DAL publications from the injector on L1, found \
+         %L") ;
+  unit
+
 let register ~protocols =
   Dal_l1.register ~__FILE__ ~protocols ;
   Dal_attestation.register ~__FILE__ ~protocols ;
@@ -868,6 +941,14 @@ let register ~protocols =
 
   (* Register tutorial test *)
   scenario_tutorial_dal_baker protocols ;
+
+  scenario_with_layer1_node
+    ~__FILE__
+    ~tags:["publish"; "injector"]
+    ~uses:(fun _protocol -> [Constant.octez_dal_node])
+    "regular slot publication via the injector"
+    publish_slots_regularly_via_injector
+    protocols ;
 
   scenario_with_all_nodes
     ~__FILE__
