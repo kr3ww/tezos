@@ -11,7 +11,7 @@
 
 use crate::{
     apply::{
-        ExecutionResult, RuntimeExecutionInfo, TezosExecutionInfo,
+        EthereumExecutionInfo, ExecutionResult, RuntimeExecutionInfo, TezosExecutionInfo,
         WITHDRAWAL_OUTBOX_QUEUE,
     },
     block::bip_from_blueprint,
@@ -20,6 +20,7 @@ use crate::{
     chains::{self, TezosXChainConfig},
     configuration::{fetch_common_config, fetch_tezosx_configuration},
     delayed_inbox::DelayedInbox,
+    error::Error,
     journal::{prepare_tezosx_journal, TezosXHashes},
     sub_block,
     transaction::Transaction,
@@ -28,7 +29,12 @@ use mir::ast::{Entrypoint, IntoMicheline, Type};
 use mir::gas::Gas;
 use mir::parser::Parser;
 use primitive_types::{H160, H256, U256};
-use rlp::{Rlp, RlpStream};
+use revm::context::result::ExecutionResult as EvmCallResult;
+use revm_etherlink::{
+    helpers::legacy::{h160_to_alloy, u256_to_alloy},
+    storage::world_state_handler::StorageAccount,
+};
+use rlp::{Encodable, Rlp, RlpStream};
 use std::collections::HashMap;
 use tezos_crypto_rs::hash::OperationHash;
 use tezos_crypto_rs::public_key_hash::PublicKeyHash;
@@ -36,10 +42,11 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_ethereum::{
     rlp_helpers::{
-        append_option_canonical, decode_field, decode_field_bool, decode_tx_hash, next,
-        FromRlpBytes,
+        append_option_canonical, decode_field, decode_field_bool,
+        decode_option_canonical, decode_tx_hash, next, FromRlpBytes,
     },
     transaction::TransactionHash,
+    tx_common::EthereumTransactionCommon,
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::KernelHost;
@@ -223,6 +230,52 @@ pub extern "C" fn tezosx_simulate() {
     tezosx_simulate_fn(&mut sdk_host);
 }
 
+/// Simulation-only: credit `caller`'s balance with the cost
+/// `is_valid_ethereum_transaction_common`'s balance check requires — the
+/// same top-up classic `eth_call`/`eth_estimateGas` already perform in
+/// [crate::simulation::Evaluation::run] — so a `tezosx_simulate` caller
+/// that has not necessarily funded the account it claims to run as still
+/// passes the check instead of it being skipped outright.
+///
+/// This only covers `cost` (`total_gas_limit * effective_gas_price`), not
+/// the stricter `max_fee` bound below (`total_gas_limit *
+/// transaction.max_fee_per_gas`): a simulated transaction whose
+/// `max_fee_per_gas` exceeds the current base fee, from an account whose
+/// real balance doesn't already cover that higher cap, still reports
+/// `InvalidPrePay`. The intended simulation caller — "has not signed the
+/// operation yet, and does not yet know what gas limit and fees are
+/// required" (see [tezosx_simulate_fn]) — typically leaves
+/// `max_fee_per_gas` at 0, which never exceeds the base fee; this only
+/// diverges from the classic `eth_call` path (which never checks
+/// `max_fee_per_gas` at all) for a caller that pre-fills a fee cap above
+/// the current base fee.
+///
+/// Called by the `tezosx_simulate` entry point before applying the
+/// transaction — never by block production or pre-application.
+pub fn credit_simulated_transaction_balance(
+    eth_accounts: &mut impl KeySpace,
+    transaction: &EthereumTransactionCommon,
+    effective_gas_price: U256,
+    simulated_caller: Option<H160>,
+) -> Result<(), Error> {
+    let caller = match simulated_caller {
+        Some(caller) => caller,
+        // An invalid signature is reported by
+        // `is_valid_ethereum_transaction_common`; nothing to credit here.
+        None => match transaction.caller() {
+            Ok(caller) => caller,
+            Err(_err) => return Ok(()),
+        },
+    };
+    let mut account = StorageAccount::from_address(&h160_to_alloy(&caller))?;
+    let total_gas_limit = U256::from(transaction.gas_limit_with_fees());
+    let cost = total_gas_limit.saturating_mul(effective_gas_price);
+    let mut info = account.info(eth_accounts)?;
+    info.balance = info.balance.saturating_add(u256_to_alloy(&cost));
+    account.set_info_without_code(eth_accounts, info)?;
+    Ok(())
+}
+
 #[allow(dead_code)]
 pub fn tezosx_simulate_fn<Host>(host: &mut Host)
 where
@@ -244,8 +297,13 @@ where
         }
     };
 
-    // Input is RLP-encoded as a list: [skip_signature_check, transaction_bytes].
-    // Fees checks are always skipped during simulation.
+    // Input is RLP-encoded as a list:
+    // [skip_signature_check, transaction_bytes, simulated_caller (optional)].
+    // Fees checks are always skipped during simulation. `simulated_caller`
+    // is only meaningful for an Ethereum-tagged, unsigned `transaction_bytes`
+    // (see [chains::is_valid_ethereum_transaction_common]); it is absent
+    // from every Tezos-operation caller of this entry point, which decodes
+    // as `None` below.
 
     if input.is_empty() {
         log!(Error, "Tezos X simulation: empty input");
@@ -278,6 +336,22 @@ where
                 return;
             }
         };
+    let simulated_caller: Option<H160> = match it.next() {
+        None => None,
+        Some(field) => {
+            match decode_option_canonical(&field, "simulated_caller", decode_field) {
+                Ok(v) => v,
+                Err(err) => {
+                    log!(
+                        Error,
+                        "Tezos X simulation: failed to decode input: {:?}",
+                        err
+                    );
+                    return;
+                }
+            }
+        }
+    };
 
     log!(
         Debug,
@@ -315,7 +389,9 @@ where
             }
         };
 
-    let block_in_progress = bip_from_blueprint(
+    // `mut`: the Ethereum arm below calls `make_receipt`, which advances
+    // `logs_offset` on the block in progress.
+    let mut block_in_progress = bip_from_blueprint(
         rk.host(),
         &chain_config,
         blueprint_header.number,
@@ -446,27 +522,59 @@ where
             });
             (execution_result, trace_journal.into_http_traces())
         }
-        _ => (
-            chain_config.apply_transaction(
-                &block_in_progress,
-                &mut rk,
-                &registry,
-                &outbox_queue,
-                &block_constants,
-                transaction,
-                0,
-                None,
-                None,
-                skip_signature_check,
-                skip_fees_check,
-                // This is the [tezosx_simulate] entrypoint, not the replay
-                // path: simulation writes its own aggregate traces via
-                // [store_simulation_http_traces], so the per-tx [http_trace*]
-                // capture is not wanted here.
-                false,
-            ),
-            Vec::new(),
-        ),
+        chains::TezosXTransaction::Ethereum(ref eth_transaction) => {
+            // The classic `eth_call`/`eth_estimateGas` top-up (see
+            // [crate::simulation::Evaluation::run]) has to be performed here,
+            // on the `tezosx_simulate` entry point, rather than inside
+            // `is_valid_ethereum_transaction_common`: that function is also
+            // used by real block production and pre-application, which must
+            // never credit a caller's balance out of thin air.
+            if skip_fees_check {
+                if let crate::transaction::TransactionContent::Ethereum(inner)
+                | crate::transaction::TransactionContent::EthereumDelayed(inner) =
+                    &eth_transaction.content
+                {
+                    let effective_gas_price = block_constants
+                        .evm_runtime_block_constants
+                        .base_fee_per_gas();
+                    if let Err(err) = credit_simulated_transaction_balance(
+                        rk.eth_accounts_mut(),
+                        inner,
+                        effective_gas_price,
+                        simulated_caller,
+                    ) {
+                        log!(
+                            Error,
+                            "Tezos X simulation: failed to credit simulated caller balance: {:?}",
+                            err
+                        );
+                        return;
+                    }
+                }
+            }
+            (
+                chain_config.apply_transaction(
+                    &block_in_progress,
+                    &mut rk,
+                    &registry,
+                    &outbox_queue,
+                    &block_constants,
+                    transaction,
+                    0,
+                    None,
+                    None,
+                    skip_signature_check,
+                    skip_fees_check,
+                    simulated_caller,
+                    // This is the [tezosx_simulate] entrypoint, not the replay
+                    // path: simulation writes its own aggregate traces via
+                    // [store_simulation_http_traces], so the per-tx [http_trace*]
+                    // capture is not wanted here.
+                    false,
+                ),
+                Vec::new(),
+            )
+        }
     };
 
     let execution_result = match execution_result {
@@ -491,18 +599,55 @@ where
         );
     }
 
-    let applied_operation = match execution_result {
+    let result_bytes = match execution_result {
         ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(TezosExecutionInfo {
             op,
             cross_runtime_effects: _,
             consumed_milligas: _,
-        })) => op,
-        ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(_)) => {
+        })) => {
+            log!(Debug, "Tezos X simulation finished, result: {:?}", op);
+            match op.to_bytes() {
+                Ok(b) => b,
+                Err(err) => {
+                    log!(
+                        Error,
+                        "Tezos X simulation: failed to serialize result: {:?}",
+                        err
+                    );
+                    return;
+                }
+            }
+        }
+        ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(
+            EthereumExecutionInfo {
+                receipt_info,
+                tx_object: _,
+                pending_crac_receipts: _,
+            },
+        )) if skip_signature_check => {
+            // Simulation (eth_call/eth_estimateGas): the caller wants the
+            // call's return data or revert reason, which a receipt never
+            // carries. Encode the same nested-Result shape
+            // Simulation.simulation_result decodes node-side.
             log!(
-                Error,
-                "Tezos X simulation: unexpected Ethereum execution result"
+                Debug,
+                "Tezos X simulation finished, result: {:?}",
+                receipt_info.execution_outcome.result
             );
-            return;
+            encode_evm_call_result(&receipt_info.execution_outcome.result)
+        }
+        ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(
+            EthereumExecutionInfo {
+                receipt_info,
+                tx_object: _,
+                pending_crac_receipts: _,
+            },
+        )) => {
+            // Pre-application of an already-signed transaction: the caller
+            // wants a receipt preview before broadcasting.
+            let receipt = block_in_progress.make_receipt(receipt_info);
+            log!(Debug, "Tezos X simulation finished, result: {:?}", receipt);
+            receipt.rlp_bytes().to_vec()
         }
         ExecutionResult::Invalid => {
             log!(Error, "Tezos X simulation: operation was invalid");
@@ -510,31 +655,49 @@ where
         }
     };
 
-    log!(
-        Debug,
-        "Tezos X simulation finished, result: {:?}",
-        applied_operation
-    );
-    let op_bytes = match applied_operation.to_bytes() {
-        Ok(b) => b,
-        Err(err) => {
-            log!(
-                Error,
-                "Tezos X simulation: failed to serialize result: {:?}",
-                err
-            );
-            return;
-        }
-    };
-    // Result is RLP-encoded as a value containing the serialized operation.
+    // Result is RLP-encoded as a value containing the serialized
+    // operation/receipt.
     let mut stream = RlpStream::new();
-    stream.append(&op_bytes);
+    stream.append(&result_bytes);
     if let Err(err) = rk
         .base_mut()
         .set(&TEZOSX_SIMULATION_RESULT_KEY, stream.out())
     {
         log!(Error, "Error writing Tezos X simulation result: {:?}", err);
     }
+}
+
+/// RLP-encodes an EVM call outcome as the nested `Result` shape
+/// `Simulation.simulation_result`/`decode_call_result` decode on the node
+/// side (`etherlink/bin_node/lib_dev/simulation.ml`):
+/// `Ok(Ok({value; gas_used}))` on success, `Ok(Error(revert_data))` on
+/// revert or halt. `value`/`gas_used` are RLP-options (`List []`/
+/// `List [Value b]`, matching `Rlp.decode_option`/`append_option_canonical`).
+/// `gas_used` is little-endian (the node<->kernel result-encoding
+/// convention — see `decode_number_le` — distinct from the canonical
+/// big-endian RLP integers a real Ethereum transaction's fields use).
+fn encode_evm_call_result(result: &EvmCallResult) -> Vec<u8> {
+    let mut stream = RlpStream::new();
+    stream.begin_list(2);
+    stream.append(&1u8); // outer Ok: the simulation itself ran to completion
+    if result.is_success() {
+        stream.begin_list(2);
+        stream.append(&1u8); // inner Ok: the call succeeded
+        stream.begin_list(2);
+        let output: Option<Vec<u8>> = result.output().map(|b| b.to_vec());
+        append_option_canonical(&mut stream, &output, |s, b| s.append(b));
+        let mut gas_used_le = result.gas_used().to_le_bytes().to_vec();
+        while gas_used_le.last() == Some(&0) {
+            gas_used_le.pop();
+        }
+        append_option_canonical(&mut stream, &Some(gas_used_le), |s, b| s.append(b));
+    } else {
+        stream.begin_list(2);
+        stream.append(&2u8); // inner Error: reverted (or halted, treated the same)
+        let revert_data = result.output().map(|b| b.to_vec()).unwrap_or_default();
+        stream.append(&revert_data);
+    }
+    stream.out().to_vec()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1032,8 +1195,29 @@ fn encode_entrypoints_result(
 
 #[cfg(test)]
 mod tests {
+    use super::credit_simulated_transaction_balance;
+    use crate::apply::tests::valid_tx;
     use mir::ast::{Entrypoint, Micheline, Type};
     use mir::gas::Gas;
+    use primitive_types::U256;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+
+    #[test]
+    fn test_credit_simulated_transaction_balance_noop_on_invalid_signature() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let eth_accounts = rk.eth_accounts_mut();
+
+        let gas_price = U256::from(21000);
+        let mut transaction = valid_tx(21000);
+        transaction.signature = None;
+
+        // No simulated_caller and no valid signature: there is no account to
+        // credit. `is_valid_ethereum_transaction_common` independently
+        // reports `InvalidSignature` for this case, so this must return
+        // `Ok(())` rather than error.
+        credit_simulated_transaction_balance(eth_accounts, &transaction, gas_price, None)
+            .expect("Should be a no-op, not an error");
+    }
 
     /// The pinned vectors freeze the wire format shared with the node's
     /// `Run_code` module (`tezos_backend.ml`), which pins the same ones
@@ -1605,5 +1789,105 @@ mod tests {
         let result = run_entrypoints_query(&unknown_kt1);
         // RLP empty list: 0xc0
         assert_eq!(result, vec![0xc0], "unknown contract should encode as None");
+    }
+
+    /// [encode_evm_call_result]'s shape is only meaningful together with
+    /// its decoder, `Simulation.simulation_result`/`decode_call_result`
+    /// in `etherlink/bin_node/lib_dev/simulation.ml` — these tests decode
+    /// with the raw `rlp` crate to check the shape matches, rather than
+    /// pinning a hand-computed hex vector, since there is no OCaml-side
+    /// oracle to cross-check against yet (see the `run_code_codec` module
+    /// above for what a genuine two-sided pinned vector looks like once
+    /// one exists).
+    mod call_result_encoding {
+        use super::super::encode_evm_call_result;
+        use revm::context::result::{
+            ExecutionResult, HaltReason, Output, ResultGas, SuccessReason,
+        };
+        use revm::primitives::Bytes;
+        use rlp::Rlp;
+
+        fn success(output: &[u8], gas_used: u64) -> ExecutionResult {
+            ExecutionResult::Success {
+                reason: SuccessReason::Stop,
+                gas: ResultGas::new(gas_used, gas_used, 0, 0, 0),
+                logs: vec![],
+                output: Output::Call(Bytes::from(output.to_vec())),
+            }
+        }
+
+        fn revert(output: &[u8], gas_used: u64) -> ExecutionResult {
+            ExecutionResult::Revert {
+                gas: ResultGas::new(gas_used, gas_used, 0, 0, 0),
+                logs: vec![],
+                output: Bytes::from(output.to_vec()),
+            }
+        }
+
+        fn halt(gas_used: u64) -> ExecutionResult {
+            ExecutionResult::Halt {
+                reason: HaltReason::OpcodeNotFound,
+                gas: ResultGas::new(gas_used, gas_used, 0, 0, 0),
+                logs: vec![],
+            }
+        }
+
+        #[test]
+        fn success_decodes_as_ok_ok_with_value_and_le_gas_used() {
+            let bytes = encode_evm_call_result(&success(&[0x2a], 21000));
+            let rlp = Rlp::new(&bytes);
+            let outer_tag: u8 = rlp.at(0).unwrap().as_val().unwrap();
+            assert_eq!(outer_tag, 1, "outer Ok");
+            let inner = rlp.at(1).unwrap();
+            let inner_tag: u8 = inner.at(0).unwrap().as_val().unwrap();
+            assert_eq!(inner_tag, 1, "inner Ok (call succeeded)");
+            let payload = inner.at(1).unwrap();
+            let value_opt = payload.at(0).unwrap();
+            assert_eq!(value_opt.item_count().unwrap(), 1, "value is Some");
+            let value: Vec<u8> = value_opt.at(0).unwrap().as_val().unwrap();
+            assert_eq!(value, vec![0x2a]);
+            let gas_used_opt = payload.at(1).unwrap();
+            let gas_used_bytes: Vec<u8> = gas_used_opt.at(0).unwrap().as_val().unwrap();
+            // 21000 = 0x5208, little-endian minimal: [0x08, 0x52]
+            assert_eq!(gas_used_bytes, vec![0x08, 0x52]);
+        }
+
+        #[test]
+        fn empty_output_is_some_empty_not_none() {
+            // A successful call with no return data (e.g. a plain transfer)
+            // is `Some(0x)`, matching eth_call's own "0x" convention — not
+            // an absent value. Only a Halt has no output at all.
+            let bytes = encode_evm_call_result(&success(&[], 0));
+            let rlp = Rlp::new(&bytes);
+            let payload = rlp.at(1).unwrap().at(1).unwrap();
+            let value_opt = payload.at(0).unwrap();
+            assert_eq!(value_opt.item_count().unwrap(), 1);
+            let value: Vec<u8> = value_opt.at(0).unwrap().as_val().unwrap();
+            assert!(value.is_empty());
+        }
+
+        #[test]
+        fn revert_decodes_as_ok_error_with_revert_data() {
+            let bytes = encode_evm_call_result(&revert(&[0xde, 0xad], 5_000));
+            let rlp = Rlp::new(&bytes);
+            let outer_tag: u8 = rlp.at(0).unwrap().as_val().unwrap();
+            assert_eq!(outer_tag, 1);
+            let inner = rlp.at(1).unwrap();
+            let inner_tag: u8 = inner.at(0).unwrap().as_val().unwrap();
+            assert_eq!(inner_tag, 2, "inner Error (revert)");
+            let revert_data: Vec<u8> = inner.at(1).unwrap().as_val().unwrap();
+            assert_eq!(revert_data, vec![0xde, 0xad]);
+        }
+
+        #[test]
+        fn halt_is_treated_as_revert_with_empty_data() {
+            let bytes = encode_evm_call_result(&halt(30_000));
+            let rlp = Rlp::new(&bytes);
+            let inner = rlp.at(1).unwrap();
+            let inner_tag: u8 = inner.at(0).unwrap().as_val().unwrap();
+            assert_eq!(inner_tag, 2, "no halted case node-side, treated as revert");
+            let revert_data: Vec<u8> = inner.at(1).unwrap().as_val().unwrap();
+            assert!(revert_data.is_empty());
+        }
     }
 }

@@ -619,11 +619,16 @@ impl TezosXChainConfig {
         sequencer_pool_address: Option<H160>,
         tracer_input: Option<TracerInput>,
         // skip_signature_check can be used to simulate the application of
-        // ill-signed Tezos operations, it has no effect in the EVM case.
+        // ill-signed Tezos operations; for Ethereum transactions it instead
+        // derives the caller from `simulated_caller` rather than ecrecover.
         skip_signature_check: bool,
         // skip_fees_check can be used to simulate the application of Tezos
-        // operations with no fees, it has no effect in the EVM case.
+        // operations with no fees; for Ethereum transactions it instead
+        // skips the nonce/balance/min-base-fee checks.
         skip_fees_check: bool,
+        // Only meaningful when `skip_signature_check` is set on an Ethereum
+        // transaction; see [is_valid_ethereum_transaction_common].
+        simulated_caller: Option<H160>,
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
@@ -679,6 +684,19 @@ impl TezosXChainConfig {
                     http_trace_enabled,
                     internal_operations_base,
                     &self.debug_features,
+                    crate::apply::SimulationOverrides {
+                        skip_fees_check,
+                        // `SimulationOverrides` treats `simulated_caller.is_some()`
+                        // as its own skip-signature-check flag; gate it on the
+                        // (possibly Tezos-arm-only) `skip_signature_check` so a
+                        // caller asking to skip only the Tezos side can't also
+                        // accidentally skip Ethereum's.
+                        simulated_caller: if skip_signature_check {
+                            simulated_caller
+                        } else {
+                            None
+                        },
+                    },
                 )
             }
             TezosXTransaction::Tezos(operation) => self.apply_tezos_operation(

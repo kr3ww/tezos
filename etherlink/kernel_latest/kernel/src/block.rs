@@ -172,6 +172,7 @@ where
                 tracer_input,
                 skip_signature_check,
                 skip_fees_check,
+                None, // simulated_caller: real block production always signs
                 http_trace_enabled,
             )
         );
@@ -2066,6 +2067,7 @@ mod tests {
                     None,
                     false, // skip_signature_check
                     true,  // skip_fees_check
+                    None,  // simulated_caller: this test exercises the Tezos arm
                     false, // http_trace_enabled
                 )
                 .expect("apply_transaction must not raise a kernel error");
