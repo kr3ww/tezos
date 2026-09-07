@@ -220,11 +220,14 @@ let check_publish_crosses_migration ctxt ~published_level =
       else return_false
 
 module Tests = struct
-  let publish_slot_using_client ctxt cctxt block_level slot_index secret_key
-      slot_content (module Plugin : Dal_plugin.T) =
+  let publish_slot_using_client ctxt block_level slot_index slot_content =
     let open Lwt_result_syntax in
-    (* [block_level] is the finalized block level (L1 head - 2). The injected
-       operation will appear on chain at L1 head + 1 = block_level + 3. *)
+    (* [block_level] is the finalized block level (L1 head - 2). The operation is
+       expected to appear on chain at L1 head + 1 = block_level + 3.
+       TODO: this migration-crossing guard is best-effort: since the injector
+       may re-inject on later heads, the actual inclusion level can drift past
+       [block_level + 3] and, near a migration, land on the other side of the
+       boundary. Acceptable for this test-only publisher. *)
     let* should_skip =
       check_publish_crosses_migration
         ctxt
@@ -235,24 +238,19 @@ module Tests = struct
       let* commitment, commitment_proof =
         produce_commitment_and_proof ctxt '\000' slot_content
       in
-      let source =
-        Signature.Public_key.hash
-        @@ Signature.Secret_key.to_public_key secret_key
-      in
+      (* The operation is not injected directly: it is handed to the injector,
+         which forges it (with a correct counter, batching consecutive
+         publications), signs it and re-injects it until it is included. This
+         avoids a single un-included publication wedging the account's counter
+         for a whole mempool TTL. *)
       let*! res =
-        Plugin.publish
-          cctxt
-          ~block_level
-          ~source
-          ~slot_index
-          ~commitment
-          ~commitment_proof
-          ~src_sk:secret_key
-          ()
+        Dal_injector.add_pending_operation
+          Dal_injector.Operation.{slot_index; commitment; commitment_proof}
       in
       let*! () =
         match res with
-        | Ok op_hash -> Event.emit_publication ~block_level ~op_hash
+        | Ok _id ->
+            Event.emit_slot_publication_enqueued ~block_level ~slot_index
         | Error error -> Event.emit_publication_failed ~block_level ~error
       in
       return_unit
