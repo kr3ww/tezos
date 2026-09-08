@@ -65,6 +65,7 @@ pub fn is_revealed_storage(base: &impl KeySpace) -> bool {
 
 pub fn reveal_storage<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) where
@@ -73,8 +74,7 @@ pub fn reveal_storage<Host, KS>(
 {
     log!(Info, "Starting the reveal dump");
 
-    let config_bytes = rk
-        .base()
+    let config_bytes = base
         .get(&CONFIG_KEY)
         .expect("Failed reading the configuration");
 
@@ -93,7 +93,7 @@ pub fn reveal_storage<Host, KS>(
     }
 
     // Remove temporary configuration
-    rk.base_mut().delete(&CONFIG_KEY);
+    base.delete(&CONFIG_KEY);
 
     // Change the sequencer if asked:
     if let Some(sequencer) = sequencer {
@@ -108,16 +108,13 @@ pub fn reveal_storage<Host, KS>(
     if let Some(admin) = admin {
         let kt1_b58 = admin.to_base58_check();
         let bytes = String::as_bytes(&kt1_b58);
-        rk.base_mut().set(&ADMIN_KEY, bytes).unwrap();
+        base.set(&ADMIN_KEY, bytes).unwrap();
     }
 
     log!(Info, "Done revealing");
 
-    let chain_config = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
-    let configuration = fetch_configuration(rk.host(), rk.base());
+    let chain_config = fetch_tezosx_configuration(rk.host_mut(), base);
+    let configuration = fetch_configuration(rk.host(), base);
     log!(Info, "Chain Configuration {chain_config:?}");
     log!(Info, "Configuration {}", configuration);
 }

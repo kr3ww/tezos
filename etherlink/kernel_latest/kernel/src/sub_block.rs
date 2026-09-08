@@ -188,6 +188,7 @@ where
 #[trace_kernel]
 pub fn handle_run_transaction<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
@@ -215,10 +216,7 @@ where
     ];
     __trace_kernel_add_attrs!(__attrs);
 
-    let config = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
+    let config = fetch_tezosx_configuration(rk.host_mut(), base);
     let block_constants = block_constants(
         rk.host_mut(),
         &config,
@@ -231,7 +229,7 @@ where
 
     // Read the HTTP-trace replay flag before wrapping the host in
     // [SafeStorage] — see [block::produce] for the rationale.
-    let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
+    let http_trace_enabled = crate::storage::is_http_trace_enabled(base);
 
     let mut safe_rk = rk.to_safe_host(config.world_states(input_data.block_number));
     let registry = config.init_registry();
@@ -338,6 +336,7 @@ fn read_current_block_hash(host: &impl StorageV1) -> Result<H256, Error> {
 #[trace_kernel]
 pub fn assemble_block<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
@@ -358,10 +357,7 @@ where
     ];
     __trace_kernel_add_attrs!(__attrs);
 
-    let config = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
+    let config = fetch_tezosx_configuration(rk.host_mut(), base);
     let block_constants = block_constants(
         rk.host_mut(),
         &config,
@@ -369,7 +365,7 @@ where
         input_data.block_number,
     )?;
 
-    let mut configuration = fetch_configuration(rk.host(), rk.base());
+    let mut configuration = fetch_configuration(rk.host(), base);
     let mut safe_rk = rk.to_safe_host(config.world_states(input_data.block_number));
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
@@ -391,6 +387,7 @@ where
     let timestamp = block.timestamp();
     promote_block(
         &mut safe_rk,
+        base,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
         block.header(),
@@ -399,7 +396,7 @@ where
     )?;
     // The mirror is promoted, so its `/tmp` copy is gone: the sequencer key
     // change runs on the live host.
-    upgrade::possible_sequencer_key_change(rk, timestamp)?;
+    upgrade::possible_sequencer_key_change(rk.host_mut(), base, timestamp)?;
 
     Ok(())
 }

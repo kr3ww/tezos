@@ -20,7 +20,6 @@ use tezos_ethereum::{
     tx_common::EthereumTransactionCommon,
 };
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
@@ -210,9 +209,10 @@ impl DelayedInbox {
         Ok(Self(linked_list))
     }
 
-    pub fn save_transaction<Host, KS>(
+    pub fn save_transaction<Host>(
         &mut self,
-        rk: &mut RuntimeKeyspaces<Host, KS>,
+        host: &mut Host,
+        base: &mut impl KeySpace,
         tx: TezosXTransaction,
         timestamp: Timestamp,
         level: u32,
@@ -220,15 +220,13 @@ impl DelayedInbox {
     ) -> Result<()>
     where
         Host: StorageV1,
-        KS: KeySpace,
     {
         match tx {
             TezosXTransaction::Ethereum(tx) => {
                 let Transaction { tx_hash, content } = *tx.clone();
                 // Validate the branch at delayed-inbox entry; drop foreign/stale branches (cross-instance replay).
                 if let TransactionContent::TezosDelayed(op) = &content {
-                    if !crate::chains::is_valid_tez_branch(rk.host(), &H256(*op.branch))?
-                    {
+                    if !crate::chains::is_valid_tez_branch(host, &H256(*op.branch))? {
                         log!(
                             Error,
                             "Dropping delayed Tezos operation {}: branch {} is not a recent block of this instance",
@@ -251,9 +249,9 @@ impl DelayedInbox {
                     level,
                 };
 
-                Event::NewDelayedTransaction(tx).store(rk.base_mut(), common)?;
+                Event::NewDelayedTransaction(tx).store(base, common)?;
 
-                self.0.push(rk.base_mut(), &Hash(tx_hash), &item)?;
+                self.0.push(base, &Hash(tx_hash), &item)?;
                 log!(
                     Info,
                     "Saved transaction {} in the delayed inbox",
@@ -438,6 +436,7 @@ mod tests {
     use primitive_types::{H160, H256, U256};
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     use crate::transaction::TransactionContent::{
         Ethereum, EthereumDelayed, TezosDelayed,
@@ -493,16 +492,21 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let tx: Transaction = dummy_transaction(0);
 
         let timestamp: Timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         delayed_inbox
             .save_transaction(
-                &mut rk,
+                rk.host_mut(),
+                &mut base,
                 tx.clone().into(),
                 timestamp,
                 0,
@@ -511,10 +515,10 @@ mod tests {
             .expect("Tx should be saved in the delayed inbox");
 
         let delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(rk.base(), Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)
@@ -523,8 +527,12 @@ mod tests {
     #[test]
     fn test_delayed_inbox_tezos_roundtrip() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let op = make_test_operation();
         // Register the branch as live so the entry check accepts the operation.
@@ -540,10 +548,11 @@ mod tests {
         };
 
         let timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         delayed_inbox
             .save_transaction(
-                &mut rk,
+                rk.host_mut(),
+                &mut base,
                 tx.clone().into(),
                 timestamp,
                 0,
@@ -552,10 +561,10 @@ mod tests {
             .expect("Tezos operation should be saved in the delayed inbox");
 
         let delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(rk.base(), Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)
@@ -565,8 +574,12 @@ mod tests {
     #[test]
     fn test_delayed_inbox_tezos_dropped_on_stale_branch() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         // A branch neither in live_blocks nor covered by the genesis fallback: must be rejected.
         let mut op = make_test_operation();
@@ -577,11 +590,12 @@ mod tests {
         };
 
         let timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         // Dropping is not an error: the call succeeds but nothing is stored.
         delayed_inbox
             .save_transaction(
-                &mut rk,
+                rk.host_mut(),
+                &mut base,
                 tx.clone().into(),
                 timestamp,
                 0,
@@ -590,9 +604,9 @@ mod tests {
             .expect("save_transaction should drop, not fail");
 
         let delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
         let read = delayed_inbox
-            .find_transaction(rk.base(), Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work");
         assert!(
             read.is_none(),
@@ -603,8 +617,12 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip_error_non_delayed() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let tx: Transaction = Transaction {
             tx_hash: [12; TRANSACTION_HASH_SIZE],
@@ -612,9 +630,10 @@ mod tests {
         };
 
         let timestamp: Timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         let res = delayed_inbox.save_transaction(
-            &mut rk,
+            rk.host_mut(),
+            &mut base,
             tx.into(),
             timestamp,
             0,
@@ -636,9 +655,13 @@ mod tests {
         use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
 
         let mut rk = RuntimeKeyspaces::default();
+        let base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
 
         assert_eq!(
-            rk.base().get_le_or(
+            base.get_le_or(
                 &super::MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_KEY,
                 super::DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH
             ),
@@ -652,7 +675,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            rk.base().get_le_or(
+            base.get_le_or(
                 &super::MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_KEY,
                 super::DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH
             ),

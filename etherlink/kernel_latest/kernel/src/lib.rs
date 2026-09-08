@@ -29,9 +29,9 @@ use storage::{
     store_minimum_base_fee_per_gas, store_storage_version, STORAGE_VERSION,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, set_global_verbosity, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
-use tezos_evm_runtime::runtime::KernelHost;
+use tezos_evm_runtime::runtime::{read_logs_verbosity, KernelHost};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::entrypoint;
@@ -39,8 +39,12 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, Name};
 use tezos_tracing::trace_kernel;
+
+/// Name of the `/base` keyspace, holding kernel configuration and
+/// node-interaction values that do not belong to any world state.
+pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
 
 mod apply;
 mod block;
@@ -103,6 +107,7 @@ where
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn stage_one<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
     chain_config: &chains::TezosXChainConfig,
     configuration: &mut Configuration,
@@ -115,9 +120,10 @@ where
     log!(Debug, "Chain Configuration: {chain_config:?}");
     log!(Debug, "Configuration: {}", configuration);
 
-    enter_stage_one(rk.base_mut())?;
-    let res = fetch_blueprints(rk, smart_rollup_address, chain_config, configuration);
-    leave_stage_one(rk.base_mut())?;
+    enter_stage_one(base)?;
+    let res =
+        fetch_blueprints(rk, base, smart_rollup_address, chain_config, configuration);
+    leave_stage_one(base)?;
     res
 }
 
@@ -219,7 +225,10 @@ where
     Ok(block_fees)
 }
 
-pub fn run<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> Result<(), anyhow::Error>
+pub fn run<Host, KS>(
+    rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
+) -> Result<(), anyhow::Error>
 where
     Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
     KS: SafeKeyspace,
@@ -229,7 +238,7 @@ where
     rk.host_mut()
         .mark_for_reboot()
         .expect("This function should never fail");
-    match single_run(rk) {
+    match single_run(rk, base) {
         // Mark the open frames so the next run takes them back.
         Ok(SingleRunStatus::Reboot) => {
             rk.create_reboot_marker()
@@ -261,21 +270,21 @@ pub enum SingleRunStatus {
 
 pub fn single_run<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
 ) -> Result<SingleRunStatus, anyhow::Error>
 where
     Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // We always start by doing the migration if needed.
-    let (host, base) = rk.base_parts_mut();
-    match stage_zero(host, base) {
+    match stage_zero(rk.host_mut(), base) {
         Ok(MigrationStatus::None) => {
             // No migration in progress. However as we want to have the kernel
             // version written in the storage, we check for its existence
             // at every kernel run.
             // The alternative is to enforce every new kernels use the
             // installer configuration to initialize this value.
-            set_kernel_version(rk.base_mut())?;
+            set_kernel_version(base)?;
         }
         // If the migration is still in progress or was finished, we abort the
         // current kernel run.
@@ -285,15 +294,15 @@ where
         Ok(MigrationStatus::Done) => {
             // If a migration was finished, we update the kernel version
             // in the storage.
-            set_kernel_version(rk.base_mut())?;
-            let configuration = fetch_configuration(rk.host(), rk.base());
+            set_kernel_version(base)?;
+            let configuration = fetch_configuration(rk.host(), base);
             log!(Info, "Configuration after migration: {}", configuration);
             return Ok(SingleRunStatus::Reboot);
         }
         Err(Error::UpgradeError(Fallback)) => {
             // If the migration failed we backup to the previous kernel
             // and force a reboot to reload the kernel.
-            fallback_backup_kernel(rk)?;
+            fallback_backup_kernel(rk.host_mut(), base)?;
             return Ok(SingleRunStatus::Reboot);
         }
         Err(err) => return Err(err.into()),
@@ -314,18 +323,14 @@ where
     let smart_rollup_address = rk.host_mut().reveal_metadata().raw_rollup_address;
     // 2. Fetch the per mode configuration of the kernel. Returns the default
     //    configuration if it fails.
-    let chain_configuration = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
-    let mut configuration = fetch_configuration(rk.host(), rk.base());
+    let chain_configuration = fetch_tezosx_configuration(rk.host_mut(), base);
+    let mut configuration = fetch_configuration(rk.host(), base);
     let sequencer_pool_address = read_sequencer_pool_address(rk.host());
 
     // Performing health check to recover from a potentially corrupted durable storage. We do it
     // before the stage one because stage one reboots and would clear the flag.
     if !configuration.common.evm_node_flag {
-        let (host, base) = rk.base_parts_mut();
-        health_check(host, base, &mut configuration)?;
+        health_check(rk.host_mut(), base, &mut configuration)?;
     }
 
     // Initialize custom precompile
@@ -339,6 +344,7 @@ where
     // inbox.
     if let StageOneStatus::Reboot = stage_one(
         rk,
+        base,
         smart_rollup_address,
         &chain_configuration,
         &mut configuration,
@@ -349,7 +355,7 @@ where
         return Ok(SingleRunStatus::Reboot);
     };
 
-    let trace_input = read_tracer_input(rk.base())?;
+    let trace_input = read_tracer_input(base)?;
 
     // Start processing blueprints
     #[cfg(not(feature = "benchmark-bypass-stage2"))]
@@ -357,6 +363,7 @@ where
         log!(Debug, "Entering stage two.");
         if let block::ComputationResult::Finished = block::produce(
             rk,
+            base,
             &chain_configuration,
             &mut configuration,
             sequencer_pool_address,
@@ -400,6 +407,14 @@ where
                 return;
             }
         };
+    let mut base = match rk.host_mut().load_or_create(BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    set_global_verbosity(read_logs_verbosity(&base));
 
     let reboot_counter = rk
         .host()
@@ -462,9 +477,10 @@ where
             .unwrap();
     }
 
-    if is_revealed_storage(rk.base()) {
+    if is_revealed_storage(&base) {
         reveal_storage(
             &mut rk,
+            &mut base,
             option_env!("EVM_SEQUENCER").map(|s| {
                 PublicKey::from_b58check(s).expect("Failed parsing EVM_SEQUENCER")
             }),
@@ -474,7 +490,7 @@ where
         );
     }
 
-    match run(&mut rk) {
+    match run(&mut rk, &mut base) {
         Ok(()) => (),
         Err(err) => {
             log!(Fatal, "The kernel produced an error: {:?}", err);
@@ -527,6 +543,7 @@ mod tests {
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_smart_rollup_keyspace::KeySpace;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
     use tezos_smart_rollup_mock::TransferMetadata;
 
     const DUMMY_CHAIN_ID: U256 = U256::one();
@@ -611,6 +628,10 @@ mod tests {
     fn test_xtz_withdrawal_applied() {
         // init host
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut()
             .store_write_all(
                 &NATIVE_TOKEN_TICKETER_PATH,
@@ -683,8 +704,8 @@ mod tests {
         rk.host_mut().host.add_external(message);
 
         // run kernel twice to get to the stage with block creation:
-        run(&mut rk).expect("Kernel error");
-        run(&mut rk).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
 
         // verify outbox is not empty
         let outbox = rk.host_mut().host.outbox_at(level + 1);
@@ -725,6 +746,10 @@ mod tests {
     fn send_fa_deposit(enable_fa_bridge: bool) -> Option<TransactionStatus> {
         // init host
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -769,9 +794,9 @@ mod tests {
         rk.host_mut().host.add_transfer(payload, &metadata);
 
         // run kernel
-        run(&mut rk).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [1]
-        run(&mut rk).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
 
         // reconstruct ticket
         let ticket = FA2_1Ticket::new(
@@ -818,6 +843,10 @@ mod tests {
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
         // init host
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -918,9 +947,9 @@ mod tests {
         rk.host_mut().host.add_external(message);
 
         // run kernel
-        run(&mut rk).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [2]
-        run(&mut rk).expect("Kernel error");
+        run(&mut rk, &mut base).expect("Kernel error");
 
         rk.host_mut().host.outbox_at(level + 1)
     }

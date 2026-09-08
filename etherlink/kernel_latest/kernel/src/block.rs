@@ -283,6 +283,7 @@ fn get_next_bip_info(base: &impl KeySpace) -> (U256, Timestamp, EVMBlockHeader) 
 #[cfg_attr(feature = "benchmark", inline(never))]
 fn build_next_bip_from_blueprints<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     chain_config: &TezosXChainConfig,
     next_bip_number: U256,
     timestamp: Timestamp,
@@ -295,16 +296,20 @@ where
     KS: SafeKeyspace,
 {
     log!(Debug, "Next blueprint number: {:?}", next_bip_number);
-    let (blueprint, size) = {
-        let (host, base) = rk.base_parts_mut();
-        read_blueprint(host, base, config, next_bip_number, timestamp, chain_header)?
-    };
+    let (blueprint, size) = read_blueprint(
+        rk.host_mut(),
+        base,
+        config,
+        next_bip_number,
+        timestamp,
+        chain_header,
+    )?;
     log!(Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
         Some(blueprint) => {
             if let Some(kernel_upgrade) = kernel_upgrade {
                 if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
-                    upgrade::upgrade(rk, kernel_upgrade.preimage_hash)?;
+                    upgrade::upgrade(rk.host_mut(), base, kernel_upgrade.preimage_hash)?;
                     // We abort the call, as there is no blueprint to execute,
                     // the kernel will reboot.
                     return Ok(BlueprintParsing::Postponed);
@@ -394,6 +399,7 @@ where
 
 fn revert_block<Host, KS>(
     rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    base: &mut impl KeySpace,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
@@ -420,13 +426,13 @@ where
     // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
     // both.
     rk.revert_inner()?;
-    drop_blueprint(rk.base_mut(), number)?;
+    drop_blueprint(base, number)?;
     Ok(())
 }
 
 pub fn health_check<Host>(
     host: &mut Host,
-    base: &mut impl SafeKeyspace,
+    base: &mut impl KeySpace,
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
@@ -512,6 +518,7 @@ fn clean_delayed_transactions(
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host, KS>(
     rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    base: &mut impl KeySpace,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -531,12 +538,12 @@ where
     // The `/tmp` copy and the keyspace frames cover disjoint roots: promote
     // both.
     rk.commit_inner()?;
-    drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
-    store_current_block_header(rk.base_mut(), &block_header)?;
+    drop_blueprint(base, block_header.blueprint_header.number)?;
+    store_current_block_header(base, &block_header)?;
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(rk.base_mut(), &config.common)?;
+    event.store(base, &config.common)?;
 
     let written = outbox_queue.flush_queue(rk.host_mut().host);
     // Log to Info only if we flushed messages.
@@ -546,7 +553,7 @@ where
     if let ConfigurationMode::Sequencer(SequencerConfig { delayed_inbox, .. }) =
         &mut config.mode
     {
-        clean_delayed_transactions(rk.base_mut(), delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(base, delayed_inbox, delayed_txs)?;
     }
 
     Ok(())
@@ -556,6 +563,7 @@ where
 #[allow(clippy::too_many_arguments)]
 pub fn produce<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     chain_config: &TezosXChainConfig,
     config: &mut Configuration,
     sequencer_pool_address: Option<H160>,
@@ -573,15 +581,15 @@ where
     // the [SafeStorage]-mirrored world state subtree, and the common
     // (unset) case costs a single [store_has] per block instead of one
     // per transaction.
-    let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
+    let http_trace_enabled = crate::storage::is_http_trace_enabled(base);
 
-    let kernel_upgrade = upgrade::read_kernel_upgrade(rk.base())?;
+    let kernel_upgrade = upgrade::read_kernel_upgrade(base)?;
 
     // If there's a pool address, the coinbase in block constants and miner
     // in blocks is set to the pool address.
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
-    let (next_bip_number, timestamp, chain_header) = get_next_bip_info(rk.base());
+    let (next_bip_number, timestamp, chain_header) = get_next_bip_info(base);
 
     let world_states = chain_config.world_states(next_bip_number);
 
@@ -607,12 +615,13 @@ where
             // This runs on the live host, before the failsafe mirror is
             // started: `start()` has not copied the world state into `/tmp`
             // yet, so a read through the mirror would come back empty.
-            upgrade::possible_sequencer_upgrade(rk)?;
+            upgrade::possible_sequencer_upgrade(rk.host_mut(), base)?;
 
             log!(Debug, "Creating BIP from Blueprint.");
             // Execute at most one of the stored blueprints
             let block_in_progress = match build_next_bip_from_blueprints(
                 rk,
+                base,
                 chain_config,
                 next_bip_number,
                 timestamp,
@@ -673,6 +682,7 @@ where
             let timestamp = block.timestamp();
             promote_block(
                 &mut safe_rk,
+                base,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
@@ -715,7 +725,7 @@ where
             }
             // The mirror is promoted, so its `/tmp` copy is gone: the
             // sequencer key change runs on the live host.
-            upgrade::possible_sequencer_key_change(rk, timestamp)?;
+            upgrade::possible_sequencer_key_change(rk.host_mut(), base, timestamp)?;
 
             if config.common.evm_node_flag {
                 Ok(ComputationResult::Finished)
@@ -731,6 +741,7 @@ where
         Err(err) => {
             revert_block(
                 &mut safe_rk,
+                base,
                 &block_in_progress_provenance,
                 processed_blueprint,
                 err,
@@ -792,6 +803,8 @@ mod tests {
     };
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezos_execution::context;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -1017,6 +1030,18 @@ mod tests {
             .expect("Write in durable storage should have succeeded");
     }
 
+    fn init_rk_and_base() -> (
+        MockRuntimeKeyspaces,
+        <MockKernelHost as KeySpaceLoader>::KeySpace,
+    ) {
+        let mut rk = RuntimeKeyspaces::default();
+        let base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
+        (rk, base)
+    }
+
     fn dummy_configuration() -> Configuration {
         Configuration::default()
     }
@@ -1202,8 +1227,10 @@ mod tests {
         Ok(())
     }
 
-    fn produce_block_with_several_valid_txs<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>)
-    where
+    fn produce_block_with_several_valid_txs<Host, KS>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+        base: &mut impl KeySpace,
+    ) where
         Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
@@ -1221,7 +1248,7 @@ mod tests {
             },
         ];
 
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(base, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -1233,6 +1260,7 @@ mod tests {
 
         produce(
             rk,
+            base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -1252,6 +1280,7 @@ mod tests {
 
     fn dummy_tezosx_config_with_tezos_runtime<Host, KS>(
         rk: &mut RuntimeKeyspaces<Host, KS>,
+        base: &impl KeySpace,
     ) -> TezosXChainConfig
     where
         Host: StorageV1 + KeySpaceLoader,
@@ -1262,8 +1291,8 @@ mod tests {
             .expect("Should have written feature flag");
         init_safe_storage_roots(rk.host_mut());
         let experimental_features =
-            ExperimentalFeatures::read_from_storage(rk.host(), rk.base());
-        let debug_features = DebugFeatures::read_from_storage(rk.base());
+            ExperimentalFeatures::read_from_storage(rk.host(), base);
+        let debug_features = DebugFeatures::read_from_storage(base);
         TezosXChainConfig::create_config(
             DUMMY_CHAIN_ID,
             EvmLimits::default(),
@@ -1281,7 +1310,7 @@ mod tests {
             set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         // Store bootstrap2 in the tezlink context to ensure the
         // Tezlink context is not empty and can thus be backed up
@@ -1290,7 +1319,7 @@ mod tests {
             .allocate(rk.host_mut())
             .expect("Contract initialization should have succeed");
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         let bootstrap = bootstrap1();
@@ -1313,14 +1342,15 @@ mod tests {
             content: TransactionContent::TezosDelayed(reveal),
         };
 
-        store_blueprints(rk.base_mut(), vec![blueprint(vec![tezos_tx])]);
+        store_blueprints(&mut base, vec![blueprint(vec![tezos_tx])]);
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
         // Produce the block
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // Verify that a TezBlock was stored (under /tez/world_state)
@@ -1343,7 +1373,7 @@ mod tests {
             set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         // Store bootstrap2 in the tezlink context to ensure the
         // Tezlink context is not empty and can thus be backed up
@@ -1352,7 +1382,7 @@ mod tests {
             .allocate(rk.host_mut())
             .expect("Contract initialization should have succeed");
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         let bootstrap = bootstrap1();
@@ -1373,13 +1403,14 @@ mod tests {
             content: TransactionContent::TezosDelayed(reveal),
         };
 
-        store_blueprints(rk.base_mut(), vec![blueprint(vec![tezos_tx])]);
+        store_blueprints(&mut base, vec![blueprint(vec![tezos_tx])]);
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // Record block 0 hash
@@ -1407,16 +1438,17 @@ mod tests {
         };
 
         store_inbox_blueprint_by_number(
-            rk.base_mut(),
+            &mut base,
             blueprint(vec![tezos_tx]),
             U256::from(1),
         )
         .expect("Should have stored blueprint");
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // Block 1 hash should be different from block 0
@@ -1483,7 +1515,7 @@ mod tests {
             get_tezos_account_info, set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         // Disable DA fees so the low-fee reveal operation is not rejected.
         storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
 
@@ -1494,7 +1526,7 @@ mod tests {
             .allocate(rk.host_mut())
             .expect("Contract initialization should have succeeded");
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         let bootstrap = bootstrap1();
@@ -1525,15 +1557,16 @@ mod tests {
 
         let reveal = make_reveal_operation(1000, 1, 500, 0, bootstrap);
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![tezos_blueprint(vec![reveal], Timestamp::from(0i64))],
         );
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // After the reveal, the manager is the bootstrap's public key.
@@ -1558,11 +1591,11 @@ mod tests {
             get_tezos_account_info, set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         // Disable DA fees so the low-fee operations are not rejected.
         storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         let bootstrap1 = bootstrap1();
@@ -1631,7 +1664,7 @@ mod tests {
         );
 
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![tezos_blueprint(
                 vec![reveal, transfer],
                 Timestamp::from(0i64),
@@ -1639,10 +1672,11 @@ mod tests {
         );
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // bootstrap1 should be revealed.
@@ -1687,10 +1721,10 @@ mod tests {
             get_tezos_account_info, set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         let bootstrap1 = bootstrap1();
@@ -1745,7 +1779,7 @@ mod tests {
         transfer.branch = foreign_branch;
 
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![tezos_blueprint(
                 vec![reveal, transfer],
                 Timestamp::from(0i64),
@@ -1753,10 +1787,11 @@ mod tests {
         );
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         // The foreign-branch transfer was force-included and applied.
@@ -1785,7 +1820,7 @@ mod tests {
             set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         // Disable DA fees so the test operations are not rejected.
         storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
 
@@ -1796,7 +1831,7 @@ mod tests {
             .allocate(rk.host_mut())
             .expect("Contract initialization should have succeeded");
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         // A contract storing the chain id, the level and the timestamp of the
@@ -1866,7 +1901,7 @@ mod tests {
 
         let timestamp_of_call = 10i64;
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![
                 tezos_blueprint(vec![origination], Timestamp::from(0i64)),
                 tezos_blueprint(vec![call], Timestamp::from(timestamp_of_call)),
@@ -1875,18 +1910,19 @@ mod tests {
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
         // Block 0 (origination), block 1 (call), then drain.
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         let expected_level = 1;
         assert_eq!(
             U256::from(expected_level),
-            read_current_number(rk.base()).unwrap()
+            read_current_number(&base).unwrap()
         );
         let expected_timestamp = timestamp_of_call;
         // The chain id observed by the contract is the michelson runtime
@@ -1943,7 +1979,7 @@ mod tests {
         // internal-op count seeded to `base`. Returns whether the top-level
         // operation was `Applied`.
         let run = |base: u128| {
-            let mut rk = RuntimeKeyspaces::default();
+            let (mut rk, mut base_keyspace) = init_rk_and_base();
             storage::store_da_fee(rk.host_mut(), U256::zero()).unwrap();
             store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
@@ -1954,7 +1990,8 @@ mod tests {
                 .allocate(rk.host_mut())
                 .unwrap();
 
-            let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+            let chain_config =
+                dummy_tezosx_config_with_tezos_runtime(&mut rk, &base_keyspace);
             let mut config = dummy_configuration();
 
             let bootstrap = bootstrap1();
@@ -2006,11 +2043,18 @@ mod tests {
                 0,
             ));
             store_blueprints(
-                rk.base_mut(),
+                &mut base_keyspace,
                 vec![tezos_blueprint(vec![origination], Timestamp::from(0i64))],
             );
-            produce(&mut rk, &chain_config, &mut config, None, None)
-                .expect("origination block must be produced");
+            produce(
+                &mut rk,
+                &mut base_keyspace,
+                &chain_config,
+                &mut config,
+                None,
+                None,
+            )
+            .expect("origination block must be produced");
 
             // Build the delayed call to the emitter (counter 2: after the
             // origination at counter 1).
@@ -2029,7 +2073,7 @@ mod tests {
                 content: TransactionContent::TezosDelayed(call),
             }));
 
-            let mut block_constants = first_block(&mut rk);
+            let mut block_constants = first_block(&mut rk, &base_keyspace);
             block_constants.michelson_runtime_block_constants.safe_roots = vec![
                 TEZ_SAFE_STORAGE_ROOT_PATH.into(),
                 TEZOS_ACCOUNTS_ROOT.into(),
@@ -2110,7 +2154,7 @@ mod tests {
     #[test]
     // Test if the invalid transactions are producing receipts
     fn test_invalid_transactions_receipt_status() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -2125,13 +2169,14 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         set_balance(rk.eth_accounts_mut(), &sender, U256::from(30000u64));
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2148,7 +2193,7 @@ mod tests {
     #[test]
     // Test if a valid transaction is producing a receipt with a success status
     fn test_valid_transactions_receipt_status() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -2163,7 +2208,7 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -2175,6 +2220,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2190,7 +2236,7 @@ mod tests {
     #[test]
     // Test if a valid transaction is producing a receipt with a contract address
     fn test_valid_transactions_receipt_contract_address() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
         let tx = dummy_eth_transaction_deploy();
@@ -2204,7 +2250,7 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         set_balance(
@@ -2216,6 +2262,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2238,14 +2285,14 @@ mod tests {
     #[test]
     // Test if several valid transactions can be performed
     fn test_several_valid_transactions() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
 
-        produce_block_with_several_valid_txs(&mut rk);
+        produce_block_with_several_valid_txs(&mut rk, &mut base);
 
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
@@ -2257,7 +2304,7 @@ mod tests {
     #[test]
     // Test if several valid proposals can produce valid blocks
     fn test_several_valid_proposals() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -2278,7 +2325,7 @@ mod tests {
         }];
 
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![blueprint(transaction_0), blueprint(transaction_1)],
         );
 
@@ -2293,6 +2340,7 @@ mod tests {
         // Produce block for blueprint containing transaction_0
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2302,6 +2350,7 @@ mod tests {
         // Produce block for blueprint containing transaction_1
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2319,7 +2368,7 @@ mod tests {
     #[test]
     // Test transfers gas consumption consistency
     fn test_cumulative_transfers_gas_consumption() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         let base_gas = U256::from(21000);
         let dummy_block_fees = dummy_block_fees();
@@ -2346,7 +2395,7 @@ mod tests {
             },
         ];
 
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -2358,6 +2407,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2380,9 +2430,9 @@ mod tests {
     // Test if we're able to read current block (with a filled queue) after
     // a block production
     fn test_read_storage_current_block_after_block_production_with_filled_queue() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
-        produce_block_with_several_valid_txs(&mut rk);
+        produce_block_with_several_valid_txs(&mut rk, &mut base);
 
         assert_current_block_reading_validity(rk.host_mut());
     }
@@ -2390,7 +2440,7 @@ mod tests {
     #[test]
     // Test that the same transaction can not be replayed twice
     fn test_replay_attack() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         let tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
@@ -2399,7 +2449,7 @@ mod tests {
 
         let transactions = vec![tx.clone(), tx];
         store_blueprints(
-            rk.base_mut(),
+            &mut base,
             vec![blueprint(transactions.clone()), blueprint(transactions)],
         );
 
@@ -2410,6 +2460,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2433,13 +2484,16 @@ mod tests {
         assert_eq!(sender_balance, expected_sender_balance, "sender balance");
     }
 
-    fn first_block<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> TezosXBlockConstants
+    fn first_block<Host, KS>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
+        base: &impl KeySpace,
+    ) -> TezosXBlockConstants
     where
         Host: StorageV1 + KeySpaceLoader,
         KS: SafeKeyspace,
     {
         let timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(base).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
         let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
         let block_fees = retrieve_block_fees(rk.host_mut());
@@ -2465,9 +2519,9 @@ mod tests {
     #[test]
     fn test_stop_computation() {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, base) = init_rk_and_base();
         let registry = RegistryImpl::default();
-        let block_constants = first_block(&mut rk);
+        let block_constants = first_block(&mut rk, &base);
 
         //provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
@@ -2563,7 +2617,7 @@ mod tests {
             set_tezos_account_info, TezosAccountInfo,
         };
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, base) = init_rk_and_base();
 
         // Allocate bootstrap2 in Tezlink storage so the SafeStorage
         // backup of TEZOS_ACCOUNTS_ROOT succeeds,
@@ -2573,9 +2627,9 @@ mod tests {
             .allocate(rk.host_mut())
             .expect("Contract initialization should have succeeded");
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let registry = RegistryImpl::default();
-        let mut block_constants = first_block(&mut rk);
+        let mut block_constants = first_block(&mut rk, &base);
         // Match production safe_roots so SafeStorage::start/revert in
         // `validate_and_apply_operation` operates on initialised paths.
         block_constants.michelson_runtime_block_constants.safe_roots = vec![
@@ -2686,7 +2740,7 @@ mod tests {
 
     #[test]
     fn invalid_transaction_should_bump_nonce() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         let caller =
             address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9").unwrap();
@@ -2711,12 +2765,13 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         };
-        store_blueprints(rk.base_mut(), vec![blueprint(vec![transaction])]);
+        store_blueprints(&mut base, vec![blueprint(vec![transaction])]);
 
         // Apply the transaction
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -2757,53 +2812,53 @@ mod tests {
 
     #[test]
     fn test_first_blocks() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         // SafeStorage::start()'s store_copy needs each safe root to exist.
         init_safe_storage_roots(rk.host_mut());
 
         let chain_config = dummy_tezosx_config(SpecId::default());
         // first block should be 0
         let blueprint = almost_empty_blueprint();
-        store_inbox_blueprint(rk.base_mut(), blueprint)
-            .expect("Should store a blueprint");
+        store_inbox_blueprint(&mut base, blueprint).expect("Should store a blueprint");
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
         produce(
             &mut rk,
+            &mut base,
             &chain_config,
             &mut dummy_configuration(),
             None,
             None,
         )
         .expect("Empty block should have been produced");
-        check_current_block_number(rk.base(), 0);
+        check_current_block_number(&base, 0);
 
         // second block
         let blueprint = almost_empty_blueprint();
-        store_inbox_blueprint(rk.base_mut(), blueprint)
-            .expect("Should store a blueprint");
+        store_inbox_blueprint(&mut base, blueprint).expect("Should store a blueprint");
         produce(
             &mut rk,
+            &mut base,
             &chain_config,
             &mut dummy_configuration(),
             None,
             None,
         )
         .expect("Empty block should have been produced");
-        check_current_block_number(rk.base(), 1);
+        check_current_block_number(&base, 1);
 
         // third block
         let blueprint = almost_empty_blueprint();
-        store_inbox_blueprint(rk.base_mut(), blueprint)
-            .expect("Should store a blueprint");
+        store_inbox_blueprint(&mut base, blueprint).expect("Should store a blueprint");
         produce(
             &mut rk,
+            &mut base,
             &chain_config,
             &mut dummy_configuration(),
             None,
             None,
         )
         .expect("Empty block should have been produced");
-        check_current_block_number(rk.base(), 2);
+        check_current_block_number(&base, 2);
     }
 
     fn hash_from_nonce(nonce: u64) -> TransactionHash {
@@ -2870,11 +2925,11 @@ mod tests {
     #[test]
     fn test_reboot_many_tx_one_proposal() {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         // sanity check: no current block
         assert!(
-            read_current_number(rk.base()).is_err(),
+            read_current_number(&base).is_err(),
             "Should not have found current block number"
         );
 
@@ -2906,7 +2961,7 @@ mod tests {
             wrap_transaction(2, loop_300_tx2),
         ];
 
-        store_blueprints(rk.base_mut(), vec![blueprint(proposals)]);
+        store_blueprints(&mut base, vec![blueprint(proposals)]);
 
         rk.host_mut()
             .reboot_left()
@@ -2917,13 +2972,19 @@ mod tests {
         let mut configuration = dummy_configuration();
 
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
-        let computation_result =
-            produce(&mut rk, &chain_config, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(
+            &mut rk,
+            &mut base,
+            &chain_config,
+            &mut configuration,
+            None,
+            None,
+        )
+        .expect("Should have produced");
 
         // test no new block
         assert!(
-            read_current_number(rk.base()).is_err(),
+            read_current_number(&base).is_err(),
             "Should not have found current block number"
         );
 
@@ -2954,7 +3015,7 @@ mod tests {
     #[test]
     fn test_reboot_many_tx_many_proposal() {
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
@@ -2964,7 +3025,7 @@ mod tests {
 
         // sanity check: no current block
         assert!(
-            read_current_number(rk.base()).is_err(),
+            read_current_number(&base).is_err(),
             "Should not have found current block number"
         );
         //provision sender account
@@ -2998,26 +3059,38 @@ mod tests {
             ]),
         ];
 
-        store_blueprints(rk.base_mut(), proposals);
+        store_blueprints(&mut base, proposals);
 
         let mut chain_config = dummy_tezosx_config(SpecId::default());
         chain_config.limits_mut().maximum_gas_limit = 560_000;
         let mut configuration = dummy_configuration();
 
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
-        let computation_result =
-            produce(&mut rk, &chain_config, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(
+            &mut rk,
+            &mut base,
+            &chain_config,
+            &mut configuration,
+            None,
+            None,
+        )
+        .expect("Should have produced");
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        let computation_result =
-            produce(&mut rk, &chain_config, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(
+            &mut rk,
+            &mut base,
+            &chain_config,
+            &mut configuration,
+            None,
+            None,
+        )
+        .expect("Should have produced");
 
         // test no new block
         assert_eq!(
-            read_current_number(rk.base()).expect("should have found a block number"),
+            read_current_number(&base).expect("should have found a block number"),
             U256::zero(),
             "There should have been one block registered"
         );
@@ -3059,7 +3132,7 @@ mod tests {
         // address.
 
         // init host
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
         // see
         // https://basescan.org/tx/0x07471adfe8f4ec553c1199f495be97fc8be8e0626ae307281c22534460184ed1
@@ -3087,7 +3160,7 @@ mod tests {
 
         let transactions: Vec<Transaction> = vec![tx];
 
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
         set_balance(
@@ -3098,6 +3171,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -3125,7 +3199,7 @@ mod tests {
     // hardened, the error propagated as a block-level failure and the whole
     // forced blueprint was reverted, halting the chain.
     fn test_delayed_empty_eip7702_authorization_list_does_not_abort_block() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -3142,7 +3216,7 @@ mod tests {
             content: EthereumDelayed(dummy_eip7702_empty_authorization_list_tx()),
         };
 
-        store_blueprints(rk.base_mut(), vec![blueprint(vec![poison_tx])]);
+        store_blueprints(&mut base, vec![blueprint(vec![poison_tx])]);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -3155,6 +3229,7 @@ mod tests {
         // The block must be produced despite the poison transaction.
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -3191,7 +3266,7 @@ mod tests {
     #[test]
     // Test if a valid transaction is producing a receipt with a success status
     fn test_type_propagation() {
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
         crate::storage::store_minimum_base_fee_per_gas(
             rk.host_mut(),
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -3219,7 +3294,7 @@ mod tests {
 
         let transactions: Vec<Transaction> =
             vec![valid_tx, valid_tx_eip1559, valid_tx_eip2930];
-        store_blueprints(rk.base_mut(), vec![blueprint(transactions)]);
+        store_blueprints(&mut base, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -3231,6 +3306,7 @@ mod tests {
 
         produce(
             &mut rk,
+            &mut base,
             &dummy_tezosx_config(SpecId::default()),
             &mut dummy_configuration(),
             None,
@@ -3260,9 +3336,9 @@ mod tests {
             (protocol, next_protocol)
         }
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, mut base) = init_rk_and_base();
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
         let mut config = dummy_configuration();
 
         // The oldest still-supported protocol upgrading to the target one.
@@ -3284,13 +3360,14 @@ mod tests {
 
         // First block: protocol = previous (from stored header),
         // next_protocol = current (TARGET_TEZOS_PROTOCOL)
-        store_blueprints(rk.base_mut(), vec![blueprint(vec![])]);
+        store_blueprints(&mut base, vec![blueprint(vec![])]);
         store_block_fees(rk.host_mut(), &dummy_block_fees()).unwrap();
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         let block = read_tez_current_block(rk.host_mut()).unwrap();
@@ -3299,13 +3376,14 @@ mod tests {
         assert_eq!(next_protocol, current_protocol);
 
         // Second block: both protocol and next_protocol should be current
-        store_inbox_blueprint_by_number(rk.base_mut(), blueprint(vec![]), U256::from(1))
+        store_inbox_blueprint_by_number(&mut base, blueprint(vec![]), U256::from(1))
             .expect("Should have stored blueprint");
 
-        produce(&mut rk, &chain_config, &mut config, None, None)
+        produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        let computation = produce(&mut rk, &chain_config, &mut config, None, None)
-            .expect("The block production should have succeeded.");
+        let computation =
+            produce(&mut rk, &mut base, &chain_config, &mut config, None, None)
+                .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
         let block = read_tez_current_block(rk.host_mut()).unwrap();
@@ -3321,9 +3399,9 @@ mod tests {
         // returned Ok(true) for all Tezos operations regardless of gas,
         // so this test would see Finished instead of RebootNeeded.
 
-        let mut rk = RuntimeKeyspaces::default();
+        let (mut rk, base) = init_rk_and_base();
         let registry = RegistryImpl::default();
-        let block_constants = first_block(&mut rk);
+        let block_constants = first_block(&mut rk, &base);
 
         // Build a Tezos reveal operation with gas_limit = 500.
         let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap1());
@@ -3350,7 +3428,7 @@ mod tests {
         let cumulative_gas_in_run = max_gas_per_reboot(&limits) - 1;
         rk.host_mut().add_execution_gas(cumulative_gas_in_run);
 
-        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk, &base);
 
         let result = compute(
             &mut rk,

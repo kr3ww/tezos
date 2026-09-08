@@ -10,7 +10,7 @@
 
 use std::borrow::{Borrow, BorrowMut};
 
-use tezos_evm_logging::{log, set_global_verbosity, Level};
+use tezos_evm_logging::{log, Level};
 use thiserror::Error;
 
 use tezos_smart_rollup_host::path::OwnedPath;
@@ -20,13 +20,9 @@ use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 use tezos_smart_rollup_mock::MockHost;
 
-use crate::runtime::{read_logs_verbosity, KernelHost, MockKernelHost};
+use crate::runtime::{KernelHost, MockKernelHost};
 use crate::safe_storage::SafeStorage;
 use crate::snapshot::{PreviousRun, SafeKeyspace, SnapshotError, SnapshottedKeySpace};
-
-/// Name of the `/base` keyspace, holding kernel configuration and
-/// node-interaction values that do not belong to any world state.
-pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
 
 /// Name of the `/evm/eth_accounts` keyspace, holding the EVM runtime's
 /// account state.
@@ -35,21 +31,10 @@ pub const ETH_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static("/evm/eth_account
 /// Storage handle threaded through kernel execution.
 pub struct RuntimeKeyspaces<Host, KS> {
     host: Host,
-    base: KS,
     keyspaces: Keyspaces<KS>,
 }
 
 impl<Host, KS> RuntimeKeyspaces<Host, KS> {
-    /// The `/base` keyspace.
-    pub fn base(&self) -> &KS {
-        &self.base
-    }
-
-    /// The `/base` keyspace, for the writers.
-    pub fn base_mut(&mut self) -> &mut KS {
-        &mut self.base
-    }
-
     /// The `/evm/eth_accounts` keyspace.
     pub fn eth_accounts(&self) -> &KS {
         &self.keyspaces.eth_accounts
@@ -68,15 +53,6 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
     /// The host, for the durable accesses that have no keyspace yet.
     pub fn host_mut(&mut self) -> &mut Host {
         &mut self.host
-    }
-
-    /// The host and the `/base` keyspace, lent out together.
-    ///
-    /// For callers that only need those two, not the full keyspace set, and
-    /// so cannot go through `host_mut`/`base_mut` alone because they need
-    /// both borrows alive at once.
-    pub fn base_parts_mut(&mut self) -> (&mut Host, &mut KS) {
-        (&mut self.host, &mut self.base)
     }
 
     /// Open a frame on every keyspace.
@@ -163,7 +139,7 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         Ok(())
     }
 
-    /// Wrap the host in the failsafe mirror
+    /// Wrap the host in the failsafe mirror.
     pub fn to_safe_host(
         &mut self,
         world_states: Vec<OwnedPath>,
@@ -173,7 +149,6 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
                 host: &mut self.host,
                 world_states,
             },
-            base: &mut self.base,
             keyspaces: Keyspaces {
                 eth_accounts: &mut self.keyspaces.eth_accounts,
             },
@@ -216,15 +191,11 @@ where
     H: BorrowMut<R> + Borrow<R>,
     R: WasmHost,
 {
-    /// Build the kernel host over `host`, load the keyspaces, and apply the
-    /// log verbosity recorded under `/base`.
+    /// Build the kernel host over `host` and load `/evm/eth_accounts`.
     ///
-    /// Each keyspace is started here, at the top of the run, so a transaction
-    /// a reboot interrupted is re-attached before any caller looks: `start`
-    /// reads the in-progress marker and takes depth 0 back when it is set.
-    ///
-    /// Whether the previous run was cut short is read before any `start`, since
-    /// `start` is what would otherwise adopt an interrupted run's writes.
+    /// Started here, at the top of the run, so a transaction a reboot
+    /// interrupted is re-attached before any caller looks: `start` reads the
+    /// in-progress marker and takes depth 0 back when it is set.
     pub fn init(host: H) -> Result<Self, SnapshotError> {
         let mut host = KernelHost::init(host);
         let previous = if host
@@ -236,23 +207,15 @@ where
         } else {
             PreviousRun::Complete
         };
-        let base = host.load_or_create(BASE_KEYSPACE_NAME)?;
-        set_global_verbosity(read_logs_verbosity(&base));
-        // `/base` belongs to no block: reverting it would drop blueprints from
-        // an inbox level that cannot be read twice.
-        let base = SnapshottedKeySpace::start(&mut host, base, PreviousRun::Complete)?;
         let eth_accounts = host.load_or_create(ETH_ACCOUNTS_KEYSPACE_NAME)?;
         let eth_accounts = SnapshottedKeySpace::start(&mut host, eth_accounts, previous)?;
         Ok(Self {
             host,
-            base,
             keyspaces: Keyspaces { eth_accounts },
         })
     }
 }
 
-/// The keyspaces under transactional control. `/base` is not one of them.
-///
 /// A field of its own so that `self.host` and `self.keyspaces` can be
 /// borrowed at the same time.
 struct Keyspaces<KS> {

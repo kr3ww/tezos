@@ -560,7 +560,7 @@ impl TezosXChainConfig {
 
     pub fn fetch_hashes_from_delayed_inbox(
         host: &impl StorageV1,
-        base: &impl SafeKeyspace,
+        base: &impl KeySpace,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &DelayedInbox,
         current_blueprint_size: usize,
@@ -716,13 +716,14 @@ impl TezosXChainConfig {
     pub fn start_simulation_mode<Host, KS>(
         &self,
         rk: &mut RuntimeKeyspaces<Host, KS>,
+        base: &mut impl KeySpace,
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
         Host: WasmHost + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
-        start_simulation_mode(rk, registry, &self.spec_id)
+        start_simulation_mode(rk, base, registry, &self.spec_id)
     }
 
     /// The durable roots the failsafe mirror shadows: the world-state roots

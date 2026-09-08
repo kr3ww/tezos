@@ -31,6 +31,7 @@ use tezos_smart_rollup_keyspace::KeySpace;
 
 pub fn fetch_proxy_blueprints<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     chain_configuration: &TezosXChainConfig,
     common: &CommonConfig,
@@ -40,16 +41,16 @@ where
     KS: SafeKeyspace,
 {
     if let Some(ProxyInboxContent { transactions }) =
-        read_proxy_inbox(rk, smart_rollup_address, common, chain_configuration)?
+        read_proxy_inbox(rk, base, smart_rollup_address, common, chain_configuration)?
     {
         let timestamp =
-            read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(base).unwrap_or(Timestamp::from(0));
         let blueprint = Blueprint {
             transactions,
             timestamp,
         };
         // Store the blueprint.
-        store_inbox_blueprint(rk.base_mut(), blueprint)?;
+        store_inbox_blueprint(base, blueprint)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -112,6 +113,7 @@ fn fetch_delayed_transactions(
 
 fn fetch_sequencer_blueprints<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config_chain: &TezosXChainConfig,
     config_common: &CommonConfig,
@@ -123,6 +125,7 @@ where
 {
     match read_sequencer_inbox(
         rk,
+        base,
         smart_rollup_address,
         config_chain,
         config_common,
@@ -131,12 +134,10 @@ where
         StageOneStatus::Done => {
             log!(Debug, "Stage one done, rebooting");
             // Check if there are timed-out transactions in the delayed inbox
-            let timed_out = config_sequencer
-                .delayed_inbox
-                .first_has_timed_out(rk.base())?;
+            let timed_out = config_sequencer.delayed_inbox.first_has_timed_out(base)?;
             if timed_out {
                 fetch_delayed_transactions(
-                    rk.base_mut(),
+                    base,
                     &mut config_sequencer.delayed_inbox,
                     config_common,
                 )?
@@ -155,6 +156,7 @@ where
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn fetch_blueprints<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     chain_config: &crate::chains::TezosXChainConfig,
     config: &mut Configuration,
@@ -166,14 +168,19 @@ where
     match &mut config.mode {
         ConfigurationMode::Sequencer(seq) => fetch_sequencer_blueprints(
             rk,
+            base,
             smart_rollup_address,
             chain_config,
             &config.common,
             seq,
         ),
-        ConfigurationMode::Proxy => {
-            fetch_proxy_blueprints(rk, smart_rollup_address, chain_config, &config.common)
-        }
+        ConfigurationMode::Proxy => fetch_proxy_blueprints(
+            rk,
+            base,
+            smart_rollup_address,
+            chain_config,
+            &config.common,
+        ),
     }
 }
 
@@ -208,6 +215,7 @@ mod tests {
     };
     use tezos_smart_rollup_encoding::public_key::PublicKey;
     use tezos_smart_rollup_host::reveal::HostReveal;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
     use tezos_smart_rollup_mock::TransferMetadata;
 
     use crate::{
@@ -227,9 +235,13 @@ mod tests {
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
     ) -> Configuration {
-        let rk = RuntimeKeyspaces::default();
+        let mut rk = RuntimeKeyspaces::default();
+        let base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
                 .unwrap();
@@ -385,19 +397,24 @@ mod tests {
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut()
             .host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -411,6 +428,10 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut()
             .host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
@@ -423,13 +444,14 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -442,19 +464,24 @@ mod tests {
 
     fn test_sequencer_reject_proxy_transactions(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut()
             .host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -475,6 +502,10 @@ mod tests {
 
     fn test_sequencer_reject_proxy_chunked_transactions(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut()
             .host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
@@ -487,13 +518,14 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -514,12 +546,17 @@ mod tests {
 
     fn test_parsing_valid_sequencer_chunk(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut().host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
@@ -527,10 +564,9 @@ mod tests {
         .expect("fetch failed");
 
         // The dummy chunk in the inbox is registered at block 10
-        let (host, base) = rk.base_parts_mut();
         if read_blueprint(
-            host,
-            base,
+            rk.host_mut(),
+            &mut base,
             &conf,
             U256::from(10),
             Timestamp::from(0),
@@ -556,19 +592,24 @@ mod tests {
 
     fn test_parsing_invalid_sequencer_chunk(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut().host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_UNPARSABLE).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -589,14 +630,24 @@ mod tests {
 
     fn test_proxy_rejects_sequencer_chunk(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         rk.host_mut().host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let chain_config = test_tezosx_chain_config();
 
-        match read_proxy_inbox(&mut rk, DEFAULT_SR_ADDRESS, &conf.common, &chain_config)
-            .unwrap()
+        match read_proxy_inbox(
+            &mut rk,
+            &mut base,
+            DEFAULT_SR_ADDRESS,
+            &conf.common,
+            &chain_config,
+        )
+        .unwrap()
         {
             None => panic!("There should be an InboxContent"),
             Some(ProxyInboxContent { transactions, .. }) => assert_eq!(
@@ -613,7 +664,7 @@ mod tests {
             U256::from(9),
         )
         .unwrap();
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -634,6 +685,10 @@ mod tests {
 
     fn test_parsing_delayed_inbox(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             delayed_bridge(&conf),
@@ -644,13 +699,14 @@ mod tests {
         }
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -658,7 +714,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if delayed_inbox_is_empty(&conf, rk.base()) {
+        if delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox shouldn't be empty")
         }
     }
@@ -675,6 +731,10 @@ mod tests {
 
     fn test_parsing_l1_contract_inbox(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
@@ -685,13 +745,14 @@ mod tests {
         }
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -699,7 +760,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if !delayed_inbox_is_empty(&conf, rk.base()) {
+        if !delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox should be empty, as it comes from the wrong delayed bridge")
         }
     }
@@ -717,6 +778,10 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox_rejected_in_proxy() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
@@ -727,13 +792,14 @@ mod tests {
         }
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail").0
         {
             None => panic!("There should be a blueprint"),
@@ -746,6 +812,10 @@ mod tests {
     #[test]
     fn test_deposit_in_proxy_mode() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             conf.common.tezos_contracts.ticketer.clone().unwrap(),
@@ -757,13 +827,14 @@ mod tests {
         );
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -779,6 +850,10 @@ mod tests {
     #[test]
     fn test_deposit_with_invalid_ticketer() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
@@ -792,13 +867,14 @@ mod tests {
         );
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -813,6 +889,10 @@ mod tests {
 
     fn test_deposit_in_sequencer_mode(enable_dal: bool) {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             conf.common.tezos_contracts.ticketer.clone().unwrap(),
@@ -824,13 +904,14 @@ mod tests {
         );
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
         )
         .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -838,7 +919,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if delayed_inbox_is_empty(&conf, rk.base()) {
+        if delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox shouldn't be empty")
         }
     }
@@ -886,6 +967,7 @@ mod tests {
 
     fn setup_dal_signal(
         rk: &mut MockRuntimeKeyspaces,
+        base: &mut impl KeySpace,
         conf: &mut Configuration,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
@@ -904,18 +986,28 @@ mod tests {
         let filled_slots = filled_slots.unwrap_or(dal_slots);
         fill_slots(rk.host_mut(), filled_slots);
 
-        fetch_blueprints(rk, DEFAULT_SR_ADDRESS, &test_tezosx_chain_config(), conf)
-            .expect("fetch failed");
+        fetch_blueprints(
+            rk,
+            base,
+            DEFAULT_SR_ADDRESS,
+            &test_tezosx_chain_config(),
+            conf,
+        )
+        .expect("fetch failed");
     }
 
     #[test]
     fn test_dal_signal() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(true, None);
 
-        setup_dal_signal(&mut rk, &mut conf, None, None);
+        setup_dal_signal(&mut rk, &mut base, &mut conf, None, None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -927,11 +1019,15 @@ mod tests {
     #[test]
     fn test_dal_signal_empty_slot() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(false, Some(vec![8]));
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![21]), Some(vec![]));
+        setup_dal_signal(&mut rk, &mut base, &mut conf, Some(vec![21]), Some(vec![]));
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -943,11 +1039,15 @@ mod tests {
     #[test]
     fn test_dal_signal_with_multiple_slots_filled() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]));
 
-        setup_dal_signal(&mut rk, &mut conf, None, None);
+        setup_dal_signal(&mut rk, &mut base, &mut conf, None, None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -959,11 +1059,15 @@ mod tests {
     #[test]
     fn test_parsable_dal_signal_without_dal() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(false, None);
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![6]), None);
+        setup_dal_signal(&mut rk, &mut base, &mut conf, Some(vec![6]), None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -975,11 +1079,15 @@ mod tests {
     #[test]
     fn test_invalid_dal_signal() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_sequencer_config(true, Some(vec![8]));
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![21]), None);
+        setup_dal_signal(&mut rk, &mut base, &mut conf, Some(vec![21]), None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -994,9 +1102,14 @@ mod tests {
         // the proxy reads an inbox with zero user transactions and produces
         // a blueprint with an empty transaction list.
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         let mut conf = dummy_proxy_configuration();
         let status = fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
@@ -1008,7 +1121,7 @@ mod tests {
             "Even with no user transactions the proxy reads the inbox and requests a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1028,6 +1141,10 @@ mod tests {
         // All transactions received during a single L1 level must be
         // collected into a single proxy blueprint.
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
         // Add the same transaction three times (they are independent
         // external messages).
         for _ in 0..3 {
@@ -1038,6 +1155,7 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         let status = fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
@@ -1049,7 +1167,7 @@ mod tests {
             "Non-empty proxy inbox should request a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1069,6 +1187,10 @@ mod tests {
         // A blueprint produced in proxy mode should contain both plain
         // transactions and deposits received during the same L1 level.
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
 
         // One simple transaction
         rk.host_mut()
@@ -1088,6 +1210,7 @@ mod tests {
 
         let status = fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
@@ -1099,7 +1222,7 @@ mod tests {
             "Mixed tx+deposit inbox should request a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1121,6 +1244,10 @@ mod tests {
         // fetch_blueprints the resulting blueprint has a non-zero
         // timestamp that matches the value read back from storage.
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
 
         rk.host_mut()
             .host
@@ -1129,6 +1256,7 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(
             &mut rk,
+            &mut base,
             DEFAULT_SR_ADDRESS,
             &test_tezosx_chain_config(),
             &mut conf,
@@ -1137,10 +1265,10 @@ mod tests {
 
         // Read back the timestamp that fetch_blueprints stored from
         // the info-per-level message.
-        let stored_ts = read_last_info_per_level_timestamp(rk.base())
+        let stored_ts = read_last_info_per_level_timestamp(&base)
             .expect("timestamp should be readable after fetch");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&mut rk, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1160,8 +1288,12 @@ mod tests {
         // storage contains no sequencer public key.
         use crate::configuration::fetch_configuration;
 
-        let rk = RuntimeKeyspaces::default();
-        let conf = fetch_configuration(rk.host(), rk.base());
+        let mut rk = RuntimeKeyspaces::default();
+        let base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
+        let conf = fetch_configuration(rk.host(), &base);
         assert!(
             matches!(conf.mode, ConfigurationMode::Proxy),
             "fetch_configuration should return Proxy when no sequencer key is stored"

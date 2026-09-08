@@ -49,7 +49,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{Key, KeySpace};
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
 
 #[cfg(target_arch = "wasm32")]
 use tezos_smart_rollup_core::rollup_host::RollupHost;
@@ -91,12 +91,26 @@ where
                 return;
             }
         };
-    let payload = rk.base().get(&DELAYED_INPUT_KEY).unwrap();
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let payload = base.get(&DELAYED_INPUT_KEY).unwrap();
     let transaction = Transaction::from_rlp_bytes(&payload).unwrap().into();
-    let mut delayed_inbox = DelayedInbox::from_base(rk.base()).unwrap();
-    let common = fetch_common_config(rk.host(), rk.base());
+    let mut delayed_inbox = DelayedInbox::from_base(&base).unwrap();
+    let common = fetch_common_config(rk.host(), &base);
     delayed_inbox
-        .save_transaction(&mut rk, transaction, 0.into(), 0u32, &common)
+        .save_transaction(
+            rk.host_mut(),
+            &mut base,
+            transaction,
+            0.into(),
+            0u32,
+            &common,
+        )
         .unwrap();
 }
 
@@ -120,11 +134,18 @@ where
                 return;
             }
         };
-    let payload = rk.base().get(&DELAYED_INPUT_KEY).unwrap();
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let payload = base.get(&DELAYED_INPUT_KEY).unwrap();
     let transaction_hash: TransactionHash = decode_tx_hash(Rlp::new(&payload)).unwrap();
-    let mut delayed_inbox = DelayedInbox::from_base(rk.base()).unwrap();
+    let mut delayed_inbox = DelayedInbox::from_base(&base).unwrap();
     delayed_inbox
-        .delete(rk.base_mut(), crate::delayed_inbox::Hash(transaction_hash))
+        .delete(&mut base, crate::delayed_inbox::Hash(transaction_hash))
         .unwrap();
 }
 #[cfg(target_arch = "wasm32")]
@@ -147,7 +168,14 @@ where
                 return;
             }
         };
-    let tx_input = match sub_block::read_single_tx_execution_input(rk.base_mut()) {
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let tx_input = match sub_block::read_single_tx_execution_input(&mut base) {
         Ok(Some(input)) => input,
         Ok(None) => {
             log!(
@@ -165,7 +193,7 @@ where
             return;
         }
     };
-    match sub_block::handle_run_transaction(&mut rk, tx_input) {
+    match sub_block::handle_run_transaction(&mut rk, &mut base, tx_input) {
         Ok(()) => (),
         Err(err) => {
             log!(
@@ -197,7 +225,14 @@ where
                 return;
             }
         };
-    let assemble_block_input = match sub_block::read_assemble_block_input(rk.base_mut()) {
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let assemble_block_input = match sub_block::read_assemble_block_input(&mut base) {
         Ok(Some(input)) => input,
         Ok(None) => {
             log!(Error, "No assemble block input found in storage");
@@ -208,7 +243,7 @@ where
             return;
         }
     };
-    match sub_block::assemble_block(&mut rk, assemble_block_input) {
+    match sub_block::assemble_block(&mut rk, &mut base, assemble_block_input) {
         Ok(()) => (),
         Err(err) => {
             log!(Error, "Error while assembling block: {:?}", err);
@@ -236,7 +271,14 @@ where
                 return;
             }
         };
-    let input = match rk.base().get(&TEZOSX_SIMULATION_INPUT_KEY) {
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let input = match base.get(&TEZOSX_SIMULATION_INPUT_KEY) {
         Some(bytes) => bytes,
         None => {
             log!(Error, "Tezos X simulation input not found");
@@ -286,11 +328,8 @@ where
         transaction_bytes.len()
     );
 
-    let chain_config = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
-    let blueprint_header = match read_current_blueprint_header(rk.base()) {
+    let chain_config = fetch_tezosx_configuration(rk.host_mut(), &base);
+    let blueprint_header = match read_current_blueprint_header(&base) {
         Ok(h) => h,
         Err(err) => {
             log!(
@@ -408,7 +447,7 @@ where
                 tezosx_journal::CracId::new(0, 0),
                 &TezosXHashes::from_michelson_operation(michelson),
                 &block_constants.evm_runtime_block_constants,
-                crate::storage::is_http_trace_enabled(rk.base()),
+                crate::storage::is_http_trace_enabled(&base),
                 &chain_config.debug_features,
                 0,
                 None,
@@ -485,8 +524,7 @@ where
     };
 
     // Store captured HTTP traces.
-    if let Err(err) = crate::storage::store_simulation_http_traces(rk.base_mut(), &traces)
-    {
+    if let Err(err) = crate::storage::store_simulation_http_traces(&mut base, &traces) {
         log!(
             Error,
             "Tezos X simulation: failed to store HTTP traces: {:?}",
@@ -532,10 +570,7 @@ where
     // Result is RLP-encoded as a value containing the serialized operation.
     let mut stream = RlpStream::new();
     stream.append(&op_bytes);
-    if let Err(err) = rk
-        .base_mut()
-        .set(&TEZOSX_SIMULATION_RESULT_KEY, stream.out())
-    {
+    if let Err(err) = base.set(&TEZOSX_SIMULATION_RESULT_KEY, stream.out()) {
         log!(Error, "Error writing Tezos X simulation result: {:?}", err);
     }
 }
@@ -560,7 +595,14 @@ where
                 return;
             }
         };
-    tezosx_michelson_entrypoints_fn(&mut rk);
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    tezosx_michelson_entrypoints_fn(&mut rk, &mut base);
 }
 
 /// Takes the handle rather than the host: the caller owns the single `/base`
@@ -568,19 +610,20 @@ where
 #[allow(dead_code)]
 pub fn tezosx_michelson_entrypoints_fn<Host, R, KS>(
     rk: &mut RuntimeKeyspaces<KernelHost<R, Host>, KS>,
+    base: &mut impl KeySpace,
 ) where
     R: StorageV1,
     Host: std::borrow::BorrowMut<R> + std::borrow::Borrow<R>,
     KS: KeySpace,
 {
-    let input = match rk.base().get(&TEZOSX_ENTRYPOINTS_INPUT_KEY) {
+    let input = match base.get(&TEZOSX_ENTRYPOINTS_INPUT_KEY) {
         Some(bytes) => bytes,
         None => {
             log!(Error, "Tezos X entrypoints input not found");
             return;
         }
     };
-    handle_query_entrypoints_to(rk, &input, &TEZOSX_ENTRYPOINTS_RESULT_KEY);
+    handle_query_entrypoints_to(rk, base, &input, &TEZOSX_ENTRYPOINTS_RESULT_KEY);
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -681,12 +724,19 @@ where
                 return;
             }
         };
-    let result = match rk.base().get(&TEZOSX_RUN_CODE_INPUT_KEY) {
+    let mut base = match rk.host_mut().load_or_create(crate::BASE_KEYSPACE_NAME) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Failed to load the /base keyspace: {:?}", err);
+            return;
+        }
+    };
+    let result = match base.get(&TEZOSX_RUN_CODE_INPUT_KEY) {
         // Reported through the error channel rather than leaving the node
         // to fail on an absent result key. `Host`, not `Execution`: the
         // caller's script is not what is wrong.
         None => RunCodeResult::HostError("run_code input not found".to_string()),
-        Some(payload) => run_code_from_input(&mut rk, &payload).into(),
+        Some(payload) => run_code_from_input(&mut rk, &mut base, &payload).into(),
     };
     let mut bytes = Vec::new();
     if let Err(err) = result.bin_write(&mut bytes) {
@@ -697,7 +747,7 @@ where
         );
         return;
     }
-    if let Err(err) = rk.base_mut().set(&TEZOSX_RUN_CODE_RESULT_KEY, bytes) {
+    if let Err(err) = base.set(&TEZOSX_RUN_CODE_RESULT_KEY, bytes) {
         log!(
             Error,
             "Error writing the Tezos X run_code result: {:?}",
@@ -777,6 +827,7 @@ fn run_code_params(
 /// the script.
 fn run_code_from_input<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
+    base: &mut impl KeySpace,
     payload: &[u8],
 ) -> Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>
 where
@@ -789,13 +840,10 @@ where
         RunCodeError::Execution(format!("cannot decode the input: {e:?}"))
     })?;
 
-    let chain_config = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
+    let chain_config = fetch_tezosx_configuration(rk.host_mut(), base);
     // Reading the block header is durable-storage work: a failure here is
     // infrastructure, not the caller's script being wrong.
-    let blueprint_header = read_current_blueprint_header(rk.base()).map_err(|err| {
+    let blueprint_header = read_current_blueprint_header(base).map_err(|err| {
         RunCodeError::Host(format!("cannot read the blueprint header: {err:?}"))
     })?;
 
@@ -893,6 +941,7 @@ where
 /// Input: binary-encoded contract AddressHash (22 bytes).
 fn handle_query_entrypoints_to<Host, R, KS>(
     rk: &mut RuntimeKeyspaces<KernelHost<R, Host>, KS>,
+    base: &mut impl KeySpace,
     payload: &[u8],
     result_key: &Key,
 ) where
@@ -936,7 +985,7 @@ fn handle_query_entrypoints_to<Host, R, KS>(
             return;
         }
     };
-    if let Err(err) = rk.base_mut().set(result_key, result) {
+    if let Err(err) = base.set(result_key, result) {
         log!(Error, "Error writing tezos entrypoints result: {:?}", err);
     }
 }
@@ -1279,7 +1328,7 @@ mod tests {
     use mir::parser::Parser;
     use std::collections::HashMap;
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-    use tezos_smart_rollup_keyspace::KeySpace;
+    use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
     use crate::evm_node_entrypoint::tezosx_michelson_entrypoints_fn;
 
@@ -1543,12 +1592,14 @@ mod tests {
         // keyspace, and `tezosx_michelson_entrypoints_fn` consumes/produces
         // them the same way.
         let mut rk = RuntimeKeyspaces::default();
-        rk.base_mut()
-            .set(&TEZOSX_ENTRYPOINTS_INPUT_KEY, addr_hash)
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .expect("failed to load the /base keyspace");
+        base.set(&TEZOSX_ENTRYPOINTS_INPUT_KEY, addr_hash)
             .expect("write input");
-        tezosx_michelson_entrypoints_fn(&mut rk);
-        rk.base()
-            .get(&TEZOSX_ENTRYPOINTS_RESULT_KEY)
+        tezosx_michelson_entrypoints_fn(&mut rk, &mut base);
+        base.get(&TEZOSX_ENTRYPOINTS_RESULT_KEY)
             .expect("entrypoints result should have been written")
     }
 

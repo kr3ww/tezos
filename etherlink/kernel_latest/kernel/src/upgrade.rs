@@ -25,7 +25,6 @@ use tezos_ethereum::rlp_helpers::decode_public_key;
 use tezos_ethereum::rlp_helpers::decode_timestamp;
 use tezos_ethereum::rlp_helpers::next;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -108,24 +107,24 @@ pub fn read_kernel_upgrade(
         .context("Failed to decode kernel upgrade")
 }
 
-pub fn upgrade<Host, KS>(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
+pub fn upgrade<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     root_hash: [u8; PREIMAGE_HASH_SIZE],
 ) -> anyhow::Result<()>
 where
     Host: StorageV1 + HostReveal + WasmHost,
-    KS: KeySpace,
 {
     log!(Info, "Kernel upgrade initialisation.");
 
-    backup_current_kernel(rk)?;
+    backup_current_kernel(host, base)?;
     let config = upgrade_reveal_flow(root_hash);
     config
-        .evaluate(rk.host_mut())
+        .evaluate(host)
         .map_err(UpgradeProcessError::InternalUpgrade)?;
 
-    rk.base_mut().set(&KERNEL_ROOT_HASH_KEY, root_hash)?;
-    rk.base_mut().delete(&KERNEL_UPGRADE_KEY);
+    base.set(&KERNEL_ROOT_HASH_KEY, root_hash)?;
+    base.delete(&KERNEL_UPGRADE_KEY);
 
     log!(Info, "Kernel is ready to be upgraded.");
     Ok(())
@@ -188,14 +187,14 @@ impl Encodable for SequencerUpgrade {
     }
 }
 
-pub fn store_sequencer_upgrade<Host, KS>(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
+pub fn store_sequencer_upgrade<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     sequencer_upgrade: SequencerUpgrade,
     common: &CommonConfig,
 ) -> anyhow::Result<()>
 where
     Host: StorageV1,
-    KS: KeySpace,
 {
     log!(
         Info,
@@ -204,10 +203,9 @@ where
         sequencer_upgrade.activation_timestamp
     );
     let bytes = &sequencer_upgrade.rlp_bytes();
-    Event::SequencerUpgrade(sequencer_upgrade).store(rk.base_mut(), common)?;
+    Event::SequencerUpgrade(sequencer_upgrade).store(base, common)?;
     let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
-    rk.host_mut()
-        .store_write_all(&path, bytes)
+    host.store_write_all(&path, bytes)
         .context("Failed to store sequencer upgrade")
 }
 
@@ -248,19 +246,19 @@ where
     Ok(())
 }
 
-pub fn possible_sequencer_upgrade<Host, KS>(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
+pub fn possible_sequencer_upgrade<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
 ) -> anyhow::Result<()>
 where
     Host: StorageV1,
-    KS: KeySpace,
 {
-    let upgrade = read_sequencer_upgrade(rk.host())?;
+    let upgrade = read_sequencer_upgrade(host)?;
     if let Some(upgrade) = upgrade {
-        let ipl_timestamp = storage::read_last_info_per_level_timestamp(rk.base())?;
+        let ipl_timestamp = storage::read_last_info_per_level_timestamp(base)?;
         if ipl_timestamp >= upgrade.activation_timestamp {
-            sequencer_upgrade(rk.host_mut(), upgrade.pool_address, &upgrade.sequencer)?;
-            blueprint_storage::clear_all_blueprints(rk.base_mut())?;
+            sequencer_upgrade(host, upgrade.pool_address, &upgrade.sequencer)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())
@@ -296,19 +294,19 @@ where
     Ok(())
 }
 
-pub fn possible_sequencer_key_change<Host, KS>(
-    rk: &mut RuntimeKeyspaces<Host, KS>,
+pub fn possible_sequencer_key_change<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     evm_timestamp: Timestamp,
 ) -> anyhow::Result<()>
 where
     Host: StorageV1,
-    KS: KeySpace,
 {
-    let upgrade = read_sequencer_key_change(rk.host())?;
+    let upgrade = read_sequencer_key_change(host)?;
     if let Some(upgrade) = upgrade {
         if evm_timestamp >= upgrade.activation_timestamp() {
-            sequencer_key_change(rk.host_mut(), upgrade)?;
-            blueprint_storage::clear_all_blueprints(rk.base_mut())?;
+            sequencer_key_change(host, upgrade)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())
@@ -321,6 +319,8 @@ mod tests {
     use revm_etherlink::storage::sequencer_key_change::{
         read_sequencer_change_counter, store_sequencer_key_change,
     };
+    use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     fn test_public_key() -> PublicKey {
         PublicKey::from_b58check("edpkuSLWfVU1Vq7Jg9FucPyKmma6otcMHac9zG4oU1KMHSTBpJuGQ2")
@@ -334,6 +334,10 @@ mod tests {
     #[test]
     fn governance_change_increments_counter_once_on_apply() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .unwrap();
 
         assert_eq!(
             read_sequencer_change_counter(rk.host()).unwrap(),
@@ -341,7 +345,8 @@ mod tests {
         );
 
         store_sequencer_upgrade(
-            &mut rk,
+            rk.host_mut(),
+            &mut base,
             SequencerUpgrade {
                 sequencer: test_public_key(),
                 pool_address: H160::zero(),
@@ -358,24 +363,18 @@ mod tests {
         );
 
         // Before activation nothing applies, so the counter stays put.
-        storage::store_last_info_per_level_timestamp(
-            rk.base_mut(),
-            Timestamp::from(50i64),
-        )
-        .unwrap();
-        possible_sequencer_upgrade(&mut rk).unwrap();
+        storage::store_last_info_per_level_timestamp(&mut base, Timestamp::from(50i64))
+            .unwrap();
+        possible_sequencer_upgrade(rk.host_mut(), &mut base).unwrap();
         assert_eq!(
             read_sequencer_change_counter(rk.host()).unwrap(),
             U256::ZERO
         );
 
         // At/after activation the upgrade applies exactly once: counter is +1.
-        storage::store_last_info_per_level_timestamp(
-            rk.base_mut(),
-            Timestamp::from(100i64),
-        )
-        .unwrap();
-        possible_sequencer_upgrade(&mut rk).unwrap();
+        storage::store_last_info_per_level_timestamp(&mut base, Timestamp::from(100i64))
+            .unwrap();
+        possible_sequencer_upgrade(rk.host_mut(), &mut base).unwrap();
         assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
     }
 
@@ -386,6 +385,10 @@ mod tests {
     #[test]
     fn precompile_change_apply_does_not_increment_counter() {
         let mut rk = RuntimeKeyspaces::default();
+        let mut base = rk
+            .host_mut()
+            .load_or_create(crate::BASE_KEYSPACE_NAME)
+            .unwrap();
 
         // Simulate the precompile store-time effects: the pending change is
         // stored and the counter is bumped exactly once.
@@ -398,11 +401,13 @@ mod tests {
         assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
 
         // Before activation nothing applies.
-        possible_sequencer_key_change(&mut rk, Timestamp::from(50i64)).unwrap();
+        possible_sequencer_key_change(rk.host_mut(), &mut base, Timestamp::from(50i64))
+            .unwrap();
         assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
 
         // At/after activation the change applies but the counter is unchanged.
-        possible_sequencer_key_change(&mut rk, Timestamp::from(100i64)).unwrap();
+        possible_sequencer_key_change(rk.host_mut(), &mut base, Timestamp::from(100i64))
+            .unwrap();
         assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
     }
 
