@@ -46,6 +46,8 @@
   octez-l2-libs.irmin_context
   octez-l2-libs.riscv_context
   octez-l2-libs.octez-smart-rollup-node-lib.store
+  octez-l2-libs.sqlite
+  octez-libs.rpc-http-client-unix
   octez-crawler
   octez-libs.tezos-workers
   octez-l2-libs.smart-rollup

@@ -199,8 +199,29 @@ wait. RPCs that need to access the PVM state always checkout.
 | **Layer1** | `layer1.ml` | Monitors L1 heads, caches blocks, handles reorgs |
 | **Store** | `store.ml`, `sql_store.ml` | SQLite-backed persistent storage |
 | **Context wrapper** | `context_wrapper.ml` | Bidirectional PVM context conversions (Irmin/RISC-V dispatch) |
+| **Mock L1 (sandbox)** | `mock_l1.ml`, `mock_l1_rpc.ml`, `mock_l1_plugin.ml` | Mock Layer 1 chain in `mock_l1.sqlite` (blocks, hashed operations with receipts, mempool), served over HTTP on a second port; plugin wrapper answering L1 reads from it. Used by the `sandbox` command |
 
 Components use the `tezos-workers` framework. Each worker has a `*_worker_types.ml` companion defining request/event types.
+
+## Sandbox mode (mock L1)
+
+`octez-smart-rollup-node sandbox` runs the unchanged daemon against a mock L1
+that the process serves itself on `--mock-l1-port`. Two seams, no branches in
+the daemon:
+
+- **RPC seam**: `Mock_l1_rpc.directory` serves the shell RPCs the crawler and
+  `Node_context` use (`/monitor/heads`, `/chains/main/chain_id`,
+  `/chains/main/blocks…`, `/chains/main/protocols`) plus `/sandbox/l1/…`; the
+  daemon's `cctxt` is retargeted at it with `Mock_l1_rpc.client_context`.
+- **Plugin seam**: `Mock_l1_plugin.wrap` overrides `Layer1_helpers`, `Inbox`
+  and `L1_processing` of every registered plugin
+  (`Protocol_plugins.wrap_registered`) with implementations reading
+  `Mock_l1`. The signatures involved only use protocol-agnostic types, so
+  there is no per-protocol mock code.
+
+When adding a Layer 1 access to a plugin module, either keep it inside
+`LAYER1_HELPERS`/`INBOX`/`L1_PROCESSING` (and implement it in
+`Mock_l1_plugin`) or make sure it is a shell RPC served by `Mock_l1_rpc`.
 
 ## Node modes
 
