@@ -371,7 +371,7 @@ where
             Some(block_diff)
                 if block_diff <= BLOCKS_STORED.into() && !block_diff.is_zero() =>
             {
-                get_block_hash(self.rk.host(), number)
+                get_block_hash(self.rk.evm_world_state(), number)
             }
             _ => Ok(B256::ZERO),
         }

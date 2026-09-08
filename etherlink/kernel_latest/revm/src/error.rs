@@ -28,8 +28,6 @@ pub enum EvmDbError {
     KeyspaceFrame(#[from] SnapshotError),
     #[error(transparent)]
     KeyspaceWrite(#[from] KeySpaceWriteError),
-    #[error("Path error: {0}")]
-    Path(#[from] PathError),
     #[error(transparent)]
     Key(#[from] KeyError),
     #[error("Bytecode at {hash} failed validation: {source}")]
@@ -44,6 +42,8 @@ pub enum EvmDbError {
         block_number: u64,
         actual_length: usize,
     },
+    #[error("Block hash entry for block {block_number} is missing")]
+    MissingBlockHash { block_number: u64 },
     #[error("Bytes from storage had length {actual}, expected {expected}")]
     UnexpectedBytesLength { expected: usize, actual: usize },
     #[error("Account balance overflow: balance={current}, amount={amount}")]

@@ -453,6 +453,19 @@ mod tests {
         }
     }
 
+    /// The `BLOCKHASH` opcode reads the index the block storage writes.
+    #[test]
+    fn the_blockhash_index_reads_what_the_block_storage_wrote() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let hash = store_tez_block(rk.tez_world_state_mut(), 3, false);
+        assert_eq!(
+            revm_etherlink::storage::block::get_block_hash(rk.tez_world_state(), 3)
+                .unwrap()
+                .as_slice(),
+            hash.as_bytes()
+        );
+    }
+
     #[test]
     fn a_current_hash_of_another_length_reads_as_its_prefix_or_nothing() {
         let mut rk = MockRuntimeKeyspaces::default();
