@@ -21,11 +21,11 @@ use anyhow::Ok;
 use std::ops::Add;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 use tezos_smart_rollup_host::reveal::HostReveal;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
 
@@ -37,8 +37,8 @@ pub fn fetch_proxy_blueprints<Host, KS>(
     common: &CommonConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
 {
     if let Some(ProxyInboxContent { transactions }) =
         read_proxy_inbox(rk, base, smart_rollup_address, common, chain_configuration)?
@@ -120,8 +120,8 @@ fn fetch_sequencer_blueprints<Host, KS>(
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
 {
     match read_sequencer_inbox(
         rk,
@@ -162,8 +162,8 @@ pub fn fetch_blueprints<Host, KS>(
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
 {
     match &mut config.mode {
         ConfigurationMode::Sequencer(seq) => fetch_sequencer_blueprints(

@@ -48,7 +48,6 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_tezlink::operation::ManagerOperationField;
 
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
 };
@@ -622,8 +621,8 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {
@@ -720,8 +719,8 @@ impl TezosXChainConfig {
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
-        Host: WasmHost + KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: WasmHost + StorageV1,
+        KS: KeySpace,
     {
         start_simulation_mode(rk, base, registry, &self.spec_id)
     }
@@ -767,8 +766,8 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         let tx_hash = operation.tx_hash;
         let crac_id = tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
@@ -1109,8 +1108,8 @@ pub fn apply_tezos_operation<Host, KS>(
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let level = block_constants.level;
     let now = block_in_progress.timestamp;

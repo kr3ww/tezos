@@ -39,10 +39,10 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_ethereum::transaction::TransactionObject;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 
 use evm_inspectors::TracerInput;
 use tezos_smart_rollup::types::Timestamp;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{Registry, RuntimeId};
@@ -398,8 +398,8 @@ impl Evaluation {
         Error,
     >
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         let evm_chain_id = fetch_evm_chain_id(rk.host_mut());
         let minimum_base_fee_per_gas =
@@ -728,8 +728,8 @@ pub fn start_simulation_mode<Host, KS>(
     spec_id: &SpecId,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: WasmHost + StorageV1,
+    KS: KeySpace,
 {
     log!(Debug, "Starting simulation mode ");
     let simulation = parse_inbox(rk.host_mut())?;
@@ -835,8 +835,8 @@ mod tests {
         base: &impl KeySpace,
     ) -> H160
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         let timestamp =
             read_last_info_per_level_timestamp(base).unwrap_or(Timestamp::from(0));

@@ -21,8 +21,8 @@ pub use tezosx_types::{
 #[cfg(feature = "testing")]
 use primitive_types::U256;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 
 /// Result of an alias-resolution call.
 ///
@@ -94,8 +94,8 @@ pub trait Registry {
         gas_remaining: Gas,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace;
+        Host: StorageV1,
+        KS: KeySpace;
 
     fn alias_exists<Host, KS>(
         &self,
@@ -144,7 +144,7 @@ pub trait Registry {
     ) -> Result<(Classification, Gas /* consumed */), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace;
+        KS: KeySpace;
 
     /// Route an HTTP request to the appropriate runtime based on the URL host.
     fn serve<Host, KS>(
@@ -154,8 +154,8 @@ pub trait Registry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace;
+        Host: StorageV1,
+        KS: KeySpace;
 }
 
 pub trait RuntimeInterface {
@@ -176,8 +176,8 @@ pub trait RuntimeInterface {
         gas_remaining: Gas,
     ) -> Result<AliasResolution, TezosXRuntimeError>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace;
+        Host: StorageV1,
+        KS: KeySpace;
 
     fn alias_exists<Host, KS>(
         &self,
@@ -209,8 +209,8 @@ pub trait RuntimeInterface {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace;
+        Host: StorageV1,
+        KS: KeySpace;
 
     /// The URL host that identifies this runtime in HTTP requests routed
     /// by the registry (e.g. `"tezos"`, `"ethereum"`).
@@ -244,7 +244,7 @@ pub trait RuntimeInterface {
     ) -> Result<(Classification, Gas /* consumed */), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace;
+        KS: KeySpace;
 
     #[cfg(feature = "testing")]
     fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;

@@ -21,8 +21,8 @@ impl RegistryImpl {
 use primitive_types::U256;
 use tezos_crypto_rs::hash::ChainId;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_ethereum_runtime::EthereumRuntime;
 use tezosx_interfaces::{AliasResolution, Registry, RuntimeInterface};
 use tezosx_journal::TezosXJournal;
@@ -45,8 +45,8 @@ impl Registry for RegistryImpl {
         tezosx_interfaces::TezosXRuntimeError,
     >
     where
-        KS: SafeKeyspace,
-        Host: KeyspaceHost<KS>,
+        KS: KeySpace,
+        Host: StorageV1,
     {
         // The alias lives in `target_runtime`, so it is that runtime's
         // derivation that names it. `alias_info.runtime` is the *source*
@@ -147,7 +147,7 @@ impl Registry for RegistryImpl {
     >
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         match addr_runtime {
             tezosx_interfaces::RuntimeId::Tezos => {
@@ -166,8 +166,8 @@ impl Registry for RegistryImpl {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        KS: SafeKeyspace,
-        Host: KeyspaceHost<KS>,
+        KS: KeySpace,
+        Host: StorageV1,
     {
         journal.record_request(&request);
         let response = match request.uri().host() {

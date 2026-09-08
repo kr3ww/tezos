@@ -31,12 +31,12 @@ use tezos_crypto_rs::blake2b::digest_256;
 use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, OperationHash, ScriptExprHash};
 use tezos_data_encoding::types::{Narith, Zarith};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -360,7 +360,7 @@ pub fn read_address_counter<Host: StorageV1>(
         .0)
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
+impl<'a, Host: StorageV1, KS: KeySpace, R: Registry> CtxTrait<'a>
     for Ctx<'_, 'a, Host, KS, R>
 {
     fn sender(&self) -> AddressHash {
@@ -699,7 +699,7 @@ pub fn enshrined_synthetic_views(
     }
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> Ctx<'_, 'a, Host, KS, R> {
+impl<'a, Host: StorageV1, KS: KeySpace, R: Registry> Ctx<'_, 'a, Host, KS, R> {
     /// Body of the `originOf` arm of
     /// [`try_dispatch_enshrined_view`](CtxTrait::try_dispatch_enshrined_view).
     ///

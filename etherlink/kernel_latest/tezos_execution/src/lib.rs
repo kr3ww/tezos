@@ -43,10 +43,10 @@ use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -853,8 +853,8 @@ fn execute_internal_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<SubtreeStatus, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let mut root = InternalOpFrame {
         pending: internal_operations.into_iter(),
@@ -935,8 +935,8 @@ fn execute_pending_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<Option<(PendingParent, InternalOpFrame<'a>)>, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     for OperationInfo { operation, counter } in frame.pending.by_ref() {
         // Where this operation's own receipt, appended below, lands.
@@ -1341,8 +1341,8 @@ fn transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<TransferOutcome, CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let TransferStep {
         success,
@@ -1424,8 +1424,8 @@ fn transfer_step<'a, Host, KS>(
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<TransferStep<'a>, CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     match dest_contract {
         Contract::Implicit(pkh) => {
@@ -2009,8 +2009,8 @@ pub fn run_code<Host, KS, R>(
     params: &RunCodeParams,
 ) -> Result<RunCodeOutput, RunCodeError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     // Declared first so it outlives every `Micheline` borrowed from its
@@ -2165,8 +2165,8 @@ fn transfer_external<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(TransferTarget, u64, SubtreeStatus), CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     log!(Debug,
         "Applying an external transfer operation from {} to {dest:?} of {amount:?} mutez with parameters {parameters:?}",
@@ -2276,8 +2276,8 @@ pub fn cross_runtime_transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<CrossRuntimeTransferResult, CracTransferError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let entrypoint = &parameters.entrypoint;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value, tc_ctx.gas())
@@ -2871,8 +2871,8 @@ pub fn validate_and_apply_operation<Host, KS>(
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     // Sum declared fees (mutez) from all operation contents before
     // `operation` is moved into validation.
@@ -3063,8 +3063,8 @@ fn apply_batch<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(Vec<ProcessedOperation>, bool), String>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let validate::ValidatedBatch {
         source_account,
@@ -3149,8 +3149,8 @@ fn apply_operation<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     let mut internal_operations_receipts: Vec<TaggedInternalOp> = Vec::new();
     let mut gas = validated_operation.gas;
@@ -3342,9 +3342,9 @@ pub(crate) mod test_utils {
 
 #[cfg(test)]
 mod tests {
+    use tezos_smart_rollup_keyspace::KeySpace;
     use tezosx_journal::TezosXHashes;
 
-    use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 
     use crate::account_storage::TezosImplicitAccount;
     use crate::account_storage::{self, Code};
@@ -10143,8 +10143,8 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");

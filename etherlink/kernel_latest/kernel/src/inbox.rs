@@ -37,7 +37,6 @@ use tezos_ethereum::transaction::{TransactionHash, TRANSACTION_HASH_SIZE};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -94,7 +93,7 @@ where
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace;
+        KS: KeySpace;
 
     fn handle_deposit<Host, KS>(
         rk: &mut RuntimeKeyspaces<Host, KS>,
@@ -106,7 +105,7 @@ where
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace;
+        KS: KeySpace;
 
     fn handle_fa_deposit<Host, KS>(
         rk: &mut RuntimeKeyspaces<Host, KS>,
@@ -118,7 +117,7 @@ where
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace;
+        KS: KeySpace;
 }
 
 impl InputHandler for ProxyInput {
@@ -135,7 +134,7 @@ impl InputHandler for ProxyInput {
     ) -> anyhow::Result<()>
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         match input {
             Self::SimpleTransaction(tx) => inbox_content
@@ -176,7 +175,7 @@ impl InputHandler for ProxyInput {
         _common_config: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        KS: SafeKeyspace,
+        KS: KeySpace,
         Host: HostReveal,
     {
         inbox_content
@@ -195,7 +194,7 @@ impl InputHandler for ProxyInput {
         _common_config: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        KS: SafeKeyspace,
+        KS: KeySpace,
         Host: HostReveal,
     {
         inbox_content
@@ -234,7 +233,7 @@ impl InputHandler for SequencerInput {
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         log!(Debug, "Handling input in sequencer mode: {:?}", input);
         match input {
@@ -316,7 +315,7 @@ impl InputHandler for SequencerInput {
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(base)?;
         let level = read_l1_level(base)?;
@@ -342,7 +341,7 @@ impl InputHandler for SequencerInput {
     ) -> anyhow::Result<()>
     where
         Host: StorageV1 + HostReveal,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(base)?;
         let level = read_l1_level(base)?;
@@ -444,7 +443,7 @@ fn force_kernel_upgrade<Host, KS>(
 ) -> anyhow::Result<()>
 where
     Host: StorageV1 + HostReveal + WasmHost,
-    KS: SafeKeyspace,
+    KS: KeySpace,
 {
     match upgrade::read_kernel_upgrade(base)? {
         Some(kernel_upgrade) => {
@@ -474,7 +473,7 @@ fn import_dal_attested_slots<Host, KS>(
 ) -> anyhow::Result<()>
 where
     Host: StorageV1 + HostReveal,
-    KS: SafeKeyspace,
+    KS: KeySpace,
 {
     // Skip if there are no attested slots
     if slot_indices.is_empty() {
@@ -541,7 +540,7 @@ pub fn handle_input<Host, KS, Mode>(
 ) -> anyhow::Result<()>
 where
     Host: StorageV1 + HostReveal + WasmHost,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     Mode: Parsable + InputHandler,
 {
     match input {
@@ -610,8 +609,8 @@ fn read_and_dispatch_input<Host, KS, Mode>(
     chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
     Mode: Parsable + InputHandler,
 {
     let input: InputResult<Mode> = read_input(
@@ -661,8 +660,8 @@ pub fn read_proxy_inbox<Host, KS>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
 {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -731,8 +730,8 @@ pub fn read_sequencer_inbox<Host, KS>(
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
+    KS: KeySpace,
 {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the

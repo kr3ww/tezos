@@ -37,8 +37,8 @@ use crate::{
         runtime_gateway::RuntimeGateway::RuntimeGatewayCalls,
     },
 };
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_journal::OriginalSource;
 
 sol! {
@@ -347,7 +347,7 @@ fn charge_delegated_storage_cost(
 /// charge — those stay in the outer dispatch arm.
 fn dispatch_origin_of<
     Host: StorageV1,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     rk: &RuntimeKeyspaces<Host, KS>,
@@ -417,7 +417,7 @@ fn reject_same_runtime_target(
 /// guard, or the initial `RESOLVE_ADDRESS_BASE_COST` charge.
 fn dispatch_resolve_address<
     Host: StorageV1,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     rk: &RuntimeKeyspaces<Host, KS>,
@@ -531,8 +531,8 @@ fn burn_gateway_residual<'j, CTX, Host, KS, R>(
     gas: &mut Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -583,8 +583,8 @@ fn emit_crac_sent<'j, CTX, Host, KS, R>(
     target_address: String,
     amount: U256,
 ) where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -625,8 +625,8 @@ fn build_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -692,8 +692,8 @@ fn capture_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -719,8 +719,8 @@ fn resolve_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -751,8 +751,8 @@ fn resolve_aliases<'j, CTX, Host, KS, R>(
     source: Address,
 ) -> Result<(String, String), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -866,8 +866,8 @@ fn inject_tezos_headers_from_context<'j, CTX, Host, KS, R>(
     gas: Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -899,8 +899,8 @@ pub(crate) fn runtime_gateway_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
-    KS: SafeKeyspace + 'j,
+    Host: StorageV1 + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,

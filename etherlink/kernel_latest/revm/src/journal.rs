@@ -41,9 +41,9 @@ use evm_types::{
 use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
     CrossRuntimeContext, Gas as TezosXGas, Registry, RoutingDecision, RuntimeId,
@@ -110,8 +110,8 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
 /// The only changes are the invocation of `LayeredDB` methods in some functions.
 impl<
         'a,
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
         R: Registry<Journal = tezosx_journal::TezosXJournal>,
     > JournalTr for Journal<'a, Host, KS, R>
 {
@@ -550,8 +550,8 @@ impl<Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> 
 }
 
 impl<
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
         R: Registry<Journal = tezosx_journal::TezosXJournal>,
     > Journal<'_, Host, KS, R>
 {
@@ -772,8 +772,8 @@ pub trait CrossRuntimeCall {
 
 impl<
         'a,
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
         R: Registry<Journal = TezosXJournal>,
     > CrossRuntimeCall for Journal<'a, Host, KS, R>
 {
@@ -983,8 +983,8 @@ pub fn commit_evm_journal_from_external<Host, KS>(
     sequencer_credit: Option<(Address, U256)>,
 ) -> Result<Vec<Withdrawal>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1,
+    KS: KeySpace,
 {
     // Cross-runtime callers are classified through their staged alias,
     // never as Native: no caller to classify here.

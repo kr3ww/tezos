@@ -28,8 +28,6 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_evm_logging::{log, Level::*};
 #[cfg(test)]
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-#[cfg(test)]
-use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -188,7 +186,7 @@ impl From<L2Block> for BlockHeader<ChainHeader> {
     }
 }
 
-// Keyspace-relative keys for the blueprint sub-paths. They emit keys relative
+// KeySpace-relative keys for the blueprint sub-paths. They emit keys relative
 // to the `/base` prefix (`/blueprints/<n>/...`) that resolve, once concatenated
 // with the prefix, to the historical durable paths. This is the sole definition
 // of that shape; a sub-key passes its own suffix, the blueprint itself none.
@@ -892,7 +890,7 @@ pub fn read_next_blueprint<Host, KS>(
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
     Host: StorageV1,
-    KS: SafeKeyspace,
+    KS: KeySpace,
 {
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<EVMBlockHeader>(base) {

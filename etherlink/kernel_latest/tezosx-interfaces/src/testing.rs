@@ -11,8 +11,8 @@
 
 use std::cell::{Cell, RefCell};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_journal::TezosXJournal;
 
 use crate::{
@@ -81,7 +81,7 @@ impl Registry for UnimplementedRegistry {
     ) -> Result<(crate::Classification, Gas), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         unimplemented!("UnimplementedRegistry::read_origin")
     }
@@ -162,7 +162,7 @@ impl Registry for NotWiredRegistry {
     ) -> Result<(crate::Classification, Gas), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         Err(TezosXRuntimeError::RuntimeNotFound(addr_runtime))
     }
@@ -322,7 +322,7 @@ impl Registry for MockRegistry {
     ) -> Result<(crate::Classification, Gas), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         Ok((crate::Classification::Unknown, Gas::ZERO))
     }
@@ -425,8 +425,8 @@ impl Registry for StubRegistry {
         gas_remaining: Gas,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         self.inner.ensure_alias(
             rk,
@@ -499,7 +499,7 @@ impl Registry for StubRegistry {
     ) -> Result<(Classification, Gas), TezosXRuntimeError>
     where
         Host: StorageV1,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         let count = self.read_count.get();
         self.read_count.set(count + 1);
@@ -520,8 +520,8 @@ impl Registry for StubRegistry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: StorageV1,
+        KS: KeySpace,
     {
         self.inner.serve(rk, journal, request)
     }
