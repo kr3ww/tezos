@@ -3550,8 +3550,6 @@ dependencies = [
 name = "tezos-storage-latest"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "hex",
  "nom",
  "num-bigint",
  "primitive-types",
