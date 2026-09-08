@@ -999,6 +999,86 @@ LLVM-based compiler, Octez does not currently ship with it.
 
 When the environment variable is undefined, Cranelift is used by default.
 
+.. _rollup_node_sandbox_mode:
+
+Sandbox mode
+------------
+
+The rollup node can run without any Layer 1 node, against a *mock Layer 1*
+node that it serves itself. This is meant for kernel development: start a
+rollup node from a boot sector, inject inbox messages and produce Layer 1
+levels on demand (or automatically), then inspect the PVM state, commitments
+and outbox messages through the usual RPCs, locally and deterministically.
+
+::
+
+   octez-smart-rollup-node sandbox --data-dir <dir> \
+     --pvm-kind wasm_2_0_0 --boot-sector-file <path> \
+     --rpc-port 8932 --mock-l1-port 8933
+
+On a fresh data directory, ``--boot-sector-file`` is required and the mock
+chain is created: a short chain on which a rollup of kind ``--pvm-kind``
+(``wasm_2_0_0`` by default) is originated at level 2, so the head is at level
+3 when the node starts. The protocol comes from ``--protocol`` (the latest
+one the node supports by default), the constants from ``--commitment-period``,
+``--challenge-window`` and ``--block-time`` (the DAL is disabled), and the
+timestamp of the first block from ``--genesis-timestamp``, which defaults to
+a fixed date so that a chain created twice with the same parameters has the
+same block hashes. Boot sectors of kind ``wasm_2_0_0`` are hex encoded, like
+the ``installer.hex`` produced by ``smart-rollup-installer``.
+
+The chain, including the rollup address it was created for, is persisted in
+``mock_l1.sqlite`` in the data directory. Restarting the node on the same
+data directory resumes where it stopped and needs none of the parameters
+above; a ``--rollup`` that differs from the stored one is refused. Hashes are
+stored in base58, so ``sqlite3 <dir>/mock_l1.sqlite 'select * from blocks'``
+is readable. To start from scratch, delete the data directory.
+
+The mock Layer 1 node listens on ``--mock-l1-port`` (the RPC port plus one by
+default) and answers the Layer 1 RPCs the rollup node uses, so for instance
+``octez-client --endpoint http://127.0.0.1:8933 rpc get
+/chains/main/blocks/head/header/shell`` works. It also serves the RPCs that
+drive the chain:
+
+- ``POST /sandbox/l1/inbox/injection`` adds inbox messages to the mempool of
+  the mock chain. The body is a list of messages, each either
+  ``{"external": "<hex>"}`` (a raw external message payload) or
+  ``{"serialized": "<hex>"}`` (an already serialized inbox message). Messages
+  the protocol would refuse, an oversized one for instance, are rejected
+  here. The answer gives the hashes of the operations added and the number of
+  messages now pending.
+- ``GET /sandbox/l1/mempool`` lists the operations waiting for the next
+  block.
+- ``POST /sandbox/l1/bake`` bakes the next Layer 1 block with the whole
+  mempool and returns its level, hash and number of messages. The optional
+  query parameter ``timestamp`` sets the timestamp of the block, which must
+  be later than its predecessor's; by default it is the predecessor's plus
+  ``--block-time`` seconds.
+
+As with a Layer 1 node, ``POST`` requests need a JSON body and content type:
+
+::
+
+   H='Content-Type: application/json'
+   curl -H "$H" -X POST localhost:8933/sandbox/l1/inbox/injection \
+     -d '[{"external":"48656c6c6f"}]'
+   curl -s localhost:8933/sandbox/l1/mempool
+   curl -H "$H" -X POST localhost:8933/sandbox/l1/bake -d '{}'
+   curl -H "$H" -X POST 'localhost:8933/sandbox/l1/bake?timestamp=2026-06-01T00:00:00Z' -d '{}'
+
+With ``--auto-bake``, a block is baked every ``--block-time`` seconds without
+any RPC call.
+
+The rollup node itself runs in observer mode (the only ``--mode`` accepted
+for now), unchanged: it follows the mock chain, reconstructs the inbox,
+evaluates the PVM and computes commitments, which can be read with
+``GET /global/block/<block>`` and the other RPCs on ``--rpc-port``.
+Commitments are not published nor cemented: the last cemented commitment
+stays the genesis one. The kernel-development options of the ``run`` command
+are available: ``--log-kernel-debug``, ``--slow-vm-fallback``,
+``--unsafe-disable-wasm-kernel-checks``, ``--apply-unsafe-patches`` and
+``--pre-images-endpoint``.
+
 Developing WASM Kernels
 -----------------------
 
