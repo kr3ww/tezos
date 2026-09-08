@@ -230,9 +230,10 @@ const SIMULATION_HTTP_TRACES_KEY: Key = Key::from_static(b"/simulation_http_trac
 /// `/base/__http_trace_enabled`.
 const HTTP_TRACE_ENABLED_KEY: Key = Key::from_static(b"/__http_trace_enabled");
 
-/// Storage root under which traces are persisted per transaction. Only the
-/// dedicated per-tx replay driven by [`HTTP_TRACE_ENABLED_KEY`] writes it.
-const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/traces");
+/// Root of the per-transaction HTTP traces inside the `/base` keyspace;
+/// resolves to `/base/__http_trace/traces`. Only the dedicated per-tx replay
+/// driven by [`HTTP_TRACE_ENABLED_KEY`] writes it.
+const HTTP_TRACES_ROOT: Key = Key::from_static(b"/__http_trace/traces");
 
 // Key to the number of seconds until delayed txs are timed out, inside the
 // `/base` keyspace. Resolves to the durable path `/base/delayed_inbox_timeout`.
@@ -323,12 +324,12 @@ pub fn is_http_trace_enabled(base: &impl KeySpace) -> bool {
     base.contains(&HTTP_TRACE_ENABLED_KEY)
 }
 
-/// Returns the durable storage path under which the HTTP traces for the
-/// transaction `tx_hash` are written when HTTP trace capture is enabled.
-pub fn http_traces_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let raw_suffix: Vec<u8> = format!("/{}", hex::encode(tx_hash)).into();
-    let suffix = OwnedPath::try_from(raw_suffix)?;
-    concat(&HTTP_TRACES_ROOT, &suffix).map_err(Error::from)
+/// Returns the key of the HTTP traces of the transaction `tx_hash`, inside
+/// the `/base` keyspace.
+fn http_traces_key(tx_hash: &TransactionHash) -> Result<Key, Error> {
+    HTTP_TRACES_ROOT
+        .concat(format!("/{}", hex::encode(tx_hash)))
+        .map_err(Error::from)
 }
 
 /// Store the HTTP traces collected for a single transaction during a replay
@@ -336,17 +337,17 @@ pub fn http_traces_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
 /// using the same shape as [`store_simulation_http_traces`] so both outputs
 /// share the EVM-node-side decoder.
 pub fn store_http_traces_for_tx(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
     traces: &[tezosx_journal::HttpTrace],
 ) -> Result<(), anyhow::Error> {
-    let path = http_traces_path(tx_hash)?;
+    let key = http_traces_key(tx_hash)?;
     let mut stream = rlp::RlpStream::new_list(traces.len());
     for trace in traces {
         stream.append(trace);
     }
     let encoded = stream.out();
-    host.store_write_all(&path, &encoded)
+    base.set(&key, encoded)
         .context("Failed to write the per-transaction HTTP traces.")
 }
 
@@ -363,7 +364,7 @@ pub fn store_http_traces_for_tx(
 /// transactions perform CRACs. Failures are logged but never
 /// propagated, so instrumentation cannot break the replay itself.
 pub fn maybe_store_http_traces_for_tx(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     enabled: bool,
     tx_hash: &TransactionHash,
     journal: &tezosx_journal::TezosXJournal,
@@ -375,7 +376,7 @@ pub fn maybe_store_http_traces_for_tx(
     if traces.is_empty() {
         return;
     }
-    if let Err(err) = store_http_traces_for_tx(host, tx_hash, traces) {
+    if let Err(err) = store_http_traces_for_tx(base, tx_hash, traces) {
         log!(
             Error,
             "Failed to store HTTP traces for tx {}: {:?}",
@@ -1132,7 +1133,6 @@ pub fn read_delayed_transaction_bridge(base: &impl KeySpace) -> Option<ContractK
 #[cfg(test)]
 mod tests {
     use tezos_data_encoding::enc::BinWriter;
-    use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
     use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
     use tezos_smart_rollup_host::path::RefPath;
@@ -1954,18 +1954,25 @@ mod tests {
         assert!(super::is_http_trace_enabled(rk.base()));
     }
 
+    /// The durable path the node reads the HTTP traces of `tx_hash` from.
+    fn http_traces_path(tx_hash: &[u8; 32]) -> tezos_smart_rollup_host::path::OwnedPath {
+        format!("/base/__http_trace/traces/{}", hex::encode(tx_hash))
+            .try_into()
+            .unwrap()
+    }
+
     #[test]
     fn maybe_store_http_traces_is_noop_when_disabled() {
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let tx_hash = [7u8; 32];
         let journal = TezosXJournal::new(
             CracId::new(0, 0),
             TezosXHashes::zero(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        super::maybe_store_http_traces_for_tx(&mut host, false, &tx_hash, &journal);
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        assert!(matches!(host.store_has(&path), Ok(None)));
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), false, &tx_hash, &journal);
+        let path = http_traces_path(&tx_hash);
+        assert!(matches!(rk.host().store_has(&path), Ok(None)));
     }
 
     #[test]
@@ -1974,25 +1981,25 @@ mod tests {
         // we write nothing — a missing key is equivalent to the empty list
         // on the reader side, and skipping avoids writing one RLP-encoded
         // empty list per non-CRAC transaction on every replayed block.
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let tx_hash = [42u8; 32];
         let journal = TezosXJournal::new(
             CracId::new(0, 0),
             TezosXHashes::zero(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        assert!(matches!(host.store_has(&path), Ok(None)));
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
+        let path = http_traces_path(&tx_hash);
+        assert!(matches!(rk.host().store_has(&path), Ok(None)));
     }
 
     #[test]
     fn maybe_store_http_traces_persists_rlp_when_journal_has_trace() {
         // Happy path: enabled, journal captured one HTTP exchange.
         // [maybe_store_http_traces_for_tx] writes an RLP-encoded
-        // one-element list under [http_traces_path(tx_hash)], which is what
-        // the EVM node expects to decode through [Simulation.decode_http_traces].
-        let mut host = MockKernelHost::default();
+        // one-element list at the durable path the EVM node decodes through
+        // [Simulation.decode_http_traces].
+        let mut rk = RuntimeKeyspaces::default();
 
         let mut journal = TezosXJournal::new(
             CracId::new(0, 0),
@@ -2016,10 +2023,10 @@ mod tests {
         assert_eq!(journal.http_traces().len(), 1);
 
         let tx_hash = [0xABu8; 32];
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
 
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        let bytes = host.store_read_all(&path).unwrap();
+        let path = http_traces_path(&tx_hash);
+        let bytes = rk.host().store_read_all(&path).unwrap();
         // Non-empty: the empty-list RLP encoding is a single 0xc0 byte.
         assert!(
             bytes.len() > 1,
@@ -2046,7 +2053,7 @@ mod tests {
         // exchanges and confirm the persisted list round-trips through RLP
         // while preserving the order in which the journal recorded them
         // (first call first).
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
 
         let mut journal = TezosXJournal::new(
             CracId::new(0, 0),
@@ -2084,10 +2091,10 @@ mod tests {
         assert_eq!(journal.http_traces().len(), 2);
 
         let tx_hash = [0xCDu8; 32];
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
 
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        let bytes = host.store_read_all(&path).unwrap();
+        let path = http_traces_path(&tx_hash);
+        let bytes = rk.host().store_read_all(&path).unwrap();
         let rlp = rlp::Rlp::new(&bytes);
         let decoded: Vec<tezosx_journal::HttpTrace> = rlp.as_list().unwrap();
 
