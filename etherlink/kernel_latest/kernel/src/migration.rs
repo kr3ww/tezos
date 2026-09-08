@@ -4,8 +4,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block_storage::read_current_number;
-use crate::chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use crate::error::Error;
 use crate::error::UpgradeProcessError;
 use crate::storage::StorageVersion;
@@ -57,12 +55,21 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
     }
 }
 
+// Path bytes frozen at the version that used them: a migration keeps
+// addressing what the storage held when it ran, whatever the live constants
+// become.
 mod legacy {
     use super::*;
     use num_traits::FromPrimitive;
 
     pub const TMP_NEXT_BLUEPRINT_PATH: RefPath =
         RefPath::assert_from(b"/__tmp_next_blueprint_path");
+
+    pub const EVM_CURRENT_BLOCK_NUMBER_PATH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/blocks/current/number");
+
+    pub const EVM_INDEXED_BLOCKS_PATH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/indexes/blocks");
 
     const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
 
@@ -109,13 +116,10 @@ where
         StorageVersion::V48 => {
             // Clean remaining leftover block indexes from V41.
             if let Ok(current_number) =
-                read_current_number(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)
+                tezos_storage::read_u256_le(host, &legacy::EVM_CURRENT_BLOCK_NUMBER_PATH)
             {
                 let last_to_keep = current_number.as_u64().saturating_sub(BLOCKS_STORED);
-                let paths_indexed_blocks = concat(
-                    &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                    &RefPath::assert_from(b"/indexes/blocks"),
-                )?;
+                let paths_indexed_blocks = legacy::EVM_INDEXED_BLOCKS_PATH;
                 // We keep the last BLOCKS_STORED block hashes.
                 let mut block_hashes: Vec<(OwnedPath, Vec<u8>)> =
                     Vec::with_capacity(BLOCKS_STORED.try_into().unwrap_or(256));

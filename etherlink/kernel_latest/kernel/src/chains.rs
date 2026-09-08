@@ -72,30 +72,17 @@ use tezosx_journal::TezosXJournal;
 use crate::apply::push_withdrawals_to_outbox;
 use revm_etherlink::journal::commit_evm_journal_from_external;
 
-pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
-
-/// Root of the Michelson runtime's world state. Kept outside the SafeStorage
-/// mirror: the world-state keyspace carries its own transaction over this
-/// root, and its frames back up the whole prefix, the raw-accessor subtrees
-/// included.
-pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
-
 /// True if `branch` is a recent block of this instance; genesis is accepted only while the chain is under [`BLOCKS_STORED`] blocks.
-pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
-    host: &Host,
+pub(crate) fn is_valid_tez_branch(
+    tez_world_state: &impl KeySpace,
     branch: &H256,
 ) -> Result<bool, crate::Error> {
-    if crate::block_storage::is_recent_block_hash(
-        host,
-        &TEZ_SAFE_STORAGE_ROOT_PATH,
-        branch,
-    )? {
+    if crate::block_storage::is_recent_block_hash(tez_world_state, branch)? {
         return Ok(true);
     }
     if *branch == H256(*TezBlock::genesis_block_hash()) {
-        let current =
-            crate::block_storage::read_current_number(host, &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .unwrap_or_else(|_| U256::zero());
+        let current = crate::block_storage::read_current_number(tez_world_state)
+            .unwrap_or_else(U256::zero);
         return Ok(current < U256::from(BLOCKS_STORED));
     }
     Ok(false)
@@ -106,24 +93,9 @@ pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
 /// live root the accounts keyspace frames protect.
 pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
 
-/// Live root of the SafeStorage mirror: the Michelson block storage. Its
-/// accessors are shared with the EVM chain (see [crate::block_storage]) and
-/// still speak raw [StorageV1], so the mirror routes them to the live root
-/// the world-state keyspace frames protect.
-pub const TEZ_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/tez/world_state/blocks");
-
-/// Live root of the SafeStorage mirror: the recent-block-hash set branch
-/// validation reads, maintained by the same shared raw-[StorageV1] accessors
-/// as [TEZ_BLOCKS_LIVE_ROOT_PATH].
-pub const TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/tez/world_state/live_blocks");
-
-/// Live root of the SafeStorage mirror: the EVM block storage. Its accessors
-/// are shared with the Michelson chain (see [crate::block_storage]) and still
-/// speak raw [StorageV1], so the mirror routes them to the live root the
-/// world-state keyspace frames protect. The block in progress and the
-/// BLOCKHASH indexes live under it too.
+/// Live root of the SafeStorage mirror: the EVM block storage. The accessors
+/// still under it speak raw [StorageV1], so the mirror routes them to the
+/// live root the world-state keyspace frames protect.
 pub const EVM_BLOCKS_LIVE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/blocks");
 
@@ -766,12 +738,8 @@ impl TezosXChainConfig {
     /// still speak raw [StorageV1].
     pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
         const EVM_ONLY: [RefPath<'static>; 1] = [EVM_BLOCKS_LIVE_ROOT_PATH];
-        const WITH_MICHELSON: [RefPath<'static>; 4] = [
-            EVM_BLOCKS_LIVE_ROOT_PATH,
-            TEZ_BIG_MAPS_LIVE_ROOT_PATH,
-            TEZ_BLOCKS_LIVE_ROOT_PATH,
-            TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH,
-        ];
+        const WITH_MICHELSON: [RefPath<'static>; 2] =
+            [EVM_BLOCKS_LIVE_ROOT_PATH, TEZ_BIG_MAPS_LIVE_ROOT_PATH];
         if self.is_tezos_runtime_enabled(block_number) {
             &WITH_MICHELSON
         } else {
@@ -1198,7 +1166,9 @@ where
             let signature = operation.signature.clone();
 
             // The branch must be a recent block of this instance (see is_valid_tez_branch); reject otherwise.
-            if !skip_branch_check && !is_valid_tez_branch(rk.host(), &H256(*branch))? {
+            if !skip_branch_check
+                && !is_valid_tez_branch(rk.tez_world_state(), &H256(*branch))?
+            {
                 log!(
                     Error,
                     "Dropping Tezos operation {}: branch {} is not a recent block of this instance",
@@ -1400,5 +1370,26 @@ mod tests {
         let encoded = rlp::encode(&content);
         let decoded: TezlinkContent = rlp::decode(&encoded).unwrap();
         assert_eq!(decoded, content);
+    }
+
+    /// The genesis hash is a valid branch only while the chain is under
+    /// [`BLOCKS_STORED`] blocks; a hash no block ever had never is.
+    #[test]
+    fn genesis_branch_is_accepted_only_under_the_window() {
+        use crate::block_storage::internal_for_tests::store_current_number;
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+
+        let mut rk = MockRuntimeKeyspaces::default();
+        let genesis = H256(*TezBlock::genesis_block_hash());
+        assert!(is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+
+        store_current_number(rk.tez_world_state_mut(), U256::from(BLOCKS_STORED - 1))
+            .unwrap();
+        assert!(is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+
+        store_current_number(rk.tez_world_state_mut(), U256::from(BLOCKS_STORED))
+            .unwrap();
+        assert!(!is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+        assert!(!is_valid_tez_branch(rk.tez_world_state(), &H256([0xAB; 32])).unwrap());
     }
 }

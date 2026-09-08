@@ -304,13 +304,10 @@ where
                     return Ok(BlueprintParsing::Postponed);
                 }
             }
-            let tezos_parent_hash = block_storage::read_current_hash(
-                rk.host(),
-                &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-            )
-            .unwrap_or_else(|_| {
-                H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-            });
+            let tezos_parent_hash =
+                block_storage::read_current_hash(rk.tez_world_state()).unwrap_or_else(
+                    || H256(*tezos_tezlink::block::TezBlock::genesis_block_hash()),
+                );
             let bip: BlockInProgress = bip_from_blueprint(
                 rk.evm_world_state(),
                 chain_config,
@@ -762,7 +759,7 @@ mod tests {
     use crate::chains::{DebugFeatures, TezlinkContent};
     use crate::chains::{
         ExperimentalFeatures, TezlinkBlockConstants, TezosXBlockConstants,
-        TezosXChainConfig, TezosXTransaction, TEZ_SAFE_STORAGE_ROOT_PATH,
+        TezosXChainConfig, TezosXTransaction,
     };
     use crate::configuration::fetch_evm_chain_id;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -798,7 +795,6 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::{concat, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
     use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL, TARGET_TEZOS_PROTOCOL};
@@ -1230,8 +1226,8 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity(host: &mut impl StorageV1) {
-        match block_storage::read_current_etherlink_block(host) {
+    fn assert_current_block_reading_validity(evm_world_state: &impl KeySpace) {
+        match block_storage::read_current_etherlink_block(evm_world_state) {
             Ok(_) => (),
             Err(e) => {
                 panic!("Block reading failed: {e:?}\n")
@@ -1311,15 +1307,13 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Verify that a TezBlock was stored (under /tez/world_state)
-        let tez_block_number =
-            block_storage::read_current_number(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock number should be readable");
+        let tez_block_number = block_storage::read_current_number(rk.tez_world_state())
+            .expect("TezBlock number should be readable");
         // Block number is 0 for the first block (same as EVM block numbering)
         assert_eq!(U256::from(0), tez_block_number);
 
-        let tez_block_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock hash should be readable");
+        let tez_block_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock hash should be readable");
         // The hash should not be zero (it's computed from the block content)
         assert_ne!(H256::zero(), tez_block_hash);
     }
@@ -1370,9 +1364,8 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Record block 0 hash
-        let block_0_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock 0 hash should be readable");
+        let block_0_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock 0 hash should be readable");
         assert_ne!(H256::zero(), block_0_hash);
 
         // Block 1: transfer operation
@@ -1407,20 +1400,12 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Block 1 hash should be different from block 0
-        let block_1_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock 1 hash should be readable");
+        let block_1_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock 1 hash should be readable");
         assert_ne!(block_0_hash, block_1_hash);
 
         // Read block 1 from storage and check its previous_hash equals block 0's hash
-        let block_path = concat(
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
-            &RefPath::assert_from(b"/blocks/current/block"),
-        )
-        .expect("Block path should be valid");
-        let block_bytes = rk
-            .host()
-            .store_read_all(&block_path)
+        let block_bytes = read_tez_current_block(rk.tez_world_state())
             .expect("Should read block bytes");
         let rlp = rlp::Rlp::new(&block_bytes);
         // TezBlock RLP layout: [version, hash, number, previous_hash, timestamp, operations]
@@ -2123,7 +2108,7 @@ mod tests {
         .expect("The block production failed.");
 
         assert!(
-            read_transaction_receipt_status(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt_status(rk.evm_world_state(), &tx_hash).is_err(),
             "Invalid transaction should not have a receipt"
         );
     }
@@ -2143,7 +2128,7 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let promoted = block_storage::read_current_etherlink_block(rk.host_mut())
+        let promoted = block_storage::read_current_etherlink_block(rk.evm_world_state())
             .expect("the promoted block must be stored");
 
         // A failure path that leaves a frame open triggers the backstop
@@ -2152,7 +2137,7 @@ mod tests {
         rk.checkpoint().unwrap();
         rk.end_kernel_run();
 
-        let kept = block_storage::read_current_etherlink_block(rk.host_mut())
+        let kept = block_storage::read_current_etherlink_block(rk.evm_world_state())
             .expect("the promoted block must survive the backstop revert");
         assert_eq!(kept.number, promoted.number);
     }
@@ -2194,7 +2179,7 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let status = read_transaction_receipt_status(rk.host_mut(), &tx_hash)
+        let status = read_transaction_receipt_status(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, status);
     }
@@ -2234,7 +2219,7 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(
@@ -2376,9 +2361,9 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt0 = read_transaction_receipt(rk.host_mut(), &tx_hash_0)
+        let receipt0 = read_transaction_receipt(rk.evm_world_state(), &tx_hash_0)
             .expect("should have found receipt");
-        let receipt1 = read_transaction_receipt(rk.host_mut(), &tx_hash_1)
+        let receipt1 = read_transaction_receipt(rk.evm_world_state(), &tx_hash_1)
             .expect("should have found receipt");
 
         assert_eq!(receipt0.cumulative_gas_used, base_gas + gas_for_fees);
@@ -2396,7 +2381,7 @@ mod tests {
 
         produce_block_with_several_valid_txs(&mut rk);
 
-        assert_current_block_reading_validity(rk.host_mut());
+        assert_current_block_reading_validity(rk.evm_world_state());
     }
 
     #[test]
@@ -2731,7 +2716,7 @@ mod tests {
         )
         .expect("The block production failed.");
         assert!(
-            read_transaction_receipt(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash).is_err(),
             "Transaction is invalid, so should not have a receipt"
         );
 
@@ -3119,7 +3104,7 @@ mod tests {
         let expected_created_contract =
             H160::from_str("0xcA11bde05977b3631167028862bE2a173976CA11").unwrap();
 
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(Some(expected_created_contract), receipt.contract_address);
@@ -3174,7 +3159,7 @@ mod tests {
 
         // The poison transaction is skipped as invalid: it leaves no receipt.
         assert!(
-            read_transaction_receipt_status(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt_status(rk.evm_world_state(), &tx_hash).is_err(),
             "The poison delayed transaction must be skipped without a receipt"
         );
     }
@@ -3248,16 +3233,18 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(receipt.type_, TransactionType::Legacy);
 
-        let receipt_eip1559 = read_transaction_receipt(rk.host_mut(), &tx_hash_eip1559)
-            .expect("Should have found receipt");
+        let receipt_eip1559 =
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash_eip1559)
+                .expect("Should have found receipt");
         assert_eq!(receipt_eip1559.type_, TransactionType::Eip1559);
 
-        let receipt_eip2930 = read_transaction_receipt(rk.host_mut(), &tx_hash_eip2930)
-            .expect("Should have found receipt");
+        let receipt_eip2930 =
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash_eip2930)
+                .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
     }
 
@@ -3303,7 +3290,7 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(rk.host_mut()).unwrap();
+        let block = read_tez_current_block(rk.tez_world_state()).unwrap();
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, previous_protocol);
         assert_eq!(next_protocol, current_protocol);
@@ -3318,7 +3305,7 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(rk.host_mut()).unwrap();
+        let block = read_tez_current_block(rk.tez_world_state()).unwrap();
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, current_protocol);
         assert_eq!(next_protocol, current_protocol);

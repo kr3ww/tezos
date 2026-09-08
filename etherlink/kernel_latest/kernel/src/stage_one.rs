@@ -181,7 +181,7 @@ where
 mod tests {
     use crate::{
         blueprint_storage::EVMBlockHeader,
-        chains::{test_tezosx_chain_config, ETHERLINK_SAFE_STORAGE_ROOT_PATH},
+        chains::test_tezosx_chain_config,
         configuration::{DalConfiguration, TezosContracts},
         dal_slot_import_signal::{
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
@@ -605,12 +605,7 @@ mod tests {
         };
 
         // The dummy chunk in the inbox is registered at block 10
-        store_current_number(
-            rk.host_mut(),
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-            U256::from(9),
-        )
-        .unwrap();
+        store_current_number(rk.evm_world_state_mut(), U256::from(9)).unwrap();
         if read_next_blueprint(&mut rk, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0

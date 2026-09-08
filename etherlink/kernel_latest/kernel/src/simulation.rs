@@ -407,7 +407,8 @@ impl Evaluation {
         let experimental_features = ExperimentalFeatures::read_from_storage(rk);
         let debug_features = DebugFeatures::read_from_storage(rk.base());
 
-        let current_block = block_storage::read_current_etherlink_block(rk.host_mut());
+        let current_block =
+            block_storage::read_current_etherlink_block(rk.evm_world_state());
         let constants = match current_block {
             Ok(block) => {
                 // Timestamp is taken from the simulation caller if provided.

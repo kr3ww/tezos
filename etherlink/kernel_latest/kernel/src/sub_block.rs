@@ -14,11 +14,10 @@ use crate::{
     block_in_progress::BlockInProgress,
     block_storage,
     chains::{
-        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig,
-        TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig, TezosXTransaction,
     },
     configuration::{fetch_configuration, fetch_tezosx_configuration},
-    error::{Error, StorageError},
+    error::Error,
     fees::DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
     gas_price::base_fee_per_gas,
     retrieve_da_fee,
@@ -40,7 +39,7 @@ use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
-use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
+use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
@@ -261,7 +260,10 @@ where
                 cumulative_gas: U256::zero(),
                 index: 0,
                 michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(safe_rk.host())?,
+                ethereum_parent_hash: block_storage::read_current_hash(
+                    safe_rk.evm_world_state(),
+                )
+                .unwrap_or_default(),
                 logs_bloom: Bloom::default(),
                 logs_offset: 0,
                 timestamp: input_data.timestamp,
@@ -272,11 +274,10 @@ where
                 cumulative_receipts: Vec::new(),
                 cumulative_tx_objects: Vec::new(),
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    safe_rk.host(),
-                    &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
+                tezos_parent_hash: block_storage::read_current_hash(
+                    safe_rk.tez_world_state(),
                 )
-                .unwrap_or_else(|_| {
+                .unwrap_or_else(|| {
                     H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
                 }),
             }
@@ -301,8 +302,7 @@ where
         Ok(BlockInProgressComputationResult::Finished { .. }) => {
             storage::store_block_in_progress(safe_rk.host_mut(), &block_in_progress)?;
             block_storage::store_current_transactions_receipts(
-                safe_rk.host_mut(),
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+                safe_rk.evm_world_state_mut(),
                 &block_in_progress.cumulative_receipts,
             )?;
             // The frame stays open until `assemble_block`, in a later run:
@@ -323,16 +323,6 @@ where
         // The transaction's own error is the one the caller asked about.
         Ok(()) => Err(err),
         Err(why) => Err(err.context(why)),
-    }
-}
-
-fn read_current_block_hash(host: &impl StorageV1) -> Result<H256, Error> {
-    match block_storage::read_current_hash(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH) {
-        Ok(block_hash) => Ok(block_hash),
-        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
-            Ok(H256::zero())
-        }
-        Err(err) => Err(err),
     }
 }
 
