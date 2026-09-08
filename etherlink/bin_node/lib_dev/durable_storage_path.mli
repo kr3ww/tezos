@@ -14,6 +14,8 @@ type path = string
 
 val etherlink_root : path
 
+(** Shadow root a kernel before storage version 66 wrote the receipts of a
+    single transaction to. Kernels from version 67 on delete it. *)
 val etherlink_safe_root : path
 
 (** [/tez/tez_accounts/contracts/index] — root of the Michelson contracts
@@ -373,8 +375,7 @@ module Http_trace : sig
       during a block replay. Written by the EVM node through
       [alter_evm_state] before invoking [Exe.replay] for the
       [http_traceTransaction] / [http_traceBlockByNumber] /
-      [http_traceBlockByHash] RPCs, and read by the kernel on every applied
-      transaction. *)
+      [http_traceBlockByHash] RPCs, and read by the kernel once per replay. *)
   val enabled_flag : path
 
   (** Path at which the kernel persists the RLP-encoded list of HTTP traces

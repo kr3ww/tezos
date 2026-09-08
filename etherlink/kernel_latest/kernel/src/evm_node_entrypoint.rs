@@ -395,12 +395,10 @@ where
             // journal, so this path cannot drift from block production on the
             // setup it shares. The live simulation block goes in, not
             // `BlockConstants::dummy()`, so a CRAC dispatched here observes
-            // `BASEFEE`, `GASLIMIT`, ... as execution would. The HTTP-trace
-            // flag is read on the base host, before any `SafeStorage`
-            // wrapping, exactly as the applied path does. The simulation block
-            // carries no prior operation, hence an internal-operation base of
-            // 0, and no tracer: this entrypoint reports HTTP traces, not EVM
-            // call traces.
+            // `BASEFEE`, `GASLIMIT`, ... as execution would. The simulation
+            // block carries no prior operation, hence an internal-operation
+            // base of 0, and no tracer: this entrypoint reports HTTP traces,
+            // not EVM call traces.
             let mut trace_journal = prepare_tezosx_journal(
                 tezosx_journal::CracId::new(0, 0),
                 &TezosXHashes::from_michelson_operation(michelson),
@@ -430,12 +428,6 @@ where
                 Some(&block_constants.evm_runtime_block_constants),
                 &mut trace_journal,
                 enable_gas_refund,
-                // Off the block-production hot path (simulation / pre-application):
-                // conservatively preserve the prior always-promote behavior. The
-                // per-op store_has probe this patch removes is only taken on the
-                // block-production path.
-                true,
-                true,
                 false, // da fees are disabled in simulation
             )
             .map(|x| match x {
@@ -660,11 +652,10 @@ impl From<Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>>
 /// Run an arbitrary Michelson script against the current state without
 /// originating it — the primitive behind the node's `run_script_view`.
 ///
-/// [`tezos_execution::run_code`] writes as it interprets; the run is
-/// wrapped in a [`SafeStorage`](tezos_evm_runtime::safe_storage::SafeStorage)
-/// transaction that is always reverted, so
-/// the entrypoint leaves the state it was given untouched. The result is
-/// written afterwards, through the unwrapped host.
+/// [`tezos_execution::run_code`] writes as it interprets; the run opens a
+/// keyspace frame that is always reverted, so the entrypoint leaves the
+/// state it was given untouched. The result is written afterwards, outside
+/// the frame.
 #[allow(dead_code)]
 pub fn tezosx_run_code_fn<Host>(host: &mut Host)
 where
@@ -839,33 +830,17 @@ where
         block_constants.evm_runtime_block_constants.clone(),
     );
 
-    // The roots an applied Michelson operation snapshots, unnarrowed:
-    // nothing here proves the run touches accounts only.
-    let mut safe_rk = rk.to_safe_host(
-        block_constants
-            .michelson_runtime_block_constants
-            .safe_roots
-            .clone(),
-        block_constants.michelson_runtime_block_constants.live_roots,
-    );
-    safe_rk.host_mut().start().map_err(|err| {
-        RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
-    })?;
-    // Open a keyspace frame alongside the `/tmp` copy.
-    safe_rk
-        .checkpoint()
+    // Open a keyspace frame: the run is always reverted.
+    rk.checkpoint()
         .map_err(|err| RunCodeError::Host(format!("cannot frame the state: {err:?}")))?;
 
-    let result =
-        tezos_execution::run_code(&mut safe_rk, &registry, &mut journal, &params);
+    let result = tezos_execution::run_code(rk, &registry, &mut journal, &params);
 
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
-    let reverted = safe_rk.revert_both();
+    let reverted = rk.revert_inner();
     // This entrypoint enters at depth 0 and owns the accounts transaction end
     // to end, so a frame still open here is one the run never closed: it goes
     // back to its bedrock rather than staying half written.
-    safe_rk.end_kernel_run();
+    rk.end_kernel_run();
     match (result, reverted) {
         (result, Ok(())) => result,
         // A failed revert makes the simulation result unusable.

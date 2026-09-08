@@ -220,28 +220,17 @@ const SIMULATION_HTTP_TRACES_KEY: Key = Key::from_static(b"/simulation_http_trac
 
 /// Flag path enabling per-transaction HTTP trace capture during block
 /// replay. The `__` prefix follows the existing convention for node-driven
-/// control keys — cf. `/base/__evm_node`, `/base/__simulation/...`,
+/// control keys, like `/base/__evm_node`, `/base/__simulation/...` and
 /// `/base/__delayed_input`: the node writes the key via `alter_evm_state`
-/// just before the replay and the kernel reads it exactly once at the top
-/// of `block::produce` (outside the `SafeStorage` wrapper), then threads
-/// the resulting boolean through `compute_bip` → `compute` →
-/// `TezosXChainConfig::apply_transaction` → the three apply sites. The
-/// flag therefore has no lifetime beyond a single replay and nothing
-/// else in the kernel touches this path. Resolves to the durable path
+/// just before the replay, and each entry point (`block::produce`, the
+/// single-transaction run, the simulations) reads it once and threads the
+/// resulting boolean down to the apply sites. The flag therefore has no
+/// lifetime beyond a single replay. Resolves to the durable path
 /// `/base/__http_trace_enabled`.
 const HTTP_TRACE_ENABLED_KEY: Key = Key::from_static(b"/__http_trace_enabled");
 
-/// Storage root under which traces are persisted per transaction.
-///
-/// The writes happen through the `SafeStorage`-wrapped host (the apply
-/// sites have no direct access to the underlying host), so they land in
-/// `/tmp/base/__http_trace/traces`. The block-finalization path calls
-/// [`SafeStorage::promote_http_trace`] to move that subtree out of
-/// `/tmp/` to the real `/base/__http_trace/traces` location. We do *not*
-/// add `/base/__http_trace` to the SafeStorage roots — it would force a
-/// `store_copy` of the subtree on every block, while HTTP traces only
-/// exist during the dedicated per-tx replay driven by
-/// [`HTTP_TRACE_ENABLED_KEY`].
+/// Storage root under which traces are persisted per transaction. Only the
+/// dedicated per-tx replay driven by [`HTTP_TRACE_ENABLED_KEY`] writes it.
 const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/traces");
 
 // Key to the number of seconds until delayed txs are timed out, inside the
@@ -324,13 +313,11 @@ pub fn store_simulation_http_traces(
 }
 
 /// Returns whether per-transaction HTTP trace capture is enabled for the
-/// current kernel run. Called exactly once per block, at the top of
-/// `block::produce` (and of `sub_block::handle_run_transaction`) before
-/// any `SafeStorage` wrapping, so the lookup is a single host call per
-/// block and the result is passed down through the apply chain as a
-/// plain boolean. A missing key (the common case) returns `false`; an
-/// error is treated as "flag absent" so a transient storage failure
-/// cannot crash the replay.
+/// current kernel run. Called once per entry point, at the top of
+/// `block::produce` and of `sub_block::handle_run_transaction`, so the
+/// lookup is a single host call per replay and the result is passed down
+/// through the apply chain as a plain boolean. A missing key (the common
+/// case) returns `false`.
 pub fn is_http_trace_enabled(base: &impl KeySpace) -> bool {
     base.contains(&HTTP_TRACE_ENABLED_KEY)
 }
@@ -364,10 +351,9 @@ pub fn store_http_traces_for_tx(
 
 /// When `enabled` is set and the journal captured at least one HTTP
 /// exchange, persist the traces for `tx_hash`. `enabled` comes from a
-/// single read of [`HTTP_TRACE_ENABLED_KEY`] done once per block outside the
-/// `SafeStorage` wrap (see `block::produce`), so the apply sites do not
-/// re-read the flag per transaction and the flag itself does not need
-/// to live inside the world-state subtree.
+/// single read of [`HTTP_TRACE_ENABLED_KEY`] done once per block (see
+/// `block::produce`), so the apply sites do not re-read the flag per
+/// transaction.
 ///
 /// Transactions that performed no cross-runtime HTTP call write nothing
 /// — the EVM node side treats a missing key as the empty list, so there

@@ -17,9 +17,8 @@ use tezosx_interfaces::Origin;
 
 /// Root of the Michelson account state.
 ///
-/// Kept outside the SafeStorage mirror: the accounts keyspace carries its
-/// own transaction over this root, and its frames back up the whole
-/// prefix, big maps included.
+/// The accounts keyspace carries its transaction over this root: its frames
+/// back up the whole prefix, big maps included.
 pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
 
 // Account resolution helpers.
@@ -147,13 +146,6 @@ pub mod big_maps {
     use super::*;
 
     const BIG_MAP_PATH: RefPath = RefPath::assert_from(b"/big_map");
-
-    /// The big-map subtree, as a live root of the SafeStorage mirror: a whole
-    /// big map's copy or delete cannot be expressed in the flat KeySpace API,
-    /// so those two speak raw [StorageV1] and the mirror routes the whole
-    /// subtree to the live storage the accounts keyspace frames protect.
-    /// Must stay equal to [root()]: see `big_maps_root_matches_the_builders`.
-    pub const ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts/big_map");
 
     const KEY_TYPE: Key = Key::from_static(b"/key_type");
 
@@ -346,14 +338,6 @@ mod tests {
         ] {
             assert_eq!(durable(&key), format!("{index}{segment}").into_bytes());
         }
-    }
-
-    /// [big_maps::ROOT] is spelled out so it can name a live root of the
-    /// mirror, while the path builders derive the same prefix by
-    /// concatenation: the two must never drift apart.
-    #[test]
-    fn big_maps_root_matches_the_builders() {
-        assert_eq!(big_maps::root().unwrap(), OwnedPath::from(&big_maps::ROOT));
     }
 
     /// The keyspace prepends its own name, so a key that repeats it lands one

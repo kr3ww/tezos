@@ -365,7 +365,7 @@ impl MichelsonJournal {
 
     /// Restore the origination-nonce index to a previously snapshotted
     /// value.  Needed on the native Michelson path, which reverts
-    /// through `SafeStorage` without opening a journal frame, so the
+    /// through its keyspace frame without opening a journal frame, so the
     /// checkpoint machinery that rolls this back for EVM-driven frames
     /// does not fire: a backtracked batch must not consume indices, as
     /// on L1 the nonce dies with the reverted context.
@@ -1830,7 +1830,7 @@ mod tests {
     }
 
     // The native Michelson path opens no journal frame (it reverts
-    // through `SafeStorage`), so it hands indices back explicitly. A
+    // through its keyspace frame), so it hands indices back explicitly. A
     // backtracked batch must not consume any.
     #[test]
     fn test_restore_origination_index_releases_claimed_indices() {

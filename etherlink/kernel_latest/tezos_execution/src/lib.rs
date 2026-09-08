@@ -288,8 +288,7 @@ fn finalize_statuses<M: OperationKind>(
 /// On a per-entry burn failure, the receipt entries
 /// (clone-then-rebuild) carry the pre-burn internals — no stray
 /// balance_updates survive. Host-side debits applied by `burn_tez`
-/// are rolled back out-of-band by the caller's `SafeStorage`
-/// transaction.
+/// are rolled back out-of-band by the caller's keyspace frame.
 fn burn_pass<M, A>(
     tez_accounts: &mut impl KeySpace,
     payer: &A,
@@ -1431,13 +1430,8 @@ where
                 .consume(Cost::transaction())
                 .map_err(TransferError::OutOfGas)?;
 
-            // Safety coupling: `Operation::touches_only_accounts` (tezos crate)
-            // treats implicit-destination transfers as account-only and lets the
-            // caller narrow the per-operation SafeStorage snapshot to the accounts
-            // root. That relies on this guard rejecting any implicit transfer that
-            // could execute code or touch another root (non-default entrypoint /
-            // non-Unit parameter). Do not relax it without revisiting that
-            // classifier.
+            // An implicit account carries no code: a transfer to one takes
+            // neither a parameter nor an entrypoint, so it executes nothing.
             if param != Micheline::from(()) || !entrypoint.is_default() {
                 return Err(TransferError::NonSmartContractExecutionCall.into());
             }
@@ -2013,7 +2007,7 @@ impl From<ScriptError<'_>> for RunCodeError {
 /// metadata, the global big-map id counter, the address registry — and a
 /// caller-supplied storage that drops an existing big-map id makes
 /// `interpret` *delete* that big map. Nothing in this crate enforces
-/// this; `tezosx_run_code_fn` does, with a reverted `SafeStorage`.
+/// this; `tezosx_run_code_fn` does, with a keyspace frame it reverts.
 pub fn run_code<Host, KS, R>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
     registry: &R,
@@ -2863,6 +2857,19 @@ pub fn get_required_da_fees(
     Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
 }
 
+/// Validates `operation`, then applies it, each phase in a keyspace frame of
+/// its own on `rk`.
+///
+/// A validation failure reverts its frame and returns
+/// [`OperationError::Validation`]. A batch whose application fails is
+/// reverted too, the in-memory EVM journal cleared with it, and the failed
+/// operations come back as processed operations rather than an error. Both
+/// frames are closed on return: the caller sees the depth it started at.
+///
+/// `skip_signature_check` accepts an unsigned operation, `required_fees`
+/// rejects a batch declaring less than that many mutez, and
+/// `fee_refund_config` refunds the declared fees after both phases, so the
+/// refund lands whether the batch applied or reverted.
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
@@ -2873,8 +2880,6 @@ pub fn validate_and_apply_operation<Host, KS>(
     skip_signature_check: bool,
     required_fees: Option<u64>,
     fee_refund_config: Option<FeeRefundConfig>,
-    safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
-    live_roots: &[tezos_smart_rollup_host::path::RefPath<'_>],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
     Host: KeyspaceHost<KS>,
@@ -2897,16 +2902,13 @@ where
         None
     };
 
-    let mut safe_rk = rk.to_safe_host(safe_roots.to_vec(), live_roots);
-
-    safe_rk.host_mut().start()?;
-    // Open a keyspace frame alongside the `/tmp` copy.
-    safe_rk.checkpoint()?;
+    // Open a keyspace frame for the validation phase.
+    rk.checkpoint()?;
 
     log!(Debug, "Verifying that the batch is valid");
 
     let validation_info = match validate::execute_validation(
-        safe_rk.tez_accounts_mut(),
+        rk.tez_accounts_mut(),
         operation,
         skip_signature_check,
         required_fees,
@@ -2914,27 +2916,16 @@ where
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
-            safe_rk.revert_inner()?;
-            safe_rk.host_mut().revert()?;
+            rk.revert_inner()?;
             return Err(OperationError::Validation(validity_err));
         }
     };
 
     log!(Debug, "Batch is valid!");
 
-    safe_rk.commit_inner()?;
-    safe_rk.host_mut().promote()?;
-    // Skip trace promotion (and its store_has probe) when the tracer is off:
-    // no trace data was written, so there is nothing to move out of /tmp.
-    if block_ctx.tracing_enabled {
-        safe_rk.host_mut().promote_trace()?;
-    }
-    if block_ctx.http_trace_enabled {
-        safe_rk.host_mut().promote_http_trace()?;
-    }
-    safe_rk.host_mut().start()?;
+    rk.commit_inner()?;
     // Open a new frame for the application phase.
-    safe_rk.checkpoint()?;
+    rk.checkpoint()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -2948,7 +2939,7 @@ where
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
     let (mut processed_ops, applied) = apply_batch(
-        &mut safe_rk,
+        rk,
         registry,
         journal,
         validation_info,
@@ -2962,24 +2953,16 @@ where
             Debug,
             "Committing the changes because the batch was successfully applied."
         );
-        safe_rk.commit_inner()?;
-        safe_rk.host_mut().promote()?;
-        if block_ctx.tracing_enabled {
-            safe_rk.host_mut().promote_trace()?;
-        }
-        if block_ctx.http_trace_enabled {
-            safe_rk.host_mut().promote_http_trace()?;
-        }
+        rk.commit_inner()?;
     } else {
         log!(
             Debug,
             "Reverting the changes because some operation failed."
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
-        safe_rk.revert_inner()?;
-        safe_rk.host_mut().revert()?;
-        // Clear the in-memory EVM journal: safe_rk.host_mut().revert() only
-        // rolls back Tezos durable storage but cannot affect the in-memory REVM
+        rk.revert_inner()?;
+        // Clear the in-memory EVM journal: the frame revert only rolls back
+        // Tezos durable storage but cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()
         // would persist EVM state changes from a backtracked operation.
         journal.evm.clear();
@@ -2995,13 +2978,11 @@ where
     }
 
     // Apply fee refund after all transactional work is done.
-    // This runs outside the SafeStorage transaction (after promote/revert)
-    // so that the refund applies in both cases: applied and failed operations.
-    // Uses the live host under the mirror directly, the transactional phase
-    // being complete.
+    // This runs outside the frames (after commit/revert) so that the refund
+    // applies in both cases: applied and failed operations.
     if let Some((config, total_fees)) = fee_refund_config {
         let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
-        apply_fee_refund(safe_rk.tez_accounts_mut(), &mut processed_ops, fee_refund)
+        apply_fee_refund(rk.tez_accounts_mut(), &mut processed_ops, fee_refund)
             .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
     }
 
@@ -3412,7 +3393,6 @@ mod tests {
         TaggedInternalOp,
     };
     use tezos_smart_rollup::types::Timestamp;
-    use tezos_smart_rollup_host::path::OwnedPath;
     use tezos_tezlink::enc_wrappers::BlockNumber;
 
     /// Journal seeded with `hash`, so the operation's origination nonce
@@ -3523,13 +3503,12 @@ mod tests {
             assert_eq!(result, encode(parser.parse("42").expect("parses")));
         }
 
-        /// `tezosx_run_code_fn` runs this inside a [`SafeStorage`]
-        /// transaction it always reverts: reads must resolve through the
-        /// snapshot, and the state must come back untouched.
+        /// `tezosx_run_code_fn` runs this inside a keyspace frame it always
+        /// reverts: the state must come back untouched, the frame closed.
         #[test]
-        fn runs_and_reverts_inside_a_safe_storage_transaction() {
-            use tezos_evm_runtime::safe_storage::TMP_PATH;
-            use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+        fn runs_and_reverts_inside_a_frame() {
+            use tezos_evm_runtime::snapshot::SafeKeyspace;
+            use tezos_smart_rollup_host::path::RefPath;
             use tezos_smart_rollup_host::storage::StorageV1;
 
             let parser = Parser::new();
@@ -3541,24 +3520,15 @@ mod tests {
                 .store_write_all(&probe, b"before")
                 .expect("the probe is written");
 
-            let mut safe_rk = rk.to_safe_host(
-                vec![OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT)],
-                &[],
-            );
-            safe_rk.host_mut().start().expect("the snapshot is taken");
-            safe_rk.checkpoint().expect("the frame is opened");
+            rk.checkpoint().expect("the frame is opened");
             run_code(
-                &mut safe_rk,
+                &mut rk,
                 &NotWiredRegistry,
                 &mut TezosXJournal::mock(RuntimeId::Ethereum),
                 &params(script, storage, input, None, None),
             )
             .expect("it runs");
-            safe_rk.revert_inner().expect("the frame is closed");
-            safe_rk
-                .host_mut()
-                .revert()
-                .expect("the snapshot is dropped");
+            rk.revert_inner().expect("the frame is closed");
 
             assert_eq!(
                 rk.host_mut()
@@ -3566,13 +3536,7 @@ mod tests {
                     .expect("the probe survives"),
                 b"before"
             );
-            assert!(
-                rk.host_mut()
-                    .store_has(&TMP_PATH)
-                    .expect("/tmp is readable")
-                    .is_none(),
-                "the reverted snapshot should leave no `/tmp` behind"
-            );
+            assert_eq!(rk.tez_accounts().depth(), 0);
         }
 
         /// L1 resolves `sender` and `payer` together: a `payer` given
@@ -3669,21 +3633,6 @@ mod tests {
         }
     }
 
-    /// The mirror roots `validate_and_apply_operation` wraps in these tests.
-    ///
-    /// Empty: the accounts root is rolled back by its own frames, and
-    /// mirroring it would promote a stale `/tmp` copy over the live writes.
-    fn test_safe_roots() -> Vec<OwnedPath> {
-        vec![]
-    }
-
-    /// The big-map subtree, routed to the live root by the mirror, as in
-    /// production.
-    fn test_live_roots() -> &'static [tezos_smart_rollup_host::path::RefPath<'static>] {
-        const LIVE_ROOTS: [tezos_smart_rollup_host::path::RefPath<'static>; 1] =
-            [crate::context::big_maps::ROOT];
-        &LIVE_ROOTS
-    }
     use crate::{get_required_da_fees, TcCtx};
     use primitive_types::U256;
     use tezosx_interfaces::testing::NotWiredRegistry;
@@ -3695,8 +3644,6 @@ mod tests {
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
                 internal_operations_base: 0,
-                tracing_enabled: false,
-                http_trace_enabled: false,
             }
         };
     }
@@ -4308,12 +4255,6 @@ mod tests {
 
         let source = bootstrap1();
 
-        // We need to have something written in the durable storage
-        // to avoid getting an error when initializing the safe_storage
-        let other = bootstrap2();
-
-        let src_account = init_account(rk.tez_accounts_mut(), &other.pkh, 50);
-
         let operation = make_reveal_operation(15, 1, 1000, 5, source);
 
         let result = validate_and_apply_operation(
@@ -4325,18 +4266,10 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         let expected_error =
             OperationError::Validation(ValidityError::EmptyImplicitContract);
-
-        assert_eq!(
-            src_account.counter(rk.tez_accounts()).unwrap(),
-            0.into(),
-            "Counter should not have been incremented"
-        );
 
         assert_eq!(result, Err(expected_error));
     }
@@ -4353,6 +4286,8 @@ mod tests {
         // Fees are too high for source's balance
         let operation = make_reveal_operation(100, 1, 1000, 5, source);
 
+        // A validation failure closes the frame it opened.
+        let depth = rk.tez_accounts().depth();
         let result = validate_and_apply_operation(
             &mut rk,
             &NotWiredRegistry,
@@ -4362,9 +4297,8 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
+        assert_eq!(rk.tez_accounts().depth(), depth);
 
         let expected_error =
             OperationError::Validation(ValidityError::CantPayFees(100_u64.into()));
@@ -4399,8 +4333,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         let expected_error =
@@ -4450,8 +4382,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4533,8 +4463,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4603,8 +4531,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         // The mismatch between the payload key and the source is caught in
@@ -4668,8 +4594,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         assert_eq!(
@@ -4724,8 +4648,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4804,8 +4726,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4894,8 +4814,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4995,8 +4913,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5120,8 +5036,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0)
@@ -5272,8 +5186,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5367,8 +5279,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5509,8 +5419,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5581,8 +5489,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect("kernel error not expected — burn failure routes through Backtracked");
         let receipts = ProcessedOperation::into_receipts(processed);
@@ -5646,7 +5552,8 @@ mod tests {
 
         assert_eq!(receipts, expected_receipts);
 
-        // SafeStorage rollback: source paid the fee but neither the
+        // The frame rolled back everything but the fee: source paid it but
+        // neither the
         // transfer amount nor the burn. Destination storage untouched.
         assert_eq!(
             source.balance(rk.tez_accounts()).unwrap(),
@@ -5694,8 +5601,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5805,8 +5710,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -5873,7 +5776,7 @@ mod tests {
 
         assert_eq!(receipts, expected_receipts);
 
-        // SafeStorage rolled back the allocation: the destination
+        // The frame rolled back the allocation: the destination
         // account is gone again, and the source paid only the fee.
         assert_eq!(
             source.balance(rk.tez_accounts()).unwrap(),
@@ -5935,8 +5838,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6030,8 +5931,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6104,8 +6003,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6192,8 +6089,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .unwrap(),
         );
@@ -6380,8 +6275,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         let expected_error =
@@ -6489,8 +6382,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .unwrap(),
         );
@@ -6546,7 +6437,7 @@ mod tests {
         );
 
         // Initial balance: 1050 tez, paid in fees: (3*10) tez,
-        // transfer + storage burn reverted via SafeStorage.
+        // transfer + storage burn reverted with the frame.
         assert_eq!(
             src_acc.balance(rk.tez_accounts()).unwrap(),
             1020.into(),
@@ -6610,8 +6501,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -6841,8 +6730,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6942,8 +6829,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7060,8 +6945,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7261,8 +7144,6 @@ mod tests {
                         false,
                         None,
                         None,
-                        &test_safe_roots(),
-            test_live_roots(),
                     )
                     .expect(
                         "validate_and_apply_operation should not have failed with a kernel error",
@@ -7360,8 +7241,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7552,8 +7431,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7714,8 +7591,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7872,8 +7747,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7996,8 +7869,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8115,8 +7986,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8228,8 +8097,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8303,8 +8170,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8380,8 +8245,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8456,8 +8319,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "kernel error not expected — burn failure routes through Backtracked",
@@ -8526,7 +8387,7 @@ mod tests {
 
         assert_eq!(receipts, expected_receipts);
 
-        // Source paid only the fee; SafeStorage rolled back the
+        // Source paid only the fee; the frame rolled back the
         // initial-balance transfer, the variable burn, and the
         // pre-burn smart-contract setup.
         let src_account =
@@ -8536,7 +8397,7 @@ mod tests {
             (funded - fee).into()
         );
 
-        // SafeStorage rolled back the origination: the smart contract is
+        // The frame rolled back the origination: the smart contract is
         // nowhere to be found in durable storage.
         let originated_account = context::originated_from_kt1(&expected_kt1)
             .expect("originated account handle");
@@ -8613,8 +8474,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -8804,14 +8663,10 @@ mod tests {
                     now: &0i64.into(),
                     chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
                     internal_operations_base: base,
-                    tracing_enabled: false,
-                    http_trace_enabled: false,
                 },
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
         };
         let applied = |result| {
@@ -8896,8 +8751,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9037,8 +8890,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9307,8 +9158,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .unwrap(),
         );
@@ -9598,8 +9447,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9657,8 +9504,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9741,8 +9586,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9821,8 +9664,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9871,8 +9712,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9922,8 +9761,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -9981,8 +9818,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10081,8 +9916,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10180,8 +10013,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10296,8 +10127,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10611,8 +10440,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10882,8 +10709,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -10988,8 +10813,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11121,8 +10944,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -11223,8 +11044,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11300,8 +11119,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         assert!(
@@ -11353,8 +11170,6 @@ mod tests {
             false,
             Some(required_da_fees),
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         assert!(result.is_ok(), "Batch with sufficient fees should succeed");
@@ -11407,8 +11222,6 @@ mod tests {
             false,
             Some(required_da_fees),
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         assert!(
@@ -11462,8 +11275,6 @@ mod tests {
             false,
             Some(required_da_fees),
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         );
 
         assert_eq!(
@@ -11525,8 +11336,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11615,8 +11424,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -11683,8 +11490,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation should not fail at the protocol level"),
         );
@@ -11790,8 +11595,6 @@ mod tests {
             false,
             None,
             None,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -11931,8 +11734,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("should not fail with a kernel error")
         };
@@ -12692,8 +12493,6 @@ mod tests {
             false,
             None,
             refund_config,
-            &test_safe_roots(),
-            test_live_roots(),
         )
         .expect("validate_and_apply_operation should succeed");
 
@@ -12794,7 +12593,7 @@ mod tests {
 
     // Failed transfer with fee refund: refund still applies after revert.
     // The operation fails (BalanceTooLow) but the source still gets refunded
-    // because fee refund runs after promote/revert, outside the transaction.
+    // because the fee refund runs after the frames are committed or reverted.
     #[test]
     fn apply_failed_transfer_with_fee_refund() {
         let fee: u64 = 1000;
@@ -12919,8 +12718,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("first indexing operation should apply"),
         );
@@ -12988,8 +12785,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("second idempotent indexing operation should apply"),
         );
@@ -13118,8 +12913,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("parent operation should apply"),
         );
@@ -13262,8 +13055,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("operation should produce backtracked receipts"),
         );
@@ -13397,8 +13188,6 @@ mod tests {
                     false,
                     None,
                     None,
-                    &test_safe_roots(),
-                    test_live_roots(),
                 )
                 .expect("indexing operation should apply"),
             )
@@ -13510,8 +13299,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("sr1 indexing operation should apply"),
         );
@@ -13611,8 +13398,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );
@@ -13655,8 +13440,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("baseline origination must not fail"),
         );
@@ -13739,8 +13522,6 @@ mod tests {
                 false,
                 None,
                 None,
-                &test_safe_roots(),
-                test_live_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );

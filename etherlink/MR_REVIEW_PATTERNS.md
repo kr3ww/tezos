@@ -79,7 +79,7 @@ Use `Lwt_result_syntax` with `let*` / `let*?` / `let*!`. Prefer `filter_e` / `fi
 ### 2.1 Don't mutate state after the fact; backtrack properly
 **Severity:** critical | **Kind:** architecture + domain + safety | **Frequency:** ~22
 
-Mutating receipts/balances after a `safe_host.promote/revert` is forbidden. Apply state changes inside the unit of execution that owns them; the journal — not post-hoc fix-up — is how reverts work.
+Mutating receipts/balances after the enclosing keyspace frame has been committed or reverted (`commit_inner` / `revert_inner`) is forbidden. Apply state changes inside the unit of execution that owns them; the journal — not post-hoc fix-up — is how reverts work.
 
 When journal plumbing isn't viable (e.g., gas refund post-application), accept post-application mutation **only with**:
 

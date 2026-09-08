@@ -21,7 +21,6 @@ use crate::delayed_inbox::{DelayedInbox, Hash};
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
-use crate::migration::allow_path_not_found;
 use crate::storage;
 use crate::storage::{inside_stage_one, read_block_in_progress};
 use crate::transaction::TransactionContent;
@@ -36,7 +35,6 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
@@ -119,9 +117,8 @@ pub fn compute<Host, KS>(
     // Per-replay flag threaded down from [produce] / [handle_run_transaction]:
     // when [true], each transaction's HTTP CRAC traces are persisted under
     // [HTTP_TRACES_ROOT] via [maybe_store_http_traces_for_tx]. Plumbed as a
-    // parameter (rather than read from durable storage inside apply_*) so the
-    // flag doesn't need to live inside the [SafeStorage]-mirrored world state
-    // subtree, and so the check happens exactly once per replay.
+    // parameter rather than read from durable storage inside apply_*, so the
+    // check happens exactly once per replay.
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
@@ -387,13 +384,12 @@ where
 }
 
 fn revert_block<Host, KS>(
-    rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     log!(
@@ -410,9 +406,6 @@ where
         number,
         error
     );
-    rk.host_mut().revert()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
     rk.revert_inner()?;
     drop_blueprint(rk.base_mut(), number)?;
     Ok(())
@@ -433,7 +426,6 @@ where
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
-            allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
             storage::delete_block_in_progress(rk.evm_world_state_mut());
 
             let (number, previous_timestamp, ref previous_chain_header) =
@@ -501,9 +493,13 @@ fn clean_delayed_transactions(
     Ok(())
 }
 
+/// Promotes the block the frames hold: commits them, drops the blueprint and
+/// stores the header, pins the keyspaces with `commit_all` before the
+/// blueprint-applied event lands on `/base` outside them, then flushes the
+/// outbox queue and cleans the delayed transactions the block included.
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host, KS>(
-    rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     outbox_queue: &OutboxQueue,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -511,17 +507,12 @@ pub fn promote_block<Host, KS>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: WasmHost,
     KS: SafeKeyspace,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(rk.evm_world_state_mut());
     }
-    rk.host_mut().promote()?;
-    rk.host_mut().promote_trace()?;
-    rk.host_mut().promote_http_trace()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: promote
-    // both.
     rk.commit_inner()?;
     drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
     store_current_block_header(rk.base_mut(), &block_header)?;
@@ -534,10 +525,10 @@ where
 
     event.store(rk.base_mut(), &config.common)?;
 
-    // The mirror exposes no output capability: reach the inner host for
-    // write_output. The queue entries themselves go through the keyspace.
-    let (safe_host, evm_world_state) = rk.host_and_evm_world_state_mut();
-    let written = outbox_queue.flush_queue(safe_host.host, evm_world_state);
+    // The queue entries go through the keyspace, the messages through the
+    // host's output.
+    let (host, evm_world_state) = rk.host_and_evm_world_state_mut();
+    let written = outbox_queue.flush_queue(host, evm_world_state);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
@@ -566,12 +557,9 @@ where
 {
     let da_fee_per_byte = crate::retrieve_da_fee(rk.evm_world_state_mut())?;
 
-    // Read the HTTP-trace replay flag once, before any [SafeStorage]
-    // wrapping, and thread the resulting boolean through [compute_bip] →
-    // [compute] → apply sites. The flag therefore doesn't need to live in
-    // the [SafeStorage]-mirrored world state subtree, and the common
-    // (unset) case costs a single [store_has] per block instead of one
-    // per transaction.
+    // Read the HTTP-trace replay flag once and thread the resulting boolean
+    // through [compute_bip] → [compute] → apply sites, so the common (unset)
+    // case costs a single lookup per block instead of one per transaction.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
 
     let kernel_upgrade = upgrade::read_kernel_upgrade(rk.base())?;
@@ -581,9 +569,6 @@ where
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(rk.base());
-
-    let world_states = chain_config.world_states(next_bip_number);
-    let live_roots = chain_config.live_roots(next_bip_number);
 
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
@@ -598,9 +583,6 @@ where
             (BlockInProgressProvenance::Storage, block_in_progress)
         }
         None => {
-            // This runs on the live host, before the failsafe mirror is
-            // started: `start()` has not copied the world state into `/tmp`
-            // yet, so a read through the mirror would come back empty.
             upgrade::possible_sequencer_upgrade(rk)?;
 
             log!(Debug, "Creating BIP from Blueprint.");
@@ -635,18 +617,15 @@ where
         }
     };
 
-    let mut safe_rk = rk.to_safe_host(world_states, live_roots);
     if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
-        // We are going to execute a new block, we copy the storage to allow
-        // to revert if the block fails.
-        safe_rk.host_mut().start()?;
-        // Open a keyspace frame alongside the `/tmp` copy.
-        safe_rk.checkpoint()?;
+        // We are going to execute a new block: open a keyspace frame, so the
+        // block's writes revert with it if the block fails.
+        rk.checkpoint()?;
     }
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut safe_rk,
+        rk,
         &registry,
         chain_config,
         &outbox_queue,
@@ -666,7 +645,7 @@ where
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut safe_rk,
+                rk,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
@@ -677,12 +656,12 @@ where
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
                 && crate::storage::read_michelson_runtime_sunrise_level(
-                    safe_rk.tez_world_state(),
+                    rk.tez_world_state(),
                 )
                 .is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_rk.tez_world_state_mut(),
+                    rk.tez_world_state_mut(),
                     processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
@@ -694,7 +673,7 @@ where
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_rk.tez_accounts_mut(),
+                    rk.tez_accounts_mut(),
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -702,13 +681,11 @@ where
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(
-                    safe_rk.tez_accounts_mut(),
-                )
-                .map_err(|e| anyhow::anyhow!("seeding address registry failed: {e}"))?;
+                tezos_execution::mir_ctx::init_address_registry(rk.tez_accounts_mut())
+                    .map_err(|e| {
+                        anyhow::anyhow!("seeding address registry failed: {e}")
+                    })?;
             }
-            // The mirror is promoted, so its `/tmp` copy is gone: the
-            // sequencer key change runs on the live host.
             upgrade::possible_sequencer_key_change(rk, timestamp)?;
 
             if config.common.evm_node_flag {
@@ -723,12 +700,7 @@ where
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
-            revert_block(
-                &mut safe_rk,
-                &block_in_progress_provenance,
-                processed_blueprint,
-                err,
-            )?;
+            revert_block(rk, &block_in_progress_provenance, processed_blueprint, err)?;
             // The block was reverted because it failed. We don't know at
             // which point did it fail nor why. We cannot make assumption
             // on how many ticks it consumed before failing. Therefore
@@ -1456,13 +1428,6 @@ mod tests {
         // Disable DA fees so the low-fee reveal operation is not rejected.
         storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
-
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
 
@@ -1540,14 +1505,6 @@ mod tests {
 
         let bootstrap2 = bootstrap2();
         let dst_pkh = bootstrap2.pkh.clone();
-
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        // (bootstrap2's TezosX balance is established below.)
-        context::implicit_from_public_key_hash(&dst_pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
 
         // Seed bootstrap1 with enough mutez to cover both fees and the
         // transfer. With DA fees disabled and the destination already
@@ -1758,13 +1715,6 @@ mod tests {
         // Disable DA fees so the test operations are not rejected.
         storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
-
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
 
@@ -1915,13 +1865,6 @@ mod tests {
             let mut rk = RuntimeKeyspaces::default();
             storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
             store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
-
-            // Allocate bootstrap2 so the SafeStorage backup of the Tezos
-            // accounts root succeeds.
-            context::implicit_from_public_key_hash(&bootstrap2().pkh)
-                .unwrap()
-                .allocate(rk.tez_accounts_mut())
-                .unwrap();
 
             let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
             let mut config = dummy_configuration();
@@ -2451,8 +2394,6 @@ mod tests {
                 level: (0.into()),
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
-                safe_roots: vec![],
-                live_roots: &[],
             },
         }
     }
@@ -2559,14 +2500,6 @@ mod tests {
         };
 
         let mut rk = RuntimeKeyspaces::default();
-
-        // Allocate bootstrap2 in Tezlink storage so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds,
-        // mirroring `test_tezblock_stored_after_tezos_operation`.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let registry = RegistryImpl::default();

@@ -102,11 +102,6 @@ pub fn evm_state_hash(
 
 /// Compute `keccak256(h_keyspace(/tez/tez_accounts) || blueprint_hash)` and
 /// return it as a byte vector suitable for the Michelson block `state_root`.
-///
-/// The root lives outside the SafeStorage mirror and every write of the
-/// block, big maps included, lands on the live root the keyspace hashes.
-/// Hashing through the mirrored host would read `/tmp`, which no longer
-/// holds the root.
 pub fn tez_accounts_state_hash(
     tez_accounts: &impl KeySpace,
     blueprint_hash: &[u8; 32],
@@ -218,9 +213,8 @@ mod tests {
         assert_ne!(evm, tez);
     }
 
-    /// The keyspace hashes the same subtree the raw host does, so moving the
-    /// root out of the mirror leaves `state_root` byte-identical. A drift here
-    /// would change every block's `state_root` at the upgrade.
+    /// The keyspace hashes the same subtree the raw host does: a drift here
+    /// would change every block's `state_root`.
     #[test]
     fn evm_hash_matches_the_durable_subtree_hash() {
         let (valid, delayed, michelson, ts) = fixture_inputs();
@@ -237,30 +231,21 @@ mod tests {
         assert_eq!(through_keyspace, through_host);
     }
 
-    /// The tez hash reads the live root: a write through the mirror lands
-    /// under `/tmp` and must not move it, a live write must.
+    /// The Michelson twin of the test above: the accounts keyspace hashes
+    /// the same subtree the raw host does.
     #[test]
-    fn tez_hash_reads_the_live_root() {
+    fn tez_hash_matches_the_durable_subtree_hash() {
         let (valid, delayed, michelson, ts) = fixture_inputs();
-        let bh = blueprint_hash(&valid, &delayed, &michelson, ts);
         let mut rk = MockRuntimeKeyspaces::default();
-
-        let before = tez_accounts_state_hash(rk.tez_accounts(), &bh);
-
-        let through_mirror = {
-            let mut safe_rk = rk.to_safe_host(vec![], &[]);
-            safe_rk
-                .host_mut()
-                .store_write_all(&TEZOS_ACCOUNTS_ROOT, b"tez")
-                .unwrap();
-            tez_accounts_state_hash(safe_rk.tez_accounts(), &bh)
-        };
-        assert_eq!(before, through_mirror);
-
         rk.host_mut()
             .store_write_all(&TEZOS_ACCOUNTS_ROOT, b"tez")
             .unwrap();
-        let live = tez_accounts_state_hash(rk.tez_accounts(), &bh);
-        assert_ne!(before, live);
+
+        let bh = blueprint_hash(&valid, &delayed, &michelson, ts);
+        let through_keyspace = tez_accounts_state_hash(rk.tez_accounts(), &bh);
+        let through_host =
+            runtime_state_hash(&store_hash(rk.host_mut(), &TEZOS_ACCOUNTS_ROOT), &bh);
+
+        assert_eq!(through_keyspace, through_host);
     }
 }

@@ -53,7 +53,6 @@ use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
@@ -86,31 +85,6 @@ pub(crate) fn is_valid_tez_branch(
         return Ok(current < U256::from(BLOCKS_STORED));
     }
     Ok(false)
-}
-
-/// Live root of the SafeStorage mirror: the big-map subtree. A whole big map's
-/// copy or delete speaks raw [StorageV1], so the mirror routes them to the
-/// live root the accounts keyspace frames protect.
-pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
-
-/// Choose the SafeStorage roots to snapshot for a single Tezos operation.
-///
-/// [validate_and_apply_operation] wraps each operation in a transactional
-/// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
-/// per root, twice — once for validation, once for application). The whole
-/// `/tez/tez_accounts` root, big maps included, is covered by the accounts
-/// keyspace frame the operation opens alongside the mirror. For batches that
-/// provably write nothing else (see [Operation::touches_only_accounts]),
-/// the mirror has nothing left to snapshot; otherwise keep the full
-/// conservative set, for the cross-runtime calls that reach the EVM roots.
-fn operation_safe_roots(
-    operation: &Operation,
-    full_roots: &[OwnedPath],
-) -> Vec<OwnedPath> {
-    if operation.touches_only_accounts() {
-        return vec![];
-    }
-    full_roots.to_vec()
 }
 
 #[derive(Debug, Default)]
@@ -466,8 +440,6 @@ impl TezosXChainConfig {
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(evm_world_state);
-        let safe_roots = self.world_states(level.into());
-        let live_roots = self.live_roots(level.into());
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.evm_chain_id,
@@ -482,8 +454,6 @@ impl TezosXChainConfig {
                 level,
                 da_fee_per_byte_mutez,
                 michelson_to_evm_gas_multiplier,
-                safe_roots,
-                live_roots,
             },
         })
     }
@@ -718,30 +688,6 @@ impl TezosXChainConfig {
     {
         start_simulation_mode(rk, registry, &self.spec_id)
     }
-
-    /// The durable roots the failsafe mirror shadows.
-    pub fn world_states(&self, block_number: U256) -> Vec<OwnedPath> {
-        self.storage_root_paths(block_number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect()
-    }
-
-    /// The durable roots the failsafe mirror routes to the live storage:
-    /// subtrees a keyspace transaction already protects, whose accessors
-    /// still speak raw [StorageV1].
-    pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
-        const WITH_MICHELSON: [RefPath<'static>; 1] = [TEZ_BIG_MAPS_LIVE_ROOT_PATH];
-        if self.is_tezos_runtime_enabled(block_number) {
-            &WITH_MICHELSON
-        } else {
-            &[]
-        }
-    }
-
-    pub fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath> {
-        vec![]
-    }
 }
 
 impl TezosXChainConfig {
@@ -820,8 +766,6 @@ impl TezosXChainConfig {
             Some(&block_constants.evm_runtime_block_constants),
             &mut journal,
             self.experimental_features.is_michelson_gas_refund_enabled(),
-            tracer_input.is_some(),
-            http_trace_enabled,
             da_fees_enabled,
         );
         // Persist HTTP traces regardless of [result] so that partial
@@ -926,14 +870,6 @@ pub struct TezlinkBlockConstants {
     /// Conversion factor from Michelson gas to EVM gas, read once at block
     /// start from durable storage (falls back to the compile-time constant).
     pub michelson_to_evm_gas_multiplier: u64,
-    /// SafeStorage roots to snapshot when validating/applying a Tezos
-    /// operation. Mirrors `TezosXChainConfig::storage_root_paths` so the
-    /// inner transactional wrap covers every subtree that a Tezos operation
-    /// may read or write.
-    pub safe_roots: Vec<OwnedPath>,
-    /// Roots the inner mirror routes to the live storage. Mirrors
-    /// `TezosXChainConfig::live_roots`.
-    pub live_roots: &'static [RefPath<'static>],
 }
 
 enum CreditDaFees {
@@ -1083,6 +1019,8 @@ fn get_fees_data(
     }
 }
 
+/// Applies one Michelson operation of the block in progress, deposits
+/// included, and reports its outcome as an execution result for the block.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_tezos_operation<Host, KS>(
     chain_id: &ChainId,
@@ -1101,10 +1039,6 @@ pub fn apply_tezos_operation<Host, KS>(
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
     enable_gas_refund: bool,
-    // Forwarded to validate_and_apply_operation to gate per-op trace promotion
-    // (and its store_has probe) on whether each tracer is actually active.
-    tracing_enabled: bool,
-    http_trace_enabled: bool,
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
@@ -1120,8 +1054,6 @@ where
         internal_operations_base: crate::apply::count_internal_operations(
             &block_in_progress.cumulative_tezos_operation_receipts.list,
         ),
-        tracing_enabled,
-        http_trace_enabled,
     };
 
     match operation.content {
@@ -1173,10 +1105,6 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
-            // Snapshot only the roots this operation can touch (often just the
-            // accounts root) instead of the full conservative set.
-            let safe_roots =
-                operation_safe_roots(&operation, &block_constants.safe_roots);
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 rk,
                 registry,
@@ -1186,8 +1114,6 @@ where
                 skip_signature_check,
                 fees,
                 fee_refund_config,
-                &safe_roots,
-                block_constants.live_roots,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
