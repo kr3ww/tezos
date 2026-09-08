@@ -423,9 +423,6 @@ where
         error
     );
     rk.host_mut().revert()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
-    rk.revert_inner()?;
     drop_blueprint(base, number)?;
     Ok(())
 }
@@ -535,9 +532,6 @@ where
     rk.host_mut().promote()?;
     rk.host_mut().promote_trace()?;
     rk.host_mut().promote_http_trace()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: promote
-    // both.
-    rk.commit_inner()?;
     drop_blueprint(base, block_header.blueprint_header.number)?;
     store_current_block_header(base, &block_header)?;
 
@@ -655,8 +649,6 @@ where
         // We are going to execute a new block, we copy the storage to allow
         // to revert if the block fails.
         safe_rk.host_mut().start()?;
-        // Open a keyspace frame alongside the `/tmp` copy.
-        safe_rk.checkpoint()?;
     }
 
     let processed_blueprint = block_in_progress.number;
