@@ -904,17 +904,11 @@ where
     safe_rk.host_mut().start().map_err(|err| {
         RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
     })?;
-    // Open a keyspace frame alongside the `/tmp` copy.
-    safe_rk
-        .checkpoint()
-        .map_err(|err| RunCodeError::Host(format!("cannot frame the state: {err:?}")))?;
 
     let result =
         tezos_execution::run_code(&mut safe_rk, &registry, &mut journal, &params);
 
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
-    match (result, safe_rk.revert_both()) {
+    match (result, safe_rk.host_mut().revert()) {
         (result, Ok(())) => result,
         // A failed revert makes the simulation result unusable.
         (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
