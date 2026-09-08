@@ -71,6 +71,8 @@ mod legacy {
     pub const EVM_INDEXED_BLOCKS_PATH: RefPath =
         RefPath::assert_from(b"/evm/world_state/indexes/blocks");
 
+    pub const MIRROR_SHADOW_PATH: RefPath = RefPath::assert_from(b"/tmp");
+
     const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
 
     const ENABLE_TEZOS_RUNTIME_PATH: RefPath =
@@ -560,6 +562,13 @@ where
             // is the signal that tells the node where to read them.
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V67 => {
+            // Starting version 67, the failsafe mirror is gone: nothing writes
+            // or sweeps its `/tmp` shadow any more, so this deletes whatever an
+            // older kernel left there.
+            allow_path_not_found(host.store_delete(&legacy::MIRROR_SHADOW_PATH))?;
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
@@ -1001,6 +1010,29 @@ mod tests {
     fn v58_migration_is_safe_when_paths_are_absent() {
         let mut host = MockKernelHost::default();
         let status = migrate_to(&mut host, StorageVersion::V58).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+    }
+
+    /// The V67 migration sweeps the shadow the failsafe mirror left behind,
+    /// and has nothing to do where there is none.
+    #[test]
+    fn v67_migration_sweeps_the_mirror_shadow() {
+        let mut host = MockKernelHost::default();
+        let shadow = RefPath::assert_from(b"/tmp/evm/world_state/probe");
+        host.store_write_all(&shadow, b"stale").unwrap();
+        let live = RefPath::assert_from(b"/evm/world_state/probe");
+        host.store_write_all(&live, b"live").unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V67).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert!(host
+            .store_has(&legacy::MIRROR_SHADOW_PATH)
+            .unwrap()
+            .is_none());
+        // Only the shadow goes: the live state is untouched.
+        assert_eq!(host.store_read_all(&live).unwrap(), b"live");
+
+        let status = migrate_to(&mut host, StorageVersion::V67).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
     }
 }
