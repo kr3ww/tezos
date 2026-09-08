@@ -10,19 +10,12 @@
 
 use std::borrow::{Borrow, BorrowMut};
 
-use tezos_evm_logging::{log, Level};
-use thiserror::Error;
-
 use tezos_smart_rollup_host::path::OwnedPath;
-use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
 use tezos_smart_rollup_mock::MockHost;
 
 use crate::runtime::{KernelHost, MockKernelHost};
 use crate::safe_storage::SafeStorage;
-use crate::snapshot::{PreviousRun, SafeKeyspace, SnapshotError, SnapshottedKeySpace};
 
 /// Name of the `/evm/eth_accounts` keyspace, holding the EVM runtime's
 /// account state.
@@ -55,90 +48,6 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         &mut self.host
     }
 
-    /// Open a frame on every keyspace.
-    ///
-    /// On `Err`, some keyspaces may be framed and some not: the caller must
-    /// abort the run.
-    pub fn checkpoint(&mut self) -> Result<(), SnapshotError>
-    where
-        KS: SafeKeyspace,
-        Host: KeySpaceLoader<KeySpace = KS::Live>,
-    {
-        for keyspace in self.keyspaces.iter_mut() {
-            keyspace.checkpoint(&mut self.host)?;
-        }
-        Ok(())
-    }
-
-    /// Commit the innermost frame of every keyspace.
-    pub fn commit_inner(&mut self) -> Result<(), SnapshotError>
-    where
-        KS: SafeKeyspace,
-    {
-        for keyspace in self.keyspaces.iter_mut() {
-            keyspace.commit_inner()?;
-        }
-        Ok(())
-    }
-
-    /// Revert the innermost frame of every keyspace.
-    pub fn revert_inner(&mut self) -> Result<(), SnapshotError>
-    where
-        KS: SafeKeyspace,
-    {
-        for keyspace in self.keyspaces.iter_mut() {
-            keyspace.revert_inner()?;
-        }
-        Ok(())
-    }
-
-    /// End the kernel run. A keyspace left at a non-zero depth is one whose
-    /// writes no close covered: it is reverted to its bedrock rather than
-    /// kept half-written.
-    pub fn end_kernel_run(&mut self)
-    where
-        KS: SafeKeyspace,
-    {
-        for keyspace in self.keyspaces.iter_mut().filter(|ks| ks.depth() > 0) {
-            log!(
-                Level::Error,
-                "kernel run ended with {} open frame(s) on {}, reverting to its bedrock",
-                keyspace.depth(),
-                keyspace.name()
-            );
-            keyspace.revert_all();
-        }
-    }
-
-    /// Mark every transactional keyspace's open frames so the next run takes
-    /// them back. Call it before yielding to a reboot, in place of
-    /// [`Self::end_kernel_run`].
-    ///
-    /// An `Err` may leave the roots marked by halves, and a reboot on top of
-    /// that resumes one root while starting the other over: the caller must
-    /// abort the run rather than yield.
-    pub fn create_reboot_marker(&mut self) -> Result<(), SnapshotError>
-    where
-        KS: SafeKeyspace,
-    {
-        for keyspace in self.keyspaces.iter_mut().filter(|ks| ks.depth() > 0) {
-            keyspace.create_reboot_marker()?;
-        }
-        Ok(())
-    }
-
-    /// Replace the bedrocks with the live state. The next
-    /// [`Self::end_kernel_run`] will restore the live state to this point.
-    pub fn commit_all(&mut self) -> Result<(), SnapshotError>
-    where
-        KS: SafeKeyspace,
-    {
-        for keyspace in self.keyspaces.iter_mut() {
-            keyspace.commit_all()?;
-        }
-        Ok(())
-    }
-
     /// Wrap the host in the failsafe mirror.
     pub fn to_safe_host(
         &mut self,
@@ -156,59 +65,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
     }
 }
 
-/// A root [`RuntimeKeyspaces::revert_both`] could not revert.
-#[derive(Debug, Error)]
-pub enum RevertError {
-    #[error("cannot revert the /tmp copy: {0:?}")]
-    TmpCopy(RuntimeError),
-    #[error("cannot revert the keyspace frames: {0}")]
-    Frames(#[from] SnapshotError),
-}
-
-impl<Host, KS> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS>
-where
-    Host: StorageV1,
-    KS: SafeKeyspace,
-{
-    /// Revert both roots this scope covers, the `/tmp` copy and the keyspace
-    /// frames. Both are attempted before either is reported.
-    pub fn revert_both(&mut self) -> Result<(), RevertError> {
-        let tmp_copy = self.host_mut().revert();
-        let frames = self.revert_inner();
-        tmp_copy.map_err(RevertError::TmpCopy)?;
-        frames?;
-        Ok(())
-    }
-}
-
 impl<R, H>
-    RuntimeKeyspaces<
-        KernelHost<R, H>,
-        SnapshottedKeySpace<<KernelHost<R, H> as KeySpaceLoader>::KeySpace>,
-    >
+    RuntimeKeyspaces<KernelHost<R, H>, <KernelHost<R, H> as KeySpaceLoader>::KeySpace>
 where
     KernelHost<R, H>: KeySpaceLoader,
     H: BorrowMut<R> + Borrow<R>,
-    R: WasmHost,
 {
     /// Build the kernel host over `host` and load `/evm/eth_accounts`.
-    ///
-    /// Started here, at the top of the run, so a transaction a reboot
-    /// interrupted is re-attached before any caller looks: `start` reads the
-    /// in-progress marker and takes depth 0 back when it is set.
-    pub fn init(host: H) -> Result<Self, SnapshotError> {
+    pub fn init(host: H) -> Result<Self, KeySpaceLoaderError> {
         let mut host = KernelHost::init(host);
-        let previous = if host
-            .last_run_aborted()
-            .map_err(SnapshotError::PreviousRun)?
-        {
-            log!(Level::Error, "The previous kernel run was cut short");
-            PreviousRun::Aborted
-        } else {
-            PreviousRun::Complete
-        };
         let eth_accounts = host.load_or_create(ETH_ACCOUNTS_KEYSPACE_NAME)?;
-        let eth_accounts = SnapshottedKeySpace::start(&mut host, eth_accounts, previous)?;
         Ok(Self {
             host,
             keyspaces: Keyspaces { eth_accounts },
@@ -222,16 +88,8 @@ struct Keyspaces<KS> {
     eth_accounts: KS,
 }
 
-impl<KS> Keyspaces<KS> {
-    /// Lends each keyspace in turn. Putting a keyspace under transactional
-    /// control means adding an entry here.
-    fn iter_mut(&mut self) -> impl Iterator<Item = &mut KS> {
-        [&mut self.eth_accounts].into_iter()
-    }
-}
-
 /// A keyspace a [`MockKernelHost`] mints, for the tests.
-pub type MockKeySpace = SnapshottedKeySpace<<MockKernelHost as KeySpaceLoader>::KeySpace>;
+pub type MockKeySpace = <MockKernelHost as KeySpaceLoader>::KeySpace;
 
 /// The handle a [`MockKernelHost`] mints, for the tests.
 pub type MockRuntimeKeyspaces = RuntimeKeyspaces<MockKernelHost, MockKeySpace>;
@@ -240,40 +98,5 @@ pub type MockRuntimeKeyspaces = RuntimeKeyspaces<MockKernelHost, MockKeySpace>;
 impl Default for MockRuntimeKeyspaces {
     fn default() -> Self {
         Self::init(MockHost::default()).expect("failed to init the runtime keyspaces")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tezos_smart_rollup_host::path::RefPath;
-    use tezos_smart_rollup_host::storage::StorageV1;
-
-    const PROBE: RefPath = RefPath::assert_from(b"/evm/eth_accounts/probe");
-
-    #[test]
-    fn frames_cover_the_eth_accounts_keyspace() {
-        let mut rk = MockRuntimeKeyspaces::default();
-        rk.host_mut().store_write_all(&PROBE, b"before").unwrap();
-
-        rk.checkpoint().unwrap();
-        rk.host_mut().store_write_all(&PROBE, b"inside").unwrap();
-        rk.revert_inner().unwrap();
-
-        assert_eq!(rk.host_mut().store_read_all(&PROBE).unwrap(), b"before");
-    }
-
-    #[test]
-    fn end_kernel_run_restores_the_eth_accounts_bedrock() {
-        let mut rk = MockRuntimeKeyspaces::default();
-        rk.host_mut().store_write_all(&PROBE, b"before").unwrap();
-
-        rk.checkpoint().unwrap();
-        rk.host_mut().store_write_all(&PROBE, b"inside").unwrap();
-        rk.end_kernel_run();
-
-        // The bedrock was taken at `init`, before any write: the whole run's
-        // writes are gone.
-        assert!(rk.host_mut().store_read_all(&PROBE).is_err());
     }
 }
