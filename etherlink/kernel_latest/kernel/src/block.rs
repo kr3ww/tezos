@@ -22,7 +22,7 @@ use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
 use crate::migration::allow_path_not_found;
-use crate::storage::{self, EVM_BLOCK_IN_PROGRESS};
+use crate::storage;
 use crate::storage::{inside_stage_one, read_block_in_progress};
 use crate::transaction::TransactionContent;
 use crate::upgrade;
@@ -360,7 +360,10 @@ where
     match result {
         BlockInProgressComputationResult::RebootNeeded => {
             log!(Info, "Ask for reboot.");
-            storage::store_block_in_progress(rk.host_mut(), &block_in_progress)?;
+            storage::store_block_in_progress(
+                rk.evm_world_state_mut(),
+                &block_in_progress,
+            )?;
             Ok(BlockComputationResult::RebootNeeded)
         }
         BlockInProgressComputationResult::Finished {
@@ -431,7 +434,7 @@ where
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
             allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
-            allow_path_not_found(rk.host_mut().store_delete(&EVM_BLOCK_IN_PROGRESS))?;
+            storage::delete_block_in_progress(rk.evm_world_state_mut());
 
             let (number, previous_timestamp, ref previous_chain_header) =
                 get_next_bip_info(rk.base());
@@ -512,7 +515,7 @@ where
     KS: SafeKeyspace,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(rk.host_mut())?;
+        storage::delete_block_in_progress(rk.evm_world_state_mut());
     }
     rk.host_mut().promote()?;
     rk.host_mut().promote_trace()?;
@@ -586,14 +589,8 @@ where
 
     let registry = chain_config.init_registry();
 
-    // Check if there's a BIP in storage to resume its execution. An
-    // interrupted block leaves it under `/tmp`, so this read goes through the
-    // failsafe mirror. The mirror borrows the handle and the blueprint branch
-    // below works on the live host, so its borrow is scoped to the read.
-    let resumed = {
-        let safe_rk = rk.to_safe_host(world_states.clone(), live_roots);
-        read_block_in_progress(safe_rk.host())?
-    };
+    // Check if there's a BIP in storage to resume its execution.
+    let resumed = read_block_in_progress(rk.evm_world_state())?;
 
     let (block_in_progress_provenance, block_in_progress) = match resumed {
         Some(block_in_progress) => {
@@ -2919,12 +2916,7 @@ mod tests {
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(
-            chain_config.world_states(U256::zero()),
-            chain_config.live_roots(U256::zero()),
-        );
-        let bip = read_block_in_progress(safe_rk.host())
+        let bip = read_block_in_progress(rk.evm_world_state())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -3017,12 +3009,7 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(
-            chain_config.world_states(U256::zero()),
-            chain_config.live_roots(U256::zero()),
-        );
-        let bip = read_block_in_progress(safe_rk.host())
+        let bip = read_block_in_progress(rk.evm_world_state())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 

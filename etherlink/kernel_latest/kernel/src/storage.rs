@@ -29,12 +29,14 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
+use tezos_smart_rollup_keyspace::extensions::{
+    KeySpaceExtBin, KeySpaceExtNum, KeySpaceExtRlp,
+};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{get_b58_kt1, store_read_slice};
 
 use crate::error::{Error, StorageError};
-use rlp::{Decodable, Encodable, Rlp};
+use rlp::{Decodable, Encodable};
 use tezos_ethereum::keyspace::KeySpaceExtU256;
 use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::TransactionHash;
@@ -125,9 +127,9 @@ const STAGE_ONE_WITNESS_KEY: Key = Key::from_static(b"/stage_one_witness");
 const MAXIMUM_GAS_PER_TRANSACTION_KEY: Key =
     Key::from_static(b"/maximum_gas_per_transaction");
 
-// Path to the block in progress, used between reboots
-pub const EVM_BLOCK_IN_PROGRESS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+// Key of the block in progress, inside the `/evm/world_state` keyspace, kept
+// between reboots. Resolves to `/evm/world_state/blocks/in_progress`.
+const BLOCK_IN_PROGRESS_KEY: Key = Key::from_static(b"/blocks/in_progress");
 
 /// Relative key of the rollup events index inside the `/base` keyspace. It
 /// resolves to the absolute durable path `/base/rollup_events`, where the
@@ -889,60 +891,56 @@ pub fn store_kernel_version(
         .map_err(Error::from)
 }
 
+/// Stores `bip` as the block in progress, for the next run to resume. Errors
+/// when the keyspace write fails.
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_block_in_progress<Host>(
-    host: &mut Host,
+pub fn store_block_in_progress(
+    evm_world_state: &mut impl KeySpace,
     bip: &BlockInProgress,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1,
-{
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    let bytes = &bip.rlp_bytes();
+) -> anyhow::Result<()> {
+    evm_world_state
+        .store_rlp(&BLOCK_IN_PROGRESS_KEY, bip)
+        .context("Failed to store current block in progress")?;
     log!(
         Benchmarking,
         "Storing Block In Progress of size {}",
-        bytes.len()
+        evm_world_state
+            .value_length(&BLOCK_IN_PROGRESS_KEY)
+            .unwrap_or_default()
     );
-    host.store_write_all(&path, bytes)
-        .context("Failed to store current block in progress")
+    Ok(())
 }
 
+/// Returns the block in progress a previous run left, `None` when there is
+/// none. Errors when the stored bytes do not decode as one.
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn read_block_in_progress<Host>(
-    host: &Host,
-) -> anyhow::Result<Option<BlockInProgress>>
-where
-    Host: StorageV1,
-{
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    if let Some(ValueType::Value) = host.store_has(&path)? {
-        let bytes = host
-            .store_read_all(&path)
-            .context("Failed to read current block in progress")?;
+pub fn read_block_in_progress(
+    evm_world_state: &impl KeySpace,
+) -> anyhow::Result<Option<BlockInProgress>> {
+    let bip = evm_world_state
+        .read_rlp(&BLOCK_IN_PROGRESS_KEY)
+        .context("Failed to decode current block in progress")?;
+    if bip.is_some() {
         log!(
             Benchmarking,
             "Reading Block In Progress of size {}",
-            bytes.len()
+            evm_world_state
+                .value_length(&BLOCK_IN_PROGRESS_KEY)
+                .unwrap_or_default()
         );
-        let decoder = Rlp::new(bytes.as_slice());
-        let bip = BlockInProgress::decode(&decoder)
-            .context("Failed to decode current block in progress")?;
-        Ok(Some(bip))
-    } else {
-        Ok(None)
     }
+    Ok(bip)
 }
 
-pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&EVM_BLOCK_IN_PROGRESS)
-        .context("Failed to delete block in progress")
+/// Drops the block in progress. Having none to drop is not an error.
+pub fn delete_block_in_progress(evm_world_state: &mut impl KeySpace) {
+    evm_world_state.delete(&BLOCK_IN_PROGRESS_KEY);
 }
 
 pub fn sequencer(evm_world_state: &impl KeySpace) -> Option<PublicKey> {
@@ -2116,5 +2114,39 @@ mod tests {
         assert_eq!(decoded[1].response_status, 204);
         assert_eq!(decoded[1].request_body, b"payload".to_vec());
         assert_eq!(decoded[1].response_body, b"r2".to_vec());
+    }
+
+    // The block in progress goes through the `/evm/world_state` keyspace;
+    // this proves the key resolves to the historical absolute path, where a
+    // run interrupted by a reboot always left it.
+    #[test]
+    fn block_in_progress_resolves_to_the_historical_path() {
+        use crate::block_in_progress::BlockInProgress;
+        use primitive_types::U256;
+        use rlp::Encodable;
+
+        const PATH: RefPath =
+            RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+
+        let mut rk = RuntimeKeyspaces::default();
+        assert_eq!(
+            super::read_block_in_progress(rk.evm_world_state())
+                .unwrap()
+                .map(|bip| bip.number),
+            None
+        );
+
+        let bip = BlockInProgress::new(U256::from(3), Default::default(), U256::zero());
+        super::store_block_in_progress(rk.evm_world_state_mut(), &bip).unwrap();
+        assert_eq!(rk.host().store_read_all(&PATH).unwrap(), bip.rlp_bytes());
+        assert_eq!(
+            super::read_block_in_progress(rk.evm_world_state())
+                .unwrap()
+                .map(|bip| bip.number),
+            Some(U256::from(3))
+        );
+
+        super::delete_block_in_progress(rk.evm_world_state_mut());
+        assert!(rk.host().store_has(&PATH).unwrap().is_none());
     }
 }

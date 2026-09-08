@@ -93,12 +93,6 @@ pub(crate) fn is_valid_tez_branch(
 /// live root the accounts keyspace frames protect.
 pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
 
-/// Live root of the SafeStorage mirror: the EVM block storage. The accessors
-/// still under it speak raw [StorageV1], so the mirror routes them to the
-/// live root the world-state keyspace frames protect.
-pub const EVM_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks");
-
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
 /// [validate_and_apply_operation] wraps each operation in a transactional
@@ -737,13 +731,11 @@ impl TezosXChainConfig {
     /// subtrees a keyspace transaction already protects, whose accessors
     /// still speak raw [StorageV1].
     pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
-        const EVM_ONLY: [RefPath<'static>; 1] = [EVM_BLOCKS_LIVE_ROOT_PATH];
-        const WITH_MICHELSON: [RefPath<'static>; 2] =
-            [EVM_BLOCKS_LIVE_ROOT_PATH, TEZ_BIG_MAPS_LIVE_ROOT_PATH];
+        const WITH_MICHELSON: [RefPath<'static>; 1] = [TEZ_BIG_MAPS_LIVE_ROOT_PATH];
         if self.is_tezos_runtime_enabled(block_number) {
             &WITH_MICHELSON
         } else {
-            &EVM_ONLY
+            &[]
         }
     }
 

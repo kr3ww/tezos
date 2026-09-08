@@ -237,7 +237,7 @@ where
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
-    let resumed = crate::storage::read_block_in_progress(safe_rk.host())?;
+    let resumed = crate::storage::read_block_in_progress(safe_rk.evm_world_state())?;
     let mut block_in_progress = match resumed {
         Some(bip) => {
             if input_data.block_number != bip.number {
@@ -300,7 +300,10 @@ where
 
     let err = match computed {
         Ok(BlockInProgressComputationResult::Finished { .. }) => {
-            storage::store_block_in_progress(safe_rk.host_mut(), &block_in_progress)?;
+            storage::store_block_in_progress(
+                safe_rk.evm_world_state_mut(),
+                &block_in_progress,
+            )?;
             block_storage::store_current_transactions_receipts(
                 safe_rk.evm_world_state_mut(),
                 &block_in_progress.cumulative_receipts,
@@ -363,8 +366,10 @@ where
         config.live_roots(input_data.block_number),
     );
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
-        .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
+    let block_in_progress = crate::storage::read_block_in_progress(
+        safe_rk.evm_world_state(),
+    )?
+    .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
         safe_rk.evm_world_state_mut(),
