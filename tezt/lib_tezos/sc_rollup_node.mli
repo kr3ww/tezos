@@ -83,6 +83,15 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  (* Arguments of the [sandbox] command only. *)
+  | Pvm_kind of string
+  | Mock_l1_port of int
+  | Block_time of int
+  | Auto_bake
+  | Genesis_timestamp of string
+  | Protocol of string
+  | Commitment_period of int
+  | Challenge_window of int
 
 type event = {name : string; value : JSON.t; timestamp : float}
 
@@ -172,6 +181,7 @@ val create_with_endpoint :
   ?metrics_port:int ->
   ?rpc_host:string ->
   ?rpc_port:int ->
+  ?mock_l1_port:int ->
   ?operators:(purpose * string) list ->
   ?default_operator:string ->
   ?dal_node:Dal_node.t ->
@@ -183,6 +193,28 @@ val create_with_endpoint :
   mode ->
   Client.endpoint ->
   t
+
+(** [create_sandbox ~kind ()] creates a rollup node to be run in sandbox mode
+    (see {!run_sandbox}): it needs no Layer 1 node nor client, and serves a
+    mock Layer 1 node on [mock_l1_port] (a fresh port by default), see
+    {!mock_l1_endpoint}. *)
+val create_sandbox :
+  ?runner:Runner.t ->
+  ?path:string ->
+  ?name:string ->
+  ?color:Log.Color.t ->
+  ?data_dir:string ->
+  kind:string ->
+  ?event_pipe:string ->
+  ?rpc_host:string ->
+  ?rpc_port:int ->
+  ?mock_l1_port:int ->
+  unit ->
+  t
+
+(** Endpoint of the mock Layer 1 node served by a rollup node created with
+    {!create_sandbox}, on which the [/sandbox/...] RPCs are available. *)
+val mock_l1_endpoint : t -> Endpoint.t
 
 (** [write_in_stdin rollup_node str] write str into the stdin of the
     rollup node process. *)
@@ -260,6 +292,31 @@ val run :
   ?password_file:string ->
   t ->
   string ->
+  argument list ->
+  unit Lwt.t
+
+(** [run_sandbox ?boot_sector_file node extra_arguments] runs a node created
+    with {!create_sandbox} in sandbox mode ([sandbox] command): no Layer 1
+    node, blocks are baked with the [/sandbox/l1/bake] RPC of
+    {!mock_l1_endpoint} (or every [block_time] seconds when [auto_bake] is
+    set). Only the [Observer] [mode] is supported for now.
+    [boot_sector_file] is required on a fresh data directory and ignored
+    afterwards. *)
+val run_sandbox :
+  ?env:string String_map.t ->
+  ?event_level:Daemon.Level.default_level ->
+  ?event_sections_levels:(string * Daemon.Level.level) list ->
+  ?wait_ready:bool ->
+  ?mode:mode ->
+  ?rollup_address:string ->
+  ?boot_sector_file:string ->
+  ?block_time:int ->
+  ?auto_bake:bool ->
+  ?genesis_timestamp:string ->
+  ?protocol:string ->
+  ?commitment_period:int ->
+  ?challenge_window:int ->
+  t ->
   argument list ->
   unit Lwt.t
 
