@@ -22,20 +22,17 @@ use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
-use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
-use tezos_smart_rollup_host::runtime::ValueType;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::{
     KeySpaceExtBin, KeySpaceExtNum, KeySpaceExtRlp,
 };
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
-use tezos_storage::{get_b58_kt1, store_read_slice};
+use tezos_storage::get_b58_kt1;
 
-use crate::error::{Error, StorageError};
+use crate::error::Error;
 use rlp::{Decodable, Encodable};
 use tezos_ethereum::keyspace::KeySpaceExtU256;
 use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
@@ -386,36 +383,46 @@ pub fn maybe_store_http_traces_for_tx(
     }
 }
 
-const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactions");
-const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath = RefPath::assert_from(b"/num_chunks");
-const CHUNKED_HASHES: RefPath = RefPath::assert_from(b"/chunk_hashes");
+/// Root of the chunked transactions inside the `/base` keyspace; resolves to
+/// `/base/chunked_transactions`. Each transaction being reassembled has a
+/// subtree named by its hash: the announced `/num_chunks` and
+/// `/chunk_hashes`, and one key per chunk received.
+const CHUNKED_TRANSACTIONS_KEY: Key = Key::from_static(b"/chunked_transactions");
+const CHUNKED_TRANSACTION_NUM_CHUNKS: Key = Key::from_static(b"/num_chunks");
+const CHUNKED_HASHES: Key = Key::from_static(b"/chunk_hashes");
 
-pub fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let hash = hex::encode(tx_hash);
-    let raw_chunked_transaction_path: Vec<u8> = format!("/{hash}").into();
-    let chunked_transaction_path = OwnedPath::try_from(raw_chunked_transaction_path)?;
-    concat(&CHUNKED_TRANSACTIONS, &chunked_transaction_path).map_err(Error::from)
+/// Key of the subtree of the chunked transaction `tx_hash`.
+pub fn chunked_transaction_key(tx_hash: &TransactionHash) -> Result<Key, Error> {
+    CHUNKED_TRANSACTIONS_KEY
+        .concat(format!("/{}", hex::encode(tx_hash)))
+        .map_err(Error::from)
 }
 
-fn chunked_transaction_num_chunks_path(
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
-    concat(chunked_transaction_path, &CHUNKED_TRANSACTION_NUM_CHUNKS).map_err(Error::from)
+fn chunked_transaction_num_chunks_key(
+    chunked_transaction_key: &Key,
+) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(&CHUNKED_TRANSACTION_NUM_CHUNKS)
+        .map_err(Error::from)
 }
 
-pub fn chunked_hashes_transaction_path(
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
-    concat(chunked_transaction_path, &CHUNKED_HASHES).map_err(Error::from)
+fn chunked_hashes_transaction_key(chunked_transaction_key: &Key) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(&CHUNKED_HASHES)
+        .map_err(Error::from)
 }
 
+/// Whether `hash` is one of the chunk hashes announced for the chunked
+/// transaction at `chunked_transaction_key`. `false` when none was announced.
 pub fn chunked_transaction_hash_exists(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     hash: &TransactionHash,
 ) -> Result<bool, Error> {
-    let path = chunked_hashes_transaction_path(chunked_transaction_path)?;
-    let value = host.store_read_all(&path)?;
+    let Some(value) = base.get(&chunked_hashes_transaction_key(chunked_transaction_key)?)
+    else {
+        return Ok(false);
+    };
     let rlp = rlp::Rlp::new(value.as_slice());
     for e in rlp.as_list::<Vec<u8>>()? {
         let h = TransactionHash::try_from(e.as_slice())
@@ -427,171 +434,151 @@ pub fn chunked_transaction_hash_exists(
     Ok(false)
 }
 
-pub fn transaction_chunk_path(
-    chunked_transaction_path: &OwnedPath,
+/// Key of chunk `i` of the chunked transaction at `chunked_transaction_key`.
+pub fn transaction_chunk_key(
+    chunked_transaction_key: &Key,
     i: u16,
-) -> Result<OwnedPath, Error> {
-    let raw_i_path: Vec<u8> = format!("/{i}").into();
-    let i_path = OwnedPath::try_from(raw_i_path)?;
-    concat(chunked_transaction_path, &i_path).map_err(Error::from)
+) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(format!("/{i}"))
+        .map_err(Error::from)
 }
 
 fn is_transaction_complete(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     num_chunks: u16,
 ) -> Result<bool, Error> {
     for i in 0..num_chunks {
-        let transaction_chunk_path = transaction_chunk_path(chunked_transaction_path, i)?;
-        if host.store_has(&transaction_chunk_path)?.is_none() {
+        if !base.contains(&transaction_chunk_key(chunked_transaction_key, i)?) {
             return Ok(false);
         }
     }
     Ok(true)
 }
 
-fn chunked_transaction_num_chunks_by_path(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
-) -> Result<u16, Error> {
-    let chunked_transaction_num_chunks_path =
-        chunked_transaction_num_chunks_path(chunked_transaction_path)?;
-    let mut buffer = [0u8; 2];
-    store_read_slice(host, &chunked_transaction_num_chunks_path, &mut buffer, 2)?;
-    Ok(u16::from_le_bytes(buffer))
+fn chunked_transaction_num_chunks_by_key(
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
+) -> Result<Option<u16>, Error> {
+    Ok(base.get_le(&chunked_transaction_num_chunks_key(
+        chunked_transaction_key,
+    )?))
 }
 
+/// Returns the number of chunks announced for the chunked transaction
+/// `tx_hash`, `None` when it was never announced.
 pub fn chunked_transaction_num_chunks(
-    host: &mut impl StorageV1,
+    base: &impl KeySpace,
     tx_hash: &TransactionHash,
-) -> Result<u16, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
+) -> Result<Option<u16>, Error> {
+    chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key(tx_hash)?)
 }
 
+/// Stores `data` as the chunk at `transaction_chunk_key`, unless one is
+/// already there: a chunk received twice keeps its first content.
 fn store_transaction_chunk_data(
-    host: &mut impl StorageV1,
-    transaction_chunk_path: &OwnedPath,
+    base: &mut impl KeySpace,
+    transaction_chunk_key: &Key,
     data: Vec<u8>,
 ) -> Result<(), Error> {
-    match host.store_has(transaction_chunk_path)? {
-        Some(ValueType::Value | ValueType::ValueWithSubtree) => Ok(()),
-        _ => {
-            if data.len() > MAX_FILE_CHUNK_SIZE {
-                // It comes from an input so it's maximum 4096 bytes (with the message header).
-                let (data1, data2) = data.split_at(MAX_FILE_CHUNK_SIZE);
-                host.store_write(transaction_chunk_path, data1, 0)?;
-                host.store_write(transaction_chunk_path, data2, MAX_FILE_CHUNK_SIZE)
-            } else {
-                host.store_write(transaction_chunk_path, &data, 0)
-            }?;
-            Ok(())
-        }
+    if !base.contains(transaction_chunk_key) {
+        base.set(transaction_chunk_key, data)?;
     }
+    Ok(())
 }
 
+/// Returns the chunk at `transaction_chunk_key`, `None` when it was not
+/// received.
 pub fn read_transaction_chunk_data(
-    host: &mut impl StorageV1,
-    transaction_chunk_path: &OwnedPath,
-) -> Result<Vec<u8>, Error> {
-    let data_size = host.store_value_size(transaction_chunk_path)?;
-
-    if data_size > MAX_FILE_CHUNK_SIZE {
-        let mut data1 =
-            host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?;
-        let mut data2 = host.store_read(
-            transaction_chunk_path,
-            MAX_FILE_CHUNK_SIZE,
-            MAX_FILE_CHUNK_SIZE,
-        )?;
-        let _ = &mut data1.append(&mut data2);
-        Ok(data1)
-    } else {
-        Ok(host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?)
-    }
+    base: &impl KeySpace,
+    transaction_chunk_key: &Key,
+) -> Option<Vec<u8>> {
+    base.get(transaction_chunk_key)
 }
 
 fn get_full_transaction(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     num_chunks: u16,
 ) -> Result<Vec<u8>, Error> {
     let mut buffer = Vec::new();
     for i in 0..num_chunks {
-        let transaction_chunk_path = transaction_chunk_path(chunked_transaction_path, i)?;
-        let mut data = read_transaction_chunk_data(host, &transaction_chunk_path)?;
-        let _ = &mut buffer.append(&mut data);
+        let mut data = read_transaction_chunk_data(
+            base,
+            &transaction_chunk_key(chunked_transaction_key, i)?,
+        )
+        .ok_or_else(|| {
+            Error::Internal(format!("chunk {i} of a complete transaction is missing"))
+        })?;
+        buffer.append(&mut data);
     }
     Ok(buffer)
 }
 
+/// Drops the chunked transaction `tx_hash`, chunks and announcement alike.
+/// Nothing to drop is not an error.
 pub fn remove_chunked_transaction(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
 ) -> Result<(), Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    let nb_chunks =
-        match chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path) {
-            Ok(n) => n,
-            Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
-                return Ok(())
-            }
-            Err(e) => return Err(e),
-        };
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
+    let Some(nb_chunks) =
+        chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key)?
+    else {
+        return Ok(());
+    };
     for i in 0..nb_chunks {
-        let transaction_chunk_path =
-            transaction_chunk_path(&chunked_transaction_path, i)?;
-        host.store_delete(&transaction_chunk_path)?;
+        base.delete(&transaction_chunk_key(&chunked_transaction_key, i)?);
     }
-    host.store_delete(&chunked_transaction_num_chunks_path(
-        &chunked_transaction_path,
-    )?)?;
-    host.store_delete(&chunked_hashes_transaction_path(&chunked_transaction_path)?)?;
+    base.delete(&chunked_transaction_num_chunks_key(
+        &chunked_transaction_key,
+    )?);
+    base.delete(&chunked_hashes_transaction_key(&chunked_transaction_key)?);
     Ok(())
 }
 
-/// Store the transaction chunk in the storage. Returns the full transaction
-/// if the last chunk to store is the last missing chunk.
+/// Stores chunk `i` of the chunked transaction `tx_hash`, announced with
+/// `num_chunks` chunks. Returns the reassembled transaction, and drops its
+/// chunks, when `data` was the last missing one.
 pub fn store_transaction_chunk(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
+    num_chunks: u16,
     i: u16,
     data: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    let num_chunks =
-        chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)?;
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
 
     // Store the new transaction chunk.
-    let transaction_chunk_path = transaction_chunk_path(&chunked_transaction_path, i)?;
-    store_transaction_chunk_data(host, &transaction_chunk_path, data)?;
+    let transaction_chunk_key = transaction_chunk_key(&chunked_transaction_key, i)?;
+    store_transaction_chunk_data(base, &transaction_chunk_key, data)?;
 
     // If the chunk was the last one, we gather all the chunks and remove the
     // sub elements.
-    if is_transaction_complete(host, &chunked_transaction_path, num_chunks)? {
-        let data = get_full_transaction(host, &chunked_transaction_path, num_chunks)?;
-        remove_chunked_transaction(host, tx_hash)?;
+    if is_transaction_complete(base, &chunked_transaction_key, num_chunks)? {
+        let data = get_full_transaction(base, &chunked_transaction_key, num_chunks)?;
+        remove_chunked_transaction(base, tx_hash)?;
         Ok(Some(data))
     } else {
         Ok(None)
     }
 }
 
-pub fn create_chunked_transaction<Host>(
-    host: &mut Host,
+/// Announces the chunked transaction `tx_hash`: `num_chunks` chunks whose
+/// hashes are `chunk_hashes`. A transaction already announced keeps its
+/// first announcement.
+pub fn create_chunked_transaction(
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
     num_chunks: u16,
     chunk_hashes: Vec<TransactionHash>,
-) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+) -> Result<(), Error> {
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
 
     // A new chunked transaction creates the `../<tx_hash>/num_chunks`, if there
     // is at least one key, it was already created.
-    if chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
-        .unwrap_or(0)
+    if chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key)?.unwrap_or(0)
         > 0
     {
         log!(
@@ -602,22 +589,18 @@ where
         return Ok(());
     }
 
-    let chunked_transaction_num_chunks_path =
-        chunked_transaction_num_chunks_path(&chunked_transaction_path)?;
-    host.store_write(
-        &chunked_transaction_num_chunks_path,
-        &u16::to_le_bytes(num_chunks),
-        0,
+    base.store_le(
+        &chunked_transaction_num_chunks_key(&chunked_transaction_key)?,
+        num_chunks,
     )?;
 
     let mut rlp = rlp::RlpStream::new_list(chunk_hashes.len());
     for chunk_hash in chunk_hashes.iter() {
         rlp.append(&chunk_hash.as_slice());
     }
-    host.store_write(
-        &chunked_hashes_transaction_path(&chunked_transaction_path)?,
-        &rlp.out(),
-        0,
+    base.set(
+        &chunked_hashes_transaction_key(&chunked_transaction_key)?,
+        rlp.out(),
     )?;
     Ok(())
 }
@@ -2142,5 +2125,64 @@ mod tests {
 
         super::delete_block_in_progress(rk.evm_world_state_mut());
         assert!(rk.host().store_has(&PATH).unwrap().is_none());
+    }
+
+    // A chunked transaction goes through the `/base` keyspace; this proves
+    // its keys resolve to the durable paths the inbox always used.
+    #[test]
+    fn chunked_transaction_resolves_to_the_historical_paths() {
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+
+        let mut rk = RuntimeKeyspaces::default();
+        let tx_hash = [0x11u8; 32];
+        let chunk_hashes = vec![[1u8; 32], [2u8; 32]];
+        super::create_chunked_transaction(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            chunk_hashes.clone(),
+        )
+        .unwrap();
+        let root = format!("/base/chunked_transactions/{}", hex::encode(tx_hash));
+        let read = |rk: &MockRuntimeKeyspaces, suffix: &str| {
+            rk.host()
+                .store_read_all(&RefPath::assert_from(
+                    format!("{root}{suffix}").as_bytes(),
+                ))
+                .unwrap()
+        };
+        assert_eq!(read(&rk, "/num_chunks"), 2u16.to_le_bytes());
+        let announced: Vec<Vec<u8>> = rlp::Rlp::new(&read(&rk, "/chunk_hashes"))
+            .as_list()
+            .unwrap();
+        assert_eq!(announced, chunk_hashes);
+
+        let reassembled = super::store_transaction_chunk(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            0,
+            b"first".to_vec(),
+        )
+        .unwrap();
+        assert_eq!(reassembled, None);
+        assert_eq!(read(&rk, "/0"), b"first");
+        let reassembled = super::store_transaction_chunk(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            1,
+            b"second".to_vec(),
+        )
+        .unwrap();
+        assert_eq!(reassembled, Some(b"firstsecond".to_vec()));
+        // The reassembled transaction leaves nothing behind.
+        assert!(rk
+            .host()
+            .store_has(&RefPath::assert_from(
+                format!("{root}/num_chunks").as_bytes()
+            ))
+            .unwrap()
+            .is_none());
     }
 }
