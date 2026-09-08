@@ -247,8 +247,6 @@ where
         }
         None => {
             safe_rk.host_mut().start()?;
-            // Open a keyspace frame alongside the `/tmp` copy.
-            safe_rk.checkpoint()?;
 
             BlockInProgress {
                 number: input_data.block_number,
@@ -302,10 +300,6 @@ where
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
-            // The frame stays open until `assemble_block`, in a later run:
-            // mark it. Here and not before `compute`, so the marker only
-            // announces progress that is stored.
-            safe_rk.create_reboot_marker()?;
             return Ok(());
         }
         Ok(BlockInProgressComputationResult::RebootNeeded) => {
@@ -314,9 +308,8 @@ where
         Err(err) => err,
     };
 
-    // A transaction that fails takes the whole block with it, as dropping
-    // `/tmp` did before the keyspaces. Disjoint roots, so both go.
-    match safe_rk.revert_both() {
+    // A transaction that fails takes the whole block with it: drop `/tmp`.
+    match safe_rk.host_mut().revert() {
         // The transaction's own error is the one the caller asked about.
         Ok(()) => Err(err),
         Err(why) => Err(err.context(why)),
