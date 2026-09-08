@@ -215,8 +215,6 @@ mod test {
                 level: 0.into(),
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: 0,
-                safe_roots: vec![],
-                live_roots: &[],
             },
         };
 

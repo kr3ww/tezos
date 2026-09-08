@@ -19,10 +19,11 @@ use crate::parsing::{
 
 use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use crate::storage::{
-    chunked_transaction_hash_exists, chunked_transaction_num_chunks,
-    chunked_transaction_path, clear_events, create_chunked_transaction, read_l1_level,
-    read_last_info_per_level_timestamp, remove_chunked_transaction, remove_sequencer,
-    store_l1_level, store_last_info_per_level_timestamp, store_transaction_chunk,
+    chunked_transaction_hash_exists, chunked_transaction_key,
+    chunked_transaction_num_chunks, clear_events, create_chunked_transaction,
+    read_l1_level, read_last_info_per_level_timestamp, remove_chunked_transaction,
+    remove_sequencer, store_l1_level, store_last_info_per_level_timestamp,
+    store_transaction_chunk,
 };
 use crate::tick_model::constants::TICKS_FOR_BLUEPRINT_INTERCEPT;
 use crate::tick_model::maximum_ticks_for_sequencer_chunk;
@@ -38,9 +39,9 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 use tezos_smart_rollup_host::reveal::HostReveal;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
 
@@ -92,7 +93,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 
     fn handle_deposit<Host, KS>(
@@ -103,7 +104,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 
     fn handle_fa_deposit<Host, KS>(
@@ -114,7 +115,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 }
 
@@ -130,7 +131,6 @@ impl InputHandler for ProxyInput {
         _common_config: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         match input {
@@ -142,7 +142,7 @@ impl InputHandler for ProxyInput {
                 num_chunks,
                 chunk_hashes,
             } => create_chunked_transaction(
-                rk.host_mut(),
+                rk.base_mut(),
                 &tx_hash,
                 num_chunks,
                 chunk_hashes,
@@ -154,7 +154,7 @@ impl InputHandler for ProxyInput {
                 data,
             } => {
                 if let Some(tx) =
-                    handle_transaction_chunk(rk.host_mut(), tx_hash, i, chunk_hash, data)?
+                    handle_transaction_chunk(rk.base_mut(), tx_hash, i, chunk_hash, data)?
                 {
                     inbox_content.transactions.push(tx.into())
                 }
@@ -226,7 +226,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         log!(Debug, "Handling input in sequencer mode: {:?}", input);
@@ -306,7 +306,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(rk.base())?;
@@ -324,7 +324,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(rk.base())?;
@@ -334,48 +334,42 @@ impl InputHandler for SequencerInput {
     }
 }
 
-fn handle_transaction_chunk<Host>(
-    host: &mut Host,
+fn handle_transaction_chunk(
+    base: &mut impl KeySpace,
     tx_hash: TransactionHash,
     i: u16,
     chunk_hash: TransactionHash,
     data: Vec<u8>,
-) -> Result<Option<Transaction>, Error>
-where
-    Host: StorageV1,
-{
+) -> Result<Option<Transaction>, Error> {
     // If the number of chunks doesn't exist in the storage, the chunked
     // transaction wasn't created, so the chunk is ignored.
-    let num_chunks = match chunked_transaction_num_chunks(host, &tx_hash) {
-        Ok(x) => x,
-        Err(_) => {
-            log!(
-                Info,
-                "Ignoring chunk {} of unknown transaction {}",
-                i,
-                hex::encode(tx_hash)
-            );
-            return Ok(None);
-        }
+    let Some(num_chunks) = chunked_transaction_num_chunks(base, &tx_hash)? else {
+        log!(
+            Info,
+            "Ignoring chunk {} of unknown transaction {}",
+            i,
+            hex::encode(tx_hash)
+        );
+        return Ok(None);
     };
     // Checks that the transaction is not out of bounds.
     if i >= num_chunks {
         return Ok(None);
     }
     // Check if the chunk hash is part of the announced chunked hashes.
-    let chunked_transaction_path = chunked_transaction_path(&tx_hash)?;
-    if !chunked_transaction_hash_exists(host, &chunked_transaction_path, &chunk_hash)? {
+    let chunked_transaction_key = chunked_transaction_key(&tx_hash)?;
+    if !chunked_transaction_hash_exists(base, &chunked_transaction_key, &chunk_hash)? {
         return Ok(None);
     }
     // Sanity check to verify that the transaction chunk uses the maximum
     // space capacity allowed.
     if i != num_chunks - 1 && data.len() < MAX_SIZE_PER_CHUNK {
-        remove_chunked_transaction(host, &tx_hash)?;
+        remove_chunked_transaction(base, &tx_hash)?;
         return Ok(None);
     };
     // When the transaction is stored in the storage, it returns the full transaction
     // if `data` was the missing chunk.
-    if let Some(data) = store_transaction_chunk(host, &tx_hash, i, data)? {
+    if let Some(data) = store_transaction_chunk(base, &tx_hash, num_chunks, i, data)? {
         let full_data_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(&data).into();
         if full_data_hash == tx_hash {
             if let Ok(tx) = EthereumTransactionCommon::from_bytes(&data) {
@@ -447,7 +441,7 @@ fn import_dal_attested_slots<Host, KS>(
     slot_indices: &[u8],
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal,
+    Host: HostReveal,
     KS: SafeKeyspace,
 {
     // Skip if there are no attested slots
@@ -579,7 +573,7 @@ fn read_and_dispatch_input<Host, KS, Mode>(
     chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     Mode: Parsable + InputHandler,
 {
@@ -629,7 +623,7 @@ pub fn read_proxy_inbox<Host, KS>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut res = ProxyInboxContent {
@@ -697,7 +691,7 @@ pub fn read_sequencer_inbox<Host, KS>(
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // The mutable variable is used to retrieve the information of whether the
@@ -1073,7 +1067,8 @@ mod tests {
         )
         .unwrap();
 
-        let num_chunks = chunked_transaction_num_chunks(rk.host_mut(), &tx_hash)
+        let num_chunks = chunked_transaction_num_chunks(rk.base(), &tx_hash)
+            .unwrap()
             .expect("The number of chunks should exist");
         // Only the first `NewChunkedTransaction` should be considered.
         assert_eq!(num_chunks, 2);
@@ -1126,10 +1121,10 @@ mod tests {
         .unwrap();
 
         // The out of bounds chunk should not exist.
-        let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
-        let transaction_chunk_path =
-            transaction_chunk_path(&chunked_transaction_path, out_of_bound_i).unwrap();
-        if read_transaction_chunk_data(rk.host_mut(), &transaction_chunk_path).is_ok() {
+        let chunked_transaction_key = chunked_transaction_key(&tx_hash).unwrap();
+        let transaction_chunk_key =
+            transaction_chunk_key(&chunked_transaction_key, out_of_bound_i).unwrap();
+        if read_transaction_chunk_data(rk.base(), &transaction_chunk_key).is_some() {
             panic!("The chunk should not exist in the storage")
         }
     }
@@ -1165,10 +1160,10 @@ mod tests {
         .unwrap();
 
         // The unknown chunk should not exist.
-        let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
-        let transaction_chunk_path =
-            transaction_chunk_path(&chunked_transaction_path, index).unwrap();
-        if read_transaction_chunk_data(rk.host_mut(), &transaction_chunk_path).is_ok() {
+        let chunked_transaction_key = chunked_transaction_key(&tx_hash).unwrap();
+        let transaction_chunk_key =
+            transaction_chunk_key(&chunked_transaction_key, index).unwrap();
+        if read_transaction_chunk_data(rk.base(), &transaction_chunk_key).is_some() {
             panic!("The chunk should not exist in the storage")
         }
     }

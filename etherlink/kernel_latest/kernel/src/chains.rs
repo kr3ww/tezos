@@ -53,7 +53,6 @@ use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
@@ -72,79 +71,20 @@ use tezosx_journal::TezosXJournal;
 use crate::apply::push_withdrawals_to_outbox;
 use revm_etherlink::journal::commit_evm_journal_from_external;
 
-pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
-
-/// Root of the Michelson runtime's world state. Kept outside the SafeStorage
-/// mirror: the world-state keyspace carries its own transaction over this
-/// root, and its frames back up the whole prefix, the raw-accessor subtrees
-/// included.
-pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
-
 /// True if `branch` is a recent block of this instance; genesis is accepted only while the chain is under [`BLOCKS_STORED`] blocks.
-pub(crate) fn is_valid_tez_branch<Host: StorageV1>(
-    host: &Host,
+pub(crate) fn is_valid_tez_branch(
+    tez_world_state: &impl KeySpace,
     branch: &H256,
 ) -> Result<bool, crate::Error> {
-    if crate::block_storage::is_recent_block_hash(
-        host,
-        &TEZ_SAFE_STORAGE_ROOT_PATH,
-        branch,
-    )? {
+    if crate::block_storage::is_recent_block_hash(tez_world_state, branch)? {
         return Ok(true);
     }
     if *branch == H256(*TezBlock::genesis_block_hash()) {
-        let current =
-            crate::block_storage::read_current_number(host, &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .unwrap_or_else(|_| U256::zero());
+        let current = crate::block_storage::read_current_number(tez_world_state)
+            .unwrap_or_else(U256::zero);
         return Ok(current < U256::from(BLOCKS_STORED));
     }
     Ok(false)
-}
-
-/// Live root of the SafeStorage mirror: the big-map subtree. A whole big map's
-/// copy or delete speaks raw [StorageV1], so the mirror routes them to the
-/// live root the accounts keyspace frames protect.
-pub use tezos_execution::context::big_maps::ROOT as TEZ_BIG_MAPS_LIVE_ROOT_PATH;
-
-/// Live root of the SafeStorage mirror: the Michelson block storage. Its
-/// accessors are shared with the EVM chain (see [crate::block_storage]) and
-/// still speak raw [StorageV1], so the mirror routes them to the live root
-/// the world-state keyspace frames protect.
-pub const TEZ_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/tez/world_state/blocks");
-
-/// Live root of the SafeStorage mirror: the recent-block-hash set branch
-/// validation reads, maintained by the same shared raw-[StorageV1] accessors
-/// as [TEZ_BLOCKS_LIVE_ROOT_PATH].
-pub const TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/tez/world_state/live_blocks");
-
-/// Live root of the SafeStorage mirror: the EVM block storage. Its accessors
-/// are shared with the Michelson chain (see [crate::block_storage]) and still
-/// speak raw [StorageV1], so the mirror routes them to the live root the
-/// world-state keyspace frames protect. The block in progress and the
-/// BLOCKHASH indexes live under it too.
-pub const EVM_BLOCKS_LIVE_ROOT_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks");
-
-/// Choose the SafeStorage roots to snapshot for a single Tezos operation.
-///
-/// [validate_and_apply_operation] wraps each operation in a transactional
-/// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
-/// per root, twice — once for validation, once for application). The whole
-/// `/tez/tez_accounts` root, big maps included, is covered by the accounts
-/// keyspace frame the operation opens alongside the mirror. For batches that
-/// provably write nothing else (see [Operation::touches_only_accounts]),
-/// the mirror has nothing left to snapshot; otherwise keep the full
-/// conservative set, for the cross-runtime calls that reach the EVM roots.
-fn operation_safe_roots(
-    operation: &Operation,
-    full_roots: &[OwnedPath],
-) -> Vec<OwnedPath> {
-    if operation.touches_only_accounts() {
-        return vec![];
-    }
-    full_roots.to_vec()
 }
 
 #[derive(Debug, Default)]
@@ -173,7 +113,6 @@ pub struct ExperimentalFeatures {
 impl ExperimentalFeatures {
     pub fn read_from_storage<Host, KS>(rk: &RuntimeKeyspaces<Host, KS>) -> Self
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         let (enable_michelson_gas_refund, tezos_runtime_enabled) = (
@@ -500,8 +439,6 @@ impl TezosXChainConfig {
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(evm_world_state);
-        let safe_roots = self.world_states(level.into());
-        let live_roots = self.live_roots(level.into());
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.evm_chain_id,
@@ -516,8 +453,6 @@ impl TezosXChainConfig {
                 level,
                 da_fee_per_byte_mutez,
                 michelson_to_evm_gas_multiplier,
-                safe_roots,
-                live_roots,
             },
         })
     }
@@ -593,7 +528,6 @@ impl TezosXChainConfig {
         block_number: U256,
     ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         crate::blueprint_storage::fetch_hashes_from_delayed_inbox(
@@ -650,7 +584,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         match transaction {
@@ -730,7 +664,6 @@ impl TezosXChainConfig {
         _chain_header: EVMBlockHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
         KS: KeySpace,
     {
         let current_level = block_in_progress.number;
@@ -747,40 +680,10 @@ impl TezosXChainConfig {
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
-        Host: WasmHost + KeyspaceHost<KS>,
+        Host: WasmHost + StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         start_simulation_mode(rk, registry, &self.spec_id)
-    }
-
-    /// The durable roots the failsafe mirror shadows.
-    pub fn world_states(&self, block_number: U256) -> Vec<OwnedPath> {
-        self.storage_root_paths(block_number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect()
-    }
-
-    /// The durable roots the failsafe mirror routes to the live storage:
-    /// subtrees a keyspace transaction already protects, whose accessors
-    /// still speak raw [StorageV1].
-    pub fn live_roots(&self, block_number: U256) -> &'static [RefPath<'static>] {
-        const EVM_ONLY: [RefPath<'static>; 1] = [EVM_BLOCKS_LIVE_ROOT_PATH];
-        const WITH_MICHELSON: [RefPath<'static>; 4] = [
-            EVM_BLOCKS_LIVE_ROOT_PATH,
-            TEZ_BIG_MAPS_LIVE_ROOT_PATH,
-            TEZ_BLOCKS_LIVE_ROOT_PATH,
-            TEZ_LIVE_BLOCKS_LIVE_ROOT_PATH,
-        ];
-        if self.is_tezos_runtime_enabled(block_number) {
-            &WITH_MICHELSON
-        } else {
-            &EVM_ONLY
-        }
-    }
-
-    pub fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath> {
-        vec![]
     }
 }
 
@@ -803,7 +706,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let tx_hash = operation.tx_hash;
@@ -860,8 +763,6 @@ impl TezosXChainConfig {
             Some(&block_constants.evm_runtime_block_constants),
             &mut journal,
             self.experimental_features.is_michelson_gas_refund_enabled(),
-            tracer_input.is_some(),
-            http_trace_enabled,
             da_fees_enabled,
         );
         // Persist HTTP traces regardless of [result] so that partial
@@ -878,7 +779,7 @@ impl TezosXChainConfig {
         // traces under each generated Ethereum fake hash once the
         // mapping is available here.
         crate::storage::maybe_store_http_traces_for_tx(
-            rk.host_mut(),
+            rk.base_mut(),
             http_trace_enabled,
             &tx_hash,
             &journal,
@@ -898,17 +799,17 @@ impl TezosXChainConfig {
                     ),
                     matches!(result, ExecutionResult::Success { .. }),
                 );
-                close_tezosx_journal(rk.host_mut(), journal, Some(&result))?;
+                close_tezosx_journal(rk, journal, Some(&result))?;
                 Ok(crate::apply::ExecutionResult::Valid(
                     RuntimeExecutionInfo::Tezos(res),
                 ))
             }
             Ok(crate::apply::ExecutionResult::Invalid) => {
-                close_tezosx_journal(rk.host_mut(), journal, None)?;
+                close_tezosx_journal(rk, journal, None)?;
                 Ok(crate::apply::ExecutionResult::Invalid)
             }
             Err(err) => {
-                close_tezosx_journal(rk.host_mut(), journal, None)?;
+                close_tezosx_journal(rk, journal, None)?;
                 Err(err)
             }
         }
@@ -966,14 +867,6 @@ pub struct TezlinkBlockConstants {
     /// Conversion factor from Michelson gas to EVM gas, read once at block
     /// start from durable storage (falls back to the compile-time constant).
     pub michelson_to_evm_gas_multiplier: u64,
-    /// SafeStorage roots to snapshot when validating/applying a Tezos
-    /// operation. Mirrors `TezosXChainConfig::storage_root_paths` so the
-    /// inner transactional wrap covers every subtree that a Tezos operation
-    /// may read or write.
-    pub safe_roots: Vec<OwnedPath>,
-    /// Roots the inner mirror routes to the live storage. Mirrors
-    /// `TezosXChainConfig::live_roots`.
-    pub live_roots: &'static [RefPath<'static>],
 }
 
 enum CreditDaFees {
@@ -1123,6 +1016,8 @@ fn get_fees_data(
     }
 }
 
+/// Applies one Michelson operation of the block in progress, deposits
+/// included, and reports its outcome as an execution result for the block.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_tezos_operation<Host, KS>(
     chain_id: &ChainId,
@@ -1141,14 +1036,10 @@ pub fn apply_tezos_operation<Host, KS>(
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
     enable_gas_refund: bool,
-    // Forwarded to validate_and_apply_operation to gate per-op trace promotion
-    // (and its store_has probe) on whether each tracer is actually active.
-    tracing_enabled: bool,
-    http_trace_enabled: bool,
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let level = block_constants.level;
@@ -1160,8 +1051,6 @@ where
         internal_operations_base: crate::apply::count_internal_operations(
             &block_in_progress.cumulative_tezos_operation_receipts.list,
         ),
-        tracing_enabled,
-        http_trace_enabled,
     };
 
     match operation.content {
@@ -1198,7 +1087,9 @@ where
             let signature = operation.signature.clone();
 
             // The branch must be a recent block of this instance (see is_valid_tez_branch); reject otherwise.
-            if !skip_branch_check && !is_valid_tez_branch(rk.host(), &H256(*branch))? {
+            if !skip_branch_check
+                && !is_valid_tez_branch(rk.tez_world_state(), &H256(*branch))?
+            {
                 log!(
                     Error,
                     "Dropping Tezos operation {}: branch {} is not a recent block of this instance",
@@ -1211,10 +1102,6 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
-            // Snapshot only the roots this operation can touch (often just the
-            // accounts root) instead of the full conservative set.
-            let safe_roots =
-                operation_safe_roots(&operation, &block_constants.safe_roots);
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 rk,
                 registry,
@@ -1224,8 +1111,6 @@ where
                 skip_signature_check,
                 fees,
                 fee_refund_config,
-                &safe_roots,
-                block_constants.live_roots,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -1400,5 +1285,26 @@ mod tests {
         let encoded = rlp::encode(&content);
         let decoded: TezlinkContent = rlp::decode(&encoded).unwrap();
         assert_eq!(decoded, content);
+    }
+
+    /// The genesis hash is a valid branch only while the chain is under
+    /// [`BLOCKS_STORED`] blocks; a hash no block ever had never is.
+    #[test]
+    fn genesis_branch_is_accepted_only_under_the_window() {
+        use crate::block_storage::internal_for_tests::store_current_number;
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+
+        let mut rk = MockRuntimeKeyspaces::default();
+        let genesis = H256(*TezBlock::genesis_block_hash());
+        assert!(is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+
+        store_current_number(rk.tez_world_state_mut(), U256::from(BLOCKS_STORED - 1))
+            .unwrap();
+        assert!(is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+
+        store_current_number(rk.tez_world_state_mut(), U256::from(BLOCKS_STORED))
+            .unwrap();
+        assert!(!is_valid_tez_branch(rk.tez_world_state(), &genesis).unwrap());
+        assert!(!is_valid_tez_branch(rk.tez_world_state(), &H256([0xAB; 32])).unwrap());
     }
 }

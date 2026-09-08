@@ -457,7 +457,7 @@ fn build_failed_crac_receipt(
     // backtracked for the same reason: the forwarder KT1 is written to
     // Michelson durable storage inside the enclosing EVM frame, so it
     // does NOT survive that frame's revert nor the enclosing batch's
-    // SafeStorage revert.
+    // frame revert.
     pre_transfer_internals
         .iter_mut()
         .for_each(InternalOperationSum::transform_result_backtrack);
@@ -642,7 +642,7 @@ fn execute_request<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     match *request.method() {
@@ -680,7 +680,7 @@ fn execute_entrypoint_call<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // Drain on entry, NOT on exit: pending alias-origination
@@ -1141,7 +1141,7 @@ impl RuntimeInterface for TezosRuntime {
         gas_remaining: TezosXGas,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         // The native address is stored in `alias_info` as the UTF-8
@@ -1371,7 +1371,7 @@ impl RuntimeInterface for TezosRuntime {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         // Open a dispatch slot for this CRAC entry so that any inner

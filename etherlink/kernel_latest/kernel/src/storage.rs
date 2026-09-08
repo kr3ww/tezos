@@ -22,19 +22,18 @@ use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
-use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
-use tezos_smart_rollup_host::runtime::ValueType;
-use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtBin, KeySpaceExtNum};
+use tezos_smart_rollup_keyspace::extensions::{
+    KeySpaceExtBin, KeySpaceExtNum, KeySpaceExtRlp,
+};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
-use tezos_storage::{get_b58_kt1, store_read_slice};
+use tezos_storage::get_b58_kt1;
 
-use crate::error::{Error, StorageError};
-use rlp::{Decodable, Encodable, Rlp};
+use crate::error::Error;
+use rlp::{Decodable, Encodable};
 use tezos_ethereum::keyspace::KeySpaceExtU256;
 use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::TransactionHash;
@@ -71,6 +70,8 @@ pub enum StorageVersion {
     V64,
     V65,
     V66,
+    V67,
+    V68,
 }
 
 impl From<StorageVersion> for u64 {
@@ -85,7 +86,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V66;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V68;
 
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
 
@@ -125,9 +126,9 @@ const STAGE_ONE_WITNESS_KEY: Key = Key::from_static(b"/stage_one_witness");
 const MAXIMUM_GAS_PER_TRANSACTION_KEY: Key =
     Key::from_static(b"/maximum_gas_per_transaction");
 
-// Path to the block in progress, used between reboots
-pub const EVM_BLOCK_IN_PROGRESS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+// Key of the block in progress, inside the `/evm/world_state` keyspace, kept
+// between reboots. Resolves to `/evm/world_state/blocks/in_progress`.
+const BLOCK_IN_PROGRESS_KEY: Key = Key::from_static(b"/blocks/in_progress");
 
 /// Relative key of the rollup events index inside the `/base` keyspace. It
 /// resolves to the absolute durable path `/base/rollup_events`, where the
@@ -218,29 +219,19 @@ const SIMULATION_HTTP_TRACES_KEY: Key = Key::from_static(b"/simulation_http_trac
 
 /// Flag path enabling per-transaction HTTP trace capture during block
 /// replay. The `__` prefix follows the existing convention for node-driven
-/// control keys — cf. `/base/__evm_node`, `/base/__simulation/...`,
+/// control keys, like `/base/__evm_node`, `/base/__simulation/...` and
 /// `/base/__delayed_input`: the node writes the key via `alter_evm_state`
-/// just before the replay and the kernel reads it exactly once at the top
-/// of `block::produce` (outside the `SafeStorage` wrapper), then threads
-/// the resulting boolean through `compute_bip` → `compute` →
-/// `TezosXChainConfig::apply_transaction` → the three apply sites. The
-/// flag therefore has no lifetime beyond a single replay and nothing
-/// else in the kernel touches this path. Resolves to the durable path
+/// just before the replay, and each entry point (`block::produce`, the
+/// single-transaction run, the simulations) reads it once and threads the
+/// resulting boolean down to the apply sites. The flag therefore has no
+/// lifetime beyond a single replay. Resolves to the durable path
 /// `/base/__http_trace_enabled`.
 const HTTP_TRACE_ENABLED_KEY: Key = Key::from_static(b"/__http_trace_enabled");
 
-/// Storage root under which traces are persisted per transaction.
-///
-/// The writes happen through the `SafeStorage`-wrapped host (the apply
-/// sites have no direct access to the underlying host), so they land in
-/// `/tmp/base/__http_trace/traces`. The block-finalization path calls
-/// [`SafeStorage::promote_http_trace`] to move that subtree out of
-/// `/tmp/` to the real `/base/__http_trace/traces` location. We do *not*
-/// add `/base/__http_trace` to the SafeStorage roots — it would force a
-/// `store_copy` of the subtree on every block, while HTTP traces only
-/// exist during the dedicated per-tx replay driven by
-/// [`HTTP_TRACE_ENABLED_KEY`].
-const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/traces");
+/// Root of the per-transaction HTTP traces inside the `/base` keyspace;
+/// resolves to `/base/__http_trace/traces`. Only the dedicated per-tx replay
+/// driven by [`HTTP_TRACE_ENABLED_KEY`] writes it.
+const HTTP_TRACES_ROOT: Key = Key::from_static(b"/__http_trace/traces");
 
 // Key to the number of seconds until delayed txs are timed out, inside the
 // `/base` keyspace. Resolves to the durable path `/base/delayed_inbox_timeout`.
@@ -322,23 +313,21 @@ pub fn store_simulation_http_traces(
 }
 
 /// Returns whether per-transaction HTTP trace capture is enabled for the
-/// current kernel run. Called exactly once per block, at the top of
-/// `block::produce` (and of `sub_block::handle_run_transaction`) before
-/// any `SafeStorage` wrapping, so the lookup is a single host call per
-/// block and the result is passed down through the apply chain as a
-/// plain boolean. A missing key (the common case) returns `false`; an
-/// error is treated as "flag absent" so a transient storage failure
-/// cannot crash the replay.
+/// current kernel run. Called once per entry point, at the top of
+/// `block::produce` and of `sub_block::handle_run_transaction`, so the
+/// lookup is a single host call per replay and the result is passed down
+/// through the apply chain as a plain boolean. A missing key (the common
+/// case) returns `false`.
 pub fn is_http_trace_enabled(base: &impl KeySpace) -> bool {
     base.contains(&HTTP_TRACE_ENABLED_KEY)
 }
 
-/// Returns the durable storage path under which the HTTP traces for the
-/// transaction `tx_hash` are written when HTTP trace capture is enabled.
-pub fn http_traces_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let raw_suffix: Vec<u8> = format!("/{}", hex::encode(tx_hash)).into();
-    let suffix = OwnedPath::try_from(raw_suffix)?;
-    concat(&HTTP_TRACES_ROOT, &suffix).map_err(Error::from)
+/// Returns the key of the HTTP traces of the transaction `tx_hash`, inside
+/// the `/base` keyspace.
+fn http_traces_key(tx_hash: &TransactionHash) -> Result<Key, Error> {
+    HTTP_TRACES_ROOT
+        .concat(format!("/{}", hex::encode(tx_hash)))
+        .map_err(Error::from)
 }
 
 /// Store the HTTP traces collected for a single transaction during a replay
@@ -346,26 +335,25 @@ pub fn http_traces_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
 /// using the same shape as [`store_simulation_http_traces`] so both outputs
 /// share the EVM-node-side decoder.
 pub fn store_http_traces_for_tx(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
     traces: &[tezosx_journal::HttpTrace],
 ) -> Result<(), anyhow::Error> {
-    let path = http_traces_path(tx_hash)?;
+    let key = http_traces_key(tx_hash)?;
     let mut stream = rlp::RlpStream::new_list(traces.len());
     for trace in traces {
         stream.append(trace);
     }
     let encoded = stream.out();
-    host.store_write_all(&path, &encoded)
+    base.set(&key, encoded)
         .context("Failed to write the per-transaction HTTP traces.")
 }
 
 /// When `enabled` is set and the journal captured at least one HTTP
 /// exchange, persist the traces for `tx_hash`. `enabled` comes from a
-/// single read of [`HTTP_TRACE_ENABLED_KEY`] done once per block outside the
-/// `SafeStorage` wrap (see `block::produce`), so the apply sites do not
-/// re-read the flag per transaction and the flag itself does not need
-/// to live inside the world-state subtree.
+/// single read of [`HTTP_TRACE_ENABLED_KEY`] done once per block (see
+/// `block::produce`), so the apply sites do not re-read the flag per
+/// transaction.
 ///
 /// Transactions that performed no cross-runtime HTTP call write nothing
 /// — the EVM node side treats a missing key as the empty list, so there
@@ -374,7 +362,7 @@ pub fn store_http_traces_for_tx(
 /// transactions perform CRACs. Failures are logged but never
 /// propagated, so instrumentation cannot break the replay itself.
 pub fn maybe_store_http_traces_for_tx(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     enabled: bool,
     tx_hash: &TransactionHash,
     journal: &tezosx_journal::TezosXJournal,
@@ -386,7 +374,7 @@ pub fn maybe_store_http_traces_for_tx(
     if traces.is_empty() {
         return;
     }
-    if let Err(err) = store_http_traces_for_tx(host, tx_hash, traces) {
+    if let Err(err) = store_http_traces_for_tx(base, tx_hash, traces) {
         log!(
             Error,
             "Failed to store HTTP traces for tx {}: {:?}",
@@ -396,36 +384,46 @@ pub fn maybe_store_http_traces_for_tx(
     }
 }
 
-const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactions");
-const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath = RefPath::assert_from(b"/num_chunks");
-const CHUNKED_HASHES: RefPath = RefPath::assert_from(b"/chunk_hashes");
+/// Root of the chunked transactions inside the `/base` keyspace; resolves to
+/// `/base/chunked_transactions`. Each transaction being reassembled has a
+/// subtree named by its hash: the announced `/num_chunks` and
+/// `/chunk_hashes`, and one key per chunk received.
+const CHUNKED_TRANSACTIONS_KEY: Key = Key::from_static(b"/chunked_transactions");
+const CHUNKED_TRANSACTION_NUM_CHUNKS: Key = Key::from_static(b"/num_chunks");
+const CHUNKED_HASHES: Key = Key::from_static(b"/chunk_hashes");
 
-pub fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let hash = hex::encode(tx_hash);
-    let raw_chunked_transaction_path: Vec<u8> = format!("/{hash}").into();
-    let chunked_transaction_path = OwnedPath::try_from(raw_chunked_transaction_path)?;
-    concat(&CHUNKED_TRANSACTIONS, &chunked_transaction_path).map_err(Error::from)
+/// Key of the subtree of the chunked transaction `tx_hash`.
+pub fn chunked_transaction_key(tx_hash: &TransactionHash) -> Result<Key, Error> {
+    CHUNKED_TRANSACTIONS_KEY
+        .concat(format!("/{}", hex::encode(tx_hash)))
+        .map_err(Error::from)
 }
 
-fn chunked_transaction_num_chunks_path(
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
-    concat(chunked_transaction_path, &CHUNKED_TRANSACTION_NUM_CHUNKS).map_err(Error::from)
+fn chunked_transaction_num_chunks_key(
+    chunked_transaction_key: &Key,
+) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(&CHUNKED_TRANSACTION_NUM_CHUNKS)
+        .map_err(Error::from)
 }
 
-pub fn chunked_hashes_transaction_path(
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
-    concat(chunked_transaction_path, &CHUNKED_HASHES).map_err(Error::from)
+fn chunked_hashes_transaction_key(chunked_transaction_key: &Key) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(&CHUNKED_HASHES)
+        .map_err(Error::from)
 }
 
+/// Whether `hash` is one of the chunk hashes announced for the chunked
+/// transaction at `chunked_transaction_key`. `false` when none was announced.
 pub fn chunked_transaction_hash_exists(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     hash: &TransactionHash,
 ) -> Result<bool, Error> {
-    let path = chunked_hashes_transaction_path(chunked_transaction_path)?;
-    let value = host.store_read_all(&path)?;
+    let Some(value) = base.get(&chunked_hashes_transaction_key(chunked_transaction_key)?)
+    else {
+        return Ok(false);
+    };
     let rlp = rlp::Rlp::new(value.as_slice());
     for e in rlp.as_list::<Vec<u8>>()? {
         let h = TransactionHash::try_from(e.as_slice())
@@ -437,171 +435,151 @@ pub fn chunked_transaction_hash_exists(
     Ok(false)
 }
 
-pub fn transaction_chunk_path(
-    chunked_transaction_path: &OwnedPath,
+/// Key of chunk `i` of the chunked transaction at `chunked_transaction_key`.
+pub fn transaction_chunk_key(
+    chunked_transaction_key: &Key,
     i: u16,
-) -> Result<OwnedPath, Error> {
-    let raw_i_path: Vec<u8> = format!("/{i}").into();
-    let i_path = OwnedPath::try_from(raw_i_path)?;
-    concat(chunked_transaction_path, &i_path).map_err(Error::from)
+) -> Result<Key, Error> {
+    chunked_transaction_key
+        .concat(format!("/{i}"))
+        .map_err(Error::from)
 }
 
 fn is_transaction_complete(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     num_chunks: u16,
 ) -> Result<bool, Error> {
     for i in 0..num_chunks {
-        let transaction_chunk_path = transaction_chunk_path(chunked_transaction_path, i)?;
-        if host.store_has(&transaction_chunk_path)?.is_none() {
+        if !base.contains(&transaction_chunk_key(chunked_transaction_key, i)?) {
             return Ok(false);
         }
     }
     Ok(true)
 }
 
-fn chunked_transaction_num_chunks_by_path(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
-) -> Result<u16, Error> {
-    let chunked_transaction_num_chunks_path =
-        chunked_transaction_num_chunks_path(chunked_transaction_path)?;
-    let mut buffer = [0u8; 2];
-    store_read_slice(host, &chunked_transaction_num_chunks_path, &mut buffer, 2)?;
-    Ok(u16::from_le_bytes(buffer))
+fn chunked_transaction_num_chunks_by_key(
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
+) -> Result<Option<u16>, Error> {
+    Ok(base.get_le(&chunked_transaction_num_chunks_key(
+        chunked_transaction_key,
+    )?))
 }
 
+/// Returns the number of chunks announced for the chunked transaction
+/// `tx_hash`, `None` when it was never announced.
 pub fn chunked_transaction_num_chunks(
-    host: &mut impl StorageV1,
+    base: &impl KeySpace,
     tx_hash: &TransactionHash,
-) -> Result<u16, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
+) -> Result<Option<u16>, Error> {
+    chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key(tx_hash)?)
 }
 
+/// Stores `data` as the chunk at `transaction_chunk_key`, unless one is
+/// already there: a chunk received twice keeps its first content.
 fn store_transaction_chunk_data(
-    host: &mut impl StorageV1,
-    transaction_chunk_path: &OwnedPath,
+    base: &mut impl KeySpace,
+    transaction_chunk_key: &Key,
     data: Vec<u8>,
 ) -> Result<(), Error> {
-    match host.store_has(transaction_chunk_path)? {
-        Some(ValueType::Value | ValueType::ValueWithSubtree) => Ok(()),
-        _ => {
-            if data.len() > MAX_FILE_CHUNK_SIZE {
-                // It comes from an input so it's maximum 4096 bytes (with the message header).
-                let (data1, data2) = data.split_at(MAX_FILE_CHUNK_SIZE);
-                host.store_write(transaction_chunk_path, data1, 0)?;
-                host.store_write(transaction_chunk_path, data2, MAX_FILE_CHUNK_SIZE)
-            } else {
-                host.store_write(transaction_chunk_path, &data, 0)
-            }?;
-            Ok(())
-        }
+    if !base.contains(transaction_chunk_key) {
+        base.set(transaction_chunk_key, data)?;
     }
+    Ok(())
 }
 
+/// Returns the chunk at `transaction_chunk_key`, `None` when it was not
+/// received.
 pub fn read_transaction_chunk_data(
-    host: &mut impl StorageV1,
-    transaction_chunk_path: &OwnedPath,
-) -> Result<Vec<u8>, Error> {
-    let data_size = host.store_value_size(transaction_chunk_path)?;
-
-    if data_size > MAX_FILE_CHUNK_SIZE {
-        let mut data1 =
-            host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?;
-        let mut data2 = host.store_read(
-            transaction_chunk_path,
-            MAX_FILE_CHUNK_SIZE,
-            MAX_FILE_CHUNK_SIZE,
-        )?;
-        let _ = &mut data1.append(&mut data2);
-        Ok(data1)
-    } else {
-        Ok(host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?)
-    }
+    base: &impl KeySpace,
+    transaction_chunk_key: &Key,
+) -> Option<Vec<u8>> {
+    base.get(transaction_chunk_key)
 }
 
 fn get_full_transaction(
-    host: &mut impl StorageV1,
-    chunked_transaction_path: &OwnedPath,
+    base: &impl KeySpace,
+    chunked_transaction_key: &Key,
     num_chunks: u16,
 ) -> Result<Vec<u8>, Error> {
     let mut buffer = Vec::new();
     for i in 0..num_chunks {
-        let transaction_chunk_path = transaction_chunk_path(chunked_transaction_path, i)?;
-        let mut data = read_transaction_chunk_data(host, &transaction_chunk_path)?;
-        let _ = &mut buffer.append(&mut data);
+        let mut data = read_transaction_chunk_data(
+            base,
+            &transaction_chunk_key(chunked_transaction_key, i)?,
+        )
+        .ok_or_else(|| {
+            Error::Internal(format!("chunk {i} of a complete transaction is missing"))
+        })?;
+        buffer.append(&mut data);
     }
     Ok(buffer)
 }
 
+/// Drops the chunked transaction `tx_hash`, chunks and announcement alike.
+/// Nothing to drop is not an error.
 pub fn remove_chunked_transaction(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
 ) -> Result<(), Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    let nb_chunks =
-        match chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path) {
-            Ok(n) => n,
-            Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
-                return Ok(())
-            }
-            Err(e) => return Err(e),
-        };
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
+    let Some(nb_chunks) =
+        chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key)?
+    else {
+        return Ok(());
+    };
     for i in 0..nb_chunks {
-        let transaction_chunk_path =
-            transaction_chunk_path(&chunked_transaction_path, i)?;
-        host.store_delete(&transaction_chunk_path)?;
+        base.delete(&transaction_chunk_key(&chunked_transaction_key, i)?);
     }
-    host.store_delete(&chunked_transaction_num_chunks_path(
-        &chunked_transaction_path,
-    )?)?;
-    host.store_delete(&chunked_hashes_transaction_path(&chunked_transaction_path)?)?;
+    base.delete(&chunked_transaction_num_chunks_key(
+        &chunked_transaction_key,
+    )?);
+    base.delete(&chunked_hashes_transaction_key(&chunked_transaction_key)?);
     Ok(())
 }
 
-/// Store the transaction chunk in the storage. Returns the full transaction
-/// if the last chunk to store is the last missing chunk.
+/// Stores chunk `i` of the chunked transaction `tx_hash`, announced with
+/// `num_chunks` chunks. Returns the reassembled transaction, and drops its
+/// chunks, when `data` was the last missing one.
 pub fn store_transaction_chunk(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
+    num_chunks: u16,
     i: u16,
     data: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
-    let num_chunks =
-        chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)?;
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
 
     // Store the new transaction chunk.
-    let transaction_chunk_path = transaction_chunk_path(&chunked_transaction_path, i)?;
-    store_transaction_chunk_data(host, &transaction_chunk_path, data)?;
+    let transaction_chunk_key = transaction_chunk_key(&chunked_transaction_key, i)?;
+    store_transaction_chunk_data(base, &transaction_chunk_key, data)?;
 
     // If the chunk was the last one, we gather all the chunks and remove the
     // sub elements.
-    if is_transaction_complete(host, &chunked_transaction_path, num_chunks)? {
-        let data = get_full_transaction(host, &chunked_transaction_path, num_chunks)?;
-        remove_chunked_transaction(host, tx_hash)?;
+    if is_transaction_complete(base, &chunked_transaction_key, num_chunks)? {
+        let data = get_full_transaction(base, &chunked_transaction_key, num_chunks)?;
+        remove_chunked_transaction(base, tx_hash)?;
         Ok(Some(data))
     } else {
         Ok(None)
     }
 }
 
-pub fn create_chunked_transaction<Host>(
-    host: &mut Host,
+/// Announces the chunked transaction `tx_hash`: `num_chunks` chunks whose
+/// hashes are `chunk_hashes`. A transaction already announced keeps its
+/// first announcement.
+pub fn create_chunked_transaction(
+    base: &mut impl KeySpace,
     tx_hash: &TransactionHash,
     num_chunks: u16,
     chunk_hashes: Vec<TransactionHash>,
-) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+) -> Result<(), Error> {
+    let chunked_transaction_key = chunked_transaction_key(tx_hash)?;
 
     // A new chunked transaction creates the `../<tx_hash>/num_chunks`, if there
     // is at least one key, it was already created.
-    if chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
-        .unwrap_or(0)
+    if chunked_transaction_num_chunks_by_key(base, &chunked_transaction_key)?.unwrap_or(0)
         > 0
     {
         log!(
@@ -612,22 +590,18 @@ where
         return Ok(());
     }
 
-    let chunked_transaction_num_chunks_path =
-        chunked_transaction_num_chunks_path(&chunked_transaction_path)?;
-    host.store_write(
-        &chunked_transaction_num_chunks_path,
-        &u16::to_le_bytes(num_chunks),
-        0,
+    base.store_le(
+        &chunked_transaction_num_chunks_key(&chunked_transaction_key)?,
+        num_chunks,
     )?;
 
     let mut rlp = rlp::RlpStream::new_list(chunk_hashes.len());
     for chunk_hash in chunk_hashes.iter() {
         rlp.append(&chunk_hash.as_slice());
     }
-    host.store_write(
-        &chunked_hashes_transaction_path(&chunked_transaction_path)?,
-        &rlp.out(),
-        0,
+    base.set(
+        &chunked_hashes_transaction_key(&chunked_transaction_key)?,
+        rlp.out(),
     )?;
     Ok(())
 }
@@ -889,60 +863,56 @@ pub fn store_kernel_version(
         .map_err(Error::from)
 }
 
+/// Stores `bip` as the block in progress, for the next run to resume. Errors
+/// when the keyspace write fails.
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_block_in_progress<Host>(
-    host: &mut Host,
+pub fn store_block_in_progress(
+    evm_world_state: &mut impl KeySpace,
     bip: &BlockInProgress,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1,
-{
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    let bytes = &bip.rlp_bytes();
+) -> anyhow::Result<()> {
+    evm_world_state
+        .store_rlp(&BLOCK_IN_PROGRESS_KEY, bip)
+        .context("Failed to store current block in progress")?;
     log!(
         Benchmarking,
         "Storing Block In Progress of size {}",
-        bytes.len()
+        evm_world_state
+            .value_length(&BLOCK_IN_PROGRESS_KEY)
+            .unwrap_or_default()
     );
-    host.store_write_all(&path, bytes)
-        .context("Failed to store current block in progress")
+    Ok(())
 }
 
+/// Returns the block in progress a previous run left, `None` when there is
+/// none. Errors when the stored bytes do not decode as one.
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn read_block_in_progress<Host>(
-    host: &Host,
-) -> anyhow::Result<Option<BlockInProgress>>
-where
-    Host: StorageV1,
-{
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    if let Some(ValueType::Value) = host.store_has(&path)? {
-        let bytes = host
-            .store_read_all(&path)
-            .context("Failed to read current block in progress")?;
+pub fn read_block_in_progress(
+    evm_world_state: &impl KeySpace,
+) -> anyhow::Result<Option<BlockInProgress>> {
+    let bip = evm_world_state
+        .read_rlp(&BLOCK_IN_PROGRESS_KEY)
+        .context("Failed to decode current block in progress")?;
+    if bip.is_some() {
         log!(
             Benchmarking,
             "Reading Block In Progress of size {}",
-            bytes.len()
+            evm_world_state
+                .value_length(&BLOCK_IN_PROGRESS_KEY)
+                .unwrap_or_default()
         );
-        let decoder = Rlp::new(bytes.as_slice());
-        let bip = BlockInProgress::decode(&decoder)
-            .context("Failed to decode current block in progress")?;
-        Ok(Some(bip))
-    } else {
-        Ok(None)
     }
+    Ok(bip)
 }
 
-pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&EVM_BLOCK_IN_PROGRESS)
-        .context("Failed to delete block in progress")
+/// Drops the block in progress. Having none to drop is not an error.
+pub fn delete_block_in_progress(evm_world_state: &mut impl KeySpace) {
+    evm_world_state.delete(&BLOCK_IN_PROGRESS_KEY);
 }
 
 pub fn sequencer(evm_world_state: &impl KeySpace) -> Option<PublicKey> {
@@ -1147,7 +1117,6 @@ pub fn read_delayed_transaction_bridge(base: &impl KeySpace) -> Option<ContractK
 #[cfg(test)]
 mod tests {
     use tezos_data_encoding::enc::BinWriter;
-    use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
     use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
     use tezos_smart_rollup_host::path::RefPath;
@@ -1969,18 +1938,25 @@ mod tests {
         assert!(super::is_http_trace_enabled(rk.base()));
     }
 
+    /// The durable path the node reads the HTTP traces of `tx_hash` from.
+    fn http_traces_path(tx_hash: &[u8; 32]) -> tezos_smart_rollup_host::path::OwnedPath {
+        format!("/base/__http_trace/traces/{}", hex::encode(tx_hash))
+            .try_into()
+            .unwrap()
+    }
+
     #[test]
     fn maybe_store_http_traces_is_noop_when_disabled() {
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let tx_hash = [7u8; 32];
         let journal = TezosXJournal::new(
             CracId::new(0, 0),
             TezosXHashes::zero(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        super::maybe_store_http_traces_for_tx(&mut host, false, &tx_hash, &journal);
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        assert!(matches!(host.store_has(&path), Ok(None)));
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), false, &tx_hash, &journal);
+        let path = http_traces_path(&tx_hash);
+        assert!(matches!(rk.host().store_has(&path), Ok(None)));
     }
 
     #[test]
@@ -1989,25 +1965,25 @@ mod tests {
         // we write nothing — a missing key is equivalent to the empty list
         // on the reader side, and skipping avoids writing one RLP-encoded
         // empty list per non-CRAC transaction on every replayed block.
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
         let tx_hash = [42u8; 32];
         let journal = TezosXJournal::new(
             CracId::new(0, 0),
             TezosXHashes::zero(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        assert!(matches!(host.store_has(&path), Ok(None)));
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
+        let path = http_traces_path(&tx_hash);
+        assert!(matches!(rk.host().store_has(&path), Ok(None)));
     }
 
     #[test]
     fn maybe_store_http_traces_persists_rlp_when_journal_has_trace() {
         // Happy path: enabled, journal captured one HTTP exchange.
         // [maybe_store_http_traces_for_tx] writes an RLP-encoded
-        // one-element list under [http_traces_path(tx_hash)], which is what
-        // the EVM node expects to decode through [Simulation.decode_http_traces].
-        let mut host = MockKernelHost::default();
+        // one-element list at the durable path the EVM node decodes through
+        // [Simulation.decode_http_traces].
+        let mut rk = RuntimeKeyspaces::default();
 
         let mut journal = TezosXJournal::new(
             CracId::new(0, 0),
@@ -2031,10 +2007,10 @@ mod tests {
         assert_eq!(journal.http_traces().len(), 1);
 
         let tx_hash = [0xABu8; 32];
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
 
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        let bytes = host.store_read_all(&path).unwrap();
+        let path = http_traces_path(&tx_hash);
+        let bytes = rk.host().store_read_all(&path).unwrap();
         // Non-empty: the empty-list RLP encoding is a single 0xc0 byte.
         assert!(
             bytes.len() > 1,
@@ -2061,7 +2037,7 @@ mod tests {
         // exchanges and confirm the persisted list round-trips through RLP
         // while preserving the order in which the journal recorded them
         // (first call first).
-        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::default();
 
         let mut journal = TezosXJournal::new(
             CracId::new(0, 0),
@@ -2099,10 +2075,10 @@ mod tests {
         assert_eq!(journal.http_traces().len(), 2);
 
         let tx_hash = [0xCDu8; 32];
-        super::maybe_store_http_traces_for_tx(&mut host, true, &tx_hash, &journal);
+        super::maybe_store_http_traces_for_tx(rk.base_mut(), true, &tx_hash, &journal);
 
-        let path = super::http_traces_path(&tx_hash).unwrap();
-        let bytes = host.store_read_all(&path).unwrap();
+        let path = http_traces_path(&tx_hash);
+        let bytes = rk.host().store_read_all(&path).unwrap();
         let rlp = rlp::Rlp::new(&bytes);
         let decoded: Vec<tezosx_journal::HttpTrace> = rlp.as_list().unwrap();
 
@@ -2116,5 +2092,98 @@ mod tests {
         assert_eq!(decoded[1].response_status, 204);
         assert_eq!(decoded[1].request_body, b"payload".to_vec());
         assert_eq!(decoded[1].response_body, b"r2".to_vec());
+    }
+
+    // The block in progress goes through the `/evm/world_state` keyspace;
+    // this proves the key resolves to the historical absolute path, where a
+    // run interrupted by a reboot always left it.
+    #[test]
+    fn block_in_progress_resolves_to_the_historical_path() {
+        use crate::block_in_progress::BlockInProgress;
+        use primitive_types::U256;
+        use rlp::Encodable;
+
+        const PATH: RefPath =
+            RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+
+        let mut rk = RuntimeKeyspaces::default();
+        assert_eq!(
+            super::read_block_in_progress(rk.evm_world_state())
+                .unwrap()
+                .map(|bip| bip.number),
+            None
+        );
+
+        let bip = BlockInProgress::new(U256::from(3), Default::default(), U256::zero());
+        super::store_block_in_progress(rk.evm_world_state_mut(), &bip).unwrap();
+        assert_eq!(rk.host().store_read_all(&PATH).unwrap(), bip.rlp_bytes());
+        assert_eq!(
+            super::read_block_in_progress(rk.evm_world_state())
+                .unwrap()
+                .map(|bip| bip.number),
+            Some(U256::from(3))
+        );
+
+        super::delete_block_in_progress(rk.evm_world_state_mut());
+        assert!(rk.host().store_has(&PATH).unwrap().is_none());
+    }
+
+    // A chunked transaction goes through the `/base` keyspace; this proves
+    // its keys resolve to the durable paths the inbox always used.
+    #[test]
+    fn chunked_transaction_resolves_to_the_historical_paths() {
+        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+
+        let mut rk = RuntimeKeyspaces::default();
+        let tx_hash = [0x11u8; 32];
+        let chunk_hashes = vec![[1u8; 32], [2u8; 32]];
+        super::create_chunked_transaction(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            chunk_hashes.clone(),
+        )
+        .unwrap();
+        let root = format!("/base/chunked_transactions/{}", hex::encode(tx_hash));
+        let read = |rk: &MockRuntimeKeyspaces, suffix: &str| {
+            rk.host()
+                .store_read_all(&RefPath::assert_from(
+                    format!("{root}{suffix}").as_bytes(),
+                ))
+                .unwrap()
+        };
+        assert_eq!(read(&rk, "/num_chunks"), 2u16.to_le_bytes());
+        let announced: Vec<Vec<u8>> = rlp::Rlp::new(&read(&rk, "/chunk_hashes"))
+            .as_list()
+            .unwrap();
+        assert_eq!(announced, chunk_hashes);
+
+        let reassembled = super::store_transaction_chunk(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            0,
+            b"first".to_vec(),
+        )
+        .unwrap();
+        assert_eq!(reassembled, None);
+        assert_eq!(read(&rk, "/0"), b"first");
+        let reassembled = super::store_transaction_chunk(
+            rk.base_mut(),
+            &tx_hash,
+            2,
+            1,
+            b"second".to_vec(),
+        )
+        .unwrap();
+        assert_eq!(reassembled, Some(b"firstsecond".to_vec()));
+        // The reassembled transaction leaves nothing behind.
+        assert!(rk
+            .host()
+            .store_has(&RefPath::assert_from(
+                format!("{root}/num_chunks").as_bytes()
+            ))
+            .unwrap()
+            .is_none());
     }
 }

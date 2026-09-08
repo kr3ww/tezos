@@ -4,8 +4,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block_storage::read_current_number;
-use crate::chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use crate::error::Error;
 use crate::error::UpgradeProcessError;
 use crate::storage::StorageVersion;
@@ -57,12 +55,29 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
     }
 }
 
+// Path bytes frozen at the version that used them: a migration keeps
+// addressing what the storage held when it ran, whatever the live constants
+// become.
 mod legacy {
     use super::*;
     use num_traits::FromPrimitive;
 
     pub const TMP_NEXT_BLUEPRINT_PATH: RefPath =
         RefPath::assert_from(b"/__tmp_next_blueprint_path");
+
+    pub const EVM_CURRENT_BLOCK_NUMBER_PATH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/blocks/current/number");
+
+    pub const EVM_INDEXED_BLOCKS_PATH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/indexes/blocks");
+
+    pub const MIRROR_SHADOW_PATH: RefPath = RefPath::assert_from(b"/tmp");
+
+    pub const CHUNKED_TRANSACTIONS_PATH: RefPath =
+        RefPath::assert_from(b"/chunked_transactions");
+
+    pub const BASE_CHUNKED_TRANSACTIONS_PATH: RefPath =
+        RefPath::assert_from(b"/base/chunked_transactions");
 
     const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
 
@@ -109,13 +124,10 @@ where
         StorageVersion::V48 => {
             // Clean remaining leftover block indexes from V41.
             if let Ok(current_number) =
-                read_current_number(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)
+                tezos_storage::read_u256_le(host, &legacy::EVM_CURRENT_BLOCK_NUMBER_PATH)
             {
                 let last_to_keep = current_number.as_u64().saturating_sub(BLOCKS_STORED);
-                let paths_indexed_blocks = concat(
-                    &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                    &RefPath::assert_from(b"/indexes/blocks"),
-                )?;
+                let paths_indexed_blocks = legacy::EVM_INDEXED_BLOCKS_PATH;
                 // We keep the last BLOCKS_STORED block hashes.
                 let mut block_hashes: Vec<(OwnedPath, Vec<u8>)> =
                     Vec::with_capacity(BLOCKS_STORED.try_into().unwrap_or(256));
@@ -554,6 +566,24 @@ where
             // frames protect, so a single transaction no longer leaves its
             // receipts in the `/tmp` shadow. No data to migrate: the version
             // is the signal that tells the node where to read them.
+            Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V67 => {
+            // Starting version 67, the failsafe mirror is gone: nothing writes
+            // or sweeps its `/tmp` shadow any more, so this deletes whatever an
+            // older kernel left there.
+            allow_path_not_found(host.store_delete(&legacy::MIRROR_SHADOW_PATH))?;
+            Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V68 => {
+            // Starting version 68, the chunked transactions live under
+            // `/base`, where the proxy inbox reassembles them through the
+            // keyspace. The ones a previous kernel was half-way through move
+            // with them.
+            allow_path_not_found(host.store_move(
+                &legacy::CHUNKED_TRANSACTIONS_PATH,
+                &legacy::BASE_CHUNKED_TRANSACTIONS_PATH,
+            ))?;
             Ok(MigrationStatus::Done)
         }
     }
@@ -998,5 +1028,55 @@ mod tests {
         let mut host = MockKernelHost::default();
         let status = migrate_to(&mut host, StorageVersion::V58).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
+    }
+
+    /// The V67 migration sweeps the shadow the failsafe mirror left behind,
+    /// and has nothing to do where there is none.
+    #[test]
+    fn v67_migration_sweeps_the_mirror_shadow() {
+        let mut host = MockKernelHost::default();
+        let shadow = RefPath::assert_from(b"/tmp/evm/world_state/probe");
+        host.store_write_all(&shadow, b"stale").unwrap();
+        let live = RefPath::assert_from(b"/evm/world_state/probe");
+        host.store_write_all(&live, b"live").unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V67).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert!(host
+            .store_has(&legacy::MIRROR_SHADOW_PATH)
+            .unwrap()
+            .is_none());
+        // Only the shadow goes: the live state is untouched.
+        assert_eq!(host.store_read_all(&live).unwrap(), b"live");
+
+        let status = migrate_to(&mut host, StorageVersion::V67).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+    }
+
+    /// The V68 migration carries a chunked transaction being reassembled
+    /// over to `/base`, and has nothing to do where there is none.
+    #[test]
+    fn v68_migration_moves_the_chunked_transactions_under_base() {
+        let mut host = MockKernelHost::default();
+        let legacy_count = RefPath::assert_from(b"/chunked_transactions/ab/num_chunks");
+        let moved_count =
+            RefPath::assert_from(b"/base/chunked_transactions/ab/num_chunks");
+        host.store_write_all(&legacy_count, &2u16.to_le_bytes())
+            .unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V68).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert!(host.store_has(&legacy_count).unwrap().is_none());
+        assert_eq!(
+            host.store_read_all(&moved_count).unwrap(),
+            2u16.to_le_bytes()
+        );
+
+        let status = migrate_to(&mut host, StorageVersion::V68).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert_eq!(
+            host.store_read_all(&moved_count).unwrap(),
+            2u16.to_le_bytes()
+        );
     }
 }

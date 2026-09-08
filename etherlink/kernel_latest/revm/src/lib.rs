@@ -34,6 +34,7 @@ use tezos_evm_logging::{
 };
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
@@ -250,7 +251,7 @@ fn etherlink_origin<'a, Host, KS, R>(
         EthInterpreter,
     >,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -275,7 +276,7 @@ fn etherlink_origin<'a, Host, KS, R>(
 fn install_etherlink_origin<'a, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -316,7 +317,7 @@ fn etherlink_gasprice<'a, Host, KS, R>(
         EthInterpreter,
     >,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -334,7 +335,7 @@ fn etherlink_gasprice<'a, Host, KS, R>(
 fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -363,7 +364,7 @@ fn build_evm_inspector_context<'a, Host, KS, R>(
     alias_delegation: Option<Address>,
 ) -> Result<EvmInspection<'a, Host, KS, TracerInspector, R>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -425,7 +426,7 @@ fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJ
     alias_delegation: Option<Address>,
 ) -> Result<EvmContext<'a, Host, KS, R>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut cfg = CfgEnv::new()
@@ -481,7 +482,7 @@ fn execute_transaction<
     call_depth: usize,
 ) -> Result<ExecutionResult, EVMError<EvmDbError>>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
         if transaction_hash.is_some() && cfg!(feature = "tracing") {
@@ -517,7 +518,7 @@ where
 /// alias-init sub-call resolves it. The write commits with the
 /// transaction and reverts with the frame.
 fn install_alias_delegation<
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
@@ -560,7 +561,7 @@ pub fn run_transaction<
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     // Consume the pending alias delegation before any fallible step
     // so an early return cannot leave it dangling for the next
@@ -831,10 +832,15 @@ mod test {
 
     mod utilities {
         use alloy_sol_types::sol;
+        use evm_inspectors::storage::trace_tx_key;
         use primitive_types::U256 as PU256;
-        use revm::primitives::{hardfork::SpecId, Address, U256};
-        use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+        use revm::primitives::{hardfork::SpecId, hex, Address, B256, U256};
+        use tezos_evm_runtime::runtime_keyspaces::{
+            MockRuntimeKeyspaces, RuntimeKeyspaces,
+        };
         use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+        use tezos_indexable_storage::KeyspaceIndexableStorage;
+        use tezos_smart_rollup_host::path::RefPath;
         use tezos_smart_rollup_host::storage::StorageV1;
         use tezos_smart_rollup_keyspace::{Key, KeyError, KeySpace};
         use tezosx_ethereum_runtime::EthereumRuntime;
@@ -845,6 +851,34 @@ mod test {
         use tezosx_journal::TezosXJournal;
 
         use crate::storage::world_state_handler::{AccountInfo, StorageAccount};
+
+        /// The call traces the tracer flushed for `tx_hash` (`None` for a
+        /// block traced as a whole), RLP-encoded, read back from the `/base`
+        /// keyspace. Also checks the list sits at the durable path the node
+        /// reads it from.
+        pub(crate) fn read_call_traces(
+            rk: &MockRuntimeKeyspaces,
+            tx_hash: Option<B256>,
+        ) -> Vec<Vec<u8>> {
+            let key = trace_tx_key(&tx_hash, &Key::from_static(b"/call_trace")).unwrap();
+            let storage = KeyspaceIndexableStorage::new(key);
+            let length = storage.length(rk.base()).unwrap();
+            if length > 0 {
+                let tx = tx_hash
+                    .map(|hash| format!("/{}", hex::encode(hash)))
+                    .unwrap_or_default();
+                let length_path = format!("/base/trace{tx}/call_trace/length");
+                assert_eq!(
+                    rk.host()
+                        .store_read_all(&RefPath::assert_from(length_path.as_bytes()))
+                        .unwrap(),
+                    length.to_le_bytes()
+                );
+            }
+            (0..length)
+                .map(|index| storage.get_value(rk.base(), index).unwrap())
+                .collect()
+        }
 
         /// Gas consumed by the mock Tezos runtime for every CRAC call.
         pub(crate) const MOCK_TEZOS_GAS_CONSUMED: tezosx_interfaces::Gas =
@@ -917,7 +951,7 @@ mod test {
                 gas_remaining: tezosx_interfaces::Gas,
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
-                Host: KeyspaceHost<KS>,
+                Host: StorageV1 + KeyspaceHost<KS>,
                 KS: SafeKeyspace,
             {
                 match target_runtime {
@@ -996,7 +1030,7 @@ mod test {
                 request: http::Request<Vec<u8>>,
             ) -> http::Response<Vec<u8>>
             where
-                Host: KeyspaceHost<KS>,
+                Host: StorageV1 + KeyspaceHost<KS>,
                 KS: SafeKeyspace,
             {
                 match request.uri().host() {
@@ -1739,11 +1773,9 @@ mod test {
     fn test_credit_checkpoint_keeps_call_tracer_depths() {
         use evm_inspectors::{
             call_tracer::{CallTracer, CallTracerConfig},
-            storage::trace_tx_path,
             Tracer,
         };
-        use tezos_indexable_storage::IndexableStorage;
-        use tezos_smart_rollup_host::path::RefPath;
+        use utilities::read_call_traces;
 
         // Same shape as `test_revm_call_depth_caps_inner_revm_chain`: the
         // contract CALLs into 0x3333... and returns the CALL result.
@@ -1838,18 +1870,12 @@ mod test {
                 .evm
                 .take_tracer()
                 .expect("tracer should still be attached")
-                .finalize(rk.host_mut(), &outcome.result)
+                .finalize(rk.base_mut(), &outcome.result)
                 .expect("tracer finalization should succeed");
 
             // With no tx hash on the tracer the traces land under the base
             // trace path.
-            let path =
-                trace_tx_path(&None, &RefPath::assert_from(b"/call_trace")).unwrap();
-            let store = IndexableStorage::new_owned_path(path);
-            let len = store.length(rk.host()).unwrap();
-            (0..len)
-                .map(|i| store.get_value(rk.host(), i).unwrap())
-                .collect()
+            read_call_traces(&rk, None)
         };
 
         let without_credit = run_with_credit(None);
@@ -4471,7 +4497,6 @@ mod test {
         use alloy_sol_types::{sol, SolCall};
         use evm_inspectors::{
             call_tracer::{CallTracer, CallTracerConfig},
-            storage::trace_tx_path,
             Tracer,
         };
         use revm::{
@@ -4483,19 +4508,19 @@ mod test {
         };
         use rlp::Rlp;
         use tezos_ethereum::block::BlockConstants;
-        use tezos_evm_runtime::runtime::MockKernelHost;
         use tezos_evm_runtime::runtime_keyspaces::{
             MockRuntimeKeyspaces, RuntimeKeyspaces,
         };
-        use tezos_indexable_storage::IndexableStorage;
-        use tezos_smart_rollup_host::path::RefPath;
         use tezosx_interfaces::RuntimeId;
         use tezosx_journal::TezosXJournal;
 
         use crate::{
             run_transaction,
             test::{
-                utilities::{fund, Registry, DEFAULT_SPEC_ID, STATIC_CALLER_BYTECODE},
+                utilities::{
+                    fund, read_call_traces, Registry, DEFAULT_SPEC_ID,
+                    STATIC_CALLER_BYTECODE,
+                },
                 GAS_LIMIT,
             },
             ExecutionOutcome, GasData, TransactionOrigin,
@@ -4544,7 +4569,7 @@ mod test {
 
             if let Some(mut tracer) = journal.evm.take_tracer() {
                 tracer
-                    .finalize(rk.host_mut(), &outcome.result)
+                    .finalize(rk.base_mut(), &outcome.result)
                     .expect("tracer finalization should succeed");
             }
             outcome
@@ -4586,21 +4611,6 @@ mod test {
                 DEFAULT_SPEC_ID,
                 Some(tx_hash),
             ))
-        }
-
-        // The `CallTracer` flushes its buffered traces, RLP-encoded, into
-        // an `IndexableStorage` keyed on the transaction hash. There is no
-        // Rust decoder for `CallTrace` (the node side decodes the RLP), so
-        // we read the raw encodings back and inspect them positionally.
-        fn read_traces(host: &MockKernelHost, tx_hash: B256) -> Vec<Vec<u8>> {
-            let path =
-                trace_tx_path(&Some(tx_hash), &RefPath::assert_from(b"/call_trace"))
-                    .unwrap();
-            let storage = IndexableStorage::new_owned_path(path);
-            let length = storage.length(host).unwrap();
-            (0..length)
-                .map(|index| storage.get_value(host, index).unwrap())
-                .collect()
         }
 
         // Positional accessors over `CallTrace::rlp_append` (a list of 11
@@ -4651,7 +4661,9 @@ mod test {
                 "static call to the identity precompile should succeed"
             );
 
-            let traces = read_traces(rk.host(), tx_hash);
+            // There is no Rust decoder for `CallTrace` (the node side decodes
+            // the RLP), so the raw encodings are inspected positionally.
+            let traces = read_call_traces(&rk, Some(tx_hash));
             assert_eq!(
                 traces.len(),
                 2,
@@ -4692,7 +4704,9 @@ mod test {
                 "call to the identity precompile should succeed"
             );
 
-            let traces = read_traces(rk.host(), tx_hash);
+            // There is no Rust decoder for `CallTrace` (the node side decodes
+            // the RLP), so the raw encodings are inspected positionally.
+            let traces = read_call_traces(&rk, Some(tx_hash));
             assert_eq!(traces.len(), 1, "expected a single top-level frame");
 
             let frame = Rlp::new(&traces[0]);
@@ -4723,10 +4737,7 @@ mod test {
     /// the stable `Inspector` API, this test compiles on both revisions
     /// and fails on the pre-fix one.
     mod call_tracer_frame_intrinsic_gas {
-        use evm_inspectors::{
-            call_tracer::{CallTracer, CallTracerConfig},
-            storage::trace_tx_path,
-        };
+        use evm_inspectors::call_tracer::{CallTracer, CallTracerConfig};
         use revm::{
             context::{
                 result::{ExecutionResult, Output, ResultGas, SuccessReason},
@@ -4745,10 +4756,10 @@ mod test {
         use rlp::Rlp;
         use tezos_ethereum::block::BlockConstants;
         use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-        use tezos_indexable_storage::IndexableStorage;
-        use tezos_smart_rollup_host::path::RefPath;
         use tezosx_interfaces::RuntimeId;
         use tezosx_journal::TezosXJournal;
+
+        use super::utilities::read_call_traces;
 
         use crate::{
             block_env,
@@ -4922,18 +4933,11 @@ mod test {
                 output: Output::Call(Bytes::new()),
             };
             tracer
-                .finalize(rk.host_mut(), &result)
+                .finalize(rk.base_mut(), &result)
                 .expect("tracer finalization should succeed");
 
             // Read the flushed traces back and locate the top frame.
-            let path =
-                trace_tx_path(&Some(tx_hash), &RefPath::assert_from(b"/call_trace"))
-                    .unwrap();
-            let storage = IndexableStorage::new_owned_path(path);
-            let length = storage.length(rk.host()).unwrap();
-            let traces: Vec<Vec<u8>> = (0..length)
-                .map(|index| storage.get_value(rk.host(), index).unwrap())
-                .collect();
+            let traces = read_call_traces(&rk, Some(tx_hash));
             assert_eq!(traces.len(), 2, "expected the outer and inner frames");
 
             let outer_frame = traces
@@ -5050,17 +5054,10 @@ mod test {
                 output: Output::Call(Bytes::new()),
             };
             tracer
-                .finalize(rk.host_mut(), &result)
+                .finalize(rk.base_mut(), &result)
                 .expect("tracer finalization should succeed");
 
-            let path =
-                trace_tx_path(&Some(tx_hash), &RefPath::assert_from(b"/call_trace"))
-                    .unwrap();
-            let storage = IndexableStorage::new_owned_path(path);
-            let length = storage.length(rk.host()).unwrap();
-            let traces: Vec<Vec<u8>> = (0..length)
-                .map(|index| storage.get_value(rk.host(), index).unwrap())
-                .collect();
+            let traces = read_call_traces(&rk, Some(tx_hash));
             assert_eq!(traces.len(), 2, "expected the outer and nested frames");
 
             let nested_frame = traces

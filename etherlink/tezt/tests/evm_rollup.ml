@@ -3090,19 +3090,6 @@ let test_kernel_upgrade_failing_migration =
    = found_root_hash)
       string)
     ~error_msg:"The fallback root hash should be %L, got %R" ;
-  (* We make sure that we can't read under the tmp file, after migration failed,
-     everything is reverted. *)
-  let* tmp_dummy =
-    Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.get_global_block_durable_state_value
-         ~pvm_kind:"wasm_2_0_0"
-         ~operation:Sc_rollup_rpc.Value
-         ~key:"/tmp/__dummy"
-         ()
-  in
-  (match tmp_dummy with
-  | Some _ -> failwith "Nothing should be readable under the temporary dir."
-  | None -> ()) ;
   (* We ensure that the fallback mechanism went well by checking if the
      kernel still produces blocks since it has booted back to the previous,
      original kernel. *)

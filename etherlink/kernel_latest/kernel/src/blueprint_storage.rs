@@ -31,7 +31,6 @@ use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::{KeySpaceExtNum, KeySpaceExtRlp};
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::TezBlock;
@@ -541,7 +540,6 @@ pub fn fetch_hashes_from_delayed_inbox<Host, KS>(
     block_number: U256,
 ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     let mut delayed_txs = vec![];
@@ -611,7 +609,6 @@ pub fn fetch_delayed_txs<Host, KS>(
     block_number: U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     let (mut delayed_txs, total_size) =
@@ -668,7 +665,6 @@ fn parse_and_validate_blueprint<Host, KS>(
     block_number: U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     // Decode
@@ -789,7 +785,6 @@ fn read_all_chunks_and_validate<Host, KS>(
     block_number: U256,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     let mut chunks = vec![];
@@ -866,7 +861,6 @@ pub fn read_blueprint<Host, KS>(
     previous_chain_header: &EVMBlockHeader,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     let exists = blueprint_exists(rk.base(), number)?;
@@ -910,7 +904,6 @@ pub fn read_next_blueprint<Host, KS>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     let (number, previous_timestamp, block_header) =
@@ -966,6 +959,7 @@ pub fn clear_all_blueprints(base: &mut impl KeySpace) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use tezos_smart_rollup_host::storage::StorageV1;
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;

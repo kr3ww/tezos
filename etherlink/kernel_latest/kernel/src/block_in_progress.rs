@@ -13,10 +13,7 @@ use crate::block_storage;
 use crate::blueprint_storage::{
     read_current_tez_block_header, store_current_tez_block_header, TezBlockHeader,
 };
-use crate::chains::{
-    TezosXBlockConstants, TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-    TEZ_SAFE_STORAGE_ROOT_PATH,
-};
+use crate::chains::{TezosXBlockConstants, TezosXTransaction};
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
@@ -41,7 +38,6 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
@@ -404,7 +400,7 @@ impl BlockInProgress {
         michelson_to_evm_gas_multiplier: u64,
     ) -> Result<(), anyhow::Error>
     where
-        Host: WithGas + StorageV1,
+        Host: WithGas,
     {
         match execution_info {
             RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
@@ -502,7 +498,6 @@ impl BlockInProgress {
         enable_tezos_runtime: bool,
     ) -> Result<L2Block, anyhow::Error>
     where
-        Host: StorageV1,
         KS: KeySpace,
     {
         let michelson_commitment = crate::state_hash::michelson_ops_commitment(
@@ -518,14 +513,12 @@ impl BlockInProgress {
             crate::state_hash::evm_state_hash(rk.eth_accounts(), &blueprint_hash);
         let receipts_root = self.receipts_root();
         block_storage::store_current_transactions_receipts(
-            rk.host_mut(),
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+            rk.evm_world_state_mut(),
             &self.cumulative_receipts,
         )?;
         let transactions_root = self.transactions_root();
         block_storage::store_current_transactions_objects(
-            rk.host_mut(),
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+            rk.evm_world_state_mut(),
             &self.cumulative_tx_objects,
         )?;
         let base_fee_per_gas = base_fee_per_gas(
@@ -570,8 +563,7 @@ impl BlockInProgress {
             let tez_block = L2Block::Tezlink(tez_block);
             // Maintain the live_blocks set for the Michelson runtime (branch validation).
             block_storage::store_current(
-                rk.host_mut(),
-                &TEZ_SAFE_STORAGE_ROOT_PATH,
+                rk.tez_world_state_mut(),
                 &tez_block,
                 true, // maintain_live_blocks
             )
@@ -595,8 +587,7 @@ impl BlockInProgress {
         );
         let new_block = L2Block::Etherlink(Box::new(new_block));
         block_storage::store_current(
-            rk.host_mut(),
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+            rk.evm_world_state_mut(),
             &new_block,
             false, // maintain_live_blocks
         )

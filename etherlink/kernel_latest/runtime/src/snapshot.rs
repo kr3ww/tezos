@@ -27,7 +27,6 @@ use thiserror::Error;
 use trait_set::trait_set;
 
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
     Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, KeySpaceWriteError, Name,
     NameError,
@@ -277,13 +276,12 @@ pub trait SafeKeyspace: KeySpace {
 }
 
 trait_set! {
-    /// A host that reaches durable storage and mints the keyspaces a
-    /// [`SafeKeyspace`] transaction runs over.
+    /// A host that mints the keyspaces a [`SafeKeyspace`] transaction runs
+    /// over.
     ///
-    /// Blanket-implemented: a host meeting both halves already is one, so there
-    /// is nothing to write, and both supertraits stay in reach through it.
-    pub trait KeyspaceHost<KS: SafeKeyspace> =
-        StorageV1 + KeySpaceLoader<KeySpace = KS::Live>;
+    /// Blanket-implemented: a loader of the right keyspace already is one, so
+    /// there is nothing to write.
+    pub trait KeyspaceHost<KS: SafeKeyspace> = KeySpaceLoader<KeySpace = KS::Live>;
 }
 
 /// An unmarked run's backups are never read again: `start` only takes them back
@@ -458,7 +456,7 @@ mod tests {
     use crate::runtime::MockKernelHost;
     use tezos_smart_rollup_keyspace::MAX_KEYSPACE_NAME_SIZE;
 
-    /// A safe root, addressed by keyspace name.
+    /// A keyspace root, addressed by keyspace name.
     const ROOT_A: &str = "/evm/world_state";
     const ROOT_B: &str = "/tez/tez_accounts";
 
@@ -716,7 +714,8 @@ mod tests {
         let snapshot =
             SnapshottedKeySpace::start(&mut host, live, PreviousRun::Aborted).unwrap();
 
-        // The interrupted block is gone, as deleting `/tmp` did before.
+        // A run the PVM cut short keeps nothing it half-wrote: the bedrock is
+        // what `start` restores.
         assert_eq!(snapshot.get(&key(b"/balance")), Some(b"promoted".to_vec()));
         assert_eq!(snapshot.get(&key(b"/leftover")), None);
         assert_eq!(snapshot.depth(), 0);
@@ -1083,6 +1082,29 @@ mod tests {
 
         // `hash` is not asserted: the mock hashes a call counter, not the data.
         snapshot.commit_inner().unwrap();
+    }
+
+    /// A raw write under the root, one the flat keyspace API cannot express
+    /// (a whole-subtree copy), is covered like any other: the frame backs up
+    /// the whole prefix.
+    #[test]
+    fn a_raw_subtree_copy_under_the_root_reverts_with_the_frame() {
+        use tezos_smart_rollup_host::path::OwnedPath;
+        use tezos_smart_rollup_host::storage::StorageV1;
+
+        let path =
+            |suffix: &str| OwnedPath::try_from(format!("{ROOT_A}{suffix}")).unwrap();
+        let mut host = MockKernelHost::default();
+        host.store_write_all(&path("/map/1/value"), b"v").unwrap();
+        let live = host.load_or_create(root_a()).unwrap();
+
+        let mut snapshot = open_over(&mut host, live);
+        host.store_copy(&path("/map/1"), &path("/map/2")).unwrap();
+        assert_eq!(host.store_read_all(&path("/map/2/value")).unwrap(), b"v");
+
+        snapshot.revert_inner().unwrap();
+        assert!(host.store_read_all(&path("/map/2/value")).is_err());
+        assert_eq!(host.store_read_all(&path("/map/1/value")).unwrap(), b"v");
     }
 
     #[test]

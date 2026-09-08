@@ -28,7 +28,7 @@ use tezos_ethereum::{
     Log as RlpLog,
 };
 use tezos_evm_logging::{log, Level::Debug};
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 
 const CALL_TRACER_CONFIG_SIZE: usize = 3;
 
@@ -254,18 +254,15 @@ impl CallTracer {
         }
     }
 
-    /// Flush the buffered traces to storage in one batch.
-    pub fn finalize<Host>(
+    /// Flush the buffered traces to `store` in one batch.
+    pub fn finalize(
         &mut self,
-        host: &mut Host,
+        store: &mut impl KeySpace,
         _result: &ExecutionResult,
-    ) -> Result<(), InspectorError>
-    where
-        Host: StorageV1,
-    {
+    ) -> Result<(), InspectorError> {
         if !self.pending_traces.is_empty() {
             let traces = std::mem::take(&mut self.pending_traces);
-            flush_call_traces(host, &traces, &self.transaction_hash)
+            flush_call_traces(store, &traces, &self.transaction_hash)
                 .inspect_err(|err| {
                     log!(Debug, "Flushing call traces failed with: {err:?}");
                 })

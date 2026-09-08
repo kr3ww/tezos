@@ -90,7 +90,7 @@ fn switch_to_public_rollup<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: WasmHost + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     if rk.base().contains(&PRIVATE_FLAG_KEY) {
@@ -135,7 +135,7 @@ pub fn stage_one<Host, KS>(
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug, "Entering stage one.");
@@ -200,10 +200,10 @@ fn retrieve_minimum_base_fee_per_gas(evm_world_state: &mut impl KeySpace) -> U25
 
 #[cfg(test)]
 fn retrieve_base_fee_per_gas(
-    host: &mut impl StorageV1,
+    evm_world_state: &impl KeySpace,
     minimum_base_fee_per_gas: U256,
 ) -> U256 {
-    match block_storage::read_current_etherlink_block(host) {
+    match block_storage::read_current_etherlink_block(evm_world_state) {
         Ok(current_block) => {
             let current_base_fee_per_gas = current_block.base_fee_per_gas;
             if current_base_fee_per_gas < minimum_base_fee_per_gas {
@@ -232,13 +232,12 @@ fn retrieve_block_fees<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<tezos_ethereum::block::BlockFees, Error>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     let minimum_base_fee_per_gas =
         retrieve_minimum_base_fee_per_gas(rk.evm_world_state_mut());
     let base_fee_per_gas =
-        retrieve_base_fee_per_gas(rk.host_mut(), minimum_base_fee_per_gas);
+        retrieve_base_fee_per_gas(rk.evm_world_state(), minimum_base_fee_per_gas);
     let da_fee = retrieve_da_fee(rk.evm_world_state_mut())?;
     let block_fees = tezos_ethereum::block::BlockFees::new(
         minimum_base_fee_per_gas,
@@ -251,7 +250,7 @@ where
 
 pub fn run<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> Result<(), anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // Reboot by default, to ensure the health check implemented before the stage 2 is executed in
@@ -293,7 +292,7 @@ pub fn single_run<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<SingleRunStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // We always start by doing the migration if needed.
@@ -777,7 +776,7 @@ mod tests {
         let tx_hash = deposit.hash(&[0u8; 20]);
 
         // read transaction receipt
-        read_transaction_receipt_status(rk.host_mut(), &tx_hash.0).ok()
+        read_transaction_receipt_status(rk.evm_world_state(), &tx_hash.0).ok()
     }
 
     #[test]

@@ -3,67 +3,52 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::migration::allow_path_not_found;
+//! The block storage of a runtime, under its world-state keyspace.
+//!
+//! Both runtimes keep their current block under `/blocks/current` and the
+//! hashes of their last [`BLOCKS_STORED`] blocks under `/blocks/indexes`. The
+//! current block's receipts and transaction objects sit beside it under
+//! `/blocks/current`, each as one RLP list; only the EVM runtime writes them.
+//! The Michelson runtime alone keeps its recent hashes as a set under
+//! `/live_blocks`, for branch validation. The keyspace an accessor receives
+//! names the runtime: `/evm/world_state` or `/tez/world_state`.
+
 use primitive_types::{H256, U256};
 use revm_etherlink::storage::block::BLOCKS_STORED;
 use tezos_ethereum::{
     block::EthBlock,
+    keyspace::KeySpaceExtU256,
     transaction::{TransactionObject, TransactionReceipt},
 };
 use tezos_evm_logging::{log, Level::Info};
-use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
-use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_storage::{read_u256_le, write_h256_be, write_u256_le};
+use tezos_smart_rollup_keyspace::KeySpace;
 
-use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, l2block::L2Block};
+use crate::l2block::L2Block;
 use rlp::Encodable;
 
-mod path {
-    use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
+mod key {
+    use primitive_types::H256;
+    use tezos_smart_rollup_keyspace::{Key, KeyError};
 
-    const CURRENT_BLOCK_PATH: RefPath = RefPath::assert_from(b"/blocks/current/block");
-    const CURRENT_BLOCK_TRANSACTIONS_OBJECTS: RefPath =
-        RefPath::assert_from(b"/blocks/current/transactions_objects");
-    const CURRENT_BLOCK_TRANSACTIONS_RECEIPTS: RefPath =
-        RefPath::assert_from(b"/blocks/current/transactions_receipts");
-    const CURRENT_BLOCK_NUMBER_PATH: RefPath =
-        RefPath::assert_from(b"/blocks/current/number");
-    const CURRENT_BLOCK_HASH_PATH: RefPath =
-        RefPath::assert_from(b"/blocks/current/hash");
-    const INDEXES_PATH: RefPath = RefPath::assert_from(b"/blocks/indexes");
+    pub const CURRENT_BLOCK: Key = Key::from_static(b"/blocks/current/block");
+    pub const CURRENT_BLOCK_TRANSACTIONS_OBJECTS: Key =
+        Key::from_static(b"/blocks/current/transactions_objects");
+    pub const CURRENT_BLOCK_TRANSACTIONS_RECEIPTS: Key =
+        Key::from_static(b"/blocks/current/transactions_receipts");
+    pub const CURRENT_BLOCK_NUMBER: Key = Key::from_static(b"/blocks/current/number");
+    pub const CURRENT_BLOCK_HASH: Key = Key::from_static(b"/blocks/current/hash");
+    const INDEXES: Key = Key::from_static(b"/blocks/indexes");
     // Recent block hashes (last `BLOCKS_STORED`), indexed by hash; Michelson runtime only.
-    const LIVE_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/live_blocks");
+    const LIVE_BLOCKS: Key = Key::from_static(b"/live_blocks");
 
-    pub fn current_number(root: &impl Path) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_NUMBER_PATH)
+    /// Key of the hash of block `number`.
+    pub fn block_index(number: u64) -> Result<Key, KeyError> {
+        INDEXES.concat(format!("/{number}"))
     }
 
-    pub fn current_hash(root: &impl Path) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_HASH_PATH)
-    }
-
-    pub fn current_block(root: &impl Path) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_PATH)
-    }
-
-    pub fn current_block_transactions_objects(
-        root: &impl Path,
-    ) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_TRANSACTIONS_OBJECTS)
-    }
-
-    pub fn current_block_transactions_receipts(
-        root: &impl Path,
-    ) -> Result<OwnedPath, PathError> {
-        concat(root, &CURRENT_BLOCK_TRANSACTIONS_RECEIPTS)
-    }
-
-    pub fn block_indexes(root: &impl Path) -> Result<OwnedPath, PathError> {
-        concat(root, &INDEXES_PATH)
-    }
-
-    pub fn live_blocks(root: &impl Path) -> Result<OwnedPath, PathError> {
-        concat(root, &LIVE_BLOCKS_PATH)
+    /// Key of `hash` in the live-block set.
+    pub fn live_block(hash: &H256) -> Result<Key, KeyError> {
+        LIVE_BLOCKS.concat(format!("/{}", hex::encode(hash.as_bytes())))
     }
 }
 
@@ -74,19 +59,24 @@ fn runtime_of_block(block: &L2Block) -> &'static str {
     }
 }
 
-pub fn store_current<Host>(
-    host: &mut Host,
-    root: &impl Path,
+/// Stores `block` as the current block and indexes its hash by its number.
+///
+/// `world_state` must be the world state of `block`'s own runtime: nothing in
+/// the types ties the two together. `maintain_live_blocks` is set for the
+/// Michelson runtime alone, which validates operation branches against the
+/// set [`is_recent_block_hash`] reads; left unset, the set is neither grown
+/// nor evicted from.
+///
+/// Errors when a key cannot be built or a write to `world_state` fails.
+pub fn store_current(
+    world_state: &mut impl KeySpace,
     block: &L2Block,
     maintain_live_blocks: bool,
-) -> Result<(), crate::Error>
-where
-    Host: StorageV1,
-{
-    store_current_number(host, root, block.number())?;
-    write_h256_be(host, &path::current_hash(root)?, block.hash())?;
-    update_block_indexes(host, root, block, maintain_live_blocks)?;
-    host.store_write_all(&path::current_block(root)?, &block.to_bytes())?;
+) -> Result<(), crate::Error> {
+    store_current_number(world_state, block.number())?;
+    world_state.set(&key::CURRENT_BLOCK_HASH, block.hash().as_bytes())?;
+    update_block_indexes(world_state, block, maintain_live_blocks)?;
+    world_state.set(&key::CURRENT_BLOCK, block.to_bytes())?;
     log!(
         Info,
         "Storing {} block {} at {} containing {} transaction(s) for {} gas used.",
@@ -99,81 +89,62 @@ where
     Ok(())
 }
 
+/// Indexes the hash of `block` by its number and drops the index of the
+/// block leaving the [`BLOCKS_STORED`] window. With `maintain_live_blocks`,
+/// the live-block set follows: the new hash enters it, the evicted one
+/// leaves it. Errors when a key cannot be built or a write fails.
 pub(crate) fn update_block_indexes(
-    host: &mut impl StorageV1,
-    root: &impl Path,
+    world_state: &mut impl KeySpace,
     block: &L2Block,
     maintain_live_blocks: bool,
 ) -> Result<(), crate::Error> {
-    let indexes_path = path::block_indexes(root)?;
     let block_number = block.number().as_u64();
-    let full_path = concat(
-        &indexes_path,
-        &RefPath::assert_from(format!("/{block_number}").as_bytes()),
-    )?;
     if let Some(old_block_number) = block_number.checked_sub(BLOCKS_STORED) {
-        let old_path = concat(
-            &indexes_path,
-            &RefPath::assert_from(format!("/{old_block_number}").as_bytes()),
-        )?;
+        let old_index = key::block_index(old_block_number)?;
         if maintain_live_blocks {
-            // Evict the live_blocks entry for the block leaving the window; its
-            // hash is read from the number index deleted just below.
-            if let Ok(old_hash) = host.store_read(&old_path, 0, 32) {
-                if old_hash.len() == 32 {
-                    let old_live =
-                        live_block_entry_path(root, &H256::from_slice(&old_hash))?;
-                    allow_path_not_found(host.store_delete(&old_live))?;
-                }
+            // Evict the live-block entry of the block leaving the window; its
+            // hash is the value of the number index deleted just below.
+            if let Some(old_hash) = world_state.get_prefix_exact::<32>(&old_index) {
+                world_state.delete(&key::live_block(&H256(old_hash))?);
             }
         }
-        allow_path_not_found(host.store_delete(&old_path))?;
+        world_state.delete(&old_index);
     }
-    host.store_write_all(&full_path, block.hash().as_bytes())?;
+    world_state.set(&key::block_index(block_number)?, block.hash().as_bytes())?;
     if maintain_live_blocks {
-        // Membership is tested with `store_has`, so an empty marker suffices;
+        // Membership is tested with `contains`, so an empty marker suffices;
         // the value is never read.
-        let live_path = live_block_entry_path(root, &block.hash())?;
-        host.store_write_all(&live_path, b"")?;
+        world_state.set(&key::live_block(&block.hash())?, b"")?;
     }
     Ok(())
 }
 
-/// Build the live_blocks entry path `{root}/live_blocks/{hex(hash)}`.
-fn live_block_entry_path(
-    root: &impl Path,
-    hash: &H256,
-) -> Result<OwnedPath, crate::Error> {
-    let base = path::live_blocks(root)?;
-    let entry = concat(
-        &base,
-        &RefPath::assert_from(format!("/{}", hex::encode(hash.as_bytes())).as_bytes()),
-    )?;
-    Ok(entry)
-}
-
-/// Returns `true` when `hash` is one of the last [`BLOCKS_STORED`] blocks in the live_blocks set under `root`.
+/// Returns `true` when `hash` is in `world_state`'s live-block set: one of
+/// its last [`BLOCKS_STORED`] blocks, stored with `maintain_live_blocks` set.
+/// Always `false` on a world state stored without it. Errors only when the
+/// key cannot be built.
 pub fn is_recent_block_hash(
-    host: &impl StorageV1,
-    root: &impl Path,
+    world_state: &impl KeySpace,
     hash: &H256,
 ) -> Result<bool, crate::Error> {
-    let path = live_block_entry_path(root, hash)?;
-    Ok(host.store_has(&path)?.is_some())
+    Ok(world_state.contains(&key::live_block(hash)?))
 }
 
+/// Stores `number` as the number of the current block, little-endian, where
+/// [`read_current_number`] reads it. Errors when the write fails.
 pub(crate) fn store_current_number(
-    host: &mut impl StorageV1,
-    root: &impl Path,
+    world_state: &mut impl KeySpace,
     number: U256,
 ) -> Result<(), crate::Error> {
-    write_u256_le(host, &path::current_number(root)?, number)?;
+    world_state.store_u256_le(&key::CURRENT_BLOCK_NUMBER, number)?;
     Ok(())
 }
 
+/// Replaces the transaction objects of the current block with
+/// `transactions_objects`, as one RLP list; only the EVM runtime keeps them.
+/// Errors when the write fails.
 pub fn store_current_transactions_objects(
-    host: &mut impl StorageV1,
-    root: &impl Path,
+    world_state: &mut impl KeySpace,
     transactions_objects: &[TransactionObject],
 ) -> Result<(), crate::Error> {
     let stream = rlp::RlpStream::new_list(transactions_objects.len());
@@ -185,13 +156,14 @@ pub fn store_current_transactions_objects(
         })
         .out()
         .to_vec();
-    host.store_write_all(&path::current_block_transactions_objects(root)?, &bytes)?;
+    world_state.set(&key::CURRENT_BLOCK_TRANSACTIONS_OBJECTS, bytes)?;
     Ok(())
 }
 
+/// Replaces the receipts of the current block with `receipts`, as one RLP
+/// list; only the EVM runtime keeps them. Errors when the write fails.
 pub fn store_current_transactions_receipts(
-    host: &mut impl StorageV1,
-    root: &impl Path,
+    world_state: &mut impl KeySpace,
     receipts: &[TransactionReceipt],
 ) -> Result<(), crate::Error> {
     let stream = rlp::RlpStream::new_list(receipts.len());
@@ -203,118 +175,112 @@ pub fn store_current_transactions_receipts(
         })
         .out()
         .to_vec();
-    host.store_write_all(&path::current_block_transactions_receipts(root)?, &bytes)?;
+    world_state.set(&key::CURRENT_BLOCK_TRANSACTIONS_RECEIPTS, bytes)?;
     Ok(())
 }
 
+/// Returns the current EVM block. Errors when no block was stored yet, or
+/// when the stored bytes do not decode as one.
 pub fn read_current_etherlink_block(
-    host: &mut impl StorageV1,
+    evm_world_state: &impl KeySpace,
 ) -> anyhow::Result<EthBlock> {
-    let block_path = path::current_block(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-    let bytes = &host.store_read_all(&block_path)?;
-    let block_from_bytes = EthBlock::from_bytes(bytes)?;
+    let bytes = evm_world_state.get(&key::CURRENT_BLOCK).ok_or_else(|| {
+        anyhow::anyhow!("no current block under {}", evm_world_state.name())
+    })?;
+    let block_from_bytes = EthBlock::from_bytes(&bytes)?;
     Ok(block_from_bytes)
 }
 
-pub fn read_current_number(
-    host: &impl StorageV1,
-    root: &impl Path,
-) -> Result<U256, crate::Error> {
-    Ok(read_u256_le(host, &path::current_number(root)?)?)
+/// Returns the number of the current block. `None` when the key holds
+/// nothing, or fewer than 32 bytes.
+pub fn read_current_number(world_state: &impl KeySpace) -> Option<U256> {
+    world_state.get_u256_le(&key::CURRENT_BLOCK_NUMBER)
 }
 
-pub fn read_current_hash(
-    host: &impl StorageV1,
-    root: &impl Path,
-) -> Result<H256, crate::Error> {
-    let hash_path = path::current_hash(root)?;
-    let bytes = &host.store_read_all(&hash_path)?;
-    if bytes.len() != 32 {
-        return Err(crate::Error::InvalidConversion);
-    }
-    Ok(H256::from_slice(bytes))
+/// Returns the hash of the current block. `None` when the key holds nothing
+/// or fewer than 32 bytes; a longer value is read as its first 32 bytes.
+pub fn read_current_hash(world_state: &impl KeySpace) -> Option<H256> {
+    world_state
+        .get_prefix_exact::<32>(&key::CURRENT_BLOCK_HASH)
+        .map(H256)
 }
 
 #[cfg(test)]
-pub fn read_tez_current_block(host: &mut impl StorageV1) -> anyhow::Result<Vec<u8>> {
-    use crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH;
-    let block_path = path::current_block(&TEZ_SAFE_STORAGE_ROOT_PATH)?;
-    let bytes = host.store_read_all(&block_path)?;
-    Ok(bytes)
+pub fn read_tez_current_block(
+    tez_world_state: &impl KeySpace,
+) -> anyhow::Result<Vec<u8>> {
+    tez_world_state.get(&key::CURRENT_BLOCK).ok_or_else(|| {
+        anyhow::anyhow!("no current block under {}", tez_world_state.name())
+    })
 }
 
 #[cfg(test)]
 pub mod internal_for_tests {
     use tezos_ethereum::transaction::{TransactionHash, TransactionStatus};
 
-    use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, error::Error};
+    use crate::error::Error;
 
     use super::*;
 
     pub fn store_current_number(
-        host: &mut impl StorageV1,
-        root: &impl Path,
+        world_state: &mut impl KeySpace,
         number: U256,
     ) -> Result<(), crate::Error> {
-        super::store_current_number(host, root, number)
+        super::store_current_number(world_state, number)
     }
 
     /// Register `hash` as a recent block so [`super::is_recent_block_hash`] accepts it (test helper).
     pub fn register_live_block(
-        host: &mut impl StorageV1,
-        root: &impl Path,
+        world_state: &mut impl KeySpace,
         hash: &H256,
     ) -> Result<(), crate::Error> {
-        let live_path = super::live_block_entry_path(root, hash)?;
-        host.store_write_all(&live_path, b"")?;
+        world_state.set(&key::live_block(hash)?, b"")?;
         Ok(())
     }
 
     pub fn read_transaction_receipt(
-        host: &mut impl StorageV1,
+        evm_world_state: &impl KeySpace,
         tx_hash: &TransactionHash,
     ) -> Result<TransactionReceipt, Error> {
-        let receipts_path =
-            path::current_block_transactions_receipts(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-        let bytes = &host.store_read_all(&receipts_path)?;
-        let rlp = rlp::Rlp::new(bytes);
+        let not_found =
+            || Error::RlpDecoderError(rlp::DecoderError::Custom("Receipt not found."));
+        let bytes = evm_world_state
+            .get(&key::CURRENT_BLOCK_TRANSACTIONS_RECEIPTS)
+            .ok_or_else(not_found)?;
+        let rlp = rlp::Rlp::new(&bytes);
         for i in 0..rlp.item_count()? {
             let receipt: TransactionReceipt = rlp.at(i)?.as_val()?;
             if &receipt.hash == tx_hash {
                 return Ok(receipt);
             }
         }
-        Err(Error::RlpDecoderError(rlp::DecoderError::Custom(
-            "Receipt not found.",
-        )))
+        Err(not_found())
     }
 
     /// Reads status from the receipt in storage.
-    pub fn read_transaction_receipt_status<Host>(
-        host: &mut Host,
+    pub fn read_transaction_receipt_status(
+        evm_world_state: &impl KeySpace,
         tx_hash: &TransactionHash,
-    ) -> Result<TransactionStatus, Error>
-    where
-        Host: StorageV1,
-    {
-        let receipt = read_transaction_receipt(host, tx_hash)?;
+    ) -> Result<TransactionStatus, Error> {
+        let receipt = read_transaction_receipt(evm_world_state, tx_hash)?;
         Ok(receipt.status)
     }
 }
 
 #[cfg(test)]
-mod live_blocks_tests {
+mod tests {
     use super::*;
-    use crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH;
     use crate::l2block::L2Block;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_smart_rollup::types::Timestamp;
+    use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+    use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_tezlink::block::TezBlock;
     use tezos_tezlink::protocol::{INITIAL_PROTOCOL, TARGET_TEZOS_PROTOCOL};
 
     /// Store a Michelson block at `number` and return its hash.
     fn store_tez_block(
-        host: &mut MockKernelHost,
+        tez_world_state: &mut impl KeySpace,
         number: u32,
         maintain_live_blocks: bool,
     ) -> H256 {
@@ -333,54 +299,48 @@ mod live_blocks_tests {
         .expect("TezBlock::new");
         let block = L2Block::Tezlink(block);
         let hash = block.hash();
-        store_current(
-            host,
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
-            &block,
-            maintain_live_blocks,
-        )
-        .expect("store_current");
+        store_current(tez_world_state, &block, maintain_live_blocks)
+            .expect("store_current");
         hash
     }
 
     #[test]
     fn recent_branch_is_member_foreign_is_not() {
-        let mut host = MockKernelHost::default();
-        let h0 = store_tez_block(&mut host, 0, true);
-        let h1 = store_tez_block(&mut host, 1, true);
+        let mut rk = MockRuntimeKeyspaces::default();
+        let h0 = store_tez_block(rk.tez_world_state_mut(), 0, true);
+        let h1 = store_tez_block(rk.tez_world_state_mut(), 1, true);
 
-        assert!(is_recent_block_hash(&host, &TEZ_SAFE_STORAGE_ROOT_PATH, &h0).unwrap());
-        assert!(is_recent_block_hash(&host, &TEZ_SAFE_STORAGE_ROOT_PATH, &h1).unwrap());
+        assert!(is_recent_block_hash(rk.tez_world_state(), &h0).unwrap());
+        assert!(is_recent_block_hash(rk.tez_world_state(), &h1).unwrap());
         // A branch that is not a recent block of this instance (the replay case) is not a member.
-        assert!(!is_recent_block_hash(
-            &host,
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
-            &H256::from([0xABu8; 32])
-        )
-        .unwrap());
+        assert!(
+            !is_recent_block_hash(rk.tez_world_state(), &H256::from([0xABu8; 32]))
+                .unwrap()
+        );
     }
 
     #[test]
     fn block_leaving_the_window_is_evicted() {
-        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::default();
         let mut hashes = Vec::new();
         // Store BLOCKS_STORED + 1 blocks; storing block BLOCKS_STORED evicts block 0.
         for number in 0..=(BLOCKS_STORED as u32) {
-            hashes.push(store_tez_block(&mut host, number, true));
+            hashes.push(store_tez_block(rk.tez_world_state_mut(), number, true));
         }
 
-        // Block 0 fell out of the window and is no longer a valid branch.
-        assert!(
-            !is_recent_block_hash(&host, &TEZ_SAFE_STORAGE_ROOT_PATH, &hashes[0])
+        // Block 0 fell out of the window and is no longer a valid branch, nor
+        // indexed.
+        assert!(!is_recent_block_hash(rk.tez_world_state(), &hashes[0]).unwrap());
+        let index = |number: &str| {
+            OwnedPath::try_from(format!("/tez/world_state/blocks/indexes/{number}"))
                 .unwrap()
-        );
+        };
+        assert!(rk.host().store_has(&index("0")).unwrap().is_none());
+        assert!(rk.host().store_has(&index("1")).unwrap().is_some());
         // The oldest still-in-window block and the latest one remain members.
-        assert!(
-            is_recent_block_hash(&host, &TEZ_SAFE_STORAGE_ROOT_PATH, &hashes[1]).unwrap()
-        );
+        assert!(is_recent_block_hash(rk.tez_world_state(), &hashes[1]).unwrap());
         assert!(is_recent_block_hash(
-            &host,
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
+            rk.tez_world_state(),
             &hashes[BLOCKS_STORED as usize]
         )
         .unwrap());
@@ -389,10 +349,133 @@ mod live_blocks_tests {
     #[test]
     fn maintain_flag_false_skips_live_blocks() {
         // The EVM path (maintain_live_blocks = false) must not populate live_blocks.
-        let mut host = MockKernelHost::default();
-        let hash = store_tez_block(&mut host, 0, false);
-        assert!(
-            !is_recent_block_hash(&host, &TEZ_SAFE_STORAGE_ROOT_PATH, &hash).unwrap()
+        let mut rk = MockRuntimeKeyspaces::default();
+        let hash = store_tez_block(rk.tez_world_state_mut(), 0, false);
+        assert!(!is_recent_block_hash(rk.tez_world_state(), &hash).unwrap());
+    }
+
+    // The keys of this module resolve to the durable paths the block storage
+    // always used: the values a keyspace writer stores are read back raw at
+    // those absolute paths, so no stored block moved.
+    #[test]
+    fn block_storage_keys_resolve_to_the_historical_paths() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let hash = store_tez_block(rk.tez_world_state_mut(), 3, true);
+        let evm_block = L2Block::Etherlink(Box::new(EthBlock::new(
+            U256::from(5),
+            vec![],
+            Timestamp::from(5i64),
+            H256::zero(),
+            tezos_ethereum::Bloom::default(),
+            vec![0u8; 32],
+            vec![0u8; 32],
+            vec![0u8; 32],
+            U256::zero(),
+            &tezos_ethereum::block::BlockConstants::dummy(),
+            U256::zero(),
+        )));
+        store_current(rk.evm_world_state_mut(), &evm_block, false).unwrap();
+        store_current_number(rk.evm_world_state_mut(), U256::from(7)).unwrap();
+        store_current_transactions_receipts(rk.evm_world_state_mut(), &[]).unwrap();
+        store_current_transactions_objects(rk.evm_world_state_mut(), &[]).unwrap();
+
+        let raw = rk.host();
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(
+                b"/evm/world_state/blocks/current/hash"
+            ))
+            .unwrap(),
+            evm_block.hash().as_bytes()
+        );
+        assert!(raw
+            .store_has(&RefPath::assert_from(
+                b"/evm/world_state/blocks/current/block"
+            ))
+            .unwrap()
+            .is_some());
+        let evm_index = format!("/evm/world_state/blocks/indexes/{}", evm_block.number());
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(evm_index.as_bytes()))
+                .unwrap(),
+            evm_block.hash().as_bytes()
+        );
+        let mut number = [0u8; 32];
+        U256::from(3).to_little_endian(&mut number);
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(
+                b"/tez/world_state/blocks/current/number"
+            ))
+            .unwrap(),
+            number
+        );
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(
+                b"/tez/world_state/blocks/current/hash"
+            ))
+            .unwrap(),
+            hash.as_bytes()
+        );
+        assert!(raw
+            .store_has(&RefPath::assert_from(
+                b"/tez/world_state/blocks/current/block"
+            ))
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(
+                b"/tez/world_state/blocks/indexes/3"
+            ))
+            .unwrap(),
+            hash.as_bytes()
+        );
+        let live_block = format!("/tez/world_state/live_blocks/{}", hex::encode(hash));
+        assert!(raw
+            .store_has(&RefPath::assert_from(live_block.as_bytes()))
+            .unwrap()
+            .is_some());
+
+        U256::from(7).to_little_endian(&mut number);
+        assert_eq!(
+            raw.store_read_all(&RefPath::assert_from(
+                b"/evm/world_state/blocks/current/number"
+            ))
+            .unwrap(),
+            number
+        );
+        for path in [
+            b"/evm/world_state/blocks/current/transactions_receipts".as_slice(),
+            b"/evm/world_state/blocks/current/transactions_objects",
+        ] {
+            assert!(raw
+                .store_has(&RefPath::assert_from(path))
+                .unwrap()
+                .is_some());
+        }
+    }
+
+    /// The `BLOCKHASH` opcode reads the index the block storage writes.
+    #[test]
+    fn the_blockhash_index_reads_what_the_block_storage_wrote() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let hash = store_tez_block(rk.tez_world_state_mut(), 3, false);
+        assert_eq!(
+            revm_etherlink::storage::block::get_block_hash(rk.tez_world_state(), 3)
+                .unwrap()
+                .as_slice(),
+            hash.as_bytes()
+        );
+    }
+
+    #[test]
+    fn a_current_hash_of_another_length_reads_as_its_prefix_or_nothing() {
+        let mut rk = MockRuntimeKeyspaces::default();
+        let path = RefPath::assert_from(b"/evm/world_state/blocks/current/hash");
+        rk.host_mut().store_write_all(&path, &[1u8; 31]).unwrap();
+        assert_eq!(read_current_hash(rk.evm_world_state()), None);
+        rk.host_mut().store_write_all(&path, &[2u8; 33]).unwrap();
+        assert_eq!(
+            read_current_hash(rk.evm_world_state()),
+            Some(H256([2u8; 32]))
         );
     }
 }

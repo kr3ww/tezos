@@ -563,7 +563,7 @@ pub fn revm_run_transaction<Host, KS>(
 ) -> Result<ExecutionOutcome, Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     // Disclaimer:
     // The following code is over-complicated because we maintain
@@ -628,7 +628,7 @@ fn apply_ethereum_transaction_common<Host, KS>(
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, anyhow::Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -732,7 +732,7 @@ where
     // observable through the [http_trace*] RPCs. Matches the behavior of the
     // other two journal sites (Tezos / TezosDelayed).
     crate::storage::maybe_store_http_traces_for_tx(
-        rk.host_mut(),
+        rk.base_mut(),
         http_trace_enabled,
         &transaction_hash,
         &journal,
@@ -741,7 +741,7 @@ where
     let execution_outcome = match run_result {
         Ok(outcome) => outcome,
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             return Err(err.into());
         }
     };
@@ -750,7 +750,7 @@ where
     // this transaction so they can be included in the Michelson runtime block.
     let crac_receipts = drain_pending_crac_receipts(&mut journal);
 
-    close_tezosx_journal(rk.host_mut(), journal, Some(&execution_outcome.result))?;
+    close_tezosx_journal(rk, journal, Some(&execution_outcome.result))?;
 
     let transaction_result =
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
@@ -794,7 +794,7 @@ pub fn pure_xtz_deposit<Host, KS>(
 ) -> Result<ExecutionOutcome, Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     // Fees are set to zero, this is an internal call to the XTZ bridge
     // solidity contract.
@@ -862,16 +862,12 @@ where
                 caller_account
                     .sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
             }
-            close_tezosx_journal(
-                rk.host_mut(),
-                journal,
-                Some(&execution_outcome.result),
-            )?;
+            close_tezosx_journal(rk, journal, Some(&execution_outcome.result))?;
 
             Ok(execution_outcome)
         }
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             // Something went wrong, we remove the added balance for the xtz deposit.
             caller_account.sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
             Err(err)
@@ -944,7 +940,7 @@ pub fn pure_fa_deposit<Host, KS>(
 ) -> Result<ExecutionOutcome, Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     // Fees are set to zero, this is an internal call from the system address to the FA bridge solidity contract.
     // We do not require the system address to pay for the execution cost.
@@ -1004,11 +1000,11 @@ where
 
     match outcome {
         Ok(outcome) => {
-            close_tezosx_journal(rk.host_mut(), journal, Some(&outcome.result))?;
+            close_tezosx_journal(rk, journal, Some(&outcome.result))?;
             Ok(outcome)
         }
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             Err(err)
         }
     }
@@ -1026,7 +1022,7 @@ fn apply_fa_deposit<Host, KS>(
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     let execution_outcome = pure_fa_deposit(
         rk,
@@ -1189,7 +1185,6 @@ pub fn handle_transaction_result<Host, KS>(
     sequencer_pool_address: Option<H160>,
 ) -> Result<RuntimeExecutionInfo, anyhow::Error>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     match transaction_result {
@@ -1293,7 +1288,7 @@ pub fn apply_transaction<Host, KS>(
 ) -> Result<ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(

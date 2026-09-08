@@ -28,7 +28,6 @@ use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::wei::{ceil_div, gas_from_wei};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 
 use std::mem::size_of;
@@ -185,7 +184,6 @@ impl FeeUpdates {
         sequencer_pool_address: Option<H160>,
     ) -> Result<(), anyhow::Error>
     where
-        Host: StorageV1,
         KS: KeySpace,
     {
         tezos_evm_logging::log!(

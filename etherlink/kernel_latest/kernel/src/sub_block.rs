@@ -14,11 +14,10 @@ use crate::{
     block_in_progress::BlockInProgress,
     block_storage,
     chains::{
-        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig,
-        TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig, TezosXTransaction,
     },
     configuration::{fetch_configuration, fetch_tezosx_configuration},
-    error::{Error, StorageError},
+    error::Error,
     fees::DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
     gas_price::base_fee_per_gas,
     retrieve_da_fee,
@@ -40,10 +39,10 @@ use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
-use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
+use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
 
@@ -161,14 +160,10 @@ fn block_constants(
     let michelson_to_evm_gas_multiplier =
         read_michelson_to_evm_gas_multiplier(evm_world_state)
             .unwrap_or(DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER);
-    let safe_roots = config.world_states(number);
-    let live_roots = config.live_roots(number);
     let michelson_runtime_block_constants = TezlinkBlockConstants {
         level: number.try_into()?,
         da_fee_per_byte_mutez,
         michelson_to_evm_gas_multiplier,
-        safe_roots,
-        live_roots,
     };
     Ok(TezosXBlockConstants {
         evm_runtime_block_constants: BlockConstants {
@@ -192,7 +187,7 @@ pub fn handle_run_transaction<Host, KS>(
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let __attrs = [
@@ -227,18 +222,14 @@ where
         != H160::default())
     .then_some(block_constants.evm_runtime_block_constants.coinbase);
 
-    // Read the HTTP-trace replay flag before wrapping the host in
-    // [SafeStorage] — see [block::produce] for the rationale.
+    // Read the HTTP-trace replay flag once for this transaction and thread it
+    // down, as [block::produce] does for a block.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
 
-    let mut safe_rk = rk.to_safe_host(
-        config.world_states(input_data.block_number),
-        config.live_roots(input_data.block_number),
-    );
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
-    let resumed = crate::storage::read_block_in_progress(safe_rk.host())?;
+    let resumed = crate::storage::read_block_in_progress(rk.evm_world_state())?;
     let mut block_in_progress = match resumed {
         Some(bip) => {
             if input_data.block_number != bip.number {
@@ -249,9 +240,9 @@ where
             bip
         }
         None => {
-            safe_rk.host_mut().start()?;
-            // Open a keyspace frame alongside the `/tmp` copy.
-            safe_rk.checkpoint()?;
+            // Open a keyspace frame: the transaction's writes revert with it
+            // if it fails.
+            rk.checkpoint()?;
 
             BlockInProgress {
                 number: input_data.block_number,
@@ -261,7 +252,10 @@ where
                 cumulative_gas: U256::zero(),
                 index: 0,
                 michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(safe_rk.host())?,
+                ethereum_parent_hash: block_storage::read_current_hash(
+                    rk.evm_world_state(),
+                )
+                .unwrap_or_default(),
                 logs_bloom: Bloom::default(),
                 logs_offset: 0,
                 timestamp: input_data.timestamp,
@@ -272,13 +266,10 @@ where
                 cumulative_receipts: Vec::new(),
                 cumulative_tx_objects: Vec::new(),
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    safe_rk.host(),
-                    &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-                )
-                .unwrap_or_else(|_| {
-                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                }),
+                tezos_parent_hash: block_storage::read_current_hash(rk.tez_world_state())
+                    .unwrap_or_else(|| {
+                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                    }),
             }
         }
     };
@@ -286,7 +277,7 @@ where
     block_in_progress.repush_tx(input_data.tx);
 
     let computed = compute(
-        &mut safe_rk,
+        rk,
         &registry,
         &config,
         &outbox_queue,
@@ -299,16 +290,18 @@ where
 
     let err = match computed {
         Ok(BlockInProgressComputationResult::Finished { .. }) => {
-            storage::store_block_in_progress(safe_rk.host_mut(), &block_in_progress)?;
+            storage::store_block_in_progress(
+                rk.evm_world_state_mut(),
+                &block_in_progress,
+            )?;
             block_storage::store_current_transactions_receipts(
-                safe_rk.host_mut(),
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+                rk.evm_world_state_mut(),
                 &block_in_progress.cumulative_receipts,
             )?;
             // The frame stays open until `assemble_block`, in a later run:
             // mark it. Here and not before `compute`, so the marker only
             // announces progress that is stored.
-            safe_rk.create_reboot_marker()?;
+            rk.create_reboot_marker()?;
             return Ok(());
         }
         Ok(BlockInProgressComputationResult::RebootNeeded) => {
@@ -317,22 +310,11 @@ where
         Err(err) => err,
     };
 
-    // A transaction that fails takes the whole block with it, as dropping
-    // `/tmp` did before the keyspaces. Disjoint roots, so both go.
-    match safe_rk.revert_both() {
+    // A transaction that fails takes the whole block with it.
+    match rk.revert_inner() {
         // The transaction's own error is the one the caller asked about.
         Ok(()) => Err(err),
         Err(why) => Err(err.context(why)),
-    }
-}
-
-fn read_current_block_hash(host: &impl StorageV1) -> Result<H256, Error> {
-    match block_storage::read_current_hash(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH) {
-        Ok(block_hash) => Ok(block_hash),
-        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
-            Ok(H256::zero())
-        }
-        Err(err) => Err(err),
     }
 }
 
@@ -342,7 +324,7 @@ pub fn assemble_block<Host, KS>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: StorageV1 + WasmHost,
     KS: SafeKeyspace,
 {
     let __attrs = [
@@ -368,38 +350,32 @@ where
     )?;
 
     let mut configuration = fetch_configuration(rk);
-    let mut safe_rk = rk.to_safe_host(
-        config.world_states(input_data.block_number),
-        config.live_roots(input_data.block_number),
-    );
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(safe_rk.host())?
+    let block_in_progress = crate::storage::read_block_in_progress(rk.evm_world_state())?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
-        safe_rk.evm_world_state_mut(),
+        rk.evm_world_state_mut(),
         block_in_progress.cumulative_execution_gas,
         block_in_progress.timestamp,
         block_in_progress.queue_length(),
     )?;
     let number = block_in_progress.number;
     let block = block_in_progress.finalize_and_store(
-        &mut safe_rk,
+        rk,
         &block_constants,
         config.is_tezos_runtime_enabled(number),
     )?;
 
     let timestamp = block.timestamp();
     promote_block(
-        &mut safe_rk,
+        rk,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
         block.header(),
         &mut configuration,
         delayed_hashes,
     )?;
-    // The mirror is promoted, so its `/tmp` copy is gone: the sequencer key
-    // change runs on the live host.
     upgrade::possible_sequencer_key_change(rk, timestamp)?;
 
     Ok(())

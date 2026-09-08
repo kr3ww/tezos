@@ -16,7 +16,7 @@ use crate::storage::{
         SEQUENCER_KEY,
     },
 };
-use evm_inspectors::HasHost;
+use evm_inspectors::TraceStore;
 use evm_types::{
     DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges,
     FaDepositWithProxy, PrecompileStateChanges, PrecompileStateError,
@@ -35,14 +35,14 @@ use tezos_crypto_rs::{hash::ContractKt1Hash, public_key::PublicKey};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_smart_rollup_host::{runtime::RuntimeError, storage::StorageV1};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{AliasInfo, Origin, Registry};
 
 pub struct EtherlinkVMDB<'a, Host, KS, R> {
     pub registry: &'a R,
-    /// Runtime keyspaces handle. Durable access goes through
-    /// `self.rk.host()` / `self.rk.host_mut()` (the wrapped storage).
+    /// Runtime keyspaces handle: the account state and the world state go
+    /// through its EVM keyspaces, the traces through `/base`.
     pub rk: &'a mut RuntimeKeyspaces<Host, KS>,
     /// Constants for the current block
     pub(crate) block: &'a BlockConstants,
@@ -74,11 +74,11 @@ pub struct EtherlinkVMDB<'a, Host, KS, R> {
     staged_alias_origins: HashMap<Address, AliasInfo>,
 }
 
-impl<'a, Host, KS, R> HasHost for EtherlinkVMDB<'a, Host, KS, R> {
-    type H = Host;
+impl<'a, Host, KS: KeySpace, R> TraceStore for EtherlinkVMDB<'a, Host, KS, R> {
+    type Store = KS;
 
-    fn as_host_mut(&mut self) -> &mut Self::H {
-        self.rk.host_mut()
+    fn trace_store_mut(&mut self) -> &mut KS {
+        self.rk.base_mut()
     }
 }
 
@@ -89,7 +89,6 @@ enum AccountState {
 
 impl<'a, Host, KS, R> EtherlinkVMDB<'a, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     #[instrument(skip_all)]
@@ -127,7 +126,6 @@ macro_rules! abort_on_error {
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     #[instrument(skip_all)]
@@ -274,7 +272,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn log_node_message(&mut self, level: Level, message: &str) {
@@ -330,7 +327,6 @@ where
 
 impl<Host, KS, R> RevmDatabase for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     type Error = EvmDbError;
@@ -371,7 +367,7 @@ where
             Some(block_diff)
                 if block_diff <= BLOCKS_STORED.into() && !block_diff.is_zero() =>
             {
-                get_block_hash(self.rk.host(), number)
+                get_block_hash(self.rk.evm_world_state(), number)
             }
             _ => Ok(B256::ZERO),
         }
@@ -380,7 +376,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn commit(&mut self, etherlink_data: PrecompileStateChanges) {
@@ -488,7 +483,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> DatabaseCommit
     for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn commit(&mut self, changes: AddressMap<Account>) {

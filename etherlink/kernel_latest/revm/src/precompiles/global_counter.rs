@@ -25,6 +25,7 @@ use crate::{
     },
 };
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 sol! {
     contract GlobalCounter {
@@ -38,7 +39,7 @@ pub(crate) fn global_counter_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<

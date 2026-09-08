@@ -40,6 +40,7 @@ use tezos_ethereum::transaction::TransactionObject;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 use evm_inspectors::TracerInput;
 use tezos_smart_rollup::types::Timestamp;
@@ -395,7 +396,7 @@ impl Evaluation {
         Error,
     >
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let evm_chain_id = fetch_evm_chain_id(rk.evm_world_state_mut());
@@ -407,7 +408,8 @@ impl Evaluation {
         let experimental_features = ExperimentalFeatures::read_from_storage(rk);
         let debug_features = DebugFeatures::read_from_storage(rk.base());
 
-        let current_block = block_storage::read_current_etherlink_block(rk.host_mut());
+        let current_block =
+            block_storage::read_current_etherlink_block(rk.evm_world_state());
         let constants = match current_block {
             Ok(block) => {
                 // Timestamp is taken from the simulation caller if provided.
@@ -565,7 +567,7 @@ impl Evaluation {
         // Close before the fee post-processing below: a failure there must
         // not skip the tracer finalization.
         close_tezosx_journal(
-            rk.host_mut(),
+            rk,
             journal,
             run_result.as_ref().ok().map(|outcome| &outcome.result),
         )?;
@@ -725,7 +727,7 @@ pub fn start_simulation_mode<Host, KS>(
     spec_id: &SpecId,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WasmHost + KeyspaceHost<KS>,
+    Host: WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug, "Starting simulation mode ");
@@ -828,7 +830,7 @@ mod tests {
     #[cfg(test)]
     fn create_contract<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> H160
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let timestamp =

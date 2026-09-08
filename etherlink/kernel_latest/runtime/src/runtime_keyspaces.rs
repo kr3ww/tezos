@@ -11,17 +11,12 @@
 use std::borrow::{Borrow, BorrowMut};
 
 use tezos_evm_logging::{log, set_global_verbosity, Level};
-use thiserror::Error;
 
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
-use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 use tezos_smart_rollup_mock::MockHost;
 
 use crate::runtime::{read_logs_verbosity, KernelHost, MockKernelHost};
-use crate::safe_storage::SafeStorage;
 use crate::snapshot::{PreviousRun, SafeKeyspace, SnapshotError, SnapshottedKeySpace};
 
 /// Name of the `/base` keyspace, holding kernel configuration and
@@ -109,12 +104,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         (&mut self.host, &mut self.keyspaces.evm_world_state)
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// The host: its input, output, reveal and reboot functions, and the raw
+    /// durable storage of the paths no keyspace covers. Those are the kernel
+    /// binary, the storage migrations and the pre-keyspace layouts they read,
+    /// the reveal-storage dump, and the big-map subtree copies and deletes
+    /// the flat keyspace API cannot express.
     pub fn host(&self) -> &Host {
         &self.host
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// [`Self::host`], for the writers.
     pub fn host_mut(&mut self) -> &mut Host {
         &mut self.host
     }
@@ -212,54 +211,6 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         for keyspace in self.keyspaces.iter_mut() {
             keyspace.commit_all()?;
         }
-        Ok(())
-    }
-
-    /// Wrap the host in the failsafe mirror. `live_roots` are the roots the
-    /// mirror routes to the live storage instead of shadowing them.
-    pub fn to_safe_host(
-        &mut self,
-        world_states: Vec<OwnedPath>,
-        live_roots: &[RefPath<'_>],
-    ) -> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS> {
-        RuntimeKeyspaces {
-            host: SafeStorage {
-                host: &mut self.host,
-                world_states,
-                live_roots: live_roots.iter().map(OwnedPath::from).collect(),
-            },
-            base: &mut self.base,
-            keyspaces: Keyspaces {
-                eth_accounts: &mut self.keyspaces.eth_accounts,
-                tez_accounts: &mut self.keyspaces.tez_accounts,
-                tez_world_state: &mut self.keyspaces.tez_world_state,
-                evm_world_state: &mut self.keyspaces.evm_world_state,
-            },
-        }
-    }
-}
-
-/// A root [`RuntimeKeyspaces::revert_both`] could not revert.
-#[derive(Debug, Error)]
-pub enum RevertError {
-    #[error("cannot revert the /tmp copy: {0:?}")]
-    TmpCopy(RuntimeError),
-    #[error("cannot revert the keyspace frames: {0}")]
-    Frames(#[from] SnapshotError),
-}
-
-impl<Host, KS> RuntimeKeyspaces<SafeStorage<&mut Host>, &mut KS>
-where
-    Host: StorageV1,
-    KS: SafeKeyspace,
-{
-    /// Revert both roots this scope covers, the `/tmp` copy and the keyspace
-    /// frames. Both are attempted before either is reported.
-    pub fn revert_both(&mut self) -> Result<(), RevertError> {
-        let tmp_copy = self.host_mut().revert();
-        let frames = self.revert_inner();
-        tmp_copy.map_err(RevertError::TmpCopy)?;
-        frames?;
         Ok(())
     }
 }

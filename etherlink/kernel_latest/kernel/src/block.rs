@@ -21,8 +21,7 @@ use crate::delayed_inbox::{DelayedInbox, Hash};
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
-use crate::migration::allow_path_not_found;
-use crate::storage::{self, EVM_BLOCK_IN_PROGRESS};
+use crate::storage;
 use crate::storage::{inside_stage_one, read_block_in_progress};
 use crate::transaction::TransactionContent;
 use crate::upgrade;
@@ -36,7 +35,6 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
@@ -119,13 +117,12 @@ pub fn compute<Host, KS>(
     // Per-replay flag threaded down from [produce] / [handle_run_transaction]:
     // when [true], each transaction's HTTP CRAC traces are persisted under
     // [HTTP_TRACES_ROOT] via [maybe_store_http_traces_for_tx]. Plumbed as a
-    // parameter (rather than read from durable storage inside apply_*) so the
-    // flag doesn't need to live inside the [SafeStorage]-mirrored world state
-    // subtree, and so the check happens exactly once per replay.
+    // parameter rather than read from durable storage inside apply_*, so the
+    // check happens exactly once per replay.
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
@@ -304,13 +301,10 @@ where
                     return Ok(BlueprintParsing::Postponed);
                 }
             }
-            let tezos_parent_hash = block_storage::read_current_hash(
-                rk.host(),
-                &crate::chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-            )
-            .unwrap_or_else(|_| {
-                H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-            });
+            let tezos_parent_hash =
+                block_storage::read_current_hash(rk.tez_world_state()).unwrap_or_else(
+                    || H256(*tezos_tezlink::block::TezBlock::genesis_block_hash()),
+                );
             let bip: BlockInProgress = bip_from_blueprint(
                 rk.evm_world_state(),
                 chain_config,
@@ -340,7 +334,7 @@ pub fn compute_bip<Host, KS>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let constants = chain_config.constants(
@@ -363,7 +357,10 @@ where
     match result {
         BlockInProgressComputationResult::RebootNeeded => {
             log!(Info, "Ask for reboot.");
-            storage::store_block_in_progress(rk.host_mut(), &block_in_progress)?;
+            storage::store_block_in_progress(
+                rk.evm_world_state_mut(),
+                &block_in_progress,
+            )?;
             Ok(BlockComputationResult::RebootNeeded)
         }
         BlockInProgressComputationResult::Finished {
@@ -387,13 +384,12 @@ where
 }
 
 fn revert_block<Host, KS>(
-    rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     log!(
@@ -410,9 +406,6 @@ where
         number,
         error
     );
-    rk.host_mut().revert()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-    // both.
     rk.revert_inner()?;
     drop_blueprint(rk.base_mut(), number)?;
     Ok(())
@@ -423,7 +416,7 @@ pub fn health_check<Host, KS>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WasmHost + KeyspaceHost<KS>,
+    Host: WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     if rk.host().last_run_aborted()? {
@@ -433,8 +426,7 @@ where
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
-            allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
-            allow_path_not_found(rk.host_mut().store_delete(&EVM_BLOCK_IN_PROGRESS))?;
+            storage::delete_block_in_progress(rk.evm_world_state_mut());
 
             let (number, previous_timestamp, ref previous_chain_header) =
                 get_next_bip_info(rk.base());
@@ -501,9 +493,13 @@ fn clean_delayed_transactions(
     Ok(())
 }
 
+/// Promotes the block the frames hold: commits them, drops the blueprint and
+/// stores the header, pins the keyspaces with `commit_all` before the
+/// blueprint-applied event lands on `/base` outside them, then flushes the
+/// outbox queue and cleans the delayed transactions the block included.
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host, KS>(
-    rk: &mut RuntimeKeyspaces<SafeStorage<&mut Host>, KS>,
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     outbox_queue: &OutboxQueue,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -511,17 +507,12 @@ pub fn promote_block<Host, KS>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: WasmHost,
     KS: SafeKeyspace,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(rk.host_mut())?;
+        storage::delete_block_in_progress(rk.evm_world_state_mut());
     }
-    rk.host_mut().promote()?;
-    rk.host_mut().promote_trace()?;
-    rk.host_mut().promote_http_trace()?;
-    // The `/tmp` copy and the keyspace frames cover disjoint roots: promote
-    // both.
     rk.commit_inner()?;
     drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
     store_current_block_header(rk.base_mut(), &block_header)?;
@@ -534,10 +525,10 @@ where
 
     event.store(rk.base_mut(), &config.common)?;
 
-    // The mirror exposes no output capability: reach the inner host for
-    // write_output. The queue entries themselves go through the keyspace.
-    let (safe_host, evm_world_state) = rk.host_and_evm_world_state_mut();
-    let written = outbox_queue.flush_queue(safe_host.host, evm_world_state);
+    // The queue entries go through the keyspace, the messages through the
+    // host's output.
+    let (host, evm_world_state) = rk.host_and_evm_world_state_mut();
+    let written = outbox_queue.flush_queue(host, evm_world_state);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
@@ -561,17 +552,14 @@ pub fn produce<Host, KS>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(rk.evm_world_state_mut())?;
 
-    // Read the HTTP-trace replay flag once, before any [SafeStorage]
-    // wrapping, and thread the resulting boolean through [compute_bip] →
-    // [compute] → apply sites. The flag therefore doesn't need to live in
-    // the [SafeStorage]-mirrored world state subtree, and the common
-    // (unset) case costs a single [store_has] per block instead of one
-    // per transaction.
+    // Read the HTTP-trace replay flag once and thread the resulting boolean
+    // through [compute_bip] → [compute] → apply sites, so the common (unset)
+    // case costs a single lookup per block instead of one per transaction.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(rk.base());
 
     let kernel_upgrade = upgrade::read_kernel_upgrade(rk.base())?;
@@ -582,21 +570,12 @@ where
 
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(rk.base());
 
-    let world_states = chain_config.world_states(next_bip_number);
-    let live_roots = chain_config.live_roots(next_bip_number);
-
     let outbox_queue = OutboxQueue::new(WITHDRAWAL_OUTBOX_QUEUE_KEY, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
-    // Check if there's a BIP in storage to resume its execution. An
-    // interrupted block leaves it under `/tmp`, so this read goes through the
-    // failsafe mirror. The mirror borrows the handle and the blueprint branch
-    // below works on the live host, so its borrow is scoped to the read.
-    let resumed = {
-        let safe_rk = rk.to_safe_host(world_states.clone(), live_roots);
-        read_block_in_progress(safe_rk.host())?
-    };
+    // Check if there's a BIP in storage to resume its execution.
+    let resumed = read_block_in_progress(rk.evm_world_state())?;
 
     let (block_in_progress_provenance, block_in_progress) = match resumed {
         Some(block_in_progress) => {
@@ -604,9 +583,6 @@ where
             (BlockInProgressProvenance::Storage, block_in_progress)
         }
         None => {
-            // This runs on the live host, before the failsafe mirror is
-            // started: `start()` has not copied the world state into `/tmp`
-            // yet, so a read through the mirror would come back empty.
             upgrade::possible_sequencer_upgrade(rk)?;
 
             log!(Debug, "Creating BIP from Blueprint.");
@@ -641,18 +617,15 @@ where
         }
     };
 
-    let mut safe_rk = rk.to_safe_host(world_states, live_roots);
     if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
-        // We are going to execute a new block, we copy the storage to allow
-        // to revert if the block fails.
-        safe_rk.host_mut().start()?;
-        // Open a keyspace frame alongside the `/tmp` copy.
-        safe_rk.checkpoint()?;
+        // We are going to execute a new block: open a keyspace frame, so the
+        // block's writes revert with it if the block fails.
+        rk.checkpoint()?;
     }
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut safe_rk,
+        rk,
         &registry,
         chain_config,
         &outbox_queue,
@@ -672,7 +645,7 @@ where
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut safe_rk,
+                rk,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
@@ -683,12 +656,12 @@ where
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
                 && crate::storage::read_michelson_runtime_sunrise_level(
-                    safe_rk.tez_world_state(),
+                    rk.tez_world_state(),
                 )
                 .is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_rk.tez_world_state_mut(),
+                    rk.tez_world_state_mut(),
                     processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
@@ -700,7 +673,7 @@ where
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_rk.tez_accounts_mut(),
+                    rk.tez_accounts_mut(),
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -708,13 +681,11 @@ where
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(
-                    safe_rk.tez_accounts_mut(),
-                )
-                .map_err(|e| anyhow::anyhow!("seeding address registry failed: {e}"))?;
+                tezos_execution::mir_ctx::init_address_registry(rk.tez_accounts_mut())
+                    .map_err(|e| {
+                        anyhow::anyhow!("seeding address registry failed: {e}")
+                    })?;
             }
-            // The mirror is promoted, so its `/tmp` copy is gone: the
-            // sequencer key change runs on the live host.
             upgrade::possible_sequencer_key_change(rk, timestamp)?;
 
             if config.common.evm_node_flag {
@@ -729,12 +700,7 @@ where
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
-            revert_block(
-                &mut safe_rk,
-                &block_in_progress_provenance,
-                processed_blueprint,
-                err,
-            )?;
+            revert_block(rk, &block_in_progress_provenance, processed_blueprint, err)?;
             // The block was reverted because it failed. We don't know at
             // which point did it fail nor why. We cannot make assumption
             // on how many ticks it consumed before failing. Therefore
@@ -762,7 +728,7 @@ mod tests {
     use crate::chains::{DebugFeatures, TezlinkContent};
     use crate::chains::{
         ExperimentalFeatures, TezlinkBlockConstants, TezosXBlockConstants,
-        TezosXChainConfig, TezosXTransaction, TEZ_SAFE_STORAGE_ROOT_PATH,
+        TezosXChainConfig, TezosXTransaction,
     };
     use crate::configuration::fetch_evm_chain_id;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -798,7 +764,6 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::{concat, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
     use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL, TARGET_TEZOS_PROTOCOL};
@@ -1193,7 +1158,7 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>)
     where
-        Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+        Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
@@ -1230,8 +1195,8 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity(host: &mut impl StorageV1) {
-        match block_storage::read_current_etherlink_block(host) {
+    fn assert_current_block_reading_validity(evm_world_state: &impl KeySpace) {
+        match block_storage::read_current_etherlink_block(evm_world_state) {
             Ok(_) => (),
             Err(e) => {
                 panic!("Block reading failed: {e:?}\n")
@@ -1311,15 +1276,13 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Verify that a TezBlock was stored (under /tez/world_state)
-        let tez_block_number =
-            block_storage::read_current_number(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock number should be readable");
+        let tez_block_number = block_storage::read_current_number(rk.tez_world_state())
+            .expect("TezBlock number should be readable");
         // Block number is 0 for the first block (same as EVM block numbering)
         assert_eq!(U256::from(0), tez_block_number);
 
-        let tez_block_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock hash should be readable");
+        let tez_block_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock hash should be readable");
         // The hash should not be zero (it's computed from the block content)
         assert_ne!(H256::zero(), tez_block_hash);
     }
@@ -1370,9 +1333,8 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Record block 0 hash
-        let block_0_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock 0 hash should be readable");
+        let block_0_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock 0 hash should be readable");
         assert_ne!(H256::zero(), block_0_hash);
 
         // Block 1: transfer operation
@@ -1407,20 +1369,12 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // Block 1 hash should be different from block 0
-        let block_1_hash =
-            block_storage::read_current_hash(rk.host(), &TEZ_SAFE_STORAGE_ROOT_PATH)
-                .expect("TezBlock 1 hash should be readable");
+        let block_1_hash = block_storage::read_current_hash(rk.tez_world_state())
+            .expect("TezBlock 1 hash should be readable");
         assert_ne!(block_0_hash, block_1_hash);
 
         // Read block 1 from storage and check its previous_hash equals block 0's hash
-        let block_path = concat(
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
-            &RefPath::assert_from(b"/blocks/current/block"),
-        )
-        .expect("Block path should be valid");
-        let block_bytes = rk
-            .host()
-            .store_read_all(&block_path)
+        let block_bytes = read_tez_current_block(rk.tez_world_state())
             .expect("Should read block bytes");
         let rlp = rlp::Rlp::new(&block_bytes);
         // TezBlock RLP layout: [version, hash, number, previous_hash, timestamp, operations]
@@ -1473,13 +1427,6 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         // Disable DA fees so the low-fee reveal operation is not rejected.
         storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
-
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
@@ -1558,14 +1505,6 @@ mod tests {
 
         let bootstrap2 = bootstrap2();
         let dst_pkh = bootstrap2.pkh.clone();
-
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        // (bootstrap2's TezosX balance is established below.)
-        context::implicit_from_public_key_hash(&dst_pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
 
         // Seed bootstrap1 with enough mutez to cover both fees and the
         // transfer. With DA fees disabled and the destination already
@@ -1776,13 +1715,6 @@ mod tests {
         // Disable DA fees so the test operations are not rejected.
         storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
 
-        // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
-
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let mut config = dummy_configuration();
 
@@ -1933,13 +1865,6 @@ mod tests {
             let mut rk = RuntimeKeyspaces::default();
             storage::store_da_fee(rk.evm_world_state_mut(), U256::zero()).unwrap();
             store_block_fees(&mut rk, &dummy_block_fees()).unwrap();
-
-            // Allocate bootstrap2 so the SafeStorage backup of the Tezos
-            // accounts root succeeds.
-            context::implicit_from_public_key_hash(&bootstrap2().pkh)
-                .unwrap()
-                .allocate(rk.tez_accounts_mut())
-                .unwrap();
 
             let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
             let mut config = dummy_configuration();
@@ -2123,7 +2048,7 @@ mod tests {
         .expect("The block production failed.");
 
         assert!(
-            read_transaction_receipt_status(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt_status(rk.evm_world_state(), &tx_hash).is_err(),
             "Invalid transaction should not have a receipt"
         );
     }
@@ -2143,7 +2068,7 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let promoted = block_storage::read_current_etherlink_block(rk.host_mut())
+        let promoted = block_storage::read_current_etherlink_block(rk.evm_world_state())
             .expect("the promoted block must be stored");
 
         // A failure path that leaves a frame open triggers the backstop
@@ -2152,7 +2077,7 @@ mod tests {
         rk.checkpoint().unwrap();
         rk.end_kernel_run();
 
-        let kept = block_storage::read_current_etherlink_block(rk.host_mut())
+        let kept = block_storage::read_current_etherlink_block(rk.evm_world_state())
             .expect("the promoted block must survive the backstop revert");
         assert_eq!(kept.number, promoted.number);
     }
@@ -2194,7 +2119,7 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let status = read_transaction_receipt_status(rk.host_mut(), &tx_hash)
+        let status = read_transaction_receipt_status(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, status);
     }
@@ -2234,7 +2159,7 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(
@@ -2376,9 +2301,9 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt0 = read_transaction_receipt(rk.host_mut(), &tx_hash_0)
+        let receipt0 = read_transaction_receipt(rk.evm_world_state(), &tx_hash_0)
             .expect("should have found receipt");
-        let receipt1 = read_transaction_receipt(rk.host_mut(), &tx_hash_1)
+        let receipt1 = read_transaction_receipt(rk.evm_world_state(), &tx_hash_1)
             .expect("should have found receipt");
 
         assert_eq!(receipt0.cumulative_gas_used, base_gas + gas_for_fees);
@@ -2396,7 +2321,7 @@ mod tests {
 
         produce_block_with_several_valid_txs(&mut rk);
 
-        assert_current_block_reading_validity(rk.host_mut());
+        assert_current_block_reading_validity(rk.evm_world_state());
     }
 
     #[test]
@@ -2447,7 +2372,6 @@ mod tests {
 
     fn first_block<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> TezosXBlockConstants
     where
-        Host: StorageV1 + KeySpaceLoader,
         KS: SafeKeyspace,
     {
         let timestamp =
@@ -2469,8 +2393,6 @@ mod tests {
                 level: (0.into()),
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
-                safe_roots: vec![],
-                live_roots: &[],
             },
         }
     }
@@ -2577,14 +2499,6 @@ mod tests {
         };
 
         let mut rk = RuntimeKeyspaces::default();
-
-        // Allocate bootstrap2 in Tezlink storage so the SafeStorage
-        // backup of TEZOS_ACCOUNTS_ROOT succeeds,
-        // mirroring `test_tezblock_stored_after_tezos_operation`.
-        context::implicit_from_public_key_hash(&bootstrap2().pkh)
-            .expect("Account interface should be correct")
-            .allocate(rk.tez_accounts_mut())
-            .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
         let registry = RegistryImpl::default();
@@ -2731,7 +2645,7 @@ mod tests {
         )
         .expect("The block production failed.");
         assert!(
-            read_transaction_receipt(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash).is_err(),
             "Transaction is invalid, so should not have a receipt"
         );
 
@@ -2934,12 +2848,7 @@ mod tests {
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(
-            chain_config.world_states(U256::zero()),
-            chain_config.live_roots(U256::zero()),
-        );
-        let bip = read_block_in_progress(safe_rk.host())
+        let bip = read_block_in_progress(rk.evm_world_state())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -3032,12 +2941,7 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_rk = rk.to_safe_host(
-            chain_config.world_states(U256::zero()),
-            chain_config.live_roots(U256::zero()),
-        );
-        let bip = read_block_in_progress(safe_rk.host())
+        let bip = read_block_in_progress(rk.evm_world_state())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -3119,7 +3023,7 @@ mod tests {
         let expected_created_contract =
             H160::from_str("0xcA11bde05977b3631167028862bE2a173976CA11").unwrap();
 
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(Some(expected_created_contract), receipt.contract_address);
@@ -3174,7 +3078,7 @@ mod tests {
 
         // The poison transaction is skipped as invalid: it leaves no receipt.
         assert!(
-            read_transaction_receipt_status(rk.host_mut(), &tx_hash).is_err(),
+            read_transaction_receipt_status(rk.evm_world_state(), &tx_hash).is_err(),
             "The poison delayed transaction must be skipped without a receipt"
         );
     }
@@ -3248,16 +3152,18 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let receipt = read_transaction_receipt(rk.host_mut(), &tx_hash)
+        let receipt = read_transaction_receipt(rk.evm_world_state(), &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(receipt.type_, TransactionType::Legacy);
 
-        let receipt_eip1559 = read_transaction_receipt(rk.host_mut(), &tx_hash_eip1559)
-            .expect("Should have found receipt");
+        let receipt_eip1559 =
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash_eip1559)
+                .expect("Should have found receipt");
         assert_eq!(receipt_eip1559.type_, TransactionType::Eip1559);
 
-        let receipt_eip2930 = read_transaction_receipt(rk.host_mut(), &tx_hash_eip2930)
-            .expect("Should have found receipt");
+        let receipt_eip2930 =
+            read_transaction_receipt(rk.evm_world_state(), &tx_hash_eip2930)
+                .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
     }
 
@@ -3303,7 +3209,7 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(rk.host_mut()).unwrap();
+        let block = read_tez_current_block(rk.tez_world_state()).unwrap();
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, previous_protocol);
         assert_eq!(next_protocol, current_protocol);
@@ -3318,7 +3224,7 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(rk.host_mut()).unwrap();
+        let block = read_tez_current_block(rk.tez_world_state()).unwrap();
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, current_protocol);
         assert_eq!(next_protocol, current_protocol);

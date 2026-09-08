@@ -22,7 +22,6 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
@@ -219,7 +218,6 @@ impl DelayedInbox {
         common: &CommonConfig,
     ) -> Result<()>
     where
-        Host: StorageV1,
         KS: KeySpace,
     {
         match tx {
@@ -227,8 +225,10 @@ impl DelayedInbox {
                 let Transaction { tx_hash, content } = *tx.clone();
                 // Validate the branch at delayed-inbox entry; drop foreign/stale branches (cross-instance replay).
                 if let TransactionContent::TezosDelayed(op) = &content {
-                    if !crate::chains::is_valid_tez_branch(rk.host(), &H256(*op.branch))?
-                    {
+                    if !crate::chains::is_valid_tez_branch(
+                        rk.tez_world_state(),
+                        &H256(*op.branch),
+                    )? {
                         log!(
                             Error,
                             "Dropping delayed Tezos operation {}: branch {} is not a recent block of this instance",
@@ -431,7 +431,7 @@ mod tests {
     use super::DelayedTransaction;
     use super::Hash;
     use crate::block_storage;
-    use crate::chains::{make_test_operation, TEZ_SAFE_STORAGE_ROOT_PATH};
+    use crate::chains::make_test_operation;
     use crate::configuration::CommonConfig;
     use crate::storage::read_last_info_per_level_timestamp;
     use crate::transaction::Transaction;
@@ -529,8 +529,7 @@ mod tests {
         let op = make_test_operation();
         // Register the branch as live so the entry check accepts the operation.
         block_storage::internal_for_tests::register_live_block(
-            rk.host_mut(),
-            &TEZ_SAFE_STORAGE_ROOT_PATH,
+            rk.tez_world_state_mut(),
             &H256(*op.branch),
         )
         .expect("register live block");

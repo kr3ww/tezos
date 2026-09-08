@@ -196,14 +196,6 @@ pub struct BlockCtx<'block> {
     /// Internal operations already recorded in the block, used as the
     /// cumulative base for L1's per-block internal-operation cap.
     pub internal_operations_base: u128,
-    /// Whether the Debug tracer is active for this block. Gates per-operation
-    /// trace-subtree promotion (and its `store_has` probe) in
-    /// [validate_and_apply_operation]; when off, no trace data is written so
-    /// promotion is skipped entirely.
-    pub tracing_enabled: bool,
-    /// Whether HTTP-trace capture is enabled for this block. Gates per-operation
-    /// HTTP-trace promotion the same way.
-    pub http_trace_enabled: bool,
 }
 
 pub fn address_from_contract(contract: Contract) -> AddressHash {
@@ -358,7 +350,7 @@ pub fn read_address_counter(
         .0)
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
+impl<'a, Host: StorageV1 + KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
     for Ctx<'_, 'a, Host, KS, R>
 {
     fn sender(&self) -> AddressHash {
@@ -584,8 +576,8 @@ impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
     }
 
     /// Register an address or return its existing index. The entry and
-    /// counter writes are not individually atomic, but `SafeStorage` reverts
-    /// the whole batch on error, so partial writes cannot persist.
+    /// counter writes are not individually atomic, but the accounts frame
+    /// reverts the whole batch on error, so partial writes cannot persist.
     fn index_address(
         &mut self,
         address: &AddressHash,
@@ -697,7 +689,9 @@ pub fn enshrined_synthetic_views(
     }
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> Ctx<'_, 'a, Host, KS, R> {
+impl<'a, Host: StorageV1 + KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry>
+    Ctx<'_, 'a, Host, KS, R>
+{
     /// Body of the `originOf` arm of
     /// [`try_dispatch_enshrined_view`](CtxTrait::try_dispatch_enshrined_view).
     ///

@@ -219,7 +219,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host, KS>(
               + HasTezAccounts<KS>),
 ) -> Result<Vec<OperationInfo<'a>>, CracError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let typed = typecheck_entrypoint_value(contract, entrypoint, &value, ctx)?;
@@ -1022,7 +1022,7 @@ fn inject_context_headers<'a, Host, KS>(
               + HasTezAccounts<KS>),
 ) -> Result<http::Request<Vec<u8>>, TransferError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let target_host = request.uri().host().map(str::to_string);
@@ -1306,10 +1306,7 @@ fn read_and_resolve_routing(
 /// Build a `CrossRuntimeContext` from the current execution context.
 fn cross_runtime_ctx_from_ctx<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host>),
-) -> Result<CrossRuntimeContext, TransferError>
-where
-    Host: StorageV1,
-{
+) -> Result<CrossRuntimeContext, TransferError> {
     Ok(CrossRuntimeContext {
         timestamp: bigint_to_u256(&ctx.now())?,
         block_number: biguint_to_u256(ctx.level())?,
@@ -1355,7 +1352,7 @@ fn dispatch_crac_call<'a, Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<Vec<u8>, CracError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     if ctx.amount() < 0 {
@@ -1830,7 +1827,7 @@ pub fn dispatch_staticcall_evm_get<'a, Host, KS, R>(
     calldata: &[u8],
 ) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
     KS: SafeKeyspace,
 {

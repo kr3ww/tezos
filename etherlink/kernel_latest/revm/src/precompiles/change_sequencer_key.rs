@@ -32,6 +32,7 @@ use crate::{
 };
 use evm_types::{DatabasePrecompileStateChanges, SequencerKeyChange};
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 sol! {
     contract ChangeSequencerKey {
@@ -54,7 +55,7 @@ pub(crate) fn change_sequencer_key_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
