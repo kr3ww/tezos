@@ -14,12 +14,16 @@ use revm::{
     Inspector,
 };
 use struct_logger::{StructLogger, StructLoggerInput};
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 
-pub trait HasHost {
-    type H;
+/// Reach, from an EVM database, the keyspace the tracers write to.
+pub trait TraceStore {
+    /// The keyspace holding the traces.
+    type Store: KeySpace;
 
-    fn as_host_mut(&mut self) -> &mut Self::H;
+    /// The keyspace the tracers write to, for the hooks that record as
+    /// the interpreter runs.
+    fn trace_store_mut(&mut self) -> &mut Self::Store;
 }
 
 pub mod call_tracer;
@@ -83,20 +87,18 @@ impl Tracer {
         }
     }
 
-    /// Run the tracer's end-of-transaction logic. To be called exactly
-    /// once, by the tracer's owner, after the top-level run —
-    /// cross-runtime legs must not finalize the tracer they share.
-    pub fn finalize<Host>(
+    /// Run the tracer's end-of-transaction logic, writing its output to
+    /// `store`. To be called exactly once, by the tracer's owner, after the
+    /// top-level run: cross-runtime legs must not finalize the tracer they
+    /// share.
+    pub fn finalize(
         &mut self,
-        host: &mut Host,
+        store: &mut impl KeySpace,
         result: &ExecutionResult,
-    ) -> Result<(), InspectorError>
-    where
-        Host: StorageV1,
-    {
+    ) -> Result<(), InspectorError> {
         match self {
-            Tracer::CallTracer(call_tracer) => call_tracer.finalize(host, result),
-            Tracer::StructLogger(struct_logger) => struct_logger.finalize(host, result),
+            Tracer::CallTracer(call_tracer) => call_tracer.finalize(store, result),
+            Tracer::StructLogger(struct_logger) => struct_logger.finalize(store, result),
         }
     }
 
@@ -168,7 +170,7 @@ pub struct TracerInspector;
 impl TracerInspector {
     fn with_tracer<CTX, F>(&mut self, context: &mut CTX, f: F)
     where
-        CTX: ContextTr<Db: HasHost<H: StorageV1>, Journal: TracerContainer>,
+        CTX: ContextTr<Db: TraceStore, Journal: TracerContainer>,
         F: FnOnce(&mut Tracer, &mut CTX),
     {
         let Some(mut tracer) = context.journal_mut().take_tracer() else {
@@ -180,7 +182,7 @@ impl TracerInspector {
 
     fn bind_tracer<CTX, T, F>(&mut self, context: &mut CTX, f: F) -> Option<T>
     where
-        CTX: ContextTr<Db: HasHost<H: StorageV1>, Journal: TracerContainer>,
+        CTX: ContextTr<Db: TraceStore, Journal: TracerContainer>,
         F: FnOnce(&mut Tracer, &mut CTX) -> Option<T>,
     {
         let mut tracer = context.journal_mut().take_tracer()?;
@@ -205,7 +207,7 @@ macro_rules! dispatch {
 
 impl<CTX, INTR> Inspector<CTX, INTR> for TracerInspector
 where
-    CTX: ContextTr<Db: HasHost<H: StorageV1>, Journal: TracerContainer>,
+    CTX: ContextTr<Db: TraceStore, Journal: TracerContainer>,
     INTR: InterpreterTypes<Stack = Stack, ReturnData = ReturnDataImpl>,
 {
     fn initialize_interp(&mut self, interp: &mut Interpreter<INTR>, context: &mut CTX) {

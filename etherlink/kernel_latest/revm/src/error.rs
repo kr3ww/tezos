@@ -13,7 +13,6 @@ use revm::{
     primitives::{B256, U256},
 };
 use tezos_evm_runtime::snapshot::SnapshotError;
-use tezos_indexable_storage::IndexableStorageError;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
 use tezosx_interfaces::{KernelStorageError, TezosXRuntimeError};
@@ -101,8 +100,8 @@ pub enum EvmKernelError {
     AccessListAlreadySet,
     #[error("Failed to build the transaction environment: {0}")]
     TxEnvBuild(#[from] TxEnvBuildError),
-    #[error("Indexable storage push failed: {0}")]
-    IndexableStorage(#[from] IndexableStorageError),
+    #[error("Trace storage failed: {0}")]
+    Trace(#[from] InspectorError),
 }
 
 /// Top-level error from an EVM transaction run
@@ -138,18 +137,6 @@ impl From<EvmKernelError> for TezosXRuntimeError {
         match value {
             EvmKernelError::Runtime(err) => TezosXRuntimeError::Runtime(err),
             other => TezosXRuntimeError::Custom(other.to_string()),
-        }
-    }
-}
-
-impl From<InspectorError> for EvmKernelError {
-    fn from(value: InspectorError) -> Self {
-        match value {
-            InspectorError::Runtime(err) => EvmKernelError::Runtime(err),
-            InspectorError::Path(err) => EvmKernelError::Path(err),
-            InspectorError::IndexableStorage(err) => {
-                EvmKernelError::IndexableStorage(err)
-            }
         }
     }
 }

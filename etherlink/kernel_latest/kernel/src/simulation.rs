@@ -566,7 +566,7 @@ impl Evaluation {
         // Close before the fee post-processing below: a failure there must
         // not skip the tracer finalization.
         close_tezosx_journal(
-            rk.host_mut(),
+            rk,
             journal,
             run_result.as_ref().ok().map(|outcome| &outcome.result),
         )?;

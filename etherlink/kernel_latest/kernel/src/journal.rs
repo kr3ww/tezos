@@ -13,7 +13,9 @@ use tezos_evm_logging::{
     log,
     Level::{Debug, Error, Fatal},
 };
+use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup::host::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::operation::ManagerOperationField;
 use tezosx_interfaces::{canonicalize_native_address, AliasInfo, Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
@@ -59,7 +61,9 @@ pub fn prepare_tezosx_journal(
 }
 
 /// Close the journal at the end of a transaction application, performing
-/// the necessary bookkeeping required by each supported runtime.
+/// the necessary bookkeeping required by each supported runtime: the
+/// temporary big maps are cleared through the host, the tracer writes its
+/// output to the `/base` keyspace.
 ///
 /// Must be called on every code path (error paths pass `result: None`) so
 /// extending the close logic cannot miss one; taking the journal by value
@@ -68,13 +72,14 @@ pub fn prepare_tezosx_journal(
 /// Also reports a leaked EVM frame checkpoint, which mis-points the CRAC receipt
 /// watermarks. A log and not an assertion: `run_transaction` leaks one until
 /// !22693 lands.
-pub fn close_tezosx_journal<Host>(
-    host: &mut Host,
+pub fn close_tezosx_journal<Host, KS>(
+    rk: &mut RuntimeKeyspaces<Host, KS>,
     mut journal: TezosXJournal,
     result: Option<&ExecutionResult>,
 ) -> Result<(), EvmRunError>
 where
     Host: StorageV1,
+    KS: KeySpace,
 {
     let open_frames = journal.michelson.open_frame_count();
     if open_frames > 0 {
@@ -90,13 +95,13 @@ where
     // the frame that allocated them. Failing to clear them leaves dead entries
     // in the durable store, which is not worth losing the transaction over.
     if let Err(err) = tezos_execution::mir_ctx::clear_temporary_big_maps(
-        host,
+        rk.host_mut(),
         &journal.michelson.temporary_big_map_id_allocator(),
     ) {
         log!(Error, "Failed to clear the temporary big maps: {err}");
     }
     if let (Some(mut tracer), Some(result)) = (journal.evm.take_tracer(), result) {
-        Ok(tracer.finalize(host, result)?)
+        Ok(tracer.finalize(rk.base_mut(), result)?)
     } else {
         Ok(())
     }

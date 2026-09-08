@@ -802,17 +802,17 @@ impl TezosXChainConfig {
                     ),
                     matches!(result, ExecutionResult::Success { .. }),
                 );
-                close_tezosx_journal(rk.host_mut(), journal, Some(&result))?;
+                close_tezosx_journal(rk, journal, Some(&result))?;
                 Ok(crate::apply::ExecutionResult::Valid(
                     RuntimeExecutionInfo::Tezos(res),
                 ))
             }
             Ok(crate::apply::ExecutionResult::Invalid) => {
-                close_tezosx_journal(rk.host_mut(), journal, None)?;
+                close_tezosx_journal(rk, journal, None)?;
                 Ok(crate::apply::ExecutionResult::Invalid)
             }
             Err(err) => {
-                close_tezosx_journal(rk.host_mut(), journal, None)?;
+                close_tezosx_journal(rk, journal, None)?;
                 Err(err)
             }
         }

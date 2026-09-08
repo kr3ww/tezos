@@ -741,7 +741,7 @@ where
     let execution_outcome = match run_result {
         Ok(outcome) => outcome,
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             return Err(err.into());
         }
     };
@@ -750,7 +750,7 @@ where
     // this transaction so they can be included in the Michelson runtime block.
     let crac_receipts = drain_pending_crac_receipts(&mut journal);
 
-    close_tezosx_journal(rk.host_mut(), journal, Some(&execution_outcome.result))?;
+    close_tezosx_journal(rk, journal, Some(&execution_outcome.result))?;
 
     let transaction_result =
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
@@ -862,16 +862,12 @@ where
                 caller_account
                     .sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
             }
-            close_tezosx_journal(
-                rk.host_mut(),
-                journal,
-                Some(&execution_outcome.result),
-            )?;
+            close_tezosx_journal(rk, journal, Some(&execution_outcome.result))?;
 
             Ok(execution_outcome)
         }
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             // Something went wrong, we remove the added balance for the xtz deposit.
             caller_account.sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
             Err(err)
@@ -1004,11 +1000,11 @@ where
 
     match outcome {
         Ok(outcome) => {
-            close_tezosx_journal(rk.host_mut(), journal, Some(&outcome.result))?;
+            close_tezosx_journal(rk, journal, Some(&outcome.result))?;
             Ok(outcome)
         }
         Err(err) => {
-            close_tezosx_journal(rk.host_mut(), journal, None)?;
+            close_tezosx_journal(rk, journal, None)?;
             Err(err)
         }
     }

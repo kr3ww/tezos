@@ -16,7 +16,7 @@ use crate::storage::{
         SEQUENCER_KEY,
     },
 };
-use evm_inspectors::HasHost;
+use evm_inspectors::TraceStore;
 use evm_types::{
     DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges,
     FaDepositWithProxy, PrecompileStateChanges, PrecompileStateError,
@@ -41,8 +41,8 @@ use tezosx_interfaces::{AliasInfo, Origin, Registry};
 
 pub struct EtherlinkVMDB<'a, Host, KS, R> {
     pub registry: &'a R,
-    /// Runtime keyspaces handle. Durable access goes through
-    /// `self.rk.host()` / `self.rk.host_mut()` (the wrapped storage).
+    /// Runtime keyspaces handle: the account state and the world state go
+    /// through its EVM keyspaces, the traces through `/base`.
     pub rk: &'a mut RuntimeKeyspaces<Host, KS>,
     /// Constants for the current block
     pub(crate) block: &'a BlockConstants,
@@ -74,11 +74,11 @@ pub struct EtherlinkVMDB<'a, Host, KS, R> {
     staged_alias_origins: HashMap<Address, AliasInfo>,
 }
 
-impl<'a, Host, KS, R> HasHost for EtherlinkVMDB<'a, Host, KS, R> {
-    type H = Host;
+impl<'a, Host, KS: KeySpace, R> TraceStore for EtherlinkVMDB<'a, Host, KS, R> {
+    type Store = KS;
 
-    fn as_host_mut(&mut self) -> &mut Self::H {
-        self.rk.host_mut()
+    fn trace_store_mut(&mut self) -> &mut KS {
+        self.rk.base_mut()
     }
 }
 
