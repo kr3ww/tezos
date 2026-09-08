@@ -38,7 +38,6 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
@@ -401,7 +400,7 @@ impl BlockInProgress {
         michelson_to_evm_gas_multiplier: u64,
     ) -> Result<(), anyhow::Error>
     where
-        Host: WithGas + StorageV1,
+        Host: WithGas,
     {
         match execution_info {
             RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {

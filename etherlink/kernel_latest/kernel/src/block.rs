@@ -122,7 +122,7 @@ pub fn compute<Host, KS>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
@@ -334,7 +334,7 @@ pub fn compute_bip<Host, KS>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let constants = chain_config.constants(
@@ -416,7 +416,7 @@ pub fn health_check<Host, KS>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WasmHost + KeyspaceHost<KS>,
+    Host: WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     if rk.host().last_run_aborted()? {
@@ -552,7 +552,7 @@ pub fn produce<Host, KS>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(rk.evm_world_state_mut())?;
@@ -1158,7 +1158,7 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>)
     where
-        Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+        Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
@@ -2372,7 +2372,6 @@ mod tests {
 
     fn first_block<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> TezosXBlockConstants
     where
-        Host: StorageV1 + KeySpaceLoader,
         KS: SafeKeyspace,
     {
         let timestamp =

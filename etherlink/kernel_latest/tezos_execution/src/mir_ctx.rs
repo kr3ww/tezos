@@ -350,7 +350,7 @@ pub fn read_address_counter(
         .0)
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
+impl<'a, Host: StorageV1 + KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> CtxTrait<'a>
     for Ctx<'_, 'a, Host, KS, R>
 {
     fn sender(&self) -> AddressHash {
@@ -689,7 +689,9 @@ pub fn enshrined_synthetic_views(
     }
 }
 
-impl<'a, Host: KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry> Ctx<'_, 'a, Host, KS, R> {
+impl<'a, Host: StorageV1 + KeyspaceHost<KS>, KS: SafeKeyspace, R: Registry>
+    Ctx<'_, 'a, Host, KS, R>
+{
     /// Body of the `originOf` arm of
     /// [`try_dispatch_enshrined_view`](CtxTrait::try_dispatch_enshrined_view).
     ///

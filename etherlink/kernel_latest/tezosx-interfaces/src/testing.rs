@@ -36,10 +36,7 @@ impl Registry for UnimplementedRegistry {
         _target_runtime: RuntimeId,
         _context: CrossRuntimeContext,
         _gas_remaining: Gas,
-    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
-    where
-        Host: StorageV1,
-    {
+    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError> {
         unimplemented!("UnimplementedRegistry::ensure_alias")
     }
 
@@ -77,10 +74,7 @@ impl Registry for UnimplementedRegistry {
         _rk: &mut RuntimeKeyspaces<Host, KS>,
         _journal: &mut TezosXJournal,
         _request: http::Request<Vec<u8>>,
-    ) -> http::Response<Vec<u8>>
-    where
-        Host: StorageV1,
-    {
+    ) -> http::Response<Vec<u8>> {
         unimplemented!("UnimplementedRegistry::serve")
     }
 }
@@ -103,10 +97,7 @@ impl Registry for NotWiredRegistry {
         target_runtime: RuntimeId,
         _context: CrossRuntimeContext,
         _gas_remaining: Gas,
-    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
-    where
-        Host: StorageV1,
-    {
+    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError> {
         Err(TezosXRuntimeError::RuntimeNotFound(target_runtime))
     }
 
@@ -141,10 +132,7 @@ impl Registry for NotWiredRegistry {
         _rk: &mut RuntimeKeyspaces<Host, KS>,
         _journal: &mut TezosXJournal,
         _request: http::Request<Vec<u8>>,
-    ) -> http::Response<Vec<u8>>
-    where
-        Host: StorageV1,
-    {
+    ) -> http::Response<Vec<u8>> {
         http::Response::builder()
             .status(http::StatusCode::INTERNAL_SERVER_ERROR)
             .body(b"stub".to_vec())
@@ -229,10 +217,7 @@ impl Registry for MockRegistry {
         target_runtime: RuntimeId,
         _context: CrossRuntimeContext,
         gas_remaining: Gas,
-    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
-    where
-        Host: StorageV1,
-    {
+    ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError> {
         self.ensure_alias_calls
             .borrow_mut()
             .push((alias_info, target_runtime));
@@ -281,10 +266,7 @@ impl Registry for MockRegistry {
         _rk: &mut RuntimeKeyspaces<Host, KS>,
         _journal: &mut TezosXJournal,
         request: http::Request<Vec<u8>>,
-    ) -> http::Response<Vec<u8>>
-    where
-        Host: StorageV1,
-    {
+    ) -> http::Response<Vec<u8>> {
         self.serve_calls.borrow_mut().push(request);
         match &self.serve_override {
             None => http::Response::builder()
@@ -374,7 +356,7 @@ impl Registry for StubRegistry {
         gas_remaining: Gas,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         self.inner.ensure_alias(
@@ -454,7 +436,7 @@ impl Registry for StubRegistry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         self.inner.serve(rk, journal, request)

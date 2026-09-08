@@ -34,6 +34,7 @@ use tezos_evm_logging::{
 };
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
@@ -250,7 +251,7 @@ fn etherlink_origin<'a, Host, KS, R>(
         EthInterpreter,
     >,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -275,7 +276,7 @@ fn etherlink_origin<'a, Host, KS, R>(
 fn install_etherlink_origin<'a, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -316,7 +317,7 @@ fn etherlink_gasprice<'a, Host, KS, R>(
         EthInterpreter,
     >,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -334,7 +335,7 @@ fn etherlink_gasprice<'a, Host, KS, R>(
 fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -363,7 +364,7 @@ fn build_evm_inspector_context<'a, Host, KS, R>(
     alias_delegation: Option<Address>,
 ) -> Result<EvmInspection<'a, Host, KS, TracerInspector, R>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -425,7 +426,7 @@ fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJ
     alias_delegation: Option<Address>,
 ) -> Result<EvmContext<'a, Host, KS, R>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut cfg = CfgEnv::new()
@@ -481,7 +482,7 @@ fn execute_transaction<
     call_depth: usize,
 ) -> Result<ExecutionResult, EVMError<EvmDbError>>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
         if transaction_hash.is_some() && cfg!(feature = "tracing") {
@@ -517,7 +518,7 @@ where
 /// alias-init sub-call resolves it. The write commits with the
 /// transaction and reverts with the frame.
 fn install_alias_delegation<
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
@@ -560,7 +561,7 @@ pub fn run_transaction<
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     // Consume the pending alias delegation before any fallible step
     // so an early return cannot leave it dangling for the next
@@ -950,7 +951,7 @@ mod test {
                 gas_remaining: tezosx_interfaces::Gas,
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
-                Host: KeyspaceHost<KS>,
+                Host: StorageV1 + KeyspaceHost<KS>,
                 KS: SafeKeyspace,
             {
                 match target_runtime {
@@ -1029,7 +1030,7 @@ mod test {
                 request: http::Request<Vec<u8>>,
             ) -> http::Response<Vec<u8>>
             where
-                Host: KeyspaceHost<KS>,
+                Host: StorageV1 + KeyspaceHost<KS>,
                 KS: SafeKeyspace,
             {
                 match request.uri().host() {

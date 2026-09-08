@@ -36,6 +36,7 @@ use crate::{
 
 use super::constants::DEBUGS;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 #[derive(Debug, Clone)]
 pub struct EtherlinkPrecompiles {
@@ -86,7 +87,7 @@ impl EtherlinkPrecompiles {
         inputs: &CallInputs,
     ) -> Result<Option<InterpreterResult>, CustomPrecompileAbort>
     where
-        Host: KeyspaceHost<KS> + 'j,
+        Host: StorageV1 + KeyspaceHost<KS> + 'j,
         KS: SafeKeyspace + 'j,
         R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
         CTX: ContextTr<
@@ -158,7 +159,7 @@ impl EtherlinkPrecompiles {
 
 impl<'j, CTX, Host, KS, R> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<

@@ -104,12 +104,16 @@ impl<Host, KS> RuntimeKeyspaces<Host, KS> {
         (&mut self.host, &mut self.keyspaces.evm_world_state)
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// The host: its input, output, reveal and reboot functions, and the raw
+    /// durable storage of the paths no keyspace covers. Those are the kernel
+    /// binary, the storage migrations and the pre-keyspace layouts they read,
+    /// the reveal-storage dump, and the big-map subtree copies and deletes
+    /// the flat keyspace API cannot express.
     pub fn host(&self) -> &Host {
         &self.host
     }
 
-    /// The host, for the durable accesses that have no keyspace yet.
+    /// [`Self::host`], for the writers.
     pub fn host_mut(&mut self) -> &mut Host {
         &mut self.host
     }

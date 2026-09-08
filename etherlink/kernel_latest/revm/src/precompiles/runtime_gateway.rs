@@ -542,7 +542,7 @@ fn burn_gateway_residual<'j, CTX, Host, KS, R>(
     gas: &mut Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -594,7 +594,7 @@ fn emit_crac_sent<'j, CTX, Host, KS, R>(
     target_address: String,
     amount: U256,
 ) where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -636,7 +636,7 @@ fn build_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -703,7 +703,7 @@ fn capture_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -730,7 +730,7 @@ fn resolve_original_source<'j, CTX, Host, KS, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -762,7 +762,7 @@ fn resolve_aliases<'j, CTX, Host, KS, R>(
     source: Address,
 ) -> Result<(String, String), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -877,7 +877,7 @@ fn inject_tezos_headers_from_context<'j, CTX, Host, KS, R>(
     gas: Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -910,7 +910,7 @@ pub(crate) fn runtime_gateway_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<

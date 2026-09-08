@@ -26,6 +26,7 @@ use crate::{
 };
 use evm_types::{CustomPrecompileError, FaDepositWithProxy, IntoWithRemainder};
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 sol! {
     contract Table {
@@ -67,7 +68,7 @@ pub(crate) fn table_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<

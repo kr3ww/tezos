@@ -53,12 +53,7 @@ use tezosx_interfaces::{
 /// On each additional call, the depth of the journaled state is increased (`depth`) and a new journal is added.
 ///
 /// The journal contains every state change that happens within that call, making it possible to revert changes made in a specific call.
-pub struct Journal<
-    'a,
-    Host: StorageV1,
-    KS,
-    R: Registry<Journal = tezosx_journal::TezosXJournal>,
-> {
+pub struct Journal<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> {
     /// Database
     pub database: EtherlinkVMDB<'a, Host, KS, R>,
 
@@ -71,7 +66,7 @@ pub struct Journal<
     deferred_error: Option<SnapshotError>,
 }
 
-impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
+impl<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     Journal<'a, Host, KS, R>
 {
     pub fn new_with_inner(
@@ -93,8 +88,8 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
 
 /// Expose the journal-owned tracer to the `TracerInspector` filling the
 /// `Evm` inspector slot (see `evm_inspectors::TracerInspector`).
-impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
-    TracerContainer for Journal<'a, Host, KS, R>
+impl<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> TracerContainer
+    for Journal<'a, Host, KS, R>
 {
     fn take_tracer(&mut self) -> Option<Box<Tracer>> {
         self.journal.evm.take_tracer()
@@ -109,7 +104,7 @@ impl<'a, Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJourna
 /// The only changes are the invocation of `LayeredDB` methods in some functions.
 impl<
         'a,
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
         R: Registry<Journal = tezosx_journal::TezosXJournal>,
     > JournalTr for Journal<'a, Host, KS, R>
@@ -527,7 +522,7 @@ impl<
     }
 }
 
-impl<Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> JournalExt
+impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> JournalExt
     for Journal<'_, Host, KS, R>
 {
     #[inline]
@@ -547,7 +542,7 @@ impl<Host: StorageV1, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> 
 }
 
 impl<
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
         R: Registry<Journal = tezosx_journal::TezosXJournal>,
     > Journal<'_, Host, KS, R>
@@ -769,7 +764,7 @@ pub trait CrossRuntimeCall {
 
 impl<
         'a,
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
         R: Registry<Journal = TezosXJournal>,
     > CrossRuntimeCall for Journal<'a, Host, KS, R>
@@ -986,7 +981,7 @@ pub fn commit_evm_journal_from_external<Host, KS>(
     sequencer_credit: Option<(Address, U256)>,
 ) -> Result<Vec<Withdrawal>, EvmRunError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // Cross-runtime callers are classified through their staged alias,

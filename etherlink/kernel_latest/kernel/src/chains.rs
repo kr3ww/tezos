@@ -113,7 +113,6 @@ pub struct ExperimentalFeatures {
 impl ExperimentalFeatures {
     pub fn read_from_storage<Host, KS>(rk: &RuntimeKeyspaces<Host, KS>) -> Self
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         let (enable_michelson_gas_refund, tezos_runtime_enabled) = (
@@ -529,7 +528,6 @@ impl TezosXChainConfig {
         block_number: U256,
     ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         crate::blueprint_storage::fetch_hashes_from_delayed_inbox(
@@ -586,7 +584,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         match transaction {
@@ -666,7 +664,6 @@ impl TezosXChainConfig {
         _chain_header: EVMBlockHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
         KS: KeySpace,
     {
         let current_level = block_in_progress.number;
@@ -683,7 +680,7 @@ impl TezosXChainConfig {
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
-        Host: WasmHost + KeyspaceHost<KS>,
+        Host: WasmHost + StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         start_simulation_mode(rk, registry, &self.spec_id)
@@ -709,7 +706,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let tx_hash = operation.tx_hash;
@@ -1042,7 +1039,7 @@ pub fn apply_tezos_operation<Host, KS>(
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let level = block_constants.level;

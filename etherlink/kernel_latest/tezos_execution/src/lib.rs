@@ -849,7 +849,7 @@ fn execute_internal_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<SubtreeStatus, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut root = InternalOpFrame {
@@ -931,7 +931,7 @@ fn execute_pending_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<Option<(PendingParent, InternalOpFrame<'a>)>, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     for OperationInfo { operation, counter } in frame.pending.by_ref() {
@@ -1337,7 +1337,7 @@ fn transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<TransferOutcome, CracError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let TransferStep {
@@ -1420,7 +1420,7 @@ fn transfer_step<'a, Host, KS>(
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<TransferStep<'a>, CracError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     match dest_contract {
@@ -2015,7 +2015,7 @@ pub fn run_code<Host, KS, R>(
     params: &RunCodeParams,
 ) -> Result<RunCodeOutput, RunCodeError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
@@ -2168,7 +2168,7 @@ fn transfer_external<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(TransferTarget, u64, SubtreeStatus), CracError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug,
@@ -2279,7 +2279,7 @@ pub fn cross_runtime_transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<CrossRuntimeTransferResult, CracTransferError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let entrypoint = &parameters.entrypoint;
@@ -2882,7 +2882,7 @@ pub fn validate_and_apply_operation<Host, KS>(
     fee_refund_config: Option<FeeRefundConfig>,
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // Sum declared fees (mutez) from all operation contents before
@@ -3051,7 +3051,7 @@ fn apply_batch<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(Vec<ProcessedOperation>, bool), String>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let validate::ValidatedBatch {
@@ -3137,7 +3137,7 @@ fn apply_operation<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut internal_operations_receipts: Vec<TaggedInternalOp> = Vec::new();
@@ -10067,7 +10067,7 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
         KS: SafeKeyspace,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)

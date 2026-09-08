@@ -42,7 +42,7 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
 
@@ -187,7 +187,7 @@ pub fn handle_run_transaction<Host, KS>(
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: WithGas + KeyspaceHost<KS>,
+    Host: WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let __attrs = [
@@ -324,7 +324,7 @@ pub fn assemble_block<Host, KS>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: StorageV1 + WasmHost,
     KS: SafeKeyspace,
 {
     let __attrs = [

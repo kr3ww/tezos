@@ -169,11 +169,8 @@ impl TezosContracts {
     }
 }
 
-// The `/evm` contracts are read through the raw host; the `/base` ones go
-// through the keyspace handle.
 fn fetch_tezos_contracts<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> TezosContracts
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
@@ -285,7 +282,6 @@ pub fn fetch_tezosx_configuration<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> TezosXChainConfig
 where
-    Host: StorageV1,
     KS: SafeKeyspace,
 {
     // Read both runtime chain ids from storage. The EVM chain id falls back to

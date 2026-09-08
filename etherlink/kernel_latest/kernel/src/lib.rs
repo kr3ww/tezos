@@ -90,7 +90,7 @@ fn switch_to_public_rollup<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: WasmHost + KeySpaceLoader,
     KS: SafeKeyspace,
 {
     if rk.base().contains(&PRIVATE_FLAG_KEY) {
@@ -135,7 +135,7 @@ pub fn stage_one<Host, KS>(
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     log!(Debug, "Entering stage one.");
@@ -232,7 +232,6 @@ fn retrieve_block_fees<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<tezos_ethereum::block::BlockFees, Error>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     let minimum_base_fee_per_gas =
@@ -251,7 +250,7 @@ where
 
 pub fn run<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>) -> Result<(), anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // Reboot by default, to ensure the health check implemented before the stage 2 is executed in
@@ -293,7 +292,7 @@ pub fn single_run<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> Result<SingleRunStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + WithGas + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // We always start by doing the migration if needed.

@@ -768,7 +768,7 @@ fn run_code_from_input<Host, KS>(
     payload: &[u8],
 ) -> Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>
 where
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     use tezos_execution::RunCodeError;

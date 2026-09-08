@@ -192,7 +192,6 @@ pub fn store_sequencer_upgrade<Host, KS>(
     common: &CommonConfig,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     log!(
@@ -226,7 +225,6 @@ fn sequencer_upgrade<Host, KS>(
     sequencer: &PublicKey,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     log!(Info, "sequencer upgrade initialisation.");
@@ -250,7 +248,6 @@ pub fn possible_sequencer_upgrade<Host, KS>(
     rk: &mut RuntimeKeyspaces<Host, KS>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     let upgrade = read_sequencer_upgrade(rk.evm_world_state())?;
@@ -283,7 +280,6 @@ fn sequencer_key_change<Host, KS>(
     key_change: EVMBasedSequencerKeyChange,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     log!(Info, "EVM based sequencer key change initialisation.");
@@ -300,7 +296,6 @@ pub fn possible_sequencer_key_change<Host, KS>(
     evm_timestamp: Timestamp,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     let upgrade = read_sequencer_key_change(rk.evm_world_state())?;

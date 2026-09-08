@@ -39,9 +39,9 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 use tezos_smart_rollup_host::reveal::HostReveal;
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
 
@@ -93,7 +93,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 
     fn handle_deposit<Host, KS>(
@@ -104,7 +104,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 
     fn handle_fa_deposit<Host, KS>(
@@ -115,7 +115,7 @@ where
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace;
 }
 
@@ -131,7 +131,6 @@ impl InputHandler for ProxyInput {
         _common_config: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1,
         KS: SafeKeyspace,
     {
         match input {
@@ -227,7 +226,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         log!(Debug, "Handling input in sequencer mode: {:?}", input);
@@ -307,7 +306,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(rk.base())?;
@@ -325,7 +324,7 @@ impl InputHandler for SequencerInput {
         common: &CommonConfig,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal,
+        Host: HostReveal,
         KS: SafeKeyspace,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(rk.base())?;
@@ -442,7 +441,7 @@ fn import_dal_attested_slots<Host, KS>(
     slot_indices: &[u8],
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal,
+    Host: HostReveal,
     KS: SafeKeyspace,
 {
     // Skip if there are no attested slots
@@ -574,7 +573,7 @@ fn read_and_dispatch_input<Host, KS, Mode>(
     chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
     Mode: Parsable + InputHandler,
 {
@@ -624,7 +623,7 @@ pub fn read_proxy_inbox<Host, KS>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     let mut res = ProxyInboxContent {
@@ -692,7 +691,7 @@ pub fn read_sequencer_inbox<Host, KS>(
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
+    Host: HostReveal + WasmHost + StorageV1 + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
     // The mutable variable is used to retrieve the information of whether the

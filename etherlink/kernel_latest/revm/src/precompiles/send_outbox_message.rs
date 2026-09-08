@@ -47,6 +47,7 @@ use evm_types::{
     PrecompileStateError,
 };
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_smart_rollup_host::storage::StorageV1;
 
 sol! {
     contract SendOutboxMessage {
@@ -279,7 +280,7 @@ fn send_outbox_methods<'j, CTX, Host, KS, R>(
     context: &mut CTX,
 ) -> Result<Bytes, SendOutboxRevertReason>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
@@ -471,7 +472,7 @@ pub(crate) fn send_outbox_message_precompile<'j, CTX, Host, KS, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: KeyspaceHost<KS> + 'j,
+    Host: StorageV1 + KeyspaceHost<KS> + 'j,
     KS: SafeKeyspace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<

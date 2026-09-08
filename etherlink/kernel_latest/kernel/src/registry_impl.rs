@@ -46,7 +46,7 @@ impl Registry for RegistryImpl {
     >
     where
         KS: SafeKeyspace,
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
     {
         match target_runtime {
             tezosx_interfaces::RuntimeId::Tezos => self.tezos.ensure_alias(
@@ -131,7 +131,7 @@ impl Registry for RegistryImpl {
     ) -> http::Response<Vec<u8>>
     where
         KS: SafeKeyspace,
-        Host: KeyspaceHost<KS>,
+        Host: StorageV1 + KeyspaceHost<KS>,
     {
         journal.record_request(&request);
         let response = match request.uri().host() {

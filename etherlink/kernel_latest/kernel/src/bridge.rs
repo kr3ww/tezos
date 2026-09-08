@@ -33,6 +33,7 @@ use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_execution::account_storage::TezosAccount;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation::{
@@ -492,7 +493,7 @@ pub fn apply_tezosx_xtz_deposit<Host, KS>(
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, crate::Error>
 where
     KS: SafeKeyspace,
-    Host: KeyspaceHost<KS>,
+    Host: StorageV1 + KeyspaceHost<KS>,
 {
     match &deposit.receiver {
         DepositReceiver::Ethereum(_) => {

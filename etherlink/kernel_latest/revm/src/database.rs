@@ -35,7 +35,7 @@ use tezos_crypto_rs::{hash::ContractKt1Hash, public_key::PublicKey};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_smart_rollup_host::{runtime::RuntimeError, storage::StorageV1};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::{AliasInfo, Origin, Registry};
 
@@ -89,7 +89,6 @@ enum AccountState {
 
 impl<'a, Host, KS, R> EtherlinkVMDB<'a, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     #[instrument(skip_all)]
@@ -127,7 +126,6 @@ macro_rules! abort_on_error {
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     #[instrument(skip_all)]
@@ -274,7 +272,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn log_node_message(&mut self, level: Level, message: &str) {
@@ -330,7 +327,6 @@ where
 
 impl<Host, KS, R> RevmDatabase for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     type Error = EvmDbError;
@@ -380,7 +376,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>
     DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn commit(&mut self, etherlink_data: PrecompileStateChanges) {
@@ -488,7 +483,6 @@ where
 impl<Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>> DatabaseCommit
     for EtherlinkVMDB<'_, Host, KS, R>
 where
-    Host: StorageV1,
     KS: KeySpace,
 {
     fn commit(&mut self, changes: AddressMap<Account>) {
