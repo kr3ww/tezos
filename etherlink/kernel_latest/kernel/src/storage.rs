@@ -71,6 +71,7 @@ pub enum StorageVersion {
     V65,
     V66,
     V67,
+    V68,
 }
 
 impl From<StorageVersion> for u64 {
@@ -85,7 +86,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V67;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V68;
 
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
 

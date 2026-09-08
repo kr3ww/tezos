@@ -73,6 +73,12 @@ mod legacy {
 
     pub const MIRROR_SHADOW_PATH: RefPath = RefPath::assert_from(b"/tmp");
 
+    pub const CHUNKED_TRANSACTIONS_PATH: RefPath =
+        RefPath::assert_from(b"/chunked_transactions");
+
+    pub const BASE_CHUNKED_TRANSACTIONS_PATH: RefPath =
+        RefPath::assert_from(b"/base/chunked_transactions");
+
     const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
 
     const ENABLE_TEZOS_RUNTIME_PATH: RefPath =
@@ -569,6 +575,17 @@ where
             allow_path_not_found(host.store_delete(&legacy::MIRROR_SHADOW_PATH))?;
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V68 => {
+            // Starting version 68, the chunked transactions live under
+            // `/base`, where the proxy inbox reassembles them through the
+            // keyspace. The ones a previous kernel was half-way through move
+            // with them.
+            allow_path_not_found(host.store_move(
+                &legacy::CHUNKED_TRANSACTIONS_PATH,
+                &legacy::BASE_CHUNKED_TRANSACTIONS_PATH,
+            ))?;
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
@@ -1034,5 +1051,32 @@ mod tests {
 
         let status = migrate_to(&mut host, StorageVersion::V67).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
+    }
+
+    /// The V68 migration carries a chunked transaction being reassembled
+    /// over to `/base`, and has nothing to do where there is none.
+    #[test]
+    fn v68_migration_moves_the_chunked_transactions_under_base() {
+        let mut host = MockKernelHost::default();
+        let legacy_count = RefPath::assert_from(b"/chunked_transactions/ab/num_chunks");
+        let moved_count =
+            RefPath::assert_from(b"/base/chunked_transactions/ab/num_chunks");
+        host.store_write_all(&legacy_count, &2u16.to_le_bytes())
+            .unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V68).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert!(host.store_has(&legacy_count).unwrap().is_none());
+        assert_eq!(
+            host.store_read_all(&moved_count).unwrap(),
+            2u16.to_le_bytes()
+        );
+
+        let status = migrate_to(&mut host, StorageVersion::V68).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        assert_eq!(
+            host.store_read_all(&moved_count).unwrap(),
+            2u16.to_le_bytes()
+        );
     }
 }
