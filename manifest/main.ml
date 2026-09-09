@@ -147,7 +147,12 @@ let () =
   in
   let env =
     Env.empty
-    |> Env.add p_static ~key:"ocamlopt_flags" Dune.[S ":standard"; S "-O3"]
+    (* Static binaries are stripped of debug symbols right after the build,
+       so [-g] would only cost linker memory and build-directory space. *)
+    |> Env.add
+         p_static
+         ~key:"ocamlopt_flags"
+         Dune.[S ":standard"; S "-O3"; S "\\"; S "-g"]
     |> Env.add p_release ~key:"ocamlopt_flags" Dune.[S ":standard"; S "-O3"]
     |> Env.add
          p_dev
