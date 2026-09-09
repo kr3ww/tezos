@@ -53,6 +53,11 @@ impl Default for EtherlinkPrecompiles {
 
 impl EtherlinkPrecompiles {
     pub fn new(enable_debug_precompiles: bool) -> Self {
+        // Route revm's crypto primitives (currently ecrecover) through
+        // `EtherlinkCrypto`. Idempotent and gas-neutral: the precompile entry
+        // points keep their upstream gas constants and only the implementation
+        // behind `crypto()` changes. See `precompiles::crypto`.
+        let _ = crate::precompiles::crypto::ensure_etherlink_crypto_installed();
         Self {
             builtins: EthPrecompiles::new(EVMVersion::default().into()),
             enable_debug_precompiles,
@@ -161,7 +166,18 @@ where
     type Output = InterpreterResult;
 
     fn set_spec(&mut self, spec: <CTX::Cfg as Cfg>::Spec) -> bool {
-        <EthPrecompiles as PrecompileProvider<CTX>>::set_spec(&mut self.builtins, spec)
+        let changed = <EthPrecompiles as PrecompileProvider<CTX>>::set_spec(
+            &mut self.builtins,
+            spec,
+        );
+        // L2-1859: override 0x01/0x08 with the repriced gas by swapping in a
+        // Precompiles map that differs from upstream only in those two entries.
+        // All of `EthPrecompiles::run`'s behaviour is inherited. `set_spec` above
+        // already resolved the SpecId into `builtins.spec`.
+        self.builtins.precompiles = crate::precompiles::reprice::repriced_precompiles(
+            revm::precompile::PrecompileSpecId::from_spec_id(self.builtins.spec),
+        );
+        changed
     }
 
     fn run(
@@ -176,6 +192,9 @@ where
             return Ok(Some(custom_result));
         }
 
+        // 0x01/0x08 repricing (when active) is applied by `set_spec` swapping
+        // the underlying Precompiles map, so it flows through `self.builtins`
+        // here with upstream's `run` behaviour fully preserved.
         self.builtins.run(context, inputs)
     }
 
