@@ -19,9 +19,25 @@ set -u
 echo "Create destination directory"
 mkdir -pv "octez-binaries/$ARCH"
 
+# Log this job's memory consumption; the periodic samples survive in the job
+# log even if the build is OOM-killed.
+./scripts/ci/memory_probe.sh start
+trap './scripts/ci/memory_probe.sh stop 2> /dev/null || :' EXIT
+
 echo "Build and install static binaries"
 # shellcheck disable=SC2086
 make static OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
+
+echo "Report peak memory and build directory size"
+./scripts/ci/memory_probe.sh report
+BUILD_DIR_KBYTES=$(du -sk _build | cut -f 1)
+echo "BUILD_DIR_KBYTES=$BUILD_DIR_KBYTES"
+if command -v datadog-ci > /dev/null 2>&1; then
+  DATADOG_SITE=datadoghq.eu datadog-ci measure --level job \
+    --measures build_dir_kbytes:"$BUILD_DIR_KBYTES" || :
+else
+  echo "'datadog-ci' not installed, no measures sent to Datadog"
+fi
 
 echo "Check executables and move them to the destination directory"
 # Disable https://www.shellcheck.net/wiki/SC2086 because:
