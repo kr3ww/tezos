@@ -52,6 +52,23 @@ BUILD_EXTRA ?=
 # to be instantiated in the CI to avoid OOMs (e.g. "-j 12")
 DUNE_BUILD_JOBS ?=
 
+# set a lower parallelism for the dune invocation that links the executables
+# (e.g. "-j 2"); requires DUNE_COMPILE_TARGETS_FILE. Empty means compiling and
+# linking in a single invocation, as before.
+DUNE_LINK_JOBS ?=
+
+# file listing the dune targets to build in the compilation phase, one per line
+# (e.g. "script-inputs/octez-released-lib-targets")
+DUNE_COMPILE_TARGETS_FILE ?=
+
+DUNE_EXE_JOBS = $(if $(DUNE_LINK_JOBS),$(DUNE_LINK_JOBS),$(DUNE_BUILD_JOBS))
+
+ifneq (${DUNE_LINK_JOBS},)
+ifeq (${DUNE_COMPILE_TARGETS_FILE},)
+$(error DUNE_LINK_JOBS requires DUNE_COMPILE_TARGETS_FILE to be set)
+endif
+endif
+
 # See first mention of TEZOS_WITHOUT_OPAM.
 ifndef TEZOS_WITHOUT_OPAM
 ifeq ($(filter ${opam_version_major}.%,${current_opam_version}),)
@@ -223,8 +240,16 @@ endif
 # For local development, use dune directly.
 # More information about GITLAB_CI detection available at
 # https://docs.gitlab.com/ee/ci/variables/predefined_variables.html
+ifneq (${DUNE_LINK_JOBS},)
+# Compile everything the executables need, so that the invocation below only
+# has the final links left to do and can run at a lower parallelism.
 	@DUNE=$${GITLAB_CI:+./scripts/ci/dune.sh}; \
 	$${DUNE:-dune} build --profile=$(PROFILE) $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) \
+		$(shell cat $(DUNE_COMPILE_TARGETS_FILE)) \
+		@copy-parameters
+endif
+	@DUNE=$${GITLAB_CI:+./scripts/ci/dune.sh}; \
+	$${DUNE:-dune} build --profile=$(PROFILE) $(DUNE_EXE_JOBS) $(COVERAGE_OPTIONS) \
 		$(foreach b, $(OCTEZ_EXECUTABLES), _build/install/default/bin/${b}) \
 		$(BUILD_EXTRA) \
 		@copy-parameters
