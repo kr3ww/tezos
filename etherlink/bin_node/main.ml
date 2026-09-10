@@ -1152,6 +1152,17 @@ let num_download_retries =
     ~placeholder:"1"
     Params.int
 
+let download_concurrency =
+  Tezos_clic.arg
+    ~doc:
+      "Number of preimages to download at a time. Downloading a kernel is \
+       bound by the latency of the preimages endpoint, so fetching several at \
+       a time is significantly faster; raise it for a distant endpoint, lower \
+       it for one that limits the number of requests it accepts."
+    ~long:"concurrency"
+    ~placeholder:"8"
+    Params.int
+
 let history_arg =
   Tezos_clic.arg
     ~long:"history"
@@ -3956,17 +3967,22 @@ let patch_state_command =
            As a reminder, patching the state is an advanced and unsafe \
            procedure.")
 
+(* Enough to hide most of the latency of a preimages endpoint without opening
+   so many connections that a modest one starts refusing them. *)
+let default_download_concurrency = 8
+
 let preemptive_kernel_download_command =
   let open Tezos_clic in
   command
     ~group:Groups.kernel
     ~desc:"Preemptively download a kernel before running the EVM node."
-    (args6
+    (args7
        data_dir_arg
        config_path_arg
        preimages_arg
        preimages_endpoint_arg
        num_download_retries
+       download_concurrency
        (supported_network_arg ()))
     (prefixes ["download"; "kernel"] @@ Params.kernel_root_hash @@ stop)
     (fun ( data_dir,
@@ -3974,11 +3990,20 @@ let preemptive_kernel_download_command =
            preimages,
            preimages_endpoint,
            num_download_retries,
+           concurrency,
            network )
          root_hash
          ()
        ->
       let open Lwt_result_syntax in
+      let concurrency =
+        Option.value concurrency ~default:default_download_concurrency
+      in
+      let*? () =
+        error_when
+          Compare.Int.(concurrency < 1)
+          (error_of_fmt "--concurrency must be a positive number of preimages.")
+      in
       let config_file =
         Configuration.config_filename ~data_dir ?config_file ()
       in
@@ -4005,6 +4030,7 @@ let preemptive_kernel_download_command =
         ~preimages
         ~preimages_endpoint
         ?num_download_retries
+        ~concurrency
         ~progress:true
         ())
 

@@ -90,9 +90,15 @@ let rec reveal_and_check ~preimages_endpoint ~preimages ~num_download_retries
    soon as a content page is reached: the hash pages downloaded so far, plus
    the content pages of the last level. *)
 let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
-    ?(num_download_retries = 1) ?(progress = false) () =
+    ?(num_download_retries = 1) ?(concurrency = 1) ?(progress = false) () =
   let open Lwt_result_syntax in
+  (* Revealing a preimage aborts with an exception when the endpoint has
+     nothing to answer, and decoding a page that is not one raises too. Both
+     are turned into errors here: with several fetches in flight, an escaping
+     exception would leave the other workers running against an endpoint that
+     is already known to be failing. *)
   let fetch hash =
+    protect @@ fun () ->
     let* preimage =
       reveal_and_check ~preimages_endpoint ~preimages ~num_download_retries hash
     in
@@ -122,22 +128,67 @@ let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
                 (List.rev_append (hashes_of_page page_hashes) next_level)
         | Contents _content -> return (downloaded, level))
   in
-  (* Downloads the content pages of the last level, reporting each one. A page
-     of hashes is not expected here, but is walked rather than dropped so that
-     an unbalanced tree yields a complete kernel instead of a silently missing
-     one -- only the total the progress bar counts towards is then off. *)
-  let rec download_content_pages report = function
-    | [] -> return_unit
-    | hash :: hashes -> (
-        let* page = fetch hash in
-        let*! () = report 1 in
-        match page with
-        | Contents _content ->
-            (download_content_pages [@tailcall]) report hashes
-        | Hashes page_hashes ->
-            (download_content_pages [@tailcall])
-              report
-              (List.rev_append (hashes_of_page page_hashes) hashes))
+  (* Downloads the content pages of the last level, [concurrency] of them at a
+     time. Fetching a preimage is a request to a remote endpoint followed by a
+     hash check over 4kB, so the download is bound by the latency of the
+     endpoint rather than by anything this process computes: overlapping the
+     requests is what makes it faster, and Lwt concurrency is enough for that.
+
+     The pages are only safe to fetch out of order because the walk above has
+     already revealed every hash page: what is left is a flat list of
+     independent content pages, each stored under the name of its own hash. *)
+  let download_content_pages ~concurrency report hashes =
+    let remaining = ref hashes in
+    let stopped = ref false in
+    let pop () =
+      if !stopped then None
+      else
+        match !remaining with
+        | [] -> None
+        | hash :: hashes ->
+            remaining := hashes ;
+            Some hash
+    in
+    (* A page of hashes is not expected at this level, but is queued rather
+       than dropped so that an unbalanced tree still yields a complete kernel
+       instead of one silently missing preimages -- only the total the progress
+       bar counts towards is then off. *)
+    let download_page hash =
+      let* page = fetch hash in
+      let*! () = report 1 in
+      match page with
+      | Contents _content -> return_unit
+      | Hashes page_hashes ->
+          remaining := List.rev_append (hashes_of_page page_hashes) !remaining ;
+          return_unit
+    in
+    let rec worker () =
+      match pop () with
+      | None -> return_unit
+      | Some hash -> (
+          let*! result = download_page hash in
+          match result with
+          | Ok () -> (worker [@tailcall]) ()
+          | Error _ as error ->
+              (* Hand out no further hashes: the command fails whatever the
+                 other workers find, and there is no point in sending the
+                 remaining requests to an endpoint that just failed one. *)
+              stopped := true ;
+              Lwt.return error)
+    in
+    List.iter_ep
+      (fun () -> worker ())
+      (Stdlib.List.init concurrency (fun _ -> ()))
+  in
+  (* [Progress_bar.Lwt]'s reporter is not safe to call concurrently: it renders
+     the bar into a formatter it shares with the cursor bookkeeping of the line
+     it is redrawing, and writing that line to the terminal yields. Two workers
+     reporting at once interleave a half-drawn bar with the cursor move meant
+     to overwrite it, which shows on the terminal as duplicated lines and a
+     count that goes backwards. *)
+  let serialized report =
+    let mutex = Lwt_mutex.create () in
+    fun n -> Lwt_mutex.with_lock mutex (fun () -> report n)
   in
   let* downloaded, content_pages =
     let listing =
@@ -161,8 +212,12 @@ let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
            total)
         (fun report ->
           let*! () = report downloaded in
-          download_content_pages report content_pages)
-    else download_content_pages (fun _ -> Lwt.return_unit) content_pages
+          download_content_pages ~concurrency (serialized report) content_pages)
+    else
+      download_content_pages
+        ~concurrency
+        (fun _ -> Lwt.return_unit)
+        content_pages
   in
   let*! () = Events.predownload_kernel root_hash in
   return_unit
