@@ -236,8 +236,7 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
           Lwt.fail_with @@ Format.asprintf "Error adding to the tx_queue: %s" e)
   | L2_types.Michelson, Michelson transaction_object -> (
       let value = michelson_amount transaction_object in
-      let*? fee = michelson_fee infos in
-      let fees = Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z fee in
+      let fees = michelson_fees transaction_object in
       let has_reveal = michelson_has_reveal transaction_object in
       let mark_revealed () =
         if has_reveal && not from.revealed then Account.mark_revealed from
@@ -254,7 +253,7 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
         | _ -> ()) ;
         callback reason
       in
-      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let next_nonce = Ethereum_types.quantity_of_z (Z.succ from.nonce) in
       let* add_res =
         Tx_queue.add
           ~callback
@@ -270,7 +269,7 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
 
 let send_standalone_reveal ~infos ~branch_hash ~account ~label =
   let open Lwt_result_syntax in
-  let*? fee = michelson_fee infos in
+  let*? fee = michelson_fee ~gas_limit:michelson_reveal_gas_limit infos in
   let nonce = Z.succ account.Account.nonce in
   let* raw_tx, tx_object =
     Craft.micheline_standalone_reveal_exn ~nonce branch_hash ~fee account
@@ -289,7 +288,7 @@ let send_standalone_reveal ~infos ~branch_hash ~account ~label =
     | _ -> ()) ;
     Lwt.return_unit
   in
-  let next_nonce = Ethereum_types.quantity_of_z account.nonce in
+  let next_nonce = Ethereum_types.quantity_of_z nonce in
   let* add_res =
     Tx_queue.add
       ~callback
@@ -313,25 +312,34 @@ let send_standalone_reveal ~infos ~branch_hash ~account ~label =
 let craft_michelson_transfer ?to_ ~branch ~gas_limit ~value ~fresh_dst ~infos
     (from : L2_types.michelson_chain_family Account.t) =
   let open Lwt_result_syntax in
+  let gas_limit_z = gas_limit in
   let gas_limit =
     Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Gas.Arith
     .integral_exn
-      gas_limit
+      gas_limit_z
   in
-  let to_ =
+  let to_, fresh_dst =
     match to_ with
-    | Some pkh -> pkh
+    | Some pkh -> (pkh, fresh_dst)
     | None ->
         let (Account.Mich_address pkh) =
           (Account.fresh L2_types.Michelson).address
         in
-        pkh
+        (* A destination we generate ourselves is never allocated yet. *)
+        (pkh, true)
   in
   let*? amount = Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z value in
-  let*? fee = michelson_fee infos in
   let reveal_nonce =
     if not from.Account.revealed then Some Z.(succ from.nonce) else None
   in
+  (* The fee is paid for the whole batch, so it must cover the gas of the
+     prepended reveal too. *)
+  let batch_gas_limit =
+    match reveal_nonce with
+    | Some _ -> Z.add gas_limit_z michelson_reveal_gas_limit
+    | None -> gas_limit_z
+  in
+  let*? fee = michelson_fee ~gas_limit:batch_gas_limit infos in
   let nonce =
     match reveal_nonce with Some rn -> Z.succ rn | None -> Z.succ from.nonce
   in
@@ -664,7 +672,7 @@ let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
           let*? amount =
             Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z transfer_amount
           in
-          let*? fee = michelson_fee infos in
+          let*? fee = michelson_fee ~gas_limit:gas_limit_z infos in
           (* The nonce from salvo is the pre-increment value; the
              on-chain counter must be nonce + 1 (matching the old
              behavior where craft.ml called increment_nonce first). *)
@@ -704,14 +712,20 @@ let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
           branch
     | None -> return_unit
   in
+  (* Returns [true] when a retry was injected: its own callback will wake
+     [confirmation_wakener], so the caller must not wake it as well. *)
   let rec maybe_retry ~attempt =
     match retry_attempt with
-    | Always -> aux ~attempt:(attempt + 1)
-    | Never -> return_unit
+    | Always ->
+        let* () = aux ~attempt:(attempt + 1) in
+        return true
+    | Never -> return false
     | Number max_attempt when attempt >= max_attempt ->
         let* () = Floodgate_events.transaction_retried_failed account attempt in
-        return_unit
-    | Number _ -> aux ~attempt:(attempt + 1)
+        return false
+    | Number _ ->
+        let* () = aux ~attempt:(attempt + 1) in
+        return true
   and aux ~attempt =
     let callback reason =
       let open Lwt_syntax in
@@ -729,10 +743,11 @@ let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
           Lwt.return_unit
       | `Refused ->
           let* () = Floodgate_events.transaction_refused account in
-          let* () = maybe_retry ~attempt in
+          let* retried = maybe_retry ~attempt in
           (* If retries are exhausted, unblock the salvo so the loop
              can continue with fresh operations. *)
-          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          if not retried then
+            Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
           Lwt.return_unit
       | `Confirmed ->
           State.incr_transactions_count 1 ;
@@ -757,10 +772,11 @@ let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
           let* () =
             Floodgate_events.transaction_dropped account tx_hash reason
           in
-          let* () = maybe_retry ~attempt in
+          let* retried = maybe_retry ~attempt in
           (* If retries are exhausted, unblock the salvo so the loop
              can continue with fresh operations. *)
-          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          if not retried then
+            Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
           Lwt.return_unit
     in
     Misc.unwrap_error_monad @@ fun () ->
@@ -918,27 +934,29 @@ let spam_with_account (type f) ~(chain_family : f L2_types.chain_family) ~cctxt
            normal spam. *)
         let* () =
           if not account.Account.revealed then
-            (* Poll the counter until the funding transfer is applied
-               in the prevalidator, then send the standalone reveal. *)
+            (* Poll the balance until the funding transfer is applied in
+               the prevalidator, then send the standalone reveal. The
+               counter cannot be used as a probe: Tezlink answers 0 for a
+               not-yet-allocated implicit account. *)
             let (Account.Mich_address pkh) = account.Account.address in
             let max_poll_attempts = 150 in
-            let rec poll_counter_available attempt =
+            let rec poll_account_funded attempt =
               if attempt >= max_poll_attempts then
                 Lwt.fail_with
                   (Format.asprintf
-                     "poll_counter_available: account %a not funded after %d \
+                     "poll_account_funded: account %a not funded after %d \
                       attempts"
                      Account.pp_pkh
                      account
                      max_poll_attempts)
               else
                 let* () = Lwt_unix.sleep 0.2 in
-                let* counter_result = Account.fetch_counter ~cctxt pkh in
-                match counter_result with
-                | Ok _counter -> Lwt.return_unit
-                | Error _ -> poll_counter_available (attempt + 1)
+                let* balance = Account.fetch_balance ~cctxt pkh in
+                match balance with
+                | Ok balance when Z.gt balance Z.zero -> Lwt.return_unit
+                | Ok _ | Error _ -> poll_account_funded (attempt + 1)
             in
-            let* () = poll_counter_available 0 in
+            let* () = poll_account_funded 0 in
             do_standalone_reveal ()
           else return_unit
         in
@@ -1087,7 +1105,7 @@ let wait_for_receipt (type f) ~cctxt ~(chain_family : f L2_types.chain_family)
             | Error err -> Lwt.wakeup waiter (Error err)) ;
             return_unit
       in
-      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let next_nonce = Ethereum_types.quantity_of_z (Z.succ from.nonce) in
       let* add_res =
         Tx_queue.add
           ~callback
@@ -1127,7 +1145,7 @@ let fund_fresh_account (type f) ~(chain_family : f L2_types.chain_family)
       let _ =
         Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
             let open Lwt_syntax in
-            match michelson_fee infos with
+            match michelson_fee ~gas_limit infos with
             | Error _ -> return_unit
             | Ok fee -> (
                 let fee_mutez =
@@ -1668,30 +1686,30 @@ let run (type f)
   | Evm_node_lib_dev_encoding.L2_types.EVM -> ()) ;
 
   Misc.background_task ~name:"chain_monitor" (fun () ->
-      match ws_endpoint with
-      | Some ws_uri when benchmark_instant_confirmations_enabled ->
+      let blueprint_follower () =
+        start_blueprint_follower
+          ~chain_family
+          ~cctxt
+          ~relay_endpoint
+          ~rpc_endpoint
+          ~max_lifespan_s
+          ?ic_data
+          ()
+      in
+      match (chain_family, ws_endpoint) with
+      | _, Some ws_uri when benchmark_instant_confirmations_enabled ->
           Lwt.pick
             [
-              start_blueprint_follower
-                ~chain_family
-                ~cctxt
-                ~relay_endpoint
-                ~rpc_endpoint
-                ~max_lifespan_s
-                ?ic_data
-                ();
+              blueprint_follower ();
               start_new_preconfirmed_receipts ~ic_data ~ws_uri;
             ]
-      | Some ws_uri -> start_new_head_monitor ~ws_uri
-      | None ->
-          start_blueprint_follower
-            ~chain_family
-            ~cctxt
-            ~relay_endpoint
-            ~rpc_endpoint
-            ~max_lifespan_s
-            ?ic_data
-            ()) ;
+      | Evm_node_lib_dev_encoding.L2_types.EVM, Some ws_uri ->
+          start_new_head_monitor ~ws_uri
+      (* The newHeads subscription reports EVM transaction hashes, so
+         Michelson operations can only be confirmed by the blueprint
+         follower. *)
+      | Evm_node_lib_dev_encoding.L2_types.Michelson, Some _ | _, None ->
+          blueprint_follower ()) ;
 
   Misc.background_task ~name:"tx_queue_beacon" (fun () ->
       Tx_queue.tx_queue_beacon

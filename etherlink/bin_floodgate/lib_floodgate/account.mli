@@ -79,3 +79,13 @@ val fetch_counter :
     .full ->
   Signature.V3.Public_key_hash.t ->
   Z.t tzresult Lwt.t
+
+(** [fetch_balance ~cctxt pkh] is the balance of the implicit account [pkh],
+    in mutez. *)
+val fetch_balance :
+  cctxt:
+    Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_client
+    .Protocol_client_context
+    .full ->
+  Signature.V3.Public_key_hash.t ->
+  Z.t tzresult Lwt.t

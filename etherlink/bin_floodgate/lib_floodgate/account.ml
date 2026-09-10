@@ -134,21 +134,26 @@ let fetch_counter ~cctxt pkh =
   let*? nonce = Operation.counter_to_z counter in
   return nonce
 
+let fetch_balance ~cctxt pkh =
+  let open Lwt_result_syntax in
+  let chain = `Main in
+  let block = `Head 0 in
+  let* tez =
+    with_timeout @@ fun () ->
+    Imported_protocol_plugin.Contract_services.balance
+      cctxt
+      (chain, block)
+      (Contract.of_implicit pkh)
+  in
+  return (Tez.to_mutez_z tez)
+
 let from_mich_signer ~cctxt sk =
   let open Lwt_result_syntax in
   let pk = Signature.V3.Secret_key.to_public_key sk in
   let pkh = Signature.V3.Public_key.hash pk in
   let chain = `Main in
   let block = `Head 0 in
-  let contract = Contract.of_implicit pkh in
-  let* tez =
-    with_timeout @@ fun () ->
-    Imported_protocol_plugin.Contract_services.balance
-      cctxt
-      (chain, block)
-      contract
-  in
-  let balance = Tez.to_mutez_z tez in
+  let* balance = fetch_balance ~cctxt pkh in
 
   let* nonce = fetch_counter ~cctxt pkh in
 
