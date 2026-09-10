@@ -268,16 +268,21 @@ where
         self.pointers.is_none()
     }
 
-    /// Appends an element to the back of a list.
+    /// Appends an element to the back of a list. Returns if the delayed inbox was mutated.
     ///
     /// An element cannot be mutated.
     /// The Id has to be unique by element.
     /// The Id will be later use to retrieve the element
     /// (example: it can be the hash of the element).
-    pub fn push(&mut self, host: &mut impl StorageV1, id: &Id, elt: &Elt) -> Result<()> {
+    pub fn push(
+        &mut self,
+        host: &mut impl StorageV1,
+        id: &Id,
+        elt: &Elt,
+    ) -> Result<bool> {
         // Check if the path already exist
         if (Pointer::read(host, &self.path, id)? as Option<Pointer<Id, Elt>>).is_some() {
-            return Ok(());
+            return Ok(false);
         }
         match &self.pointers {
             Some(LinkedListPointer { front, back }) => {
@@ -336,7 +341,8 @@ where
                 });
             }
         };
-        self.save(host)
+        self.save(host)?;
+        Ok(true)
     }
 
     /// Returns an element at a given index.
