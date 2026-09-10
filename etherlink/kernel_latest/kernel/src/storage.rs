@@ -20,6 +20,8 @@ use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::runtime::read_logs_verbosity;
+use tezos_evm_runtime::runtime_keyspaces::BASE_KEYSPACE_NAME;
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
@@ -30,7 +32,7 @@ use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::extensions::KeySpaceExtNum;
-use tezos_smart_rollup_keyspace::{Key, KeySpace};
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
 use tezos_storage::{
     get_b58_kt1, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
     store_bin, store_read_slice, write_u256_le, write_u64_le,
@@ -87,6 +89,21 @@ impl StorageVersion {
 }
 
 pub const STORAGE_VERSION: StorageVersion = StorageVersion::V65;
+
+/// Load the `/base` keyspace and apply the log verbosity it records.
+///
+/// Single-owner rule: exactly one live `/base` handle per phase
+/// (configuration fetch, stage one, block production). Load it at the top of
+/// the phase, thread it down as `&impl KeySpace` (or `&mut` for writers), and
+/// let it drop at the end; helpers must never re-load. A failure therefore
+/// signals a programming error, never a normal runtime condition.
+pub fn load_base_keyspace<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, StorageError> {
+    let base = loader.load_or_create(BASE_KEYSPACE_NAME)?;
+    tezos_evm_logging::set_global_verbosity(read_logs_verbosity(&base));
+    Ok(base)
+}
 
 // Legacy storage version path, outside the `/base` keyspace. Only read once,
 // by `init_storage_versioning` at stage zero, which promotes the recorded

@@ -23,23 +23,25 @@ use migration::MigrationStatus;
 use primitive_types::U256;
 use reveal_storage::{is_revealed_storage, reveal_storage};
 use revm_etherlink::precompiles::initializer::init_precompile_bytecodes;
+use std::borrow::{Borrow, BorrowMut};
 use storage::{
     enter_stage_one, leave_stage_one, read_da_fee, read_kernel_version,
-    read_minimum_base_fee_per_gas, read_tracer_input, store_da_fee, store_kernel_version,
+    read_minimum_base_fee_per_gas, store_da_fee, store_kernel_version,
     store_minimum_base_fee_per_gas, store_storage_version, STORAGE_VERSION,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::KernelHost;
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::runtime_keyspaces::{
+    RuntimeKeyspaces, ETH_ACCOUNTS_KEYSPACE_NAME,
+};
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
 
 mod apply;
@@ -101,24 +103,29 @@ where
 // function is visible in the profiling results.
 #[trace_kernel]
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn stage_one<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
     chain_config: &chains::TezosXChainConfig,
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: HostReveal + WasmHost + StorageV1,
 {
     log!(Debug, "Entering stage one.");
     log!(Debug, "Chain Configuration: {chain_config:?}");
     log!(Debug, "Configuration: {}", configuration);
 
-    enter_stage_one(rk.base_mut())?;
-    let res = fetch_blueprints(rk, smart_rollup_address, chain_config, configuration);
-    leave_stage_one(rk.base_mut())?;
-    res
+    // This is a no-op if the inbox was already consumed by another kernel
+    // run. This ensures that if the migration does not consume all reboots,
+    // at least one reboot will be used to consume the inbox. Inbox parsing
+    // only ever needs `host`/`base`, never eth_accounts, so `single_run`
+    // only graduates to the full `RuntimeKeyspaces` once this returns.
+    enter_stage_one(base)?;
+    let status = fetch_blueprints(host, base, smart_rollup_address, configuration);
+    leave_stage_one(base)?;
+    status
 }
 
 fn set_kernel_version(base: &mut impl KeySpace) -> Result<(), Error> {
@@ -219,81 +226,71 @@ where
     Ok(block_fees)
 }
 
-pub fn run<Host, KS>(rk: &mut RuntimeKeyspaces<'_, Host, KS>) -> Result<(), anyhow::Error>
+pub fn run<R, H>(
+    mut host: KernelHost<R, H>,
+    base: impl KeySpace,
+) -> Result<(), anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    R: HostReveal + WasmHost + StorageV1 + CoreStorage,
+    H: BorrowMut<R> + Borrow<R>,
 {
     // Reboot by default, to ensure the health check implemented before the stage 2 is executed in
     // the same L1 level
-    rk.host_mut()
-        .mark_for_reboot()
+    host.mark_for_reboot()
         .expect("This function should never fail");
-    match single_run(rk) {
-        // Mark the open frames so the next run takes them back.
-        Ok(SingleRunStatus::Reboot) => {
-            rk.create_reboot_marker()
-                .expect("This function should never fail");
-            Ok(())
-        }
+    match single_run(&mut host, base) {
+        Ok(SingleRunStatus::Reboot) => Ok(()),
         Ok(SingleRunStatus::Finished) => {
-            rk.end_kernel_run();
-            rk.host_mut()
-                .clear_reboot_mark()
+            host.clear_reboot_mark()
                 .expect("This function should never fail");
             Ok(())
         }
         Err(err) => {
-            // Revert any frame the failed run left open.
-            rk.end_kernel_run();
-            rk.host_mut()
-                .clear_reboot_mark()
+            host.clear_reboot_mark()
                 .expect("This function should never fail");
             Err(err)
         }
     }
 }
 
-pub enum SingleRunStatus {
+enum SingleRunStatus {
     Reboot,
     Finished,
 }
 
-pub fn single_run<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+fn single_run<R, H>(
+    host: &mut KernelHost<R, H>,
+    mut base: impl KeySpace,
 ) -> Result<SingleRunStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + WithGas + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    R: HostReveal + WasmHost + StorageV1 + CoreStorage,
+    H: BorrowMut<R> + Borrow<R>,
 {
     // We always start by doing the migration if needed.
-    let (host, base) = rk.base_parts_mut();
-    match stage_zero(host, base) {
+    match stage_zero(&mut *host, &mut base) {
         Ok(MigrationStatus::None) => {
             // No migration in progress. However as we want to have the kernel
             // version written in the storage, we check for its existence
             // at every kernel run.
             // The alternative is to enforce every new kernels use the
             // installer configuration to initialize this value.
-            set_kernel_version(rk.base_mut())?;
+            set_kernel_version(&mut base)?;
         }
         // If the migration is still in progress or was finished, we abort the
         // current kernel run.
-        Ok(MigrationStatus::InProgress) => {
-            return Ok(SingleRunStatus::Reboot);
-        }
+        Ok(MigrationStatus::InProgress) => return Ok(SingleRunStatus::Reboot),
         Ok(MigrationStatus::Done) => {
             // If a migration was finished, we update the kernel version
             // in the storage.
-            set_kernel_version(rk.base_mut())?;
-            let configuration = fetch_configuration(rk.host(), rk.base());
+            set_kernel_version(&mut base)?;
+            let configuration = fetch_configuration(&*host, &base);
             log!(Info, "Configuration after migration: {}", configuration);
             return Ok(SingleRunStatus::Reboot);
         }
         Err(Error::UpgradeError(Fallback)) => {
             // If the migration failed we backup to the previous kernel
             // and force a reboot to reload the kernel.
-            fallback_backup_kernel(rk)?;
+            fallback_backup_kernel(&mut *host, &mut base)?;
             return Ok(SingleRunStatus::Reboot);
         }
         Err(err) => return Err(err.into()),
@@ -311,59 +308,76 @@ where
     // Fetch kernel metadata:
 
     // 1. Fetch the smart rollup address via the host function, it cannot fail.
-    let smart_rollup_address = rk.host_mut().reveal_metadata().raw_rollup_address;
+    let smart_rollup_address = host.reveal_metadata().raw_rollup_address;
     // 2. Fetch the per mode configuration of the kernel. Returns the default
     //    configuration if it fails.
-    let chain_configuration = {
-        let (host, base) = rk.base_parts_mut();
-        fetch_tezosx_configuration(host, base)
-    };
-    let mut configuration = fetch_configuration(rk.host(), rk.base());
-    let sequencer_pool_address = read_sequencer_pool_address(rk.host());
+    let chain_configuration = fetch_tezosx_configuration(&mut *host, &base);
+    let mut configuration = fetch_configuration(&*host, &base);
+    let sequencer_pool_address = read_sequencer_pool_address(&*host);
 
     // Performing health check to recover from a potentially corrupted durable storage. We do it
     // before the stage one because stage one reboots and would clear the flag.
     if !configuration.common.evm_node_flag {
-        let (host, base) = rk.base_parts_mut();
-        health_check(host, base, &mut configuration)?;
+        health_check(&mut *host, &mut base, &mut configuration)?;
     }
 
-    // Initialize custom precompile
+    // Initialize custom precompile, eth_accounts still needs `/base`'s
+    // keyspace loader, so this also happens before stage one drops both.
     let tezosx_enabled = chain_configuration.tezos_runtime_feature_flag();
-    init_precompile_bytecodes(rk.eth_accounts_mut(), tezosx_enabled)
+    let mut eth_accounts = host.load_or_create(ETH_ACCOUNTS_KEYSPACE_NAME)?;
+    init_precompile_bytecodes(&mut eth_accounts, tezosx_enabled)
         .map_err(|_| Error::RevmPrecompileInitError)?;
 
     // Run the stage one, this is a no-op if the inbox was already consumed
     // by another kernel run. This ensures that if the migration does not
     // consume all reboots. At least one reboot will be used to consume the
-    // inbox.
-    if let StageOneStatus::Reboot = stage_one(
-        rk,
+    // inbox. Inbox parsing only ever needs `host`/`base`, never eth_accounts,
+    // so it runs before RuntimeKeyspaces exists.
+    let stage_one_status = stage_one(
+        &mut *host,
+        &mut base,
         smart_rollup_address,
         &chain_configuration,
         &mut configuration,
     )
-    .context("Failed during stage 1")?
-    {
+    .context("Failed during stage 1")?;
+
+    drop(eth_accounts);
+    drop(base);
+    let mut rk = RuntimeKeyspaces::init(host)?;
+
+    if let StageOneStatus::Reboot = stage_one_status {
+        rk.create_reboot_marker()
+            .expect("This function should never fail");
         #[cfg(not(target_arch = "riscv64"))]
         return Ok(SingleRunStatus::Reboot);
-    };
+    } else if let StageOneStatus::Simulation = stage_one_status {
+        let registry = chain_configuration.init_registry();
+        chain_configuration.start_simulation_mode(&mut rk, &registry)?;
+        rk.end_kernel_run();
+        return Ok(SingleRunStatus::Finished);
+    }
 
-    let trace_input = read_tracer_input(rk.base())?;
+    let tracer_input = storage::read_tracer_input(rk.base())?;
 
-    // Start processing blueprints
+    // Start processing blueprints. `produce` owns the transition off the raw
+    // `/base`+`/evm/eth_accounts` phase: it builds `RuntimeKeyspaces` itself,
+    // bound directly to the safe (mirrored) storage — the single
+    // `RuntimeKeyspaces::init` of this path through the run, since Simulation
+    // returned above.
     #[cfg(not(feature = "benchmark-bypass-stage2"))]
     {
         log!(Debug, "Entering stage two.");
         if let block::ComputationResult::Finished = block::produce(
-            rk,
+            &mut rk,
             &chain_configuration,
             &mut configuration,
             sequencer_pool_address,
-            trace_input,
+            tracer_input,
         )
         .context("Failed during stage 2")?
         {
+            rk.end_kernel_run();
             return Ok(SingleRunStatus::Finished);
         }
     }
@@ -376,6 +390,8 @@ where
     }
 
     log!(Debug, "End of kernel run.");
+    rk.create_reboot_marker()
+        .expect("This function should never fail");
     Ok(SingleRunStatus::Reboot)
 }
 
@@ -392,18 +408,16 @@ pub fn kernel<Host>(host: &mut Host)
 where
     Host: StorageV1 + CoreStorage + HostReveal + WasmHost,
 {
-    let mut kernel_host: KernelHost<Host, &mut Host> = KernelHost::init(host);
-    let mut rk = match RuntimeKeyspaces::init(&mut kernel_host) {
-        Ok(rk) => rk,
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let mut base = match storage::load_base_keyspace(&mut host) {
+        Ok(base) => base,
         Err(err) => {
-            log!(Error, "Failed to init the runtime keyspaces: {:?}", err);
+            log!(Error, "Failed to init the base keySpace: {:?}", err);
             return;
         }
     };
 
-    let reboot_counter = rk
-        .host()
-        .host
+    let reboot_counter = host
         .reboot_left()
         .expect("The kernel failed to get the number of reboot left");
     if reboot_counter == 1000 {
@@ -412,9 +426,7 @@ where
         )
     }
 
-    let world_state_subkeys = rk
-        .host()
-        .host
+    let world_state_subkeys = host
         .store_count_subkeys(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)
         .expect("The kernel failed to read the number of /evm/world_state subkeys");
 
@@ -422,49 +434,40 @@ where
     // from /evm to /tmp, so /evm must be non empty, this only happen
     // at the first run.
     if world_state_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                "Un festival de GADT".as_bytes(),
-                0,
-            )
-            .unwrap();
+        host.store_write(
+            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+            "Un festival de GADT".as_bytes(),
+            0,
+        )
+        .unwrap();
     }
 
-    let tez_world_state_subkeys = rk
-        .host()
-        .host
+    let tez_world_state_subkeys = host
         .store_count_subkeys(&chains::TEZ_SAFE_STORAGE_ROOT_PATH)
         .expect("The kernel failed to read the number of /tez/world_state subkeys");
 
     if tez_world_state_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(
-                &chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-                b"Une sarabande de monades",
-                0,
-            )
-            .unwrap();
+        host.store_write(
+            &chains::TEZ_SAFE_STORAGE_ROOT_PATH,
+            b"Une sarabande de monades",
+            0,
+        )
+        .unwrap();
     }
 
-    let tez_tez_accounts_subkeys = rk
-        .host()
-        .host
+    let tez_tez_accounts_subkeys = host
         .store_count_subkeys(&chains::TEZOS_ACCOUNTS_ROOT)
         .expect("The kernel failed to read the number of /tez/tez_accounts subkeys");
 
     if tez_tez_accounts_subkeys == 0 {
-        rk.host_mut()
-            .host
-            .store_write(&chains::TEZOS_ACCOUNTS_ROOT, b"Un carnaval de foncteur", 0)
+        host.store_write(&chains::TEZOS_ACCOUNTS_ROOT, b"Un carnaval de foncteur", 0)
             .unwrap();
     }
 
-    if is_revealed_storage(rk.base()) {
+    if is_revealed_storage(&base) {
         reveal_storage(
-            &mut rk,
+            &mut host,
+            &mut base,
             option_env!("EVM_SEQUENCER").map(|s| {
                 PublicKey::from_b58check(s).expect("Failed parsing EVM_SEQUENCER")
             }),
@@ -474,7 +477,7 @@ where
         );
     }
 
-    match run(&mut rk) {
+    match run(host, base) {
         Ok(()) => (),
         Err(err) => {
             log!(Fatal, "The kernel produced an error: {:?}", err);
@@ -491,7 +494,7 @@ mod tests {
     use crate::fees;
     use crate::parsing::RollupType;
     use crate::run;
-    use crate::storage::{store_evm_chain_id, ENABLE_FA_BRIDGE};
+    use crate::storage::{load_base_keyspace, store_evm_chain_id, ENABLE_FA_BRIDGE};
     use alloy_primitives::keccak256;
     use alloy_sol_types::sol;
     use pretty_assertions::assert_eq;
@@ -513,7 +516,9 @@ mod tests {
     use tezos_ethereum::{
         transaction::TransactionType, tx_common::EthereumTransactionCommon,
     };
+    use tezos_evm_runtime::runtime::KernelHost;
     use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+    use tezos_smart_rollup_mock::MockHost;
 
     use alloy_sol_types::SolCall;
     use tezos_protocol::contract::Contract;
@@ -537,6 +542,27 @@ mod tests {
         let mut info = account.info(eth_accounts).unwrap();
         info.balance = u256_to_alloy(&balance);
         account.set_info(eth_accounts, info).unwrap();
+    }
+
+    /// Runs the kernel once over a persistent mock host, mirroring `kernel()`:
+    /// a fresh `keyspace_loader`/`base` per invocation, `run` builds
+    /// `RuntimeKeyspaces` internally.
+    fn run_once(host: &mut MockHost) -> Result<(), anyhow::Error> {
+        let mut keyspace_loader: KernelHost<MockHost, &mut MockHost> =
+            KernelHost::init(host);
+        let base = load_base_keyspace(&mut keyspace_loader)?;
+        run(keyspace_loader, base)
+    }
+
+    /// Provisions an EVM account's balance directly on the durable host, via a
+    /// throwaway `RuntimeKeyspaces` that is dropped before `run_once` is
+    /// called (single-owner rule: `/evm/eth_accounts` can't stay loaded here
+    /// and be reloaded by `run`).
+    fn set_eth_balance(host: &mut MockHost, address: &H160, balance: U256) {
+        let mut kernel_host: KernelHost<MockHost, &mut MockHost> = KernelHost::init(host);
+        let mut rk = RuntimeKeyspaces::init(&mut kernel_host)
+            .expect("failed to init the runtime keyspaces");
+        set_balance(rk.eth_accounts_mut(), address, balance);
     }
 
     /// Create ticket with dummy creator and content
@@ -612,24 +638,21 @@ mod tests {
 
     #[test]
     fn test_xtz_withdrawal_applied() {
-        // init host
-        let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut()
-            .store_write_all(
-                &NATIVE_TOKEN_TICKETER_PATH,
-                b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT",
-            )
-            .unwrap();
-        store_evm_chain_id(rk.host_mut(), DUMMY_CHAIN_ID).unwrap();
+        let mut host = MockHost::default();
+        host.store_write_all(
+            &NATIVE_TOKEN_TICKETER_PATH,
+            b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT",
+        )
+        .unwrap();
+        store_evm_chain_id(&mut host, DUMMY_CHAIN_ID).unwrap();
 
         // run level in order to initialize outbox counter (by SOL message)
-        let level = rk.host_mut().host.run_level(|_| ());
+        let level = host.run_level(|_| ());
 
         // provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        set_balance(rk.eth_accounts_mut(), &sender, sender_initial_balance);
+        set_eth_balance(&mut host, &sender, sender_initial_balance);
 
         // cast calldata "withdraw_base58(string)" "tz1RjtZUVeLhADFHDL8UwDZA6vjWWhojpu5w":
         let data = hex::decode(
@@ -684,14 +707,14 @@ mod tests {
             contents,
         };
 
-        rk.host_mut().host.add_external(message);
+        host.add_external(message);
 
         // run kernel twice to get to the stage with block creation:
-        run(&mut rk).expect("Kernel error");
-        run(&mut rk).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
 
         // verify outbox is not empty
-        let outbox = rk.host_mut().host.outbox_at(level + 1);
+        let outbox = host.outbox_at(level + 1);
         assert!(!outbox.is_empty());
 
         // check message contents:
@@ -727,15 +750,11 @@ mod tests {
     }
 
     fn send_fa_deposit(enable_fa_bridge: bool) -> Option<TransactionStatus> {
-        // init host
-        let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut host = MockHost::default();
 
         // enable FA bridge feature
         if enable_fa_bridge {
-            rk.host_mut()
-                .store_write_all(&ENABLE_FA_BRIDGE, &[1u8])
-                .unwrap();
+            host.store_write_all(&ENABLE_FA_BRIDGE, &[1u8]).unwrap();
         }
 
         // init rollup parameters (legacy optimized forge)
@@ -771,12 +790,12 @@ mod tests {
             "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5",
             "tz1P2Po7YM526ughEsRbY4oR9zaUPDZjxFrb",
         );
-        rk.host_mut().host.add_transfer(payload, &metadata);
+        host.add_transfer(payload, &metadata);
 
         // run kernel
-        run(&mut rk).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [1]
-        run(&mut rk).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
 
         // reconstruct ticket
         let ticket = FA2_1Ticket::new(
@@ -798,7 +817,7 @@ mod tests {
         let deposit = FaDeposit {
             amount: 42.into(),
             proxy: Some(H160([2u8; 20])),
-            inbox_level: rk.host_mut().host.level(), // level not yet advanced
+            inbox_level: host.level(), // level not yet advanced
             inbox_msg_id: 2,
             receiver: H160([1u8; 20]),
             ticket_hash: ticket_hash(&ticket).unwrap(),
@@ -807,7 +826,7 @@ mod tests {
         let tx_hash = deposit.hash(&[0u8; 20]);
 
         // read transaction receipt
-        read_transaction_receipt_status(rk.host_mut(), &tx_hash.0).ok()
+        read_transaction_receipt_status(&mut host, &tx_hash.0).ok()
     }
 
     #[test]
@@ -821,24 +840,19 @@ mod tests {
     }
 
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
-        // init host
-        let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut host = MockHost::default();
 
         // enable FA bridge feature
         if enable_fa_bridge {
-            rk.host_mut()
-                .store_write(&ENABLE_FA_BRIDGE, &[1u8], 0)
-                .unwrap();
+            host.store_write(&ENABLE_FA_BRIDGE, &[1u8], 0).unwrap();
         }
 
         // run level in order to initialize outbox counter (by SOL message)
-        let level = rk.host_mut().host.run_level(|_| ());
+        let level = host.run_level(|_| ());
 
         // provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        set_balance(rk.eth_accounts_mut(), &sender, sender_initial_balance);
 
         // construct ticket
         let ticket = dummy_ticket();
@@ -846,24 +860,32 @@ mod tests {
         let (_, bytes) = ticket.amount().to_bytes_le();
         let amount = U256::from_little_endian(&bytes);
 
-        let mut system = StorageAccount::from_address(&SYSTEM_SOL_ADDR).unwrap();
+        // provision the sender and patch the ticket table, via a throwaway
+        // `RuntimeKeyspaces` dropped before `run_once` reloads `/evm/eth_accounts`.
+        {
+            let mut kernel_host: KernelHost<MockHost, &mut MockHost> =
+                KernelHost::init(&mut host);
+            let mut rk = RuntimeKeyspaces::init(&mut kernel_host)
+                .expect("failed to init the runtime keyspaces");
+            set_balance(rk.eth_accounts_mut(), &sender, sender_initial_balance);
 
-        // patch ticket table
-        let ticket_balance = system
-            .read_ticket_balance(
-                rk.eth_accounts(),
-                &revm::primitives::U256::from_be_slice(ticket_hash.as_ref()),
-                &h160_to_alloy(&sender),
-            )
-            .unwrap();
-        system
-            .write_ticket_balance(
-                rk.eth_accounts_mut(),
-                &revm::primitives::U256::from_be_slice(ticket_hash.as_ref()),
-                &h160_to_alloy(&sender),
-                ticket_balance + u256_to_alloy(&amount),
-            )
-            .unwrap();
+            let mut system = StorageAccount::from_address(&SYSTEM_SOL_ADDR).unwrap();
+            let ticket_balance = system
+                .read_ticket_balance(
+                    rk.eth_accounts(),
+                    &revm::primitives::U256::from_be_slice(ticket_hash.as_ref()),
+                    &h160_to_alloy(&sender),
+                )
+                .unwrap();
+            system
+                .write_ticket_balance(
+                    rk.eth_accounts_mut(),
+                    &revm::primitives::U256::from_be_slice(ticket_hash.as_ref()),
+                    &h160_to_alloy(&sender),
+                    ticket_balance + u256_to_alloy(&amount),
+                )
+                .unwrap();
+        }
 
         // construct withdraw calldata
         let (ticketer, content) = ticket_id(&ticket);
@@ -921,14 +943,14 @@ mod tests {
             contents,
         };
 
-        rk.host_mut().host.add_external(message);
+        host.add_external(message);
 
         // run kernel
-        run(&mut rk).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [2]
-        run(&mut rk).expect("Kernel error");
+        run_once(&mut host).expect("Kernel error");
 
-        rk.host_mut().host.outbox_at(level + 1)
+        host.outbox_at(level + 1)
     }
 
     #[test]

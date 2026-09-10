@@ -15,7 +15,7 @@ use tezos_smart_rollup_encoding::entrypoint::EntrypointError;
 use tezos_smart_rollup_encoding::michelson::ticket::TicketError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezos_smart_rollup_keyspace::{KeyError, KeySpaceWriteError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceLoaderError, KeySpaceWriteError};
 use tezos_storage::error::Error as GenStorageError;
 use tezos_tezlink::enc_wrappers::BlockNumberOverflowError;
 use thiserror::Error;
@@ -62,6 +62,8 @@ pub enum StorageError {
     KeySpaceWrite(KeySpaceWriteError),
     #[error("Invalid keyspace key: {0}")]
     KeySpaceKey(KeyError),
+    #[error(transparent)]
+    KeySpaceLoad(#[from] KeySpaceLoaderError),
 }
 
 #[derive(Error, Debug)]

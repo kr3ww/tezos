@@ -28,6 +28,7 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_evm_logging::{log, Level::*};
 #[cfg(test)]
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+#[cfg(test)]
 use tezos_evm_runtime::snapshot::SafeKeyspace;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
@@ -535,7 +536,7 @@ pub enum DelayedTransactionFetchingResult<Tx> {
 
 pub fn fetch_hashes_from_delayed_inbox(
     host: &impl StorageV1,
-    base: &impl SafeKeyspace,
+    base: &impl KeySpace,
     delayed_hashes: Vec<delayed_inbox::Hash>,
     delayed_inbox: &DelayedInbox,
     current_blueprint_size: usize,
@@ -602,7 +603,7 @@ fn transactions_from_bytes(
 
 pub fn fetch_delayed_txs(
     host: &impl StorageV1,
-    base: &impl SafeKeyspace,
+    base: &impl KeySpace,
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &DelayedInbox,
     current_blueprint_size: usize,
@@ -653,7 +654,7 @@ pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 #[allow(clippy::too_many_arguments)]
 fn parse_and_validate_blueprint(
     host: &impl StorageV1,
-    base: &impl SafeKeyspace,
+    base: &impl KeySpace,
     bytes: &[u8],
     delayed_inbox: &DelayedInbox,
     current_blueprint_size: usize,
@@ -773,7 +774,7 @@ fn read_blueprint_chunk(
 #[allow(clippy::too_many_arguments)]
 fn read_all_chunks_and_validate(
     host: &impl StorageV1,
-    base: &mut impl SafeKeyspace,
+    base: &mut impl KeySpace,
     number: U256,
     nb_chunks: u16,
     config: &Configuration,
@@ -846,7 +847,7 @@ fn read_all_chunks_and_validate(
 
 pub fn read_blueprint(
     host: &impl StorageV1,
-    base: &mut impl SafeKeyspace,
+    base: &mut impl KeySpace,
     config: &Configuration,
     number: U256,
     previous_timestamp: Timestamp,

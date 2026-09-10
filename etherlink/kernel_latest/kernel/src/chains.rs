@@ -560,7 +560,7 @@ impl TezosXChainConfig {
 
     pub fn fetch_hashes_from_delayed_inbox(
         host: &impl StorageV1,
-        base: &impl SafeKeyspace,
+        base: &impl KeySpace,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &DelayedInbox,
         current_blueprint_size: usize,
@@ -1321,18 +1321,6 @@ impl Default for TezosXChainConfig {
             ChainId::from(EVM_CHAIN_ID.to_le_bytes()),
         )
     }
-}
-
-#[cfg(test)]
-pub fn test_tezosx_chain_config() -> TezosXChainConfig {
-    TezosXChainConfig::create_config(
-        U256::from(EVM_CHAIN_ID),
-        EvmLimits::default(),
-        SpecId::default(),
-        ExperimentalFeatures::default(),
-        DebugFeatures::default(),
-        ChainId::from(EVM_CHAIN_ID.to_le_bytes()),
-    )
 }
 
 /// Reveal operation bytes from protocol encoding regression tests.
