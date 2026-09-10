@@ -7,6 +7,7 @@
 
 use crate::extensions::WithGas;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::{RuntimeError, ValueType},
@@ -213,6 +214,48 @@ impl<Host: WithGas> WithGas for SafeStorage<&mut Host> {
 
     fn executed_gas(&self) -> u64 {
         self.host.executed_gas()
+    }
+}
+
+/// Forwards to the underlying host: none of these are storage paths, so
+/// there is nothing for the `/tmp` mirror to remap.
+impl<Host: WasmHost> WasmHost for SafeStorage<&mut Host> {
+    fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
+        self.host.write_output(from)
+    }
+
+    fn read_input(
+        &mut self,
+    ) -> Result<Option<tezos_smart_rollup_host::input::Message>, RuntimeError> {
+        self.host.read_input()
+    }
+
+    fn mark_for_reboot(&mut self) -> Result<(), RuntimeError> {
+        self.host.mark_for_reboot()
+    }
+
+    fn clear_reboot_mark(&mut self) -> Result<(), RuntimeError> {
+        self.host.clear_reboot_mark()
+    }
+
+    fn last_run_aborted(&self) -> Result<bool, RuntimeError> {
+        self.host.last_run_aborted()
+    }
+
+    fn upgrade_failed(&self) -> Result<bool, RuntimeError> {
+        self.host.upgrade_failed()
+    }
+
+    fn restart_forced(&self) -> Result<bool, RuntimeError> {
+        self.host.restart_forced()
+    }
+
+    fn reboot_left(&self) -> Result<u32, RuntimeError> {
+        self.host.reboot_left()
+    }
+
+    fn runtime_version(&self) -> Result<String, RuntimeError> {
+        self.host.runtime_version()
     }
 }
 
