@@ -27,6 +27,27 @@ let () =
       | _ -> None)
     (fun (hash, preimage) -> Invalid_preimage_for_hash (`Hex hash, preimage))
 
+type error += Cannot_fetch_preimage of Hex.t * int
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_node_dev_cannot_fetch_preimage"
+    ~title:"Preimage could not be fetched"
+    ~description:
+      "The EVM node could not fetch a preimage from the preimages endpoint."
+    ~pp:(fun ppf (hash, status) ->
+      Format.fprintf
+        ppf
+        "The preimages endpoint answered %d for preimage %s"
+        status
+        hash)
+    Data_encoding.(obj2 (req "hash" string) (req "status" int31))
+    (function
+      | Cannot_fetch_preimage (`Hex hash, status) -> Some (hash, status)
+      | _ -> None)
+    (fun (hash, status) -> Cannot_fetch_preimage (`Hex hash, status))
+
 type preimages = Contents of bytes | Hashes of string list
 
 let preimages_encoding =
@@ -58,25 +79,45 @@ let check_preimage (`Hex hash) preimage =
 let delete_preimage preimages (`Hex hash) =
   Lwt_unix.unlink (Filename.concat preimages hash)
 
-let rec reveal_and_check ~preimages_endpoint ~preimages ~num_download_retries
-    hash =
+(* Runs [k] with a pool of connections onto [endpoint], closing them on the way
+   out whether [k] succeeded or not. *)
+let with_connection_pool ~n endpoint k =
+  let pool = Octez_connpool.make ~n endpoint in
+  Lwt.finalize (fun () -> k pool) (fun () -> Octez_connpool.clear pool)
+
+(* Reads a preimage from the [preimages] directory if it is already there, and
+   fetches it from the endpoint otherwise, writing it down on the way. The
+   requests go through a pool of connections kept open from one preimage to
+   the next: a kernel is a couple of thousand of them, so opening a connection
+   -- and, over https, running a handshake -- for each one is a cost of its
+   own, on top of the round-trip it is paid for. *)
+let fetch_preimage pool ~preimages (`Hex hash) =
   let open Lwt_result_syntax in
-  let*! preimage =
-    Octez_smart_rollup_wasm_debugger_lib.Commands.reveal_preimage
-      ~preimages_endpoint
-      ~preimages
-      0
-      (* Retrying makes sense only when the preimage is fed through stdin, this
-         wouldn't make sense in our case. *)
-      hash
-  in
+  let path = Filename.concat preimages hash in
+  let*! known = Lwt_unix.file_exists path in
+  if known then
+    let*! preimage = Lwt_utils_unix.read_file path in
+    return preimage
+  else
+    let* response, preimage = Octez_connpool.get pool hash in
+    match response.status with
+    | `OK ->
+        let*! () = Lwt_utils_unix.create_file path preimage in
+        return preimage
+    | status ->
+        tzfail
+          (Cannot_fetch_preimage (`Hex hash, Cohttp.Code.code_of_status status))
+
+let rec reveal_and_check pool ~preimages ~num_download_retries hash =
+  let open Lwt_result_syntax in
+  let* preimage = fetch_preimage pool ~preimages hash in
   if not (check_preimage hash preimage) then
     if num_download_retries <= 0 then
       tzfail (Invalid_preimage_for_hash (hash, preimage))
     else
       let*! () = delete_preimage preimages hash in
       reveal_and_check
-        ~preimages_endpoint
+        pool
         ~preimages
         ~num_download_retries:(pred num_download_retries)
         hash
@@ -92,15 +133,15 @@ let rec reveal_and_check ~preimages_endpoint ~preimages ~num_download_retries
 let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
     ?(num_download_retries = 1) ?(concurrency = 1) ?(progress = false) () =
   let open Lwt_result_syntax in
-  (* Revealing a preimage aborts with an exception when the endpoint has
-     nothing to answer, and decoding a page that is not one raises too. Both
-     are turned into errors here: with several fetches in flight, an escaping
-     exception would leave the other workers running against an endpoint that
-     is already known to be failing. *)
+  with_connection_pool ~n:concurrency preimages_endpoint @@ fun pool ->
+  (* Decoding a page that is not one raises, and so does reading a preimage
+     file that disappeared under us. Both are turned into errors here: with
+     several fetches in flight, an escaping exception would leave the other
+     workers running against an endpoint that is already known to be failing. *)
   let fetch hash =
     protect @@ fun () ->
     let* preimage =
-      reveal_and_check ~preimages_endpoint ~preimages ~num_download_retries hash
+      reveal_and_check pool ~preimages ~num_download_retries hash
     in
     return (Data_encoding.Binary.of_string_exn preimages_encoding preimage)
   in
