@@ -565,25 +565,25 @@ enum ReadStatus {
     FinishedIgnore,
     FinishedRead,
     Ongoing,
+    Simulation,
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_and_dispatch_input<Host, KS, Mode>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+fn read_and_dispatch_input<Host, Mode>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
     common: &CommonConfig,
     parsing_context: &mut Mode::Context,
     inbox_is_empty: &mut bool,
     res: &mut Mode::Inbox,
-    chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1 + HostReveal + WasmHost,
     Mode: Parsable + InputHandler,
 {
     let input: InputResult<Mode> = read_input(
-        rk.host_mut(),
+        host,
         smart_rollup_address,
         &common.tezos_contracts,
         inbox_is_empty,
@@ -607,15 +607,12 @@ where
         }
         InputResult::Unparsable => Ok(ReadStatus::Ongoing),
         InputResult::Simulation => {
-            // kernel enters in simulation mode, reading will be done by the
-            // simulation and all the previous and next transactions are
-            // discarded.
-            let registry = chain_configuration.init_registry();
-            chain_configuration.start_simulation_mode(rk, &registry)?;
-            Ok(ReadStatus::FinishedIgnore)
+            // Starting simulation mode needs the full `RuntimeKeyspaces`
+            // (eth_accounts, for account state), which this function no
+            // longer holds: the caller performs it once this returns.
+            Ok(ReadStatus::Simulation)
         }
         InputResult::Input(input) => {
-            let (host, base) = rk.base_parts_mut();
             handle_input(host, base, input, res, common)?;
             Ok(ReadStatus::Ongoing)
         }
@@ -641,14 +638,15 @@ where
     // during this kernel run.
     let mut inbox_is_empty = true;
     loop {
-        match read_and_dispatch_input::<Host, KS, ProxyInput>(
-            rk,
+        let (host, base) = rk.base_parts_mut();
+        match read_and_dispatch_input::<Host, ProxyInput>(
+            host,
+            base,
             smart_rollup_address,
             common,
             &mut (),
             &mut inbox_is_empty,
             &mut res,
-            chain_configuration,
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -665,6 +663,7 @@ where
             Ok(ReadStatus::Ongoing) => (),
             Ok(ReadStatus::FinishedRead) => return Ok(Some(res)),
             Ok(ReadStatus::FinishedIgnore) => return Ok(None),
+            Ok(ReadStatus::Simulation) => return Ok(None),
         }
     }
 }
@@ -685,6 +684,7 @@ where
 pub enum StageOneStatus {
     Done,
     Reboot,
+    Simulation,
     Skipped,
 }
 
@@ -737,14 +737,15 @@ where
             );
             return Ok(StageOneStatus::Reboot);
         };
-        match read_and_dispatch_input::<Host, KS, SequencerInput>(
-            rk,
+        let (host, base) = rk.base_parts_mut();
+        match read_and_dispatch_input::<Host, SequencerInput>(
+            host,
+            base,
             smart_rollup_address,
             config_common,
             &mut parsing_context,
             &mut inbox_is_empty,
             &mut config_sequencer.delayed_inbox,
-            config_chain,
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -768,6 +769,9 @@ where
                 return Ok(StageOneStatus::Done);
             }
             Ok(ReadStatus::FinishedIgnore) => return Ok(StageOneStatus::Skipped),
+            Ok(ReadStatus::Simulation) => {
+                return Ok(StageOneStatus::Simulation);
+            }
         }
     }
 }
