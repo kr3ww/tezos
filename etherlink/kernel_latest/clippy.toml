@@ -1,0 +1,8 @@
+# Accessors that read a durable blob without charging for it. They are correct
+# only where no operation gas counter exists (the RPC inspection paths) and in
+# tests; anywhere else they are an unbounded read no operation pays for. Reach
+# for `code_metered` / `storage_metered` instead, or opt out explicitly.
+disallowed-methods = [
+  { path = "tezos_execution_latest::account_storage::TezosOriginatedAccount::code", reason = "unmetered durable read; use `code_metered` under an operation" },
+  { path = "tezos_execution_latest::account_storage::TezosOriginatedAccount::storage", reason = "unmetered durable read; use `storage_metered` under an operation" },
+]
