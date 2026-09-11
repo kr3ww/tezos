@@ -696,6 +696,9 @@ where
 
 #[cfg(test)]
 mod tests {
+    // Tests read blobs directly; there is no operation to charge.
+    #![allow(clippy::disallowed_methods)]
+
     use super::*;
     use crate::apply::TezosExecutionInfo;
     use crate::block_in_progress::BlockInProgress;
