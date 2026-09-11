@@ -6,8 +6,10 @@
 
 //! Tezos account state and storage
 
+use crate::consume_storage_read_milligas;
 use crate::context::{self, code, contracts};
 use crate::enshrined_contracts::{self, EnshrinedContracts};
+use crate::gas::TezlinkOperationGas;
 use num_bigint::BigInt;
 use primitive_types::U256;
 use rlp::{Decodable, Encodable, Rlp};
@@ -25,7 +27,7 @@ use tezos_smart_rollup::{
     host::{RuntimeError, ValueType},
     types::{PublicKey, PublicKeyHash},
 };
-use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{
     read_optional_nom_value, read_optional_nom_value_bounded,
@@ -191,6 +193,56 @@ pub fn write_alias_implementation(
 ) -> Result<(), tezos_storage::error::Error> {
     host.store_write_all(&ALIAS_IMPLEMENTATION_PATH, code)?;
     Ok(())
+}
+
+/// Failure of a gas-metered durable read: the gas could not be paid, or the
+/// store failed. Kept apart so callers map each to their own error.
+#[derive(Debug)]
+pub enum MeteredReadError {
+    OutOfGas(mir::gas::OutOfGas),
+    Storage(tezos_storage::error::Error),
+}
+
+impl From<mir::gas::OutOfGas> for MeteredReadError {
+    fn from(err: mir::gas::OutOfGas) -> Self {
+        Self::OutOfGas(err)
+    }
+}
+
+impl From<tezos_storage::error::Error> for MeteredReadError {
+    fn from(err: tezos_storage::error::Error) -> Self {
+        Self::Storage(err)
+    }
+}
+
+impl From<RuntimeError> for MeteredReadError {
+    fn from(err: RuntimeError) -> Self {
+        Self::Storage(err.into())
+    }
+}
+
+impl From<PathError> for MeteredReadError {
+    fn from(err: PathError) -> Self {
+        Self::Storage(err.into())
+    }
+}
+
+/// Charge for, then read, the whole value at `path`. `None` when `path` holds
+/// no value, having charged nothing. Probing the size first is what makes gas
+/// *bound* the read: charging afterwards cannot un-read the bytes. Same shape
+/// as [`crate::mir_ctx::read_big_map_value_metered`].
+fn read_all_metered(
+    host: &impl StorageV1,
+    operation_gas: &mut TezlinkOperationGas,
+    path: &impl Path,
+) -> Result<Option<Vec<u8>>, MeteredReadError> {
+    let size = match host.store_value_size(path) {
+        Ok(size) => size,
+        Err(RuntimeError::PathNotFound) => return Ok(None),
+        Err(err) => return Err(err.into()),
+    };
+    consume_storage_read_milligas(operation_gas, 1, size as u64)?;
+    Ok(Some(host.store_read_all(path)?))
 }
 
 /// Snapshot of a contract's storage-space.
@@ -363,6 +415,35 @@ impl TezosOriginatedAccount {
         }
     }
 
+    /// [Self::code], with the durable read charged before it happens, at the
+    /// same cost. Prefer it wherever an operation gas counter is at hand:
+    /// [Self::code] reads an unbounded blob before its caller can charge.
+    pub fn code_metered(
+        &self,
+        host: &impl StorageV1,
+        operation_gas: &mut TezlinkOperationGas,
+    ) -> Result<Code, MeteredReadError> {
+        if let Some(c) = enshrined_contracts::from_kt1(self.kt1()) {
+            // Synthetic code: nothing is read, nothing is charged.
+            return Ok(Code::Enshrined(c));
+        }
+        let code_path = code::code_path(self)?;
+        if let Some(code) = read_all_metered(host, operation_gas, &code_path)? {
+            return Ok(Code::Code(code));
+        }
+        // No `/data/code`: an alias resolves to the shared implementation.
+        if !self.is_alias(host)? {
+            return Err(RuntimeError::PathNotFound.into());
+        }
+        read_all_metered(host, operation_gas, &ALIAS_IMPLEMENTATION_PATH)?
+            .map(Code::Code)
+            .ok_or_else(|| {
+                MeteredReadError::Storage(tezos_storage::error::Error::Internal(
+                    "alias implementation slot is not seeded".to_string(),
+                ))
+            })
+    }
+
     /// Read the classification record (`Origin`) at the account's `/origin`
     /// path. `None` when the account carries no classification.
     /// `read_optional_nom_value` maps a missing path to `None` and rejects
@@ -498,6 +579,24 @@ impl TezosOriginatedAccount {
         let storage_path = code::storage_path(self)?;
         let storage = host.store_read_all(&storage_path)?;
         Ok(storage)
+    }
+
+    /// [Self::storage], with the durable read charged before it happens, at
+    /// the same cost — the base charge included on an enshrined contract,
+    /// whose storage is synthetic. Prefer it over [Self::storage] likewise.
+    pub fn storage_metered(
+        &self,
+        host: &impl StorageV1,
+        operation_gas: &mut TezlinkOperationGas,
+    ) -> Result<Vec<u8>, MeteredReadError> {
+        if enshrined_contracts::is_enshrined(self.kt1()) {
+            consume_storage_read_milligas(operation_gas, 1, 0)?;
+            return Ok(vec![]);
+        }
+        let storage_path = code::storage_path(self)?;
+        // `init` always writes the blob: an absent one is a corrupt account.
+        read_all_metered(host, operation_gas, &storage_path)?
+            .ok_or_else(|| MeteredReadError::from(RuntimeError::PathNotFound))
     }
 
     pub fn code_size(
