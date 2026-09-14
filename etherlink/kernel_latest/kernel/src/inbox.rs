@@ -7,7 +7,7 @@
 
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
-use crate::chains::{ExperimentalFeatures, TezosXChainConfig, TezosXTransaction};
+use crate::chains::{ExperimentalFeatures, TezosXTransaction};
 use crate::configuration::{CommonConfig, SequencerConfig, TezosContracts};
 use crate::dal::fetch_and_parse_sequencer_blueprint_from_dal;
 use crate::dal_slot_import_signal::DalSlotImportSignals;
@@ -36,13 +36,13 @@ use sha3::{Digest, Keccak256};
 use tezos_ethereum::transaction::{TransactionHash, TRANSACTION_HASH_SIZE};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
+#[cfg(test)]
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
@@ -608,8 +608,10 @@ where
         InputResult::Unparsable => Ok(ReadStatus::Ongoing),
         InputResult::Simulation => {
             // Starting simulation mode needs the full `RuntimeKeyspaces`
-            // (eth_accounts, for account state), which this function no
-            // longer holds: the caller performs it once this returns.
+            // (eth_accounts, for account state) and the chain configuration,
+            // neither of which this function or its `read_proxy_inbox`/
+            // `read_sequencer_inbox` callers hold any more: the status
+            // propagates up to where both are still available.
             Ok(ReadStatus::Simulation)
         }
         InputResult::Input(input) => {
@@ -687,16 +689,15 @@ pub enum StageOneStatus {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn read_sequencer_inbox<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn read_sequencer_inbox<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
-    config_chain: &TezosXChainConfig,
     config_common: &CommonConfig,
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1 + HostReveal + WasmHost + KeySpaceLoader,
 {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -704,12 +705,11 @@ where
     // during this kernel run.
     let mut inbox_is_empty = true;
     let next_blueprint_number: U256 =
-        crate::blueprint_storage::read_next_blueprint_number(rk.base())?;
-    let experimental_features =
-        ExperimentalFeatures::read_from_storage(rk.host(), rk.base());
+        crate::blueprint_storage::read_next_blueprint_number(base)?;
+    let experimental_features = ExperimentalFeatures::read_from_storage(host, base);
     let (legacy_dal_signals_disabled, dal_publishers_whitelist) = (
-        crate::storage::is_legacy_dal_signals_disabled(rk.base()),
-        crate::storage::read_dal_publishers_whitelist(rk.base()).unwrap_or_default(),
+        crate::storage::is_legacy_dal_signals_disabled(base),
+        crate::storage::read_dal_publishers_whitelist(base).unwrap_or_default(),
     );
     let maximum_allowed_ticks = config_common.maximum_allowed_ticks;
     let mut parsing_context = SequencerParsingContext {
@@ -735,7 +735,6 @@ where
             );
             return Ok(StageOneStatus::Reboot);
         };
-        let (host, base) = rk.base_parts_mut();
         match read_and_dispatch_input::<Host, SequencerInput>(
             host,
             base,
@@ -781,7 +780,6 @@ mod tests {
         blueprint_exists, store_current_block_header, BlockHeader, BlueprintHeader,
         ChainHeader, EVMBlockHeader,
     };
-    use crate::chains::test_tezosx_chain_config;
     use crate::configuration::TezosContracts;
     use crate::dal_slot_import_signal::{
         DalSlotIndicesList, DalSlotIndicesOfLevel, UnsignedDalSlotSignals,
@@ -1430,14 +1428,9 @@ mod tests {
             dal: None,
             max_blueprint_lookahead_in_seconds: 100_000i64,
         };
-        let _ = read_sequencer_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &test_tezosx_chain_config(),
-            &common,
-            &mut seq,
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let _ = read_sequencer_inbox(host, base, SMART_ROLLUP_ADDRESS, &common, &mut seq)
+            .unwrap();
 
         // The blueprint was valid if it was stored in the storage.
         blueprint_exists(rk.base(), unsigned_blueprint.number).unwrap()

@@ -122,10 +122,11 @@ where
     Host: HostReveal + WasmHost + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
+    let (host, base) = rk.base_parts_mut();
     match read_sequencer_inbox(
-        rk,
+        host,
+        base,
         smart_rollup_address,
-        config_chain,
         config_common,
         config_sequencer,
     )? {
