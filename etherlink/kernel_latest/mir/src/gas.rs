@@ -475,7 +475,8 @@ pub mod interpret_cost {
     pub const EMPTY_BIG_MAP: u32 = 60;
     pub const CHAIN_ID: u32 = 65;
     pub const PACK: u32 = 0;
-    pub const SELF: u32 = 10;
+    // max of its 10 time cost and its 22 allocation cost
+    pub const SELF: u32 = 22;
     pub const ADDRESS: u32 = 60;
     pub const LEFT: u32 = 20;
     pub const RIGHT: u32 = 20;
@@ -1054,6 +1055,10 @@ pub mod interpret_cost {
         ((bytes >> 3) + (bytes >> 5)).as_gas_cost()
     }
 
+    /// Bytes a fresh `Rc<TypedValue>` occupies, counters included. Hard-coded
+    /// so the charge does not vary with the target's pointer width.
+    const BOXED_VALUE_BYTES: u64 = 120;
+
     // corresponds to cost_N_IConcat_string in the Tezos protocol (the model's
     // list-length coefficient is 0; the per-element precheck above stays as a
     // MIR-specific protection)
@@ -1173,16 +1178,34 @@ pub mod interpret_cost {
         Ok(((w >> 3) + (w >> 4) + (w >> 5) + (w >> 6) + 40).as_gas_cost()?)
     }
 
+    const TREE_PATH_BYTES_PER_LEVEL: u64 = 64;
+
+    const TREE_UPDATE_FIXED_BYTES: u64 = 232;
+
+    fn tree_path_alloc(size: usize) -> Result<Checked<u64>, CostOverflow> {
+        // one extra level of slack: the measured law assumes the tree the
+        // insertion order actually builds, not the taller one red-black
+        // permits
+        let levels = (Checked::from(size as u64) + 1)
+            .ok_or(CostOverflow)?
+            .ilog2()
+            + 1;
+        Ok(Checked::from(TREE_PATH_BYTES_PER_LEVEL) * u64::from(levels)
+            + Checked::from(TREE_UPDATE_FIXED_BYTES))
+    }
+
     // corresponds to cost_N_IMap_update in the Tezos protocol
     pub fn map_update(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
-        Ok(((w * 4) + (w >> 2) + 55).as_gas_cost()?)
+        let time = ((w * 4) + (w >> 2) + 55).as_gas_cost()?;
+        Ok(time.max(alloc_cost(tree_path_alloc(map_size)?)?))
     }
 
     // corresponds to cost_N_ISet_update in the Tezos protocol
     pub fn set_update(k: &TypedValue, map_size: usize) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
-        Ok(((w * 3) + (w >> 1) + (w >> 2) + 60).as_gas_cost()?)
+        let time = ((w * 3) + (w >> 1) + (w >> 2) + 60).as_gas_cost()?;
+        Ok(time.max(alloc_cost(tree_path_alloc(map_size)?)?))
     }
 
     // corresponds to cost_N_IMap_get_and_update in the Tezos protocol
@@ -1191,7 +1214,8 @@ pub mod interpret_cost {
         map_size: usize,
     ) -> Result<u32, CompareError> {
         let w = lookup_var(k, map_size)?;
-        Ok(((w * 4) + (w >> 2) + (w >> 3) + 80).as_gas_cost()?)
+        let time = ((w * 4) + (w >> 2) + (w >> 3) + 80).as_gas_cost()?;
+        Ok(time.max(alloc_cost(tree_path_alloc(map_size)?)?))
     }
 
     /// Measures size of Michelson using several metrics.
@@ -1456,10 +1480,13 @@ pub mod interpret_cost {
     }
 
     pub fn pair_n(size: usize) -> Result<u32, CostOverflow> {
-        // corresponds to cost_N_IComb in the Tezos protocol; the protocol's
-        // S.sub floors at 0, hence saturating_sub
+        // corresponds to cost_N_IComb_synthesized in the Tezos protocol; the
+        // protocol's S.sub floors at 0, hence saturating_sub
         let v0 = Checked::from(size.saturating_sub(2));
-        (50 + (v0 * 15)).as_gas_cost()
+        let time = (50 + (v0 * 15)).as_gas_cost()?;
+        // the comb folds `size` values into `size - 1` fresh pairs
+        let boxes = Checked::from(size.saturating_sub(1) as u64) * BOXED_VALUE_BYTES;
+        Ok(time.max(alloc_cost(boxes)?))
     }
 
     pub fn unpair_n(size: usize) -> Result<u32, CostOverflow> {
@@ -1528,6 +1555,37 @@ pub mod unparsing_cost {
     pub fn annotation(annot: &Annotation) -> Result<u32, CostOverflow> {
         let size = Checked::from(annot.len());
         (size * 10).as_gas_cost()
+    }
+}
+
+#[cfg(test)]
+mod tree_update_cost_tests {
+    use super::interpret_cost;
+    use crate::ast::TypedValue;
+
+    #[test]
+    fn tree_update_cost_grows_with_the_collection() {
+        let key = TypedValue::int(0);
+        for sizes in [1usize << 8, 1 << 16, 1 << 24].windows(2) {
+            let (small, large) = (sizes[0], sizes[1]);
+            assert!(
+                interpret_cost::map_update(&key, small).unwrap()
+                    < interpret_cost::map_update(&key, large).unwrap(),
+                "map_update must grow with the map size: a key of comparable \
+                 size zero leaves the time term flat, so only the allocation \
+                 floor can make it grow"
+            );
+            assert!(
+                interpret_cost::set_update(&key, small).unwrap()
+                    < interpret_cost::set_update(&key, large).unwrap(),
+                "set_update must grow with the set size"
+            );
+            assert!(
+                interpret_cost::map_get_and_update(&key, small).unwrap()
+                    < interpret_cost::map_get_and_update(&key, large).unwrap(),
+                "map_get_and_update copies the same path as map_update"
+            );
+        }
     }
 }
 
