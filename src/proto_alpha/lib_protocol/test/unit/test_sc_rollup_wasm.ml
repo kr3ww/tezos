@@ -866,6 +866,232 @@ let test_dual_proof_size_within_limit () =
       limit ;
   return_unit
 
+(* -------------------------------------------------------------------- *)
+(* A proof that blinds the subtree the kernel reads                     *)
+(* -------------------------------------------------------------------- *)
+
+module Nds = Octez_riscv_nds_common.Nds
+module Memory_nds = Octez_riscv_nds_memory
+
+(** A kernel whose [kernel_run] performs one NDS read. *)
+let nds_reading_kernel =
+  {|
+(module
+ (import "smart_rollup_core" "nds_store_read"
+         (func $nds_store_read (param i64 i32 i32 i64 i32 i32) (result i32)))
+ (data (i32.const 300) "/k0")
+ (memory 1)
+ (export "mem" (memory 0))
+ (func (export "kernel_run")
+   (drop (call $nds_store_read (i64.const 0) (i32.const 300) (i32.const 3)
+                               (i64.const 0) (i32.const 600)
+                               (i32.const 2)))))
+|}
+
+(** A registry with one database, which holds the key that the kernel reads
+    and a sibling key. Both keys are necessary. An empty registry answers
+    [Nds_database_out_of_bounds] from the index check alone. For a missing
+    key, the root in the proof proves its absence, so the read gives an
+    honest "not found". *)
+let populated_registry () =
+  let r = Memory_nds.Normal.Registry.create () in
+  (match Memory_nds.Normal.Registry.resize r 1L with
+  | Ok () -> ()
+  | Error _ -> Stdlib.failwith "registry resize failed") ;
+  let set k v =
+    match
+      Memory_nds.Normal.Database.set
+        r
+        ~db_index:0L
+        ~key:(Bytes.of_string k)
+        ~value:(Bytes.of_string v)
+    with
+    | Ok () -> ()
+    | Error _ -> Stdlib.failwith ("database set failed for " ^ k)
+  in
+  set "/k0" "v0" ;
+  set "/k1" "v1" ;
+  r
+
+(** An NDS proof over [registry] that records the path of the sibling key
+    and blinds the subtree of [/k0]. *)
+let blinded_nds_proof registry =
+  let session = Memory_nds.Prove.start_proof registry in
+  (match
+     Memory_nds.Prove.Database.read
+       session
+       ~db_index:0L
+       ~key:(Bytes.of_string "/k1")
+       ~offset:0L
+       ~len:2L
+   with
+  | Ok _ -> ()
+  | Error _ -> Stdlib.failwith "prove-mode read of the sibling failed") ;
+  Memory_nds.Prove.produce_proof session
+
+let verify_session_of nds_proof =
+  Nds.wrap
+    Memory_nds.Verify_tag
+    (module Memory_nds.Verify)
+    (Memory_nds.Verify.start_verify nds_proof)
+
+(** The start state of the crafted proof below: the NDS is [Active] over
+    {!populated_registry}, the kernel is booted, and level 1 is open. NDS is
+    activated on chain at level 0, so the NDS host functions are enabled at
+    level 1 and the kernel reaches its NDS call. Returns the state whose next
+    tick is the read. *)
+let state_before_uncovered_read () =
+  let open Lwt_syntax in
+  let registry = populated_registry () in
+  let nds =
+    Nds.wrap Memory_nds.Normal_tag (module Memory_nds.Normal) registry
+  in
+  let* dummy = Context.init "/tmp" in
+  let context = Context.empty dummy in
+  let* tree =
+    Wasm_utils.initial_state
+      ~version:Sc_rollup_wasm.V2_0_0.current_version
+      nds_reading_kernel
+  in
+  let inactive = inactive_state tree in
+  let* storage = Dual.Encoding_runner.decode_storage inactive in
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  (* The encoder writes [/pvm/nds_hash] for this registry, so a proof over
+     this registry has the start hash of the marker. *)
+  let* activated =
+    Dual.Encoding_runner.encode_storage
+      (Dual {durable = durable_of storage; nds})
+      inactive
+  in
+  let verify = verify_session_of (blinded_nds_proof registry) in
+  let rec boot (state : Dual.state) budget =
+    if budget <= 0 then Stdlib.failwith "boot exceeded its budget"
+    else
+      let* info = Dual_machine.get_info state in
+      match info.input_request with
+      | Tezos_scoru_wasm.Wasm_pvm_state.No_input_required ->
+          let* state = Dual_machine.compute_step state in
+          boot state (budget - 1)
+      | _ -> return state
+  in
+  let* state = boot {irmin = activated.irmin; nds = Active verify} 100_000 in
+  let* state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.zero)
+      (internal_input Start_of_level)
+      state
+  in
+  let* state =
+    Dual_machine.set_input_step
+      (input_info 1l Z.one)
+      (internal_input End_of_level)
+      state
+  in
+  (* Step until the tick that performs the read, and return the state just
+     before it. With the [Verification_failed] arm of [next_tick_state], that
+     tick raises. Without the arm, the tick gives [Stuck]. The loop stops on
+     both, so a run that regenerates the proof and a run that checks it use
+     the same start state. *)
+  let rec find (state : Dual.state) budget =
+    if budget <= 0 then Stdlib.failwith "the kernel never reached its NDS read"
+    else
+      let* next =
+        Lwt.catch
+          (fun () ->
+            let* next = Dual_machine.compute_step state in
+            let* tick = Dual_machine.Internal_for_tests.get_tick_state next in
+            match tick with
+            | Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Stuck _ ->
+                return None
+            | _ -> return (Some next))
+          (function
+            | Octez_riscv_nds_common.Nds_errors.Verification_failed _ ->
+                return None
+            | exn -> Lwt.reraise exn)
+      in
+      match next with
+      | Some next -> find next (budget - 1)
+      | None -> return (context, state)
+  in
+  find state 200_000
+
+(** A [Dual] proof. Its Irmin half attests to the [Stuck] state of the tick
+    without the [Verification_failed] arm of [next_tick_state]. Its NDS half
+    blinds the subtree that the kernel reads.
+
+    The proof is recorded because the current prover cannot produce it. The
+    Irmin half claims a post-state that occurs only when the replay turns
+    [Nds_errors.Verification_failed] into a [Stuck]. To regenerate it, remove
+    the [Verification_failed] arm from [next_tick_state] in
+    [src/lib_scoru_wasm/wasm_vm.ml]. Then take
+    {!state_before_uncovered_read}: its [find] loop stops on the [Stuck]
+    tick, not on the exception. Then print
+    [Data_encoding.Binary.to_string_exn Dual.proof_encoding] of
+    [Dual.Internal_for_tests.make_dual_proof], applied to
+    [Dual_lib.Irmin.produce_proof] over that tick and to
+    {!blinded_nds_proof}. *)
+let forged_stuck_proof_hex =
+  "04000010a30300020e83b939b2c8687ad5abbc1323a746bebbe12f3a4e561c141232ae1fb4deeacc4b5f50dff58e21fc03974cf5c4cf063edf64788f102478431e7bfb2a45ca2fb30005820764757261626c6582066b65726e656cd0f4490aafd624361e74ee81c9b130317141b5df9d1237513850bf99c20b25438e08726561646f6e6c7982066b65726e656cd07a4e68e90ca9e3690229eebe4cb0f31f4d57bdf2dfe81c40bdfad18439e37ad10c7761736d5f76657273696f6e8101408208636f6e74656e7473810130c10200322e302e302d7236000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000066c656e677468c008000000000000000803746167c00800000004536f6d650003810370766d00060005000482086e64735f68617368c02047729bb43eaf15b64b00eae46ad84078aad70721ce1694ab121b5e31dcd6cd23166f7574626f785f76616c69646974795f706572696f64c0040000000a82136c6173745f746f705f6c6576656c5f63616c6cc003a08d06196d6178696d756d5f7265626f6f74735f7065725f696e707574c002e80781146f7574626f785f6d6573736167655f6c696d6974c002a401810c6d61785f6e625f7469636b73c003a08d06820576616c7565810370766d8107627566666572738205696e7075740003810468656164c001008208636f6e74656e7473d02dd0715a433c71aae272ef1c766c1c4cedcb825944971f906d4698755a9e7f0e066c656e677468c00102066f75747075740004820132810a6c6173745f6c6576656cc004000000010133810f76616c69646974795f706572696f64c0040000000a82013181086f7574626f786573d0c7fce6d493fff4dde9dca5415d11b4cdce6ca6a4c6a4bf5ba01bda2b2983db540134810d6d6573736167655f6c696d6974c002a401047761736d00058205696e707574c005000000010103746167c008000000046576616c0003e00003820e7265626f6f745f636f756e746572c002e8070576616c75658206636f6e6669678210737461636b5f73697a655f6c696d6974c0040000ea6009737465705f6b6f6e748203746167c00b00000007534b5f4e6578740576616c7565000382037273740003810468656164c004ffffffff8208636f6e74656e7473d0c98c61cff653bd954d07b6035f66b2bb1f9a1b2690a5dc1ce839edc3d7359438066c656e677468c0040000000103746f70000382056172697479c004000000000a6c6162656c5f6b6f6e748203746167c00f0000000b4c6162656c5f737461636b0576616c75658203727374820468656164c00400000000066c656e677468c0040000000003746f70000481056172697479c004000000000003820b6c6162656c5f627265616b8103746167c008000000044e6f6e650676616c7565730003810468656164c004fffffffa8208636f6e74656e747300060003e0000382022d358203746167c00b000000074e756d547970650576616c7565c0050000000258022d368203746167c00b000000074e756d547970650576616c7565c005000000000281022d318203746167c00b000000074e756d547970650576616c7565c009010000000000000000000381022d348203746167c00b000000074e756d547970650576616c7565c00901000000000000000082022d328203746167c00b000000074e756d547970650576616c7565c005000000012c022d338203746167c00b000000074e756d547970650576616c7565c0050000000003066c656e677468c00400000006810c696e737472756374696f6e730003810468656164c004ffffffff8208636f6e74656e7473d06e104c2a5a9ba1a1dd3b3e9c3294f3851baa11b4d9401ff31472b62dcdbc090e066c656e677468c0040000000281056672616d6582066c6f63616c73820468656164c00400000000066c656e677468c00400000000066d6f64756c65c008000000046d61696e81046b6f6e748203746167c0120000000e4c535f43726166745f6672616d650576616c7565820b696e766f6b655f6b6f6e748203746167c00d00000009496e765f73746172740576616c75650003e00003820466756e638203746167c00800000004486f73740576616c7565820131820131810b747970655f706172616d730003810468656164c004000000008208636f6e74656e7473d0456bf17047515c49ca432033df4bfb8e8e8cd6ea9cfaebb7a8b5bffab2d8b4ea066c656e677468c004000000060132810b747970655f726573756c740003810468656164c004000000008208636f6e74656e7473d07eb43e7a9d9878c241c03d6363ea9efa12dd2bce1a2e76fb46d6119c39b23c95066c656e677468c00400000001013281046e616d65c0120000000e6e64735f73746f72655f726561640676616c7565730003810468656164c004fffffffa8208636f6e74656e747300060003e0000382022d358203746167c00b000000074e756d547970650576616c7565c0050000000258022d368203746167c00b000000074e756d547970650576616c7565c005000000000281022d318203746167c00b000000074e756d547970650576616c7565c009010000000000000000000381022d348203746167c00b000000074e756d547970650576616c7565c00901000000000000000082022d328203746167c00b000000074e756d547970650576616c7565c005000000012c022d338203746167c00b000000074e756d547970650576616c7565c0050000000003066c656e677468c00400000006810c696e737472756374696f6e730003810468656164c004000000008208636f6e74656e7473d0eaba2150e7486462bf2bf78690aca04814726368525c6d2077395c75e381c744066c656e677468c004000000010a6c6162656c5f6b6f6e748203746167c00f0000000b4c6162656c5f737461636b0576616c75658203727374820468656164c00400000000066c656e677468c0040000000003746f70000481056172697479c004000000000003820b6c6162656c5f627265616b8103746167c008000000044e6f6e650676616c7565730003810468656164c004fffffffa8208636f6e74656e747300060003e0000382022d358203746167c00b000000074e756d547970650576616c7565c0050000000258022d368203746167c00b000000074e756d547970650576616c7565c005000000000281022d318203746167c00b000000074e756d547970650576616c7565c009010000000000000000000381022d348203746167c00b000000074e756d547970650576616c7565c00901000000000000000082022d328203746167c00b000000074e756d547970650576616c7565c005000000012c022d338203746167c00b000000074e756d547970650576616c7565c0050000000003066c656e677468c00400000006810c696e737472756374696f6e730003810468656164c004ffffffff8208636f6e74656e7473d06e104c2a5a9ba1a1dd3b3e9c3294f3851baa11b4d9401ff31472b62dcdbc090e066c656e677468c00400000002076d6f64756c657381046d61696e00090005820132810966756e6374696f6e730003810468656164c004000000008208636f6e74656e7473d0ab06228ac34357076f277159a65aeb2b882b7cd85fdafba2888c999ffbcec630066c656e677468c0040000000201378108656c656d656e7473820468656164c00400000000066c656e677468c00400000000000381013381067461626c6573820468656164c00400000000066c656e677468c004000000008201358107676c6f62616c73820468656164c00400000000066c656e677468c004000000000136d0c14b2bd66fd3a72d0056c295b77108e01f0575180e711d781f539ad4fc70da0e0004820131810574797065730003810468656164c004000000008208636f6e74656e7473d0c63612cf34010ab04df77363ab77de6e61a96ab4b5a3a9d6365b0dc886b6f1bb066c656e677468c004000000020139820131810b626c6f636b2d7461626c650003810468656164c004000000008208636f6e74656e7473d0fd47430f2d563b4eb23e885ef95fa85a42eacb79429cc7517d034d17d858dabd066c656e677468c004000000030132810b64617461732d7461626c650003810468656164c004000000008208636f6e74656e7473d00102fd9b7e3f22e1e54f49a424e7d15f92313d3ff3142de789e18f42f5aaf974066c656e677468c0040000000282013481086d656d6f726965730003810468656164c004000000008208636f6e74656e747381013082013181036d696ec00400000001013381066368756e6b738208636f6e74656e7473810130c102000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002f6b300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000066c656e677468c0080000000000010000066c656e677468c004000000010138810564617461730003810468656164c004000000008208636f6e74656e7473d04e07d3687bf730f66b4948eaf0604655b4bc1ee650901e7b9852a6bb8ca95cc8066c656e677468c00400000001810c63757272656e745f7469636bc003c69006000000eb000000e747729bb43eaf15b64b00eae46ad84078aad70721ce1694ab121b5e31dcd6cd23000301000000000000000003010003010000000000000003032f6b3002e299bc910cba78591763d97c414cc972ff19530a09fe85b8e71230b2586f3478022bf4d007e0cefcaf167e4641bb0f343b402775122dbff17b11514e9cbd21eefa0003010003000000000000000003032f6b31000302000000000000000302000000000000007631022bf4d007e0cefcaf167e4641bb0f343b402775122dbff17b11514e9cbd21eefa022bf4d007e0cefcaf167e4641bb0f343b402775122dbff17b11514e9cbd21eefa"
+
+(** The protocol must reject a proof that blinds the subtree the kernel
+    reads.
+
+    If the protocol accepts it, a refutation opponent can prove an arbitrary
+    [Stuck]. The NDS read of the replay diverges. If the replay commits this
+    divergence as a [Stuck], it matches the post-state of the Irmin half,
+    and the whole proof verifies. With the [Verification_failed] arm, the
+    divergence escapes the tick as an exception, and the protocol rejects
+    the proof.
+
+    The start-state check makes this test meaningful. A rejection alone
+    proves nothing, because the protocol also rejects a stale fixture. Thus
+    the test pins the recorded proof to the state that it builds again. *)
+let test_forged_stuck_proof_rejected_by_protocol () =
+  let open Lwt_result_syntax in
+  let*! _context, state = state_before_uncovered_read () in
+  let*! expected_start = Dual.state_hash state in
+  let crafted =
+    Data_encoding.Binary.of_string_exn
+      Dual.proof_encoding
+      (Hex.to_string (`Hex forged_stuck_proof_hex)
+      |> WithExceptions.Option.get ~loc:__LOC__)
+  in
+  let actual_start = Dual.proof_start_state crafted in
+  Check.(
+    (Tezos_crypto.Hashed.Smart_rollup_state_hash.to_b58check actual_start
+    = Tezos_crypto.Hashed.Smart_rollup_state_hash.to_b58check expected_start)
+      string
+      ~__LOC__
+      ~error_msg:
+        "The recorded proof starts from %L but this test now builds %R. The \
+         fixture no longer describes the state it was taken over, so a \
+         rejection below would prove nothing; regenerate it (see \
+         [forged_stuck_proof_hex]).") ;
+  let (module Verifier) =
+    Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
+  in
+  let*! result =
+    Lwt.catch
+      (fun () ->
+        let open Lwt_syntax in
+        let* result = Verifier.verify_proof ~is_reveal_enabled None crafted in
+        return (`Verified result))
+      (fun exn -> Lwt.return (`Raised exn))
+  in
+  match result with
+  | `Raised exn ->
+      Test.fail
+        ~__LOC__
+        "verify_proof raised %s; a blinded-subtree proof must be rejected, not \
+         raise."
+        (Printexc.to_string exn)
+  | `Verified (Error _) -> return_unit
+  | `Verified (Ok (_ : Sc_rollup_PVM_sig.input_request)) ->
+      Test.fail
+        ~__LOC__
+        "The protocol accepted a proof that blinds the subtree the kernel \
+         reads, so an opponent could prove an arbitrary [Stuck]."
+
 let tests =
   [
     Tztest.tztest "size of a rollup metadata" `Quick test_metadata_size;
@@ -908,6 +1134,10 @@ let tests =
       "dual proof fits the wrapped-proof size limit"
       `Quick
       test_dual_proof_size_within_limit;
+    Tztest.tztest
+      "a proof blinding the subtree the kernel reads is rejected"
+      `Quick
+      test_forged_stuck_proof_rejected_by_protocol;
   ]
 
 let () =
