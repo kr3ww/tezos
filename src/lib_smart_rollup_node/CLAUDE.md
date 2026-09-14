@@ -205,23 +205,30 @@ Components use the `tezos-workers` framework. Each worker has a `*_worker_types.
 
 ## Sandbox mode (mock L1)
 
-`octez-smart-rollup-node sandbox` runs the unchanged daemon against a mock L1
-that the process serves itself on `--mock-l1-port`. Two seams, no branches in
-the daemon:
+`octez-smart-rollup-node sandbox --data-dir D --pvm-kind K --boot-sector-file F
+--rpc-port P --mock-l1-port Q` runs the **unchanged** daemon against a mock L1
+served by the same process on port Q. Observer mode only.
 
-- **RPC seam**: `Mock_l1_rpc.directory` serves the shell RPCs the crawler and
-  `Node_context` use (`/monitor/heads`, `/chains/main/chain_id`,
-  `/chains/main/blocks…`, `/chains/main/protocols`) plus `/sandbox/l1/…`; the
-  daemon's `cctxt` is retargeted at it with `Mock_l1_rpc.client_context`.
-- **Plugin seam**: `Mock_l1_plugin.wrap` overrides `Layer1_helpers`, `Inbox`
-  and `L1_processing` of every registered plugin
-  (`Protocol_plugins.wrap_registered`) with implementations reading
-  `Mock_l1`. The signatures involved only use protocol-agnostic types, so
+- **RPC seam** (`mock_l1_rpc.ml`): serves the shell RPCs the crawler and
+  `Node_context` call (`/monitor/heads`, `chain_id`, block list, `hash`,
+  `header/shell`, `protocols`) plus `/sandbox/l1/{inbox/injection,mempool,bake}`.
+  `Mock_l1_rpc.client_context` retargets the daemon's `cctxt` at port Q.
+- **Plugin seam** (`mock_l1_plugin.ml`): `wrap` overrides `Layer1_helpers`,
+  `Inbox` and `L1_processing` of every plugin, installed by
+  `Protocol_plugins.wrap_registered`. Those signatures are protocol-agnostic, so
   there is no per-protocol mock code.
+- **State** (`mock_l1.ml`): `mock_l1.sqlite` in the data dir (params, blocks,
+  block operations with receipts, mempool). Params are fixed at creation; a
+  restart resumes the chain and ignores them.
 
-When adding a Layer 1 access to a plugin module, either keep it inside
-`LAYER1_HELPERS`/`INBOX`/`L1_PROCESSING` (and implement it in
-`Mock_l1_plugin`) or make sure it is a shell RPC served by `Mock_l1_rpc`.
+Rules:
+
+- A new L1 access must go through `LAYER1_HELPERS`/`INBOX`/`L1_PROCESSING` (then
+  implement it in `Mock_l1_plugin`) or be a shell RPC served by `Mock_l1_rpc`.
+  Anything else compiles and breaks the sandbox at run time.
+- POSTs to port Q need `-H 'Content-Type: application/json'`.
+- Tests: `tezt/tests/sc_rollup_sandbox.ml`, helpers
+  `Sc_rollup_node.{create_sandbox,run_sandbox,mock_l1_endpoint}`.
 
 ## Node modes
 
