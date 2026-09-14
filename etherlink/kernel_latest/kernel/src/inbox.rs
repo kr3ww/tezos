@@ -619,15 +619,14 @@ where
     }
 }
 
-pub fn read_proxy_inbox<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn read_proxy_inbox<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
     common: &CommonConfig,
-    chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: HostReveal + WasmHost + KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -638,7 +637,6 @@ where
     // during this kernel run.
     let mut inbox_is_empty = true;
     loop {
-        let (host, base) = rk.base_parts_mut();
         match read_and_dispatch_input::<Host, ProxyInput>(
             host,
             base,
@@ -935,14 +933,11 @@ mod tests {
             .host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, input)));
 
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap()
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap()
+                .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
             content: Ethereum(tx),
@@ -968,14 +963,11 @@ mod tests {
                 .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, input)))
         }
 
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap()
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap()
+                .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
             content: Ethereum(tx),
@@ -1019,8 +1011,10 @@ mod tests {
 
         let transfer_metadata = TransferMetadata::new(sender.clone(), source);
         rk.host_mut().host.add_transfer(payload, &transfer_metadata);
+        let (host, base) = rk.base_parts_mut();
         let _inbox_content = read_proxy_inbox(
-            &mut rk,
+            host,
+            base,
             [0; 20],
             &CommonConfig {
                 tezos_contracts: TezosContracts {
@@ -1032,7 +1026,6 @@ mod tests {
                 },
                 ..CommonConfig::default()
             },
-            &test_tezosx_chain_config(),
         )
         .unwrap()
         .unwrap();
@@ -1075,13 +1068,10 @@ mod tests {
             new_chunk2,
         )));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let _inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap();
 
         let num_chunks = chunked_transaction_num_chunks(rk.host_mut(), &tx_hash)
             .expect("The number of chunks should exist");
@@ -1128,13 +1118,10 @@ mod tests {
             .host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let _inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap();
 
         // The out of bounds chunk should not exist.
         let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
@@ -1168,13 +1155,10 @@ mod tests {
             .host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let _inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap();
 
         // The unknown chunk should not exist.
         let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
@@ -1226,14 +1210,11 @@ mod tests {
             .host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk0)));
 
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap()
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap()
+                .unwrap();
         assert_eq!(
             inbox_content,
             ProxyInboxContent {
@@ -1247,14 +1228,11 @@ mod tests {
                 .host
                 .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, input)))
         }
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap()
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap()
+                .unwrap();
 
         let expected_transactions = vec![Transaction {
             tx_hash,
@@ -1310,14 +1288,11 @@ mod tests {
 
         rk.host_mut().host.add_external(framed);
 
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap()
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap()
+                .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
             content: Ethereum(tx),
@@ -1335,23 +1310,17 @@ mod tests {
         // an empty inbox content. As we test in isolation there is nothing
         // in the inbox, we mock it by adding a single input.
         rk.host_mut().host.add_external(Bytes::from(vec![]));
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap();
         assert!(inbox_content.is_some());
 
         // Reading again the inbox returns no inbox content at all.
-        let inbox_content = read_proxy_inbox(
-            &mut rk,
-            SMART_ROLLUP_ADDRESS,
-            &CommonConfig::default(),
-            &test_tezosx_chain_config(),
-        )
-        .unwrap();
+        let (host, base) = rk.base_parts_mut();
+        let inbox_content =
+            read_proxy_inbox(host, base, SMART_ROLLUP_ADDRESS, &CommonConfig::default())
+                .unwrap();
         assert!(inbox_content.is_none());
     }
 

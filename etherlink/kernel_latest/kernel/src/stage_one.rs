@@ -39,8 +39,9 @@ where
     Host: HostReveal + WasmHost + KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
+    let (host, base) = rk.base_parts_mut();
     if let Some(ProxyInboxContent { transactions }) =
-        read_proxy_inbox(rk, smart_rollup_address, common, chain_configuration)?
+        read_proxy_inbox(host, base, smart_rollup_address, common)?
     {
         let timestamp =
             read_last_info_per_level_timestamp(rk.base()).unwrap_or(Timestamp::from(0));
@@ -601,11 +602,9 @@ mod tests {
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
-        let chain_config = test_tezosx_chain_config();
 
-        match read_proxy_inbox(&mut rk, DEFAULT_SR_ADDRESS, &conf.common, &chain_config)
-            .unwrap()
-        {
+        let (host, base) = rk.base_parts_mut();
+        match read_proxy_inbox(host, base, DEFAULT_SR_ADDRESS, &conf.common).unwrap() {
             None => panic!("There should be an InboxContent"),
             Some(ProxyInboxContent { transactions, .. }) => assert_eq!(
                 transactions,
