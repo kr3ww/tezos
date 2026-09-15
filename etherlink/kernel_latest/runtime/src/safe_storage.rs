@@ -11,9 +11,13 @@ use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::{RuntimeError, ValueType},
 };
-use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name, NameError};
 
 pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
+
+/// [`TMP_PATH`], spelled for the name builder. `safe_name_is_safe_path` holds
+/// the two together.
+const TMP_NAME_PREFIX: &str = "/tmp";
 pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/base/trace");
 pub const HTTP_TRACE_PATH: RefPath = RefPath::assert_from(b"/base/__http_trace");
 pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
@@ -21,6 +25,39 @@ pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
 
 pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
     concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+}
+
+/// `name`, moved one mirror deep.
+fn safe_name(name: &Name) -> Result<Name, NameError> {
+    Name::try_from(format!("{TMP_NAME_PREFIX}{name}"))
+}
+
+/// Where a keyspace loaded from this host ends up.
+///
+/// A keyspace does not reach durable storage through the host it was loaded
+/// from: it takes a storage handle of its own and prefixes every key with its
+/// own name, so [`safe_path`] never sees its accesses. The name is the only
+/// place left to say where it lives, which makes it the caller's business
+/// rather than the loader's: ask for the name here, then load under it.
+///
+/// A bare host answers with the name it was given. Each mirror wrapping it
+/// answers one `/tmp` deeper, so a keyspace opened through a mirror sits
+/// inside it, at the depth the wrapped paths already sit at, and the nesting
+/// composes without anyone counting the layers.
+///
+/// Each of those layers spends `/tmp` out of the name budget, which is what
+/// can fail: a name close to the budget is refused here rather than silently
+/// landing outside the mirror.
+pub trait KeySpaceHome {
+    /// The name to load `name` under, for this host.
+    fn keyspace_home(&self, name: Name) -> Result<Name, NameError>;
+}
+
+/// One mirror deeper than the host underneath.
+impl<Host: KeySpaceHome> KeySpaceHome for SafeStorage<&mut Host> {
+    fn keyspace_home(&self, name: Name) -> Result<Name, NameError> {
+        safe_name(&self.host.keyspace_home(name)?)
+    }
 }
 
 pub struct SafeStorage<Runtime> {
@@ -192,9 +229,20 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
     }
 }
 
-/// Forwards to the underlying host: a keyspace loaded here reads and writes
-/// the live root, not the `/tmp` mirror, so its backups survive
-/// [`Self::revert`].
+/// Loads under the name it is given, wherever that is: a caller wanting the
+/// keyspace inside the mirror asks [`KeySpaceHome::keyspace_home`] for the
+/// name first.
+///
+/// A keyspace loaded inside the mirror has its keys land beside the paths this
+/// wrapper redirects, so one [`Self::promote`] keeps both and one
+/// [`Self::revert`] drops both, and it owes its root a place in
+/// [`Self::world_states`]: [`Self::start`] is what fills the mirror, and a
+/// keyspace whose root it did not copy reads empty.
+///
+/// A name and its mirrored name are distinct names, so a handle on the live
+/// keyspace and a handle on its mirrored copy can be held at once, and a
+/// mirror nested in a mirror names a third. That is what lets an inner
+/// transaction open the keyspaces its enclosing one already holds.
 impl<Host: KeySpaceLoader> KeySpaceLoader for SafeStorage<&mut Host> {
     type KeySpace = Host::KeySpace;
 
@@ -417,5 +465,149 @@ mod tests {
             safe.host.store_read_all(&tmp_accounts).unwrap(),
             b"account_data"
         );
+    }
+
+    /// A keyspace loaded through the mirror lives in it, so the block-level
+    /// transaction covers it without a second mechanism beside it.
+    mod keyspace_in_the_mirror {
+        use super::*;
+        use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, Name};
+
+        /// Load `KS_NAME` where `host` puts it, the way every caller does.
+        fn load<H: KeySpaceLoader + KeySpaceHome>(host: &mut H) -> H::KeySpace {
+            let name = host.keyspace_home(KS_NAME).unwrap();
+            host.load_or_create(name).unwrap()
+        }
+
+        const KS_NAME: Name = Name::from_static("/ks");
+        const KS_ROOT: RefPath = RefPath::assert_from(b"/ks");
+        const KEY: Key = Key::from_static(b"/k");
+
+        /// Where the keyspace puts `KEY` when it is loaded at `name`.
+        fn key_path(name: &str) -> OwnedPath {
+            let path: Vec<u8> = format!("{name}/k").into();
+            OwnedPath::try_from(path).unwrap()
+        }
+
+        fn mirror(host: &mut MockKernelHost) -> SafeStorage<&mut MockKernelHost> {
+            SafeStorage {
+                host,
+                world_states: vec![OwnedPath::from(KS_ROOT)],
+            }
+        }
+
+        /// The name prefix and the path prefix must name the same place, or a
+        /// keyspace would sit beside the mirror instead of inside it.
+        #[test]
+        fn safe_name_is_safe_path() {
+            assert_eq!(
+                safe_name(&KS_NAME).unwrap().as_ref().as_bytes(),
+                safe_path(&KS_ROOT).unwrap().as_bytes()
+            );
+        }
+
+        #[test]
+        fn writes_land_under_tmp_and_not_at_the_live_root() {
+            let mut host = MockKernelHost::default();
+            let mut safe = mirror(&mut host);
+
+            let mut ks = load(&mut safe);
+            ks.set(&KEY, b"written").unwrap();
+
+            assert_eq!(
+                safe.host.store_read_all(&key_path("/tmp/ks")).unwrap(),
+                b"written",
+                "the keyspace writes inside the mirror"
+            );
+            assert!(
+                safe.host.store_has(&key_path("/ks")).unwrap().is_none(),
+                "and nothing reaches the live root"
+            );
+        }
+
+        #[test]
+        fn start_shows_the_keyspace_what_the_live_root_holds() {
+            let mut host = MockKernelHost::default();
+            load(&mut host).set(&KEY, b"before").unwrap();
+
+            let mut safe = mirror(&mut host);
+            safe.start().unwrap();
+
+            let ks = load(&mut safe);
+            assert_eq!(ks.get(&KEY), Some(b"before".to_vec()));
+        }
+
+        #[test]
+        fn promote_keeps_the_keyspace_writes() {
+            let mut host = MockKernelHost::default();
+            load(&mut host).set(&KEY, b"before").unwrap();
+
+            let mut safe = mirror(&mut host);
+            safe.start().unwrap();
+            let mut ks = load(&mut safe);
+            ks.set(&KEY, b"after").unwrap();
+            drop(ks);
+            safe.promote().unwrap();
+
+            assert_eq!(load(&mut host).get(&KEY), Some(b"after".to_vec()));
+        }
+
+        #[test]
+        fn revert_drops_the_keyspace_writes() {
+            let mut host = MockKernelHost::default();
+            load(&mut host).set(&KEY, b"before").unwrap();
+
+            let mut safe = mirror(&mut host);
+            safe.start().unwrap();
+            let mut ks = load(&mut safe);
+            ks.set(&KEY, b"after").unwrap();
+            drop(ks);
+            safe.revert().unwrap();
+
+            assert_eq!(
+                load(&mut host).get(&KEY),
+                Some(b"before".to_vec()),
+                "the live root is what it was before the transaction"
+            );
+            assert!(host.store_has(&TMP_PATH).unwrap().is_none());
+        }
+
+        /// The live handle and the mirrored one are two names, so an enclosing
+        /// transaction can keep its keyspaces while an inner one opens its own.
+        #[test]
+        fn the_live_keyspace_and_its_mirrored_copy_are_held_at_once() {
+            let mut host = MockKernelHost::default();
+            let live = load(&mut host);
+
+            let mut safe = mirror(&mut host);
+            let mirrored = load(&mut safe);
+
+            assert_eq!(live.name().as_ref(), "/ks");
+            assert_eq!(mirrored.name().as_ref(), "/tmp/ks");
+        }
+
+        /// A mirror over a mirror loads one level deeper, the same level its
+        /// wrapped paths sit at, so an inner transaction promotes into the
+        /// outer one rather than onto the live root.
+        #[test]
+        fn a_nested_mirror_loads_one_level_deeper() {
+            let mut host = MockKernelHost::default();
+            let mut outer = mirror(&mut host);
+            let mut inner = SafeStorage {
+                host: &mut outer,
+                world_states: vec![OwnedPath::from(KS_ROOT)],
+            };
+
+            let mut ks = load(&mut inner);
+            assert_eq!(ks.name().as_ref(), "/tmp/tmp/ks");
+            ks.set(&KEY, b"inner").unwrap();
+            drop(ks);
+
+            // Promoting the inner transaction lands in the outer mirror, not
+            // on the live root.
+            inner.promote().unwrap();
+            assert_eq!(host.store_read_all(&key_path("/tmp/ks")).unwrap(), b"inner");
+            assert!(host.store_has(&key_path("/ks")).unwrap().is_none());
+        }
     }
 }

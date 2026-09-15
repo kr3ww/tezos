@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::extensions::WithGas;
+use crate::safe_storage::KeySpaceHome;
 use tezos_evm_logging::{tracing::instrument, Level};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::{
@@ -27,7 +28,7 @@ use tezos_smart_rollup_keyspace::irmin_ds::{
     IrminKeySpaceRegistry, StorageV1KeySpaceCompat,
 };
 use tezos_smart_rollup_keyspace::{
-    Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name,
+    Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name, NameError,
 };
 use tezos_smart_rollup_mock::MockHost;
 
@@ -335,6 +336,15 @@ impl<R: CoreStorage, Host: BorrowMut<R> + Borrow<R>> CoreStorage for KernelHost<
 
     unsafe fn new_storage(&mut self) -> Self::Storage {
         self.host.borrow_mut().new_storage()
+    }
+}
+
+/// A bare host: a keyspace lives where it is named.
+impl<R: CoreStorage, Host: BorrowMut<R> + Borrow<R>> KeySpaceHome
+    for KernelHost<R, Host>
+{
+    fn keyspace_home(&self, name: Name) -> Result<Name, NameError> {
+        Ok(name)
     }
 }
 
