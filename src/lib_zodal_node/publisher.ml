@@ -15,7 +15,7 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    priciest post-quantum signature check (XMSS/tz6) adds ~1400 gas, and the
    largest signature (ML-DSA/tz5, 2420 bytes) makes the operation ~2.6 kB. The fee
    must clear the baker's size- and gas-based minimum ([minimal_fees] 100 µtz +
-   1 µtz/byte + 0.1 µtz/gas) for such an operation — ~3.3 mutez — so [fee_in_mutez]
+   1 µtz/byte + 0.1 µtz/gas) for such an operation — ~3300 µtz — so [fee_in_mutez]
    carries a margin over that. Over-payment on the smaller signer kinds is
    deliberate and acceptable for a producer's own operation.
 
