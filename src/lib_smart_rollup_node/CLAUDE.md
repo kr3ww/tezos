@@ -199,8 +199,36 @@ wait. RPCs that need to access the PVM state always checkout.
 | **Layer1** | `layer1.ml` | Monitors L1 heads, caches blocks, handles reorgs |
 | **Store** | `store.ml`, `sql_store.ml` | SQLite-backed persistent storage |
 | **Context wrapper** | `context_wrapper.ml` | Bidirectional PVM context conversions (Irmin/RISC-V dispatch) |
+| **Mock L1 (sandbox)** | `mock_l1.ml`, `mock_l1_rpc.ml`, `mock_l1_plugin.ml` | Mock Layer 1 chain in `mock_l1.sqlite` (blocks, hashed operations with receipts, mempool), served over HTTP on a second port; plugin wrapper answering L1 reads from it. Used by the `sandbox` command |
 
 Components use the `tezos-workers` framework. Each worker has a `*_worker_types.ml` companion defining request/event types.
+
+## Sandbox mode (mock L1)
+
+`octez-smart-rollup-node sandbox --data-dir D --pvm-kind K --boot-sector-file F
+--rpc-port P --mock-l1-port Q` runs the **unchanged** daemon against a mock L1
+served by the same process on port Q. Observer mode only.
+
+- **RPC seam** (`mock_l1_rpc.ml`): serves the shell RPCs the crawler and
+  `Node_context` call (`/monitor/heads`, `chain_id`, block list, `hash`,
+  `header/shell`, `protocols`) plus `/sandbox/l1/{inbox/injection,mempool,bake}`.
+  `Mock_l1_rpc.client_context` retargets the daemon's `cctxt` at port Q.
+- **Plugin seam** (`mock_l1_plugin.ml`): `wrap` overrides `Layer1_helpers`,
+  `Inbox` and `L1_processing` of every plugin, installed by
+  `Protocol_plugins.wrap_registered`. Those signatures are protocol-agnostic, so
+  there is no per-protocol mock code.
+- **State** (`mock_l1.ml`): `mock_l1.sqlite` in the data dir (params, blocks,
+  block operations with receipts, mempool). Params are fixed at creation; a
+  restart resumes the chain and ignores them.
+
+Rules:
+
+- A new L1 access must go through `LAYER1_HELPERS`/`INBOX`/`L1_PROCESSING` (then
+  implement it in `Mock_l1_plugin`) or be a shell RPC served by `Mock_l1_rpc`.
+  Anything else compiles and breaks the sandbox at run time.
+- POSTs to port Q need `-H 'Content-Type: application/json'`.
+- Tests: `tezt/tests/sc_rollup_sandbox.ml`, helpers
+  `Sc_rollup_node.{create_sandbox,run_sandbox,mock_l1_endpoint}`.
 
 ## Node modes
 

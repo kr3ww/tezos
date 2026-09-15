@@ -10,6 +10,7 @@ CLI entry point. Bridges the Tezos client framework with `Rollup_node_daemon`. C
 
 Defines CLI commands via `Tezos_clic`:
 - `run` -- start the daemon (replaces deprecated `legacy_run`)
+- `sandbox` -- run against a mock L1, no `octez-node` (see `src/lib_smart_rollup_node/CLAUDE.md`)
 - `config init` -- generate configuration file
 - `protocols` -- list supported protocols
 - `export/import snapshot` -- snapshot management

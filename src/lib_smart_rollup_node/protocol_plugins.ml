@@ -63,6 +63,11 @@ let register (plugin : proto_plugin) =
 let registered_protocols () =
   Protocol_hash.Table.to_seq_keys proto_plugins |> List.of_seq
 
+let wrap_registered wrap =
+  Protocol_hash.Table.filter_map_inplace
+    (fun _protocol plugin -> Some (wrap plugin))
+    proto_plugins
+
 let last_registered () =
   match !last_registered with
   | None -> Stdlib.failwith "No protocol plugins registered"

@@ -6153,6 +6153,8 @@ let octez_smart_rollup_node_lib =
         octez_layer2_irmin_context |> open_;
         octez_layer2_riscv_context |> open_;
         octez_smart_rollup_node_store_lib |> open_;
+        octez_sqlite;
+        octez_rpc_http_client_unix;
         octez_crawler |> open_;
         octez_workers |> open_;
         octez_smart_rollup_lib |> open_;

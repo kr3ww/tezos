@@ -171,6 +171,16 @@ Smart Rollup node
   not available in the node's storage (e.g. after a snapshot import in
   full mode). (MR :gl:`!22415`)
 
+- Added a ``sandbox`` command that runs the rollup node without any Layer 1
+  node: the rollup node serves a mock Layer 1 node on a second port
+  (``--mock-l1-port``, the RPC port plus one by default) and follows it. Inbox
+  messages are injected with ``POST /sandbox/l1/inbox/injection`` and Layer 1
+  blocks are baked with ``POST /sandbox/l1/bake`` on that port, or
+  automatically with ``--auto-bake``. The mock chain is persisted in
+  ``mock_l1.sqlite`` in the data directory and ``--boot-sector-file`` is
+  required to create it. The node runs in observer mode, so commitments are
+  computed but neither published nor cemented. (MR :gl:`!22844`)
+
 Smart Rollup WASM Debugger
 --------------------------
 

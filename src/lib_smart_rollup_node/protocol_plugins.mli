@@ -34,6 +34,12 @@ val register : proto_plugin -> unit
 (** Returns the list of registered protocols. *)
 val registered_protocols : unit -> Protocol_hash.t list
 
+(** [wrap_registered wrap] replaces every registered plugin [p] by [wrap p].
+    Meant to be called once, before the node starts, by modes that substitute
+    part of the plugins' behaviour (the sandbox mode replaces the Layer 1
+    accesses with a mock). Every later lookup returns the wrapped plugin. *)
+val wrap_registered : (proto_plugin -> proto_plugin) -> unit
+
 (** Returns the last registered protocol.
 
     NOTE: This is the last protocol with which the rollup node is linked

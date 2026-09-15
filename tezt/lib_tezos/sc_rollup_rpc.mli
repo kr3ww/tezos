@@ -179,6 +179,23 @@ val get_global_block_durable_state_value :
   unit ->
   'a RPC_core.t
 
+(** RPC: [POST sandbox/l1/inbox/injection] on the mock Layer 1 endpoint of a
+    sandbox rollup node adds the given external [messages] (raw payloads) to
+    the mempool and returns the hashes of the operations added and the number
+    of messages now pending. *)
+val post_sandbox_l1_inbox_injection :
+  string list -> (string list * int) RPC_core.t
+
+(** RPC: [GET sandbox/l1/mempool] on the mock Layer 1 endpoint of a sandbox
+    rollup node returns the operations waiting for the next block. *)
+val get_sandbox_l1_mempool : unit -> JSON.t list RPC_core.t
+
+(** RPC: [POST sandbox/l1/bake] on the mock Layer 1 endpoint of a sandbox
+    rollup node bakes the next Layer 1 block (optionally at [timestamp], RFC
+    3339, which must be later than the predecessor's) and returns its
+    [(level, num_messages)]. *)
+val post_sandbox_l1_bake : ?timestamp:string -> unit -> (int * int) RPC_core.t
+
 (** RPC: [POST local/batcher/injection] injects the [messages] in the
     queue the rollup node's batcher and returns the list of message
     hashes injected. *)

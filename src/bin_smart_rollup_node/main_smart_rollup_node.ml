@@ -445,6 +445,301 @@ let run_command =
         configuration
         cctxt)
 
+(* Sandbox mode: the node runs against a mock Layer 1 served by the node
+   itself on a second port. See [Mock_l1], [Mock_l1_rpc] and
+   [Mock_l1_plugin]. *)
+
+let default_sandbox_rollup_address =
+  Octez_smart_rollup.Address.of_b58check_exn
+    "sr163Lv22CdE8QagCwf48PWDTquk6isQwv57"
+
+let pvm_kind_arg =
+  Tezos_clic.default_arg
+    ~long:"pvm-kind"
+    ~placeholder:"kind"
+    ~doc:
+      "Kind of the PVM of the sandbox rollup (arith, wasm_2_0_0 or riscv). \
+       Only used when the mock Layer 1 chain is created."
+    ~default:"wasm_2_0_0"
+    (Tezos_clic.parameter (fun (cctxt : Client_context.full) s ->
+         match Octez_smart_rollup.Kind.of_string s with
+         | Some kind -> Lwt_result.return kind
+         | None -> cctxt#error "Invalid PVM kind %s" s))
+
+let mock_l1_port_arg =
+  Tezos_clic.arg
+    ~long:"mock-l1-port"
+    ~placeholder:"port"
+    ~doc:
+      "Port on which the mock Layer 1 node listens (default: the RPC port plus \
+       one)."
+    Cli.positive_int_parameter
+
+let block_time_arg =
+  Tezos_clic.default_arg
+    ~long:"block-time"
+    ~placeholder:"seconds"
+    ~doc:
+      "Number of seconds between the timestamps of two consecutive Layer 1 \
+       blocks, and between two baked blocks with --auto-bake. At least 1, \
+       default 1."
+    ~default:"1"
+    (Tezos_clic.parameter (fun (cctxt : Client_context.full) s ->
+         match Int64.of_string_opt s with
+         | Some t when Compare.Int64.(t >= 1L) -> Lwt_result.return t
+         | _ -> cctxt#error "Invalid block time %s, expected at least 1" s))
+
+let auto_bake_switch =
+  Tezos_clic.switch
+    ~long:"auto-bake"
+    ~doc:"Bake a Layer 1 block every block time, without waiting for RPCs."
+    ()
+
+let genesis_timestamp_arg =
+  Tezos_clic.arg
+    ~long:"genesis-timestamp"
+    ~placeholder:"date"
+    ~doc:
+      "Timestamp (RFC 3339) of the genesis block of the mock Layer 1 chain. \
+       Defaults to a fixed date, so that a chain created twice with the same \
+       parameters has the same block hashes. Only used when the chain is \
+       created."
+    (Tezos_clic.parameter (fun (cctxt : Client_context.full) s ->
+         match Time.Protocol.of_notation s with
+         | Some t -> Lwt_result.return t
+         | None -> cctxt#error "Invalid timestamp %s" s))
+
+let commitment_period_arg =
+  Tezos_clic.arg
+    ~long:"commitment-period"
+    ~placeholder:"blocks"
+    ~doc:
+      "Commitment period of the sandbox rollup, in blocks. Only used when the \
+       mock Layer 1 chain is created."
+    Cli.positive_int_parameter
+
+let challenge_window_arg =
+  Tezos_clic.arg
+    ~long:"challenge-window"
+    ~placeholder:"blocks"
+    ~doc:
+      "Challenge window of the sandbox rollup, in blocks. Only used when the \
+       mock Layer 1 chain is created."
+    Cli.positive_int_parameter
+
+let sandbox_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~group
+    ~desc:
+      "Run the rollup node against a mock Layer 1 node served by the rollup \
+       node itself, without any octez-node. Inbox messages are injected with \
+       POST /sandbox/l1/inbox/injection and Layer 1 blocks are baked with POST \
+       /sandbox/l1/bake, both on the mock Layer 1 port. A fresh data directory \
+       needs --boot-sector-file."
+    (merge_options
+       (args9
+          data_dir_arg
+          rpc_addr_arg
+          rpc_port_arg
+          acl_override_arg
+          mock_l1_port_arg
+          Cli.sc_rollup_address_arg
+          pvm_kind_arg
+          boot_sector_file_arg
+          Cli.protocol_hash_arg)
+       (args14
+          Cli.mode_arg
+          block_time_arg
+          auto_bake_switch
+          genesis_timestamp_arg
+          commitment_period_arg
+          challenge_window_arg
+          Cli.log_kernel_debug_arg
+          Cli.log_kernel_debug_file_arg
+          Cli.cors_allowed_origins_arg
+          Cli.pre_images_endpoint_arg
+          Cli.slow_vm_fallback_switch
+          Cli.unsafe_disable_wasm_kernel_checks_switch
+          Cli.apply_unsafe_patches_switch
+          Cli.etherlink_switch))
+    (prefixes ["sandbox"] @@ stop)
+    (fun ( ( data_dir,
+             rpc_addr,
+             rpc_port,
+             acl_override,
+             mock_l1_port,
+             sc_rollup_address,
+             pvm_kind,
+             boot_sector_file,
+             protocol ),
+           ( mode,
+             block_time,
+             auto_bake,
+             genesis_timestamp,
+             commitment_period,
+             challenge_window,
+             log_kernel_debug,
+             log_kernel_debug_file,
+             allowed_origins,
+             pre_images_endpoint,
+             slow_vm_fallback,
+             unsafe_disable_wasm_kernel_checks,
+             apply_unsafe_patches,
+             force_etherlink ) )
+         cctxt
+       ->
+      let* () =
+        match mode with
+        | None | Some Configuration.Observer -> return_unit
+        | Some mode ->
+            failwith
+              "The sandbox only supports the observer mode for now, not %s."
+              (Configuration.string_of_mode mode)
+      in
+      let* () =
+        match (rpc_port, mock_l1_port) with
+        | Some rpc_port, Some mock_l1_port when rpc_port = mock_l1_port ->
+            failwith
+              "The mock Layer 1 needs a port of its own, --rpc-port and \
+               --mock-l1-port are both %d."
+              rpc_port
+        | _ -> return_unit
+      in
+      (* The chain records the rollup it was created for, so that restarting
+         needs neither --rollup nor a configuration file. *)
+      let* stored_params = Mock_l1.read_params ~data_dir in
+      let*? sc_rollup_address =
+        match (sc_rollup_address, stored_params) with
+        | Some given, Some stored
+          when not (Address.equal given stored.rollup_address) ->
+            error_with
+              "The mock Layer 1 chain in %s was created for rollup %a, it \
+               cannot be run for %a."
+              data_dir
+              Address.pp
+              stored.rollup_address
+              Address.pp
+              given
+        | Some given, _ -> Ok (Some given)
+        | None, Some stored -> Ok (Some stored.rollup_address)
+        | None, None -> Ok (Some default_sandbox_rollup_address)
+      in
+      let config_file = Configuration.config_filename ~data_dir None in
+      let* configuration =
+        Configuration.Cli.create_or_read_config
+          ~config_file
+          ~rpc_addr
+          ~rpc_port
+          ~acl_override
+          ~metrics_addr:None
+          ~disable_performance_metrics:true
+          ~loser_mode:None
+          ~reconnection_delay:None
+          ~dal_node_endpoint:None
+          ~pre_images_endpoint
+          ~injector_retention_period:None
+          ~injector_attempts:None
+          ~injection_ttl:None
+          ~mode:(Some Configuration.Observer)
+          ~sc_rollup_address
+          ~boot_sector_file:None
+          ~operators:[]
+          ~index_buffer_size:None
+          ~irmin_cache_size:None
+          ~log_kernel_debug
+          ~log_kernel_debug_file
+          ~no_degraded:false
+          ~gc_frequency:None
+          ~history_mode:None
+          ~allowed_origins
+          ~allowed_headers:None
+          ~apply_unsafe_patches
+          ~unsafe_disable_wasm_kernel_checks
+          ~bail_on_disagree:false
+          ~slow_vm_fallback
+          ~commit_on:None
+          ~profiling:None
+          ~force_etherlink
+          ~l1_monitor_finalized:None
+      in
+      let protocol =
+        Option.value protocol ~default:(Protocol_plugins.last_registered ())
+      in
+      let* genesis =
+        match boot_sector_file with
+        | None -> return_none
+        | Some path ->
+            let*! boot_sector_content =
+              Tezos_stdlib_unix.Lwt_utils_unix.read_file path
+            in
+            let default = Mock_l1.default_constants in
+            let proto_constants =
+              {
+                default with
+                minimal_block_delay = block_time;
+                sc_rollup =
+                  {
+                    default.sc_rollup with
+                    commitment_period_in_blocks =
+                      Option.value
+                        commitment_period
+                        ~default:default.sc_rollup.commitment_period_in_blocks;
+                    challenge_window_in_blocks =
+                      Option.value
+                        challenge_window
+                        ~default:default.sc_rollup.challenge_window_in_blocks;
+                  };
+              }
+            in
+            return_some
+              {
+                Mock_l1.address = configuration.sc_rollup_address;
+                pvm_kind;
+                boot_sector_file = path;
+                boot_sector_content;
+                proto = protocol;
+                proto_constants;
+                genesis_timestamp =
+                  Option.value
+                    genesis_timestamp
+                    ~default:Mock_l1.default_genesis_timestamp;
+              }
+      in
+      let* mock = Mock_l1.init ~data_dir ~block_time ?genesis () in
+      let mock_l1_port =
+        Option.value mock_l1_port ~default:(configuration.rpc_port + 1)
+      in
+      let* mock_server =
+        Mock_l1_rpc.start_server
+          mock
+          ~rpc_addr:configuration.rpc_addr
+          ~rpc_port:mock_l1_port
+          ~acl:configuration.acl
+          ~cors:configuration.cors
+      in
+      let (_ : Lwt_exit.clean_up_callback_id) =
+        Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
+            Lwt.finalize
+              (fun () -> Rpc_server.shutdown mock_server)
+              (fun () -> Mock_l1.close mock))
+      in
+      let host =
+        match configuration.rpc_addr with
+        | "0.0.0.0" | "::" | "[::]" -> "127.0.0.1"
+        | host -> host
+      in
+      let endpoint = Uri.make ~scheme:"http" ~host ~port:mock_l1_port () in
+      let cctxt = Mock_l1_rpc.client_context cctxt ~endpoint in
+      Protocol_plugins.wrap_registered (Mock_l1_plugin.wrap mock) ;
+      if auto_bake then Mock_l1.start_auto_bake mock ;
+      Rollup_node_daemon.run
+        ~data_dir
+        ~irmin_cache_size:Configuration.default_irmin_cache_size
+        configuration
+        cctxt)
+
 let protocols_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -759,6 +1054,7 @@ let sc_rollup_commands () =
     config_init_command;
     run_command;
     legacy_run_command;
+    sandbox_command;
     protocols_command;
     dump_metrics;
     dump_durable_storage;

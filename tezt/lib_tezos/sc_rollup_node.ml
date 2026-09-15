@@ -115,6 +115,14 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  | Pvm_kind of string
+  | Mock_l1_port of int
+  | Block_time of int
+  | Auto_bake
+  | Genesis_timestamp of string
+  | Protocol of string
+  | Commitment_period of int
+  | Challenge_window of int
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -140,6 +148,14 @@ let make_argument = function
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
   | Acl_secure -> ["--acl-override"; "secure"]
   | Slow_vm_fallback -> ["--slow-vm-fallback"]
+  | Pvm_kind kind -> ["--pvm-kind"; kind]
+  | Mock_l1_port port -> ["--mock-l1-port"; string_of_int port]
+  | Block_time seconds -> ["--block-time"; string_of_int seconds]
+  | Auto_bake -> ["--auto-bake"]
+  | Genesis_timestamp timestamp -> ["--genesis-timestamp"; timestamp]
+  | Protocol protocol -> ["--protocol"; protocol]
+  | Commitment_period blocks -> ["--commitment-period"; string_of_int blocks]
+  | Challenge_window blocks -> ["--challenge-window"; string_of_int blocks]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -162,7 +178,15 @@ let is_redundant = function
   | Injector_retention_period _, Injector_retention_period _
   | Acl_allow_all, Acl_allow_all
   | Acl_secure, Acl_secure
-  | Slow_vm_fallback, Slow_vm_fallback ->
+  | Slow_vm_fallback, Slow_vm_fallback
+  | Pvm_kind _, Pvm_kind _
+  | Mock_l1_port _, Mock_l1_port _
+  | Block_time _, Block_time _
+  | Auto_bake, Auto_bake
+  | Genesis_timestamp _, Genesis_timestamp _
+  | Protocol _, Protocol _
+  | Commitment_period _, Commitment_period _
+  | Challenge_window _, Challenge_window _ ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -186,7 +210,15 @@ let is_redundant = function
   | Injector_retention_period _, _
   | Acl_allow_all, _
   | Acl_secure, _
-  | Slow_vm_fallback, _ ->
+  | Slow_vm_fallback, _
+  | Pvm_kind _, _
+  | Mock_l1_port _, _
+  | Block_time _, _
+  | Auto_bake, _
+  | Genesis_timestamp _, _
+  | Protocol _, _
+  | Commitment_period _, _
+  | Challenge_window _, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -219,6 +251,7 @@ module Parameters = struct
     metrics_port : int;
     rpc_host : string;
     rpc_port : int;
+    mock_l1_port : int option;
     kind : string;
     mutable mode : mode;
     dal_node : Dal_node.t option;
@@ -570,9 +603,22 @@ let wait_for ?where ?(timeout = 60.) daemon name filter =
 
 let unsafe_wait_sync ?timeout sc_node =
   let* node_level =
-    match sc_node.persistent_state.endpoint with
-    | Node node -> Node.get_level node
-    | endpoint ->
+    match
+      (sc_node.persistent_state.mock_l1_port, sc_node.persistent_state.endpoint)
+    with
+    | Some _, endpoint ->
+        (* The mock Layer 1 of a sandbox node serves the shell header of a
+           block, not the protocol helpers. *)
+        let* shell =
+          RPC_core.call (Client.as_foreign_endpoint endpoint)
+          @@ RPC_core.make
+               RPC_core.GET
+               ["chains"; "main"; "blocks"; "head"; "header"; "shell"]
+               Fun.id
+        in
+        return JSON.(shell |-> "level" |> as_int)
+    | None, Node node -> Node.get_level node
+    | None, endpoint ->
         let* level =
           RPC_core.call (Client.as_foreign_endpoint endpoint)
           @@ RPC.get_chain_block_helper_current_level ()
@@ -603,10 +649,10 @@ let handle_event sc_node {name; value; timestamp = _} =
 
 let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
     ~base_dir ~kind ?remote_signer ?event_pipe ?metrics_addr ?metrics_port
-    ?(rpc_host = Constant.default_host) ?rpc_port ?(operators = [])
-    ?default_operator ?(dal_node : Dal_node.t option) ?loser_mode
-    ?(allow_degraded = false) ?(gc_frequency = 1) ?(history_mode = Full)
-    ?password_file mode endpoint =
+    ?(rpc_host = Constant.default_host) ?rpc_port ?mock_l1_port
+    ?(operators = []) ?default_operator ?(dal_node : Dal_node.t option)
+    ?loser_mode ?(allow_degraded = false) ?(gc_frequency = 1)
+    ?(history_mode = Full) ?password_file mode endpoint =
   let name = match name with None -> fresh_name () | Some name -> name in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
@@ -636,6 +682,7 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
         metrics_port;
         rpc_host;
         rpc_port;
+        mock_l1_port;
         kind;
         operators;
         default_operator;
@@ -685,6 +732,41 @@ let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir ~kind
     mode
     (Node node)
 
+let mock_l1_endpoint node =
+  match node.persistent_state.mock_l1_port with
+  | Some port -> Endpoint.make ~scheme:"http" ~host:(rpc_host node) ~port ()
+  | None ->
+      Test.fail
+        "Smart rollup node %s was not created with [create_sandbox]"
+        node.name
+
+let create_sandbox ?runner ?path ?name ?color ?data_dir ~kind ?event_pipe
+    ?(rpc_host = Constant.default_host) ?rpc_port ?mock_l1_port () =
+  let mock_l1_port =
+    match mock_l1_port with None -> Port.fresh () | Some port -> port
+  in
+  let base_dir = Temp.dir "sandbox-rollup-node-client" in
+  (* [--endpoint] points to the mock Layer 1 the node serves itself, which is
+     the node it actually talks to. *)
+  let endpoint =
+    Client.Foreign_endpoint
+      (Endpoint.make ~scheme:"http" ~host:rpc_host ~port:mock_l1_port ())
+  in
+  create_with_endpoint
+    ?runner
+    ?path
+    ?name
+    ?color
+    ?data_dir
+    ~base_dir
+    ~kind
+    ?event_pipe
+    ~rpc_host
+    ?rpc_port
+    ~mock_l1_port
+    Observer
+    endpoint
+
 let do_runlike_command ?env ?endpoint ?event_level ?event_sections_levels
     ?password_file node arguments =
   if node.status <> Not_running then
@@ -732,6 +814,47 @@ let run ?env ?endpoint ?(legacy = false) ?(restart = false) ?mode ?event_level
       ?password_file
       node
       cmd
+  in
+  if wait_ready then wait_for_ready node else unit
+
+let run_sandbox ?env ?event_level ?event_sections_levels ?(wait_ready = true)
+    ?mode ?rollup_address ?boot_sector_file ?block_time ?(auto_bake = false)
+    ?genesis_timestamp ?protocol ?commitment_period ?challenge_window node
+    extra_arguments =
+  let mock_l1_port =
+    match node.persistent_state.mock_l1_port with
+    | Some port -> port
+    | None ->
+        Test.fail
+          "Smart rollup node %s was not created with [create_sandbox]"
+          node.name
+  in
+  let arguments =
+    [
+      Data_dir (data_dir node);
+      Rpc_addr (rpc_host node);
+      Rpc_port (rpc_port node);
+      Mock_l1_port mock_l1_port;
+      Pvm_kind node.persistent_state.kind;
+    ]
+    @ optional_arg (fun mode -> Mode mode) mode
+    @ optional_arg (fun address -> Rollup address) rollup_address
+    @ optional_arg (fun file -> Boot_sector_file file) boot_sector_file
+    @ optional_arg (fun seconds -> Block_time seconds) block_time
+    @ optional_switch Auto_bake auto_bake
+    @ optional_arg (fun t -> Genesis_timestamp t) genesis_timestamp
+    @ optional_arg (fun p -> Protocol p) protocol
+    @ optional_arg (fun n -> Commitment_period n) commitment_period
+    @ optional_arg (fun n -> Challenge_window n) challenge_window
+  in
+  let arguments = add_missing_arguments ~arguments ~extra_arguments in
+  let* () =
+    do_runlike_command
+      ?env
+      ?event_level
+      ?event_sections_levels
+      node
+      (["sandbox"] @ make_arguments arguments)
   in
   if wait_ready then wait_for_ready node else unit
 

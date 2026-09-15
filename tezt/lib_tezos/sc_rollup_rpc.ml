@@ -282,6 +282,36 @@ let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
     ["global"; "block"; block; "durable"; pvm_kind; op]
     (f operation)
 
+(* Sandbox mode RPCs, served by the mock Layer 1 node (see
+   [Sc_rollup_node.mock_l1_endpoint]). *)
+let post_sandbox_l1_inbox_injection messages =
+  let data =
+    Data
+      (`A
+         (List.map
+            (fun message ->
+              `O [("external", `String Hex.(of_string message |> show))])
+            messages))
+  in
+  make ~data POST ["sandbox"; "l1"; "inbox"; "injection"] (fun json ->
+      ( JSON.(json |-> "hashes" |> as_list |> List.map as_string),
+        JSON.(json |-> "pending" |> as_int) ))
+
+let get_sandbox_l1_mempool () =
+  make GET ["sandbox"; "l1"; "mempool"] JSON.as_list
+
+let post_sandbox_l1_bake ?timestamp () =
+  let query_string =
+    Option.to_list (Option.map (fun t -> ("timestamp", t)) timestamp)
+  in
+  make
+    ~data:(Data (`O []))
+    ~query_string
+    POST
+    ["sandbox"; "l1"; "bake"]
+    (fun json ->
+      JSON.(json |-> "level" |> as_int, json |-> "num_messages" |> as_int))
+
 let post_local_batcher_injection ?order ?drop_duplicate ~messages () =
   let data =
     Data (`A (List.map (fun s -> `String Hex.(of_string s |> show)) messages))
