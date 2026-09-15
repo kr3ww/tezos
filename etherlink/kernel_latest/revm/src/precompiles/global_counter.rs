@@ -24,7 +24,8 @@ use crate::{
         guard::{charge, guard},
     },
 };
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::snapshot::KeyspaceHost;
+use tezos_smart_rollup_keyspace::KeySpace;
 
 sol! {
     contract GlobalCounter {
@@ -40,7 +41,7 @@ pub(crate) fn global_counter_precompile<'j, 'host, CTX, Host, KS, R>(
 where
     'host: 'j,
     Host: KeyspaceHost<KS> + 'host,
-    KS: SafeKeyspace + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, 'host, Host, KS, R>,

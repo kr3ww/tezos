@@ -21,7 +21,7 @@ use anyhow::Ok;
 use std::ops::Add;
 use tezos_evm_logging::{log, Level::*};
 #[cfg(test)]
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::runtime_keyspaces::BASE_KEYSPACE_NAME;
 
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
@@ -193,7 +193,6 @@ mod tests {
     };
     use tezos_data_encoding::types::Bytes;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::{
         michelson::{
@@ -224,9 +223,9 @@ mod tests {
         kernel_slots: Option<Vec<u8>>,
     ) -> Configuration {
         let mut host = MockKernelHost::default();
-        let rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let delayed_inbox =
-            DelayedInbox::from_base(rk.base()).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
                 .unwrap();
@@ -382,16 +381,14 @@ mod tests {
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut()
-            .host
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
         let mut conf = dummy_proxy_configuration();
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -405,22 +402,18 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut()
-            .host
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
         let mut conf = dummy_proxy_configuration();
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -433,16 +426,14 @@ mod tests {
 
     fn test_sequencer_reject_proxy_transactions(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut()
-            .host
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
         let mut conf = dummy_sequencer_config(enable_dal, None);
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -463,22 +454,18 @@ mod tests {
 
     fn test_sequencer_reject_proxy_chunked_transactions(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut()
-            .host
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
         let mut conf = dummy_sequencer_config(enable_dal, None);
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -499,20 +486,18 @@ mod tests {
 
     fn test_parsing_valid_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut().host.add_external(Bytes::from(
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
         // The dummy chunk in the inbox is registered at block 10
-        let (host, base) = rk.base_parts_mut();
         if read_blueprint(
-            host,
-            base,
+            &host,
+            &mut base,
             &conf,
             U256::from(10),
             Timestamp::from(0),
@@ -538,16 +523,15 @@ mod tests {
 
     fn test_parsing_invalid_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut().host.add_external(Bytes::from(
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_UNPARSABLE).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -568,14 +552,15 @@ mod tests {
 
     fn test_proxy_rejects_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.host_mut().host.add_external(Bytes::from(
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
 
-        let (host, base) = rk.base_parts_mut();
-        match read_proxy_inbox(host, base, DEFAULT_SR_ADDRESS, &conf.common).unwrap() {
+        match read_proxy_inbox(&mut host, &mut base, DEFAULT_SR_ADDRESS, &conf.common)
+            .unwrap()
+        {
             None => panic!("There should be an InboxContent"),
             Some(ProxyInboxContent { transactions, .. }) => assert_eq!(
                 transactions,
@@ -585,13 +570,9 @@ mod tests {
         };
 
         // The dummy chunk in the inbox is registered at block 10
-        store_current_number(
-            rk.host_mut(),
-            &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-            U256::from(9),
-        )
-        .unwrap();
-        if read_next_blueprint(&mut rk, &mut conf)
+        store_current_number(&mut host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH, U256::from(9))
+            .unwrap();
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -612,20 +593,19 @@ mod tests {
 
     fn test_parsing_delayed_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             delayed_bridge(&conf),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
         for message in dummy_delayed_transaction() {
-            rk.host_mut().host.add_transfer(message, &metadata);
+            host.host.add_transfer(message, &metadata);
         }
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -633,7 +613,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if delayed_inbox_is_empty(&conf, rk.base()) {
+        if delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox shouldn't be empty")
         }
     }
@@ -650,20 +630,19 @@ mod tests {
 
     fn test_parsing_l1_contract_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
         for message in dummy_delayed_transaction() {
-            rk.host_mut().host.add_transfer(message, &metadata);
+            host.host.add_transfer(message, &metadata);
         }
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -671,7 +650,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if !delayed_inbox_is_empty(&conf, rk.base()) {
+        if !delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox should be empty, as it comes from the wrong delayed bridge")
         }
     }
@@ -689,20 +668,19 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox_rejected_in_proxy() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
         for message in dummy_delayed_transaction() {
-            rk.host_mut().host.add_transfer(message, &metadata)
+            host.host.add_transfer(message, &metadata)
         }
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail").0
         {
             None => panic!("There should be a blueprint"),
@@ -715,21 +693,20 @@ mod tests {
     #[test]
     fn test_deposit_in_proxy_mode() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             conf.common.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
-        rk.host_mut().host.add_transfer(
+        host.host.add_transfer(
             dummy_deposit(conf.common.tezos_contracts.ticketer.clone().unwrap()),
             &metadata,
         );
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -745,23 +722,22 @@ mod tests {
     #[test]
     fn test_deposit_with_invalid_ticketer() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
-        rk.host_mut().host.add_transfer(
+        host.host.add_transfer(
             dummy_deposit(
                 ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             ),
             &metadata,
         );
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -776,21 +752,20 @@ mod tests {
 
     fn test_deposit_in_sequencer_mode(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             conf.common.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
-        rk.host_mut().host.add_transfer(
+        host.host.add_transfer(
             dummy_deposit(conf.common.tezos_contracts.ticketer.clone().unwrap()),
             &metadata,
         );
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -798,7 +773,7 @@ mod tests {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
 
-        if delayed_inbox_is_empty(&conf, rk.base()) {
+        if delayed_inbox_is_empty(&conf, &base) {
             panic!("The delayed inbox shouldn't be empty")
         }
     }
@@ -845,7 +820,8 @@ mod tests {
     }
 
     fn setup_dal_signal(
-        rk: &mut MockRuntimeKeyspaces<'_>,
+        host: &mut MockKernelHost,
+        base: &mut impl KeySpace,
         conf: &mut Configuration,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
@@ -856,27 +832,26 @@ mod tests {
             get_dal_slots(conf).unwrap()
         };
 
-        let signal = make_dal_signal(rk.host_mut(), &dal_slots).rlp_bytes();
+        let signal = make_dal_signal(host, &dal_slots).rlp_bytes();
         let input = frame_message(signal.as_ref(), DAL_SLOT_IMPORT_SIGNAL_TAG);
 
-        rk.host_mut().host.add_external(Bytes::from(input));
+        host.host.add_external(Bytes::from(input));
 
         let filled_slots = filled_slots.unwrap_or(dal_slots);
-        fill_slots(rk.host_mut(), filled_slots);
+        fill_slots(host, filled_slots);
 
-        let (host, base) = rk.base_parts_mut();
         fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, conf).expect("fetch failed");
     }
 
     #[test]
     fn test_dal_signal() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(true, None);
 
-        setup_dal_signal(&mut rk, &mut conf, None, None);
+        setup_dal_signal(&mut host, &mut base, &mut conf, None, None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -888,12 +863,18 @@ mod tests {
     #[test]
     fn test_dal_signal_empty_slot() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(false, Some(vec![8]));
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![21]), Some(vec![]));
+        setup_dal_signal(
+            &mut host,
+            &mut base,
+            &mut conf,
+            Some(vec![21]),
+            Some(vec![]),
+        );
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -905,12 +886,12 @@ mod tests {
     #[test]
     fn test_dal_signal_with_multiple_slots_filled() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]));
 
-        setup_dal_signal(&mut rk, &mut conf, None, None);
+        setup_dal_signal(&mut host, &mut base, &mut conf, None, None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -922,12 +903,12 @@ mod tests {
     #[test]
     fn test_parsable_dal_signal_without_dal() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(false, None);
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![6]), None);
+        setup_dal_signal(&mut host, &mut base, &mut conf, Some(vec![6]), None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -939,12 +920,12 @@ mod tests {
     #[test]
     fn test_invalid_dal_signal() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_sequencer_config(true, Some(vec![8]));
 
-        setup_dal_signal(&mut rk, &mut conf, Some(vec![21]), None);
+        setup_dal_signal(&mut host, &mut base, &mut conf, Some(vec![21]), None);
 
-        if read_next_blueprint(&mut rk, &mut conf)
+        if read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -959,18 +940,18 @@ mod tests {
         // the proxy reads an inbox with zero user transactions and produces
         // a blueprint with an empty transaction list.
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         let mut conf = dummy_proxy_configuration();
-        let (host, base) = rk.base_parts_mut();
-        let status = fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
-            .expect("fetch failed");
+        let status =
+            fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
+                .expect("fetch failed");
 
         assert!(
             matches!(status, StageOneStatus::Reboot),
             "Even with no user transactions the proxy reads the inbox and requests a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -990,25 +971,24 @@ mod tests {
         // All transactions received during a single L1 level must be
         // collected into a single proxy blueprint.
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
         // Add the same transaction three times (they are independent
         // external messages).
         for _ in 0..3 {
-            rk.host_mut()
-                .host
+            host.host
                 .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
         }
         let mut conf = dummy_proxy_configuration();
-        let (host, base) = rk.base_parts_mut();
-        let status = fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
-            .expect("fetch failed");
+        let status =
+            fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
+                .expect("fetch failed");
 
         assert!(
             matches!(status, StageOneStatus::Reboot),
             "Non-empty proxy inbox should request a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1028,11 +1008,10 @@ mod tests {
         // A blueprint produced in proxy mode should contain both plain
         // transactions and deposits received during the same L1 level.
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         // One simple transaction
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
 
         // One deposit
@@ -1041,21 +1020,21 @@ mod tests {
             conf.common.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
         );
-        rk.host_mut().host.add_transfer(
+        host.host.add_transfer(
             dummy_deposit(conf.common.tezos_contracts.ticketer.clone().unwrap()),
             &metadata,
         );
 
-        let (host, base) = rk.base_parts_mut();
-        let status = fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
-            .expect("fetch failed");
+        let status =
+            fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
+                .expect("fetch failed");
 
         assert!(
             matches!(status, StageOneStatus::Reboot),
             "Mixed tx+deposit inbox should request a reboot"
         );
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1077,23 +1056,21 @@ mod tests {
         // fetch_blueprints the resulting blueprint has a non-zero
         // timestamp that matches the value read back from storage.
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
-        rk.host_mut()
-            .host
+        host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
 
         let mut conf = dummy_proxy_configuration();
-        let (host, base) = rk.base_parts_mut();
-        fetch_blueprints(host, base, DEFAULT_SR_ADDRESS, &mut conf)
+        fetch_blueprints(&mut host, &mut base, DEFAULT_SR_ADDRESS, &mut conf)
             .expect("fetch failed");
 
         // Read back the timestamp that fetch_blueprints stored from
         // the info-per-level message.
-        let stored_ts = read_last_info_per_level_timestamp(rk.base())
+        let stored_ts = read_last_info_per_level_timestamp(&base)
             .expect("timestamp should be readable after fetch");
 
-        match read_next_blueprint(&mut rk, &mut conf)
+        match read_next_blueprint(&host, &mut base, &mut conf)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -1114,8 +1091,8 @@ mod tests {
         use crate::configuration::fetch_configuration;
 
         let mut host = MockKernelHost::default();
-        let rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        let conf = fetch_configuration(rk.host(), rk.base());
+        let base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
+        let conf = fetch_configuration(&host, &base);
         assert!(
             matches!(conf.mode, ConfigurationMode::Proxy),
             "fetch_configuration should return Proxy when no sequencer key is stored"

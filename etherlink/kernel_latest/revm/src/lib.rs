@@ -33,7 +33,7 @@ use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::snapshot::KeyspaceHost;
 use tezos_smart_rollup_keyspace::KeySpace;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
@@ -251,7 +251,7 @@ fn etherlink_origin<'a, 'host, Host, KS, R>(
     >,
 ) where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     use crate::journal::CrossRuntimeCall;
@@ -276,7 +276,7 @@ fn install_etherlink_origin<'a, 'host, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, 'host, Host, KS, INSP, R>,
 ) where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -317,7 +317,7 @@ fn etherlink_gasprice<'a, 'host, Host, KS, R>(
     >,
 ) where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     use revm::interpreter::Host as InterpHost;
@@ -335,7 +335,7 @@ fn install_etherlink_gasprice<'a, 'host, Host, KS, R, INSP>(
     evm: &mut EvmInspection<'a, 'host, Host, KS, INSP, R>,
 ) where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -364,7 +364,7 @@ fn build_evm_inspector_context<'a, 'host, Host, KS, R>(
 ) -> Result<EvmInspection<'a, 'host, Host, KS, TracerInspector, R>, EvmRunError>
 where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     let mut cfg = CfgEnv::new()
@@ -432,7 +432,7 @@ fn build_evm_context<
 ) -> Result<EvmContext<'a, 'host, Host, KS, R>, EvmRunError>
 where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -478,7 +478,7 @@ fn execute_transaction<
     'a,
     'host,
     Host,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     evm_context: &mut EvmContext<'a, 'host, Host, KS, R>,
@@ -524,7 +524,7 @@ where
 /// transaction and reverts with the frame.
 fn install_alias_delegation<
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     journaled_state: &mut Journal<'_, '_, Host, KS, R>,
@@ -549,7 +549,7 @@ pub fn run_transaction<
     'a,
     'host,
     Host,
-    KS: SafeKeyspace,
+    KS: KeySpace,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     rk: &'a mut RuntimeKeyspaces<'host, Host, KS>,
@@ -843,7 +843,7 @@ mod test {
         use primitive_types::U256 as PU256;
         use revm::primitives::{hardfork::SpecId, Address, U256};
         use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-        use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+        use tezos_evm_runtime::snapshot::KeyspaceHost;
         use tezos_smart_rollup_host::{
             path::{concat, OwnedPath, RefPath},
             storage::StorageV1,
@@ -928,7 +928,7 @@ mod test {
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
                 Host: KeyspaceHost<KS>,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 // The alias lives in `target_runtime`, so it is that
                 // runtime's derivation that names it. `alias_info.runtime`
@@ -979,7 +979,7 @@ mod test {
             ) -> Result<bool, TezosXRuntimeError>
             where
                 Host: KeyspaceHost<KS>,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 match target_runtime {
                     RuntimeId::Tezos => self.mock_tezos.alias_exists(rk, journal, alias),
@@ -1026,7 +1026,7 @@ mod test {
             >
             where
                 Host: StorageV1,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 match addr_runtime {
                     RuntimeId::Tezos => self.mock_tezos.read_origin(rk, addr, budget),
@@ -1042,7 +1042,7 @@ mod test {
             ) -> http::Response<Vec<u8>>
             where
                 Host: KeyspaceHost<KS>,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 match request.uri().host() {
                     Some("tezos") | Some("stub") => {
@@ -1129,7 +1129,7 @@ mod test {
             ) -> Result<bool, TezosXRuntimeError>
             where
                 Host: StorageV1,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 Ok(false)
             }
@@ -1261,7 +1261,7 @@ mod test {
             >
             where
                 Host: StorageV1,
-                KS: SafeKeyspace,
+                KS: KeySpace,
             {
                 // Mock: always return Unknown with no consumption.
                 Ok((

@@ -25,7 +25,6 @@ use tezos_ethereum::rlp_helpers::decode_public_key;
 use tezos_ethereum::rlp_helpers::decode_timestamp;
 use tezos_ethereum::rlp_helpers::next;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -247,19 +246,16 @@ where
     Ok(())
 }
 
-pub fn possible_sequencer_upgrade<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1,
-    KS: KeySpace,
-{
-    let upgrade = read_sequencer_upgrade(rk.host())?;
+pub fn possible_sequencer_upgrade(
+    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
+) -> anyhow::Result<()> {
+    let upgrade = read_sequencer_upgrade(host)?;
     if let Some(upgrade) = upgrade {
-        let ipl_timestamp = storage::read_last_info_per_level_timestamp(rk.base())?;
+        let ipl_timestamp = storage::read_last_info_per_level_timestamp(base)?;
         if ipl_timestamp >= upgrade.activation_timestamp {
-            sequencer_upgrade(rk.host_mut(), upgrade.pool_address, &upgrade.sequencer)?;
-            blueprint_storage::clear_all_blueprints(rk.base_mut())?;
+            sequencer_upgrade(host, upgrade.pool_address, &upgrade.sequencer)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())
@@ -295,19 +291,16 @@ where
     Ok(())
 }
 
-pub fn possible_sequencer_key_change<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn possible_sequencer_key_change(
+    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     evm_timestamp: Timestamp,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1,
-    KS: KeySpace,
-{
-    let upgrade = read_sequencer_key_change(rk.host())?;
+) -> anyhow::Result<()> {
+    let upgrade = read_sequencer_key_change(host)?;
     if let Some(upgrade) = upgrade {
         if evm_timestamp >= upgrade.activation_timestamp() {
-            sequencer_key_change(rk.host_mut(), upgrade)?;
-            blueprint_storage::clear_all_blueprints(rk.base_mut())?;
+            sequencer_key_change(host, upgrade)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())
@@ -321,6 +314,8 @@ mod tests {
         read_sequencer_change_counter, store_sequencer_key_change,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::BASE_KEYSPACE_NAME;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     fn test_public_key() -> PublicKey {
         PublicKey::from_b58check("edpkuSLWfVU1Vq7Jg9FucPyKmma6otcMHac9zG4oU1KMHSTBpJuGQ2")
@@ -334,54 +329,36 @@ mod tests {
     #[test]
     fn governance_change_increments_counter_once_on_apply() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
-        assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
-            U256::ZERO
-        );
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ZERO);
 
-        {
-            let (host, base) = rk.base_parts_mut();
-            store_sequencer_upgrade(
-                host,
-                base,
-                SequencerUpgrade {
-                    sequencer: test_public_key(),
-                    pool_address: H160::zero(),
-                    activation_timestamp: Timestamp::from(100i64),
-                },
-                &CommonConfig::default(),
-            )
-            .unwrap();
-        }
+        store_sequencer_upgrade(
+            &mut host,
+            &mut base,
+            SequencerUpgrade {
+                sequencer: test_public_key(),
+                pool_address: H160::zero(),
+                activation_timestamp: Timestamp::from(100i64),
+            },
+            &CommonConfig::default(),
+        )
+        .unwrap();
 
         // Merely scheduling the upgrade must not move the counter.
-        assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
-            U256::ZERO
-        );
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ZERO);
 
         // Before activation nothing applies, so the counter stays put.
-        storage::store_last_info_per_level_timestamp(
-            rk.base_mut(),
-            Timestamp::from(50i64),
-        )
-        .unwrap();
-        possible_sequencer_upgrade(&mut rk).unwrap();
-        assert_eq!(
-            read_sequencer_change_counter(rk.host()).unwrap(),
-            U256::ZERO
-        );
+        storage::store_last_info_per_level_timestamp(&mut base, Timestamp::from(50i64))
+            .unwrap();
+        possible_sequencer_upgrade(&mut host, &mut base).unwrap();
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ZERO);
 
         // At/after activation the upgrade applies exactly once: counter is +1.
-        storage::store_last_info_per_level_timestamp(
-            rk.base_mut(),
-            Timestamp::from(100i64),
-        )
-        .unwrap();
-        possible_sequencer_upgrade(&mut rk).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        storage::store_last_info_per_level_timestamp(&mut base, Timestamp::from(100i64))
+            .unwrap();
+        possible_sequencer_upgrade(&mut host, &mut base).unwrap();
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ONE);
     }
 
     // The precompile path bumps the counter at store-time (in
@@ -391,25 +368,27 @@ mod tests {
     #[test]
     fn precompile_change_apply_does_not_increment_counter() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut base = host.load_or_create(BASE_KEYSPACE_NAME).unwrap();
 
         // Simulate the precompile store-time effects: the pending change is
         // stored and the counter is bumped exactly once.
         store_sequencer_key_change(
-            rk.host_mut(),
+            &mut host,
             EVMBasedSequencerKeyChange::new(test_public_key(), Timestamp::from(100i64)),
         )
         .unwrap();
-        increment_sequencer_change_counter(rk.host_mut()).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        increment_sequencer_change_counter(&mut host).unwrap();
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ONE);
 
         // Before activation nothing applies.
-        possible_sequencer_key_change(&mut rk, Timestamp::from(50i64)).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        possible_sequencer_key_change(&mut host, &mut base, Timestamp::from(50i64))
+            .unwrap();
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ONE);
 
         // At/after activation the change applies but the counter is unchanged.
-        possible_sequencer_key_change(&mut rk, Timestamp::from(100i64)).unwrap();
-        assert_eq!(read_sequencer_change_counter(rk.host()).unwrap(), U256::ONE);
+        possible_sequencer_key_change(&mut host, &mut base, Timestamp::from(100i64))
+            .unwrap();
+        assert_eq!(read_sequencer_change_counter(&host).unwrap(), U256::ONE);
     }
 
     fn upgrade_with(sequencer: PublicKey) -> SequencerUpgrade {

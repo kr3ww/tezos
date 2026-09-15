@@ -46,7 +46,8 @@ use evm_types::{
     CustomPrecompileError, DatabasePrecompileStateChanges, IntoWithRemainder,
     PrecompileStateError,
 };
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::snapshot::KeyspaceHost;
+use tezos_smart_rollup_keyspace::KeySpace;
 
 sol! {
     contract SendOutboxMessage {
@@ -281,7 +282,7 @@ fn send_outbox_methods<'j, 'host, CTX, Host, KS, R>(
 where
     'host: 'j,
     Host: KeyspaceHost<KS> + 'host,
-    KS: SafeKeyspace + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, 'host, Host, KS, R>,
@@ -474,7 +475,7 @@ pub(crate) fn send_outbox_message_precompile<'j, 'host, CTX, Host, KS, R>(
 where
     'host: 'j,
     Host: KeyspaceHost<KS> + 'host,
-    KS: SafeKeyspace + 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, 'host, Host, KS, R>,

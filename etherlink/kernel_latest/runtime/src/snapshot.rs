@@ -26,6 +26,7 @@
 use thiserror::Error;
 use trait_set::trait_set;
 
+use crate::safe_storage::KeySpaceHome;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
@@ -277,13 +278,17 @@ pub trait SafeKeyspace: KeySpace {
 }
 
 trait_set! {
-    /// A host that reaches durable storage and mints the keyspaces a
-    /// [`SafeKeyspace`] transaction runs over.
+    /// A host that reaches durable storage and mints the keyspaces the
+    /// execution runs over.
+    ///
+    /// The keyspace type is pinned to the one this host mints, so a caller
+    /// naming it as a parameter and a caller naming it as `Host::KeySpace`
+    /// are talking about the same type.
     ///
     /// Blanket-implemented: a host meeting both halves already is one, so there
     /// is nothing to write, and both supertraits stay in reach through it.
-    pub trait KeyspaceHost<KS: SafeKeyspace> =
-        StorageV1 + KeySpaceLoader<KeySpace = KS::Live>;
+    pub trait KeyspaceHost<KS: KeySpace> =
+        StorageV1 + KeySpaceLoader<KeySpace = KS> + KeySpaceHome;
 }
 
 /// An unmarked run's backups are never read again: `start` only takes them back

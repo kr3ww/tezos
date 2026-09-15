@@ -48,7 +48,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_tezlink::operation::ManagerOperationField;
 
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::snapshot::KeyspaceHost;
 use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
 };
@@ -72,6 +72,7 @@ use tezosx_journal::TezosXJournal;
 use crate::apply::push_withdrawals_to_outbox;
 use revm_etherlink::journal::commit_evm_journal_from_external;
 
+pub use tezos_evm_runtime::runtime_keyspaces::ETH_ACCOUNTS_ROOT;
 pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
@@ -110,11 +111,16 @@ pub use tezos_execution::context::TEZOS_ACCOUNTS_ROOT;
 /// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
 /// per root, twice — once for validation, once for application). Most
 /// operations only read or write account state under
-/// [TEZOS_ACCOUNTS_ROOT]; snapshotting the EVM roots and
-/// the Tez block/global-state root just to roll them back on failure is pure
-/// overhead. For batches that provably touch nothing else (see
+/// [TEZOS_ACCOUNTS_ROOT]; snapshotting the Tez block/global-state root and
+/// the EVM world state just to roll them back on failure is pure overhead.
+/// For batches that provably touch nothing else (see
 /// [Operation::touches_only_accounts]), narrow the snapshot to the accounts
-/// root alone; otherwise keep the full conservative set.
+/// root; otherwise keep the full conservative set.
+///
+/// [ETH_ACCOUNTS_ROOT] survives the narrowing whatever the operation does.
+/// It is not there to be rolled back but to be *readable*: the operation
+/// loads its keyspace inside its own snapshot, and a root the snapshot did
+/// not copy reads empty rather than reading what the block holds.
 fn operation_safe_roots(
     operation: &Operation,
     full_roots: &[OwnedPath],
@@ -122,12 +128,18 @@ fn operation_safe_roots(
     if operation.touches_only_accounts() {
         let narrowed: Vec<OwnedPath> = full_roots
             .iter()
-            .filter(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
+            .filter(|root| {
+                root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes()
+                    || root.as_bytes() == ETH_ACCOUNTS_ROOT.as_bytes()
+            })
             .cloned()
             .collect();
         // Fall back to the full set if the accounts root is unexpectedly
         // absent, so we never snapshot fewer roots than the operation needs.
-        if !narrowed.is_empty() {
+        if narrowed
+            .iter()
+            .any(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
+        {
             return narrowed;
         }
     }
@@ -560,7 +572,7 @@ impl TezosXChainConfig {
 
     pub fn fetch_hashes_from_delayed_inbox(
         host: &impl StorageV1,
-        base: &impl SafeKeyspace,
+        base: &impl KeySpace,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &DelayedInbox,
         current_blueprint_size: usize,
@@ -623,7 +635,7 @@ impl TezosXChainConfig {
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
         Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {
@@ -716,13 +728,14 @@ impl TezosXChainConfig {
     pub fn start_simulation_mode<Host, KS>(
         &self,
         rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+        base: &mut impl KeySpace,
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
         Host: WasmHost + KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
-        start_simulation_mode(rk, registry, &self.spec_id)
+        start_simulation_mode(rk, base, registry, &self.spec_id)
     }
 
     /// The durable roots the failsafe mirror shadows: the world-state roots
@@ -734,15 +747,24 @@ impl TezosXChainConfig {
             .collect()
     }
 
+    /// The roots the mirror shadows, world states and keyspace roots alike.
+    ///
+    /// [ETH_ACCOUNTS_ROOT] is a keyspace root rather than a world state, and
+    /// it is here for the same reason the others are: a keyspace loaded
+    /// through the mirror lives inside it, so the mirror is what carries its
+    /// writes to the live root on promote and drops them on revert. It is
+    /// listed whatever the runtime, since the EVM accounts outlive the
+    /// Michelson runtime's activation.
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath<'_>> {
         if self.is_tezos_runtime_enabled(block_number) {
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+                ETH_ACCOUNTS_ROOT,
                 TEZ_SAFE_STORAGE_ROOT_PATH,
                 TEZOS_ACCOUNTS_ROOT,
             ]
         } else {
-            vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH]
+            vec![ETHERLINK_SAFE_STORAGE_ROOT_PATH, ETH_ACCOUNTS_ROOT]
         }
     }
 }
@@ -767,7 +789,7 @@ impl TezosXChainConfig {
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
         Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        KS: KeySpace,
     {
         let tx_hash = operation.tx_hash;
         let crac_id = tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
@@ -1109,7 +1131,7 @@ pub fn apply_tezos_operation<Host, KS>(
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
     Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    KS: KeySpace,
 {
     let level = block_constants.level;
     let now = block_in_progress.timestamp;

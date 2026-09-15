@@ -43,10 +43,11 @@ use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
-use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+use tezos_evm_runtime::safe_storage::{KeySpaceHome, SafeStorage};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -453,13 +454,13 @@ pub(crate) fn consume_storage_read_milligas(
 /// charging gas for these operations, we use an upper-bound of their size.
 const COUNTER_SIZE: u64 = 32;
 
-fn reveal<Host, KS>(
-    tc_ctx: &mut TcCtx<'_, '_, Host, KS>,
+fn reveal<Host>(
+    tc_ctx: &mut TcCtx<'_, '_, Host>,
     source_account: &TezosImplicitAccount,
     public_key: &PublicKey,
 ) -> Result<RevealSuccess, RevealError>
 where
-    Host: StorageV1,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     log!(Debug, "Applying a reveal operation");
     let manager = source_account
@@ -841,8 +842,8 @@ fn settle_parent_transfer(
 /// which the caller needs to decide the enclosing operation's status and cannot
 /// rederive from the receipts. See [`SubtreeStatus`].
 #[allow(clippy::too_many_arguments)]
-fn execute_internal_operations<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn execute_internal_operations<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -853,8 +854,7 @@ fn execute_internal_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<SubtreeStatus, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     let mut root = InternalOpFrame {
         pending: internal_operations.into_iter(),
@@ -922,8 +922,8 @@ where
 /// returned frame has drained. `frame` keeps its iterator, so a later call
 /// resumes this batch where it left off.
 #[allow(clippy::too_many_arguments)]
-fn execute_pending_operations<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn execute_pending_operations<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -935,8 +935,7 @@ fn execute_pending_operations<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<Option<(PendingParent, InternalOpFrame<'a>)>, ApplyOperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     for OperationInfo { operation, counter } in frame.pending.by_ref() {
         // Where this operation's own receipt, appended below, lands.
@@ -1322,8 +1321,8 @@ struct TransferOutcome {
 /// through [`transfer_step`] driven by [`execute_internal_operations`], so
 /// that a Michelson call chain does not recurse on the native stack.
 #[allow(clippy::too_many_arguments)]
-fn transfer<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn transfer<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -1341,8 +1340,7 @@ fn transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<TransferOutcome, CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     let TransferStep {
         success,
@@ -1407,8 +1405,8 @@ where
 /// debiting the sender. This is used for cross-runtime calls (e.g. EVM gateway)
 /// where the sender's balance was already debited by the calling runtime.
 #[allow(clippy::too_many_arguments)]
-fn transfer_step<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn transfer_step<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -1424,8 +1422,7 @@ fn transfer_step<'a, Host, KS>(
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<TransferStep<'a>, CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     match dest_contract {
         Contract::Implicit(pkh) => {
@@ -2002,15 +1999,14 @@ impl From<ScriptError<'_>> for RunCodeError {
 /// caller-supplied storage that drops an existing big-map id makes
 /// `interpret` *delete* that big map. Nothing in this crate enforces
 /// this; `tezosx_run_code_fn` does, with a reverted `SafeStorage`.
-pub fn run_code<Host, KS, R>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn run_code<Host, R>(
+    rk: &mut RuntimeKeyspaces<'_, Host, Host::KeySpace>,
     registry: &R,
     journal: &mut TezosXJournal,
     params: &RunCodeParams,
 ) -> Result<RunCodeOutput, RunCodeError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     // Declared first so it outlives every `Micheline` borrowed from its
@@ -2152,8 +2148,8 @@ where
 
 // Handles manager transfer operations.
 #[allow(clippy::too_many_arguments)]
-fn transfer_external<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn transfer_external<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -2165,8 +2161,7 @@ fn transfer_external<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(TransferTarget, u64, SubtreeStatus), CracError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     log!(Debug,
         "Applying an external transfer operation from {} to {dest:?} of {amount:?} mutez with parameters {parameters:?}",
@@ -2263,8 +2258,8 @@ impl From<TransferError> for CracTransferError {
 /// (e.g. Michelson `FAILWITH`).
 // TODO: L2-888 replace the low level revert mechanism by more general one
 #[allow(clippy::too_many_arguments)]
-pub fn cross_runtime_transfer<'a, Host, KS>(
-    tc_ctx: &mut TcCtx<'a, '_, Host, KS>,
+pub fn cross_runtime_transfer<'a, Host>(
+    tc_ctx: &mut TcCtx<'a, '_, Host>,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
@@ -2276,8 +2271,7 @@ pub fn cross_runtime_transfer<'a, Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<CrossRuntimeTransferResult, CracTransferError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     let entrypoint = &parameters.entrypoint;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value, tc_ctx.gas())
@@ -2437,8 +2431,8 @@ fn bounded_tc_error(e: &mir::typechecker::TcError) -> String {
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
-    ctx: &mut TcCtx<'a, '_, Host, KS>,
+pub fn typecheck_code_and_storage<'a, Host: KeySpaceLoader + StorageV1 + KeySpaceHome>(
+    ctx: &mut TcCtx<'a, '_, Host>,
     parser: &'a Parser<'a>,
     script: &Script,
 ) -> Result<TypedValue<'a>, OriginationError> {
@@ -2502,8 +2496,8 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, KS>(
 /// storage with the other occurrences, so taking it by value would deep-copy
 /// it — unmetered, and before either the walk or the unparser charges
 /// anything (L2-1836).
-fn handle_storage_with_big_maps<'a, Host: StorageV1, KS>(
-    ctx: &mut TcCtx<'a, '_, Host, KS>,
+fn handle_storage_with_big_maps<'a, Host: KeySpaceLoader + StorageV1 + KeySpaceHome>(
+    ctx: &mut TcCtx<'a, '_, Host>,
     storage: RcTypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
     let parser = Parser::new();
@@ -2542,8 +2536,8 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, KS>(
 /// success body that the post-execution burn pass will charge. User-
 /// issued and internal MIR originations pass [`Origin::Native`]; the
 /// alias-forwarder materialization path passes [`Origin::Alias`].
-pub fn originate_contract<'a, Host, KS>(
-    ctx: &mut TcCtx<'a, '_, Host, KS>,
+pub fn originate_contract<'a, Host>(
+    ctx: &mut TcCtx<'a, '_, Host>,
     contract: ContractKt1Hash,
     sender_account: &impl TezosAccount,
     initial_balance: &Narith,
@@ -2552,7 +2546,7 @@ pub fn originate_contract<'a, Host, KS>(
     origin: &Origin,
 ) -> Result<OriginationSuccess, OriginationError>
 where
-    Host: StorageV1,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
@@ -2858,15 +2852,9 @@ pub fn get_required_da_fees(
     Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
 }
 
-/// A frame that fails to open or close is a storage failure, not an invalid
-/// operation: it aborts the block.
-fn frame_abort(err: tezos_evm_runtime::snapshot::SnapshotError) -> OperationError {
-    OperationError::BlockAbort(format!("keyspace frame: {err:?}"))
-}
-
 #[allow(clippy::too_many_arguments)]
-pub fn validate_and_apply_operation<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+pub fn validate_and_apply_operation<Host>(
+    rk: &mut RuntimeKeyspaces<'_, Host, Host::KeySpace>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
     operation: Operation,
@@ -2877,8 +2865,7 @@ pub fn validate_and_apply_operation<Host, KS>(
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceHome,
 {
     // Sum declared fees (mutez) from all operation contents before
     // `operation` is moved into validation.
@@ -2897,122 +2884,113 @@ where
         None
     };
 
-    rk.with_safe_host(
-        safe_roots.to_vec(),
-        |safe_rk| -> Result<_, OperationError> {
-            safe_rk.host_mut().start()?;
-            // Open a keyspace frame alongside the `/tmp` copy.
-            safe_rk.checkpoint().map_err(frame_abort)?;
+    let mut safe_host = SafeStorage {
+        host: rk.host_mut(),
+        world_states: safe_roots.to_vec(),
+    };
 
-            log!(Debug, "Verifying that the batch is valid");
+    safe_host.start()?;
 
-            let validation_info = match validate::execute_validation(
-                safe_rk.host_mut(),
-                operation,
-                skip_signature_check,
-                required_fees,
-            ) {
-                Ok(validation_info) => validation_info,
-                Err(validity_err) => {
-                    log!(Debug, "Reverting the changes because the batch is invalid.");
-                    safe_rk.revert_inner().map_err(frame_abort)?;
-                    safe_rk.host_mut().revert()?;
-                    return Err(OperationError::Validation(validity_err));
-                }
-            };
+    log!(Debug, "Verifying that the batch is valid");
 
-            log!(Debug, "Batch is valid!");
+    let validation_info = match validate::execute_validation(
+        &mut safe_host,
+        operation,
+        skip_signature_check,
+        required_fees,
+    ) {
+        Ok(validation_info) => validation_info,
+        Err(validity_err) => {
+            log!(Debug, "Reverting the changes because the batch is invalid.");
+            safe_host.revert()?;
+            return Err(OperationError::Validation(validity_err));
+        }
+    };
 
-            safe_rk.commit_inner().map_err(frame_abort)?;
-            safe_rk.host_mut().promote()?;
-            // Skip trace promotion (and its store_has probe) when the tracer is off:
-            // no trace data was written, so there is nothing to move out of /tmp.
-            if block_ctx.tracing_enabled {
-                safe_rk.host_mut().promote_trace()?;
-            }
-            if block_ctx.http_trace_enabled {
-                safe_rk.host_mut().promote_http_trace()?;
-            }
-            safe_rk.host_mut().start()?;
-            // Open a new frame for the application phase.
-            safe_rk.checkpoint().map_err(frame_abort)?;
+    log!(Debug, "Batch is valid!");
 
-            // Each operation uses 0-based nonces; block-sequential nonces are
-            // assigned at block finalization by renumber_nonces().
-            let mut nonce_counter: u16 = 0;
-            // The origination nonce lives on the journal.
-            // Snapshot the index so the revert branch below can put it back: unlike an EVM-driven frame,
-            // this path never opens a journal frame, so `revert_frame` does not roll it back for us — and a
-            // backtracked batch must not consume indices, since on L1 the nonce dies with the reverted
-            // context.
-            let origination_index_before = journal.michelson.origination_index();
-            // We use `mut` here because apply_batch does not handle fee refund,
-            // so we append the refund balance updates to processed_ops afterwards.
-            let (mut processed_ops, applied) = apply_batch(
-                safe_rk,
-                registry,
-                journal,
-                validation_info,
-                block_ctx,
-                &mut nonce_counter,
-            )
-            .map_err(OperationError::BlockAbort)?;
+    safe_host.promote()?;
 
-            if applied {
-                log!(
-                    Debug,
-                    "Committing the changes because the batch was successfully applied."
-                );
-                safe_rk.commit_inner().map_err(frame_abort)?;
-                safe_rk.host_mut().promote()?;
-                if block_ctx.tracing_enabled {
-                    safe_rk.host_mut().promote_trace()?;
-                }
-                if block_ctx.http_trace_enabled {
-                    safe_rk.host_mut().promote_http_trace()?;
-                }
-            } else {
-                log!(
-                    Debug,
-                    "Reverting the changes because some operation failed."
-                );
-                log!(Debug, "Processed operations: {processed_ops:#?}");
-                safe_rk.revert_inner().map_err(frame_abort)?;
-                safe_rk.host_mut().revert()?;
-                // Clear the in-memory EVM journal: safe_rk.host_mut().revert() only
-                // rolls back Tezos durable storage but cannot affect the in-memory REVM
-                // JournalInner. Without this, commit_evm_journal_from_external()
-                // would persist EVM state changes from a backtracked operation.
-                journal.evm.clear();
-                // The captured cross-runtime originator now lives on the shared
-                // journal (not `evm`), so drop it here too — a backtracked
-                // operation's originator must not leak into the next one.
-                journal.reset_original_source();
-                // Give the origination-nonce indices back: none of this batch's
-                // originations survived, so none of them may consume an index.
-                journal
-                    .michelson
-                    .restore_origination_index(origination_index_before);
-            }
+    // Skip trace promotion (and its store_has probe) when the tracer is off:
+    // no trace data was written, so there is nothing to move out of /tmp.
+    if block_ctx.tracing_enabled {
+        safe_host.promote_trace()?;
+    }
+    if block_ctx.http_trace_enabled {
+        safe_host.promote_http_trace()?;
+    }
+    safe_host.start()?;
 
-            // Apply fee refund after all transactional work is done.
-            // This runs outside the SafeStorage transaction (after promote/revert)
-            // so that the refund applies in both cases: applied and failed operations.
-            // Uses the live host under the mirror directly, the transactional phase
-            // being complete.
-            if let Some((config, total_fees)) = fee_refund_config {
-                let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
-                apply_fee_refund(
-                    &mut *safe_rk.host_mut().host,
-                    &mut processed_ops,
-                    fee_refund,
-                )
-                .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
-            }
-
-            Ok(processed_ops)
-        },
+    let mut rk = RuntimeKeyspaces::init(&mut safe_host)
+        .map_err(|err| OperationError::BlockAbort(format!("keyspaces: {err:?}")))?;
+    // Each operation uses 0-based nonces; block-sequential nonces are
+    // assigned at block finalization by renumber_nonces().
+    let mut nonce_counter: u16 = 0;
+    // The origination nonce lives on the journal.
+    // Snapshot the index so the revert branch below can put it back: unlike an EVM-driven frame,
+    // this path never opens a journal frame, so `revert_frame` does not roll it back for us — and a
+    // backtracked batch must not consume indices, since on L1 the nonce dies with the reverted
+    // context.
+    let origination_index_before = journal.michelson.origination_index();
+    // We use `mut` here because apply_batch does not handle fee refund,
+    // so we append the refund balance updates to processed_ops afterwards.
+    let (mut processed_ops, applied) = apply_batch(
+        &mut rk,
+        registry,
+        journal,
+        validation_info,
+        block_ctx,
+        &mut nonce_counter,
     )
+    .map_err(OperationError::BlockAbort)?;
+
+    if applied {
+        log!(
+            Debug,
+            "Committing the changes because the batch was successfully applied."
+        );
+        rk.host_mut().promote()?;
+        if block_ctx.tracing_enabled {
+            rk.host_mut().promote_trace()?;
+        }
+        if block_ctx.http_trace_enabled {
+            rk.host_mut().promote_http_trace()?;
+        }
+    } else {
+        log!(
+            Debug,
+            "Reverting the changes because some operation failed."
+        );
+        log!(Debug, "Processed operations: {processed_ops:#?}");
+        rk.host_mut().revert()?;
+        // Clear the in-memory EVM journal: rk.host_mut().revert() only
+        // rolls back Tezos durable storage but cannot affect the in-memory REVM
+        // JournalInner. Without this, commit_evm_journal_from_external()
+        // would persist EVM state changes from a backtracked operation.
+        journal.evm.clear();
+        // The captured cross-runtime originator now lives on the shared
+        // journal (not `evm`), so drop it here too — a backtracked
+        // operation's originator must not leak into the next one.
+        journal.reset_original_source();
+        // Give the origination-nonce indices back: none of this batch's
+        // originations survived, so none of them may consume an index.
+        journal
+            .michelson
+            .restore_origination_index(origination_index_before);
+    }
+
+    // Apply fee refund after all transactional work is done.
+    // This runs outside this operation's snapshot (after promote/revert) so
+    // that the refund applies in both cases: applied and failed operations.
+    // `.host` steps out of that snapshot and into the block's, which is where
+    // a refund belongs: it outlives the operation, not the block.
+    if let Some((config, total_fees)) = fee_refund_config {
+        let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
+        apply_fee_refund(&mut *rk.host_mut().host, &mut processed_ops, fee_refund)
+            .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
+    }
+
+    Ok(processed_ops)
 }
 
 /// Credit the source with a fee refund and record balance updates in the receipt.
@@ -3070,9 +3048,8 @@ where
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn apply_batch<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+fn apply_batch<Host>(
+    rk: &mut RuntimeKeyspaces<'_, Host, Host::KeySpace>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
     validation_info: validate::ValidatedBatch,
@@ -3080,8 +3057,7 @@ fn apply_batch<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<(Vec<ProcessedOperation>, bool), String>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     let validate::ValidatedBatch {
         source_account,
@@ -3155,8 +3131,8 @@ fn log_on_operation_failure<T, E: std::fmt::Debug>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_operation<Host, KS>(
-    rk: &mut RuntimeKeyspaces<'_, Host, KS>,
+fn apply_operation<Host>(
+    rk: &mut RuntimeKeyspaces<'_, Host, Host::KeySpace>,
     registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     journal: &mut TezosXJournal,
     source_account: &TezosImplicitAccount,
@@ -3166,8 +3142,7 @@ fn apply_operation<Host, KS>(
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
 where
-    Host: KeyspaceHost<KS>,
-    KS: SafeKeyspace,
+    Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
 {
     let mut internal_operations_receipts: Vec<TaggedInternalOp> = Vec::new();
     let mut gas = validated_operation.gas;
@@ -3362,7 +3337,8 @@ mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezosx_journal::TezosXHashes;
 
-    use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
+    use tezos_evm_runtime::safe_storage::KeySpaceHome;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     use crate::account_storage::TezosImplicitAccount;
     use crate::account_storage::{self, Code};
@@ -3455,7 +3431,10 @@ mod tests {
         use mir::parser::Parser;
         use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, HashTrait};
         use tezos_evm_runtime::runtime::MockKernelHost;
-        use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+        use tezos_evm_runtime::runtime_keyspaces::{
+            MockRuntimeKeyspaces, RuntimeKeyspaces, ETH_ACCOUNTS_ROOT,
+        };
+        use tezos_evm_runtime::safe_storage::SafeStorage;
         use tezos_smart_rollup::types::Timestamp;
         use tezos_tezlink::enc_wrappers::BlockNumber;
         use tezosx_interfaces::testing::NotWiredRegistry;
@@ -3555,41 +3534,41 @@ mod tests {
             let (script, storage, input) = incr_fixture(&parser);
 
             let mut host = MockKernelHost::default();
-            let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
             let probe = RefPath::assert_from(b"/tez/tez_accounts/probe");
-            rk.host_mut()
-                .store_write_all(&probe, b"before")
+            host.store_write_all(&probe, b"before")
                 .expect("the probe is written");
+            host.store_write_all(&ETH_ACCOUNTS_ROOT, b"seed")
+                .expect("the accounts root is seeded");
 
-            rk.with_safe_host(
-                vec![OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT)],
-                |safe_rk| {
-                    safe_rk.host_mut().start().expect("the snapshot is taken");
-                    safe_rk.checkpoint().expect("the frame is opened");
-                    run_code(
-                        safe_rk,
-                        &NotWiredRegistry,
-                        &mut TezosXJournal::mock(RuntimeId::Ethereum),
-                        &params(script, storage, input, None, None),
-                    )
-                    .expect("it runs");
-                    safe_rk.revert_inner().expect("the frame is closed");
-                    safe_rk
-                        .host_mut()
-                        .revert()
-                        .expect("the snapshot is dropped");
-                },
-            );
+            let mut safe_host = SafeStorage {
+                host: &mut host,
+                world_states: vec![
+                    OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT),
+                    OwnedPath::from(ETH_ACCOUNTS_ROOT),
+                ],
+            };
+            safe_host.start().expect("the snapshot is taken");
+            {
+                // Opened after `start`, so the keyspaces open inside the
+                // snapshot the revert below drops.
+                let mut rk =
+                    RuntimeKeyspaces::init(&mut safe_host).expect("the keyspaces open");
+                run_code(
+                    &mut rk,
+                    &NotWiredRegistry,
+                    &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                    &params(script, storage, input, None, None),
+                )
+                .expect("it runs");
+            }
+            safe_host.revert().expect("the snapshot is dropped");
 
             assert_eq!(
-                rk.host_mut()
-                    .store_read_all(&probe)
-                    .expect("the probe survives"),
+                host.store_read_all(&probe).expect("the probe survives"),
                 b"before"
             );
             assert!(
-                rk.host_mut()
-                    .store_has(&TMP_PATH)
+                host.store_has(&TMP_PATH)
                     .expect("/tmp is readable")
                     .is_none(),
                 "the reverted snapshot should leave no `/tmp` behind"
@@ -10203,8 +10182,8 @@ mod tests {
             .unwrap_or_else(|_| panic!("Contract source code not found for {file}"))
     }
 
-    fn big_map_was_removed<Host: StorageV1, KS>(
-        ctx: &mut TcCtx<'_, '_, Host, KS>,
+    fn big_map_was_removed<Host: KeySpaceLoader + StorageV1 + KeySpaceHome>(
+        ctx: &mut TcCtx<'_, '_, Host>,
         id: BigMapId,
     ) {
         let types = ctx
@@ -10219,8 +10198,8 @@ mod tests {
         receipts: Vec<OperationWithMetadata>,
     }
 
-    fn transfer_big_map<Host, KS>(
-        ctx: &mut TcCtx<'_, '_, Host, KS>,
+    fn transfer_big_map<Host>(
+        ctx: &mut TcCtx<'_, '_, Host>,
         tz1: &Bootstrap,
         script_sender: &str,
         init_sender: &str,
@@ -10228,8 +10207,7 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: KeyspaceHost<KS>,
-        KS: SafeKeyspace,
+        Host: KeySpaceLoader + StorageV1 + KeySpaceHome,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
