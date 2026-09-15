@@ -783,6 +783,7 @@ where
     Host: KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
+    use tezos_execution::scope::{OperationScope, Phase, TracePromotion};
     use tezos_execution::RunCodeError;
 
     let input = RunCodeInput::nom_read_exact(payload).map_err(|e| {
@@ -853,20 +854,20 @@ where
             .safe_roots
             .clone(),
         |safe_rk| {
-            safe_rk.host_mut().start().map_err(|err| {
-                RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
-            })?;
-            // Open a keyspace frame alongside the `/tmp` copy.
-            safe_rk.checkpoint().map_err(|err| {
-                RunCodeError::Host(format!("cannot frame the state: {err:?}"))
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Application,
+                TracePromotion::none(),
+            )
+            .map_err(|err| {
+                RunCodeError::Host(format!("cannot open the simulation scope: {err}"))
             })?;
 
-            let result =
-                tezos_execution::run_code(safe_rk, &registry, &mut journal, &params);
+            let (rk, jnl) = scope.parts_mut();
+            let result = tezos_execution::run_code(rk, &registry, jnl, &params);
 
-            // The `/tmp` copy and the keyspace frames cover disjoint roots: revert
-            // both.
-            match (result, safe_rk.revert_both()) {
+            match (result, scope.revert()) {
                 (result, Ok(())) => result,
                 // A failed revert makes the simulation result unusable.
                 (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
