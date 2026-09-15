@@ -634,11 +634,76 @@ let attested_slot_indices slots =
   List.fold_left_i
     (fun i acc status ->
       match status with
-      | Dal_attestable_slots_worker.Attestable _ -> i :: acc
-      | Trap | Unknown -> acc)
+      (* The node streams a verdict for every published slot it knows the
+         publication bundle of, including the all-false one; only a slot vouched
+         for in at least one dimension is actually attested. *)
+      | Dal_attestable_slots_worker.Attestable {row; col} when row || col ->
+          i :: acc
+      | Attestable _ | Trap | Unknown -> acc)
     []
     slots
   |> List.rev
+
+(* The (slot, dimension) pairs of [published_level] this delegate has failed to
+   attest: those the node reported on but could not vouch for, minus those
+   already attested on-chain at an earlier lag (the dedup cache decides the
+   latter, exactly as it does for the pairs being attested now).
+
+   Slots the node stayed silent about are excluded: a verdict is only streamed
+   once the publication bundle is known, so a reported slot is a published slot,
+   whereas an unknown verdict is indistinguishable from no publication at all.
+   Traps are excluded too: abstaining on them is deliberate, and already
+   reported by [dal_slots_not_attested_due_to_traps]. *)
+let unattested_published_pairs state ~delegate_id ~published_level
+    ~current_level ~predecessor_hash ~block_hash slots =
+  let open Dal_included_attestations_cache in
+  let not_vouched =
+    List.fold_left_i
+      (fun i acc status ->
+        match status with
+        | Dal_attestable_slots_worker.Attestable dimensions ->
+            let acc =
+              if dimensions.row then acc
+              else SlotDimSet.add (i, Dal.Attestations.Row) acc
+            in
+            if dimensions.col then acc
+            else SlotDimSet.add (i, Dal.Attestations.Col) acc
+        | Trap | Unknown -> acc)
+      SlotDimSet.empty
+      slots
+  in
+  if SlotDimSet.is_empty not_vouched then SlotDimSet.empty
+  else
+    match
+      filter_attestable_pairs
+        state.global_state.dal_included_attestations_cache
+        ~delegate_id
+        ~published_level
+        ~attestable_pairs:not_vouched
+        ~head_level:current_level
+        ~head_hash:block_hash
+        ~predecessor_hash
+    with
+    | Ok pairs -> pairs
+    | Error _ ->
+        (* The dedup cache failure is reported on its own by
+           [dal_attestation_deduplication_error]; stay silent here rather than
+           risk a bogus last-chance warning. *)
+        SlotDimSet.empty
+
+let pp_slot_dimension_pairs fmt pairs =
+  Format.pp_print_list
+    ~pp_sep:(fun fmt () -> Format.fprintf fmt ", ")
+    (fun fmt (slot_index, dimension) ->
+      Format.fprintf
+        fmt
+        "%d (%s)"
+        slot_index
+        (match dimension with
+        | Dal.Attestations.Row -> "row"
+        | Dal.Attestations.Col -> "col"))
+    fmt
+    (Dal_included_attestations_cache.SlotDimSet.elements pairs)
 
 let trap_slot_indices slots =
   List.fold_left_i
@@ -651,20 +716,25 @@ let trap_slot_indices slots =
   |> List.rev
 
 let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
-    ~no_dal_attestations_levels ~dal_trap_slots_per_level ~dal_content
-    ~published_levels ~level ~round =
+    ~last_chance_published_level ~last_chance_unattested
+    ~dal_trap_slots_per_level ~dal_content ~published_levels ~level ~round =
   let open Lwt_syntax in
   let* () =
-    if no_dal_attestations_levels <> [] then
-      let published_levels_str =
-        no_dal_attestations_levels |> List.map Int32.to_string
-        |> String.concat ", "
+    if
+      Dal_included_attestations_cache.SlotDimSet.is_empty last_chance_unattested
+    then return_unit
+    else
+      let slots =
+        Format.asprintf "%a" pp_slot_dimension_pairs last_chance_unattested
       in
       Events.(
         emit
-          no_attestable_dal_slots_for_levels
-          (automaton_name, delegate_id, attested_level, published_levels_str))
-    else return_unit
+          dal_last_chance_not_attested
+          ( automaton_name,
+            delegate_id,
+            attested_level,
+            last_chance_published_level,
+            slots ))
   in
   let* () =
     if dal_trap_slots_per_level <> [] then
@@ -687,7 +757,7 @@ let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
   Events.(
     emit
       attach_dal_attestation
-      (delegate_id, dal_content, published_levels, level, round))
+      (automaton_name, delegate_id, dal_content, published_levels, level, round))
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_syntax in
@@ -725,13 +795,24 @@ let may_get_dal_content state consensus_vote =
           attestation_lags
       in
       let number_of_lags = List.length attestation_lags in
+      (* [attestation_lags] is strictly increasing and its last element is
+         [attestation_lag] (enforced by the protocol, see
+         [Constants_repr.check_constants]), so the last lag index is the last
+         chance this delegate gets to attest its published level. *)
+      let last_chance_lag_index = number_of_lags - 1 in
+      let last_chance_published_level =
+        Int32.(
+          sub
+            attested_level
+            (of_int state.global_state.constants.parametric.dal.attestation_lag))
+      in
       let* ( dal_attestations,
-             no_dal_attestations_levels,
+             last_chance_unattested,
              dal_attested_slots_per_level,
              dal_trap_slots_per_level ) =
         List.fold_left_i_s
           (fun lag_index
-               (acc, missing_levels, slots_per_level, traps_per_level)
+               (acc, last_chance_unattested, slots_per_level, traps_per_level)
                published_level
              ->
             let* dal_attestable_slots =
@@ -749,11 +830,12 @@ let may_get_dal_content state consensus_vote =
             in
             match dal_attestable_slots with
             | None ->
+                (* No DAL data for this published level yet. That is the normal
+                   state of the head of the queue of attestable levels, and at
+                   the last lag it is indistinguishable from "nothing was
+                   published there": not worth a warning either way. *)
                 return
-                  ( acc,
-                    published_level :: missing_levels,
-                    slots_per_level,
-                    traps_per_level )
+                  (acc, last_chance_unattested, slots_per_level, traps_per_level)
             | Some slots ->
                 let attested_indices = attested_slot_indices slots in
                 let trap_indices = trap_slot_indices slots in
@@ -766,6 +848,19 @@ let may_get_dal_content state consensus_vote =
                   if trap_indices <> [] then
                     (published_level, trap_indices) :: traps_per_level
                   else traps_per_level
+                in
+                let last_chance_unattested =
+                  if lag_index = last_chance_lag_index then
+                    unattested_published_pairs
+                      state
+                      ~delegate_id
+                      ~published_level
+                      ~current_level:level
+                      ~predecessor_hash:
+                        state.level_state.latest_proposal.predecessor.hash
+                      ~block_hash:state.level_state.latest_proposal.block.hash
+                      slots
+                  else last_chance_unattested
                 in
                 let+ acc' =
                   process_and_accumulate_dal_rpc_result
@@ -781,8 +876,11 @@ let may_get_dal_content state consensus_vote =
                     acc
                     slots
                 in
-                (acc', missing_levels, slots_per_level, traps_per_level))
-          (Dal.Attestations.empty, [], [], [])
+                (acc', last_chance_unattested, slots_per_level, traps_per_level))
+          ( Dal.Attestations.empty,
+            Dal_included_attestations_cache.SlotDimSet.empty,
+            [],
+            [] )
           published_levels
       in
       let dal_attested_slots_per_level =
@@ -795,7 +893,8 @@ let may_get_dal_content state consensus_vote =
           ~automaton_name:state.automaton_state.name
           ~delegate_id
           ~attested_level
-          ~no_dal_attestations_levels
+          ~last_chance_published_level
+          ~last_chance_unattested
           ~dal_trap_slots_per_level
           ~dal_content
           ~published_levels

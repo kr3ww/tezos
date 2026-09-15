@@ -902,16 +902,18 @@ module Actions = struct
       ("operation_hash", Operation_hash.encoding)
 
   let attach_dal_attestation =
-    declare_5
+    declare_6
       ~section
       ~name:"attach_dal_attestation"
       ~level:Info
       ~msg:
-        "ready to attach DAL attestation for level {attestation_level}, round \
-         {round}, with bitset {bitset} for {delegate} to attest slots \
-         published at levels {published_levels}"
+        "[{automaton_name}] ready to attach DAL attestation for level \
+         {attestation_level}, round {round}, with bitset {bitset} for \
+         {delegate} to attest slots published at levels {published_levels}"
+      ~pp1:Format.pp_print_string
+      ("automaton_name", Data_encoding.string)
       ("delegate", Delegate_id.encoding)
-      ~pp2:pp_dal_content
+      ~pp3:pp_dal_content
       ("bitset", dal_content_encoding)
       ("published_levels", Data_encoding.(list int32))
       ("attestation_level", Data_encoding.int32)
@@ -1218,22 +1220,34 @@ module Actions = struct
       ("trace", Error_monad.trace_encoding)
       ~pp3:Error_monad.pp_print_trace
 
-  let no_attestable_dal_slots_for_levels =
-    declare_4
+  (* Only the {e last} attestation opportunity of a published level is worth a
+     warning: a published level with no DAL data yet is, at every lag but the
+     last one, simply the head of the queue of levels this baker still has time
+     to attest. This fires when the last lag of [attestation_lags] is being
+     attested, the DAL node did report published slots at that level -- a
+     verdict is only streamed once the publication bundle is known, so a
+     reported slot is a published slot -- and some of them are still not
+     attested, neither now nor at an earlier lag. A slot (or a whole level) the
+     node stayed silent about is not reported: from the baker, an unknown
+     verdict is indistinguishable from no publication at all. *)
+  let dal_last_chance_not_attested =
+    declare_5
       ~section
-      ~name:"no_attestable_dal_slots_for_levels"
+      ~name:"dal_last_chance_not_attested"
       ~level:Warning
       ~msg:
-        "[{automaton_name}] No DAL attestation data received for {delegate_id} \
-         at attested level {attested_level} for published levels \
-         [{published_levels}]"
+        "[{automaton_name}] {delegate_id} is attesting level {attested_level}, \
+         the last opportunity to DAL attest published level {published_level}, \
+         but the following published slots remain unattested: {slots}"
       ~pp1:Format.pp_print_string
       ("automaton_name", Data_encoding.string)
       ("delegate_id", Delegate_id.encoding)
       ~pp3:pp_int32
       ("attested_level", Data_encoding.int32)
-      ~pp4:Format.pp_print_string
-      ("published_levels", Data_encoding.string)
+      ~pp4:pp_int32
+      ("published_level", Data_encoding.int32)
+      ~pp5:Format.pp_print_string
+      ("slots", Data_encoding.string)
 
   let dal_slots_not_attested_due_to_traps =
     declare_2

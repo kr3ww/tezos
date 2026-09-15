@@ -900,15 +900,15 @@ let test_multi_node_dal_worker_connection_recovery =
     node1_endpoint
     node2_endpoint ;
 
-  (* Phase 1: Both nodes active - wait for 2 no_attestable_dal_slots_for_levels events *)
+  (* Phase 1: Both nodes active - wait for 2 attach_dal_attestation events *)
   Log.info
     "Phase 1: Both nodes active - waiting for DAL worker query events from \
      both automatons" ;
+  (* [attach_dal_attestation] is emitted by each automaton on every attestation
+     it attaches DAL content to, whether or not anything was attestable, so it
+     is the per-automaton heartbeat of the DAL worker query path. *)
   let wait_for_dal_event_from expected_automaton =
-    Agnostic_baker.wait_for
-      baker
-      "no_attestable_dal_slots_for_levels.v0"
-      (fun json ->
+    Agnostic_baker.wait_for baker "attach_dal_attestation.v0" (fun json ->
         let automaton_name = JSON.(json |-> "automaton_name" |> as_string) in
         if automaton_name = expected_automaton then Some () else None)
   in
@@ -916,8 +916,7 @@ let test_multi_node_dal_worker_connection_recovery =
   let* () = wait_for_dal_event_from node1_endpoint
   and* () = wait_for_dal_event_from node2_endpoint in
   Log.info
-    "✓ Received no_attestable_dal_slots_for_levels events from both \
-     automatons: %s and %s"
+    "✓ Received attach_dal_attestation events from both automatons: %s and %s"
     node1_endpoint
     node2_endpoint ;
 
@@ -937,7 +936,7 @@ let test_multi_node_dal_worker_connection_recovery =
       ]
   in
   Log.info
-    "✓ Received 1 no_attestable_dal_slots_for_levels event from automaton: %s"
+    "✓ Received 1 attach_dal_attestation event from automaton: %s"
     node2_endpoint ;
 
   (* Phase 3: Restart node1 - should see 2 events again *)
@@ -971,8 +970,8 @@ let test_multi_node_dal_worker_connection_recovery =
   let* () = wait_for_dal_event_from node1_endpoint
   and* () = wait_for_dal_event_from node2_endpoint in
   Log.info
-    "✓ Received no_attestable_dal_slots_for_levels events from both \
-     automatons: %s and %s (both operational again)"
+    "✓ Received attach_dal_attestation events from both automatons: %s and %s \
+     (both operational again)"
     node1_endpoint
     node2_endpoint ;
 
