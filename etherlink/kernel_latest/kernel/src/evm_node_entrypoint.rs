@@ -47,7 +47,6 @@ use tezos_evm_runtime::runtime::KernelHost;
 use tezos_evm_runtime::runtime_keyspaces::{
     RuntimeKeyspaces, TEZ_ACCOUNTS_KEYSPACE_NAME,
 };
-use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
@@ -778,6 +777,7 @@ fn run_code_from_input<Host>(
 where
     Host: StorageV1 + KeySpaceLoader,
 {
+    use tezos_execution::scope::{OperationScope, Phase, TracePromotion};
     use tezos_execution::RunCodeError;
 
     let input = RunCodeInput::nom_read_exact(payload)
@@ -834,21 +834,25 @@ where
 
     // The roots an applied Michelson operation mirrors, unnarrowed: nothing
     // here proves the run touches accounts only.
-    let mut safe_host = SafeStorage {
+    let mut scope = OperationScope::open(
         host,
-        world_states: block_constants.michelson_runtime_block_constants.safe_roots,
-    };
-    safe_host.start().map_err(|err| {
-        RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
+        &block_constants.michelson_runtime_block_constants.safe_roots,
+        &mut journal,
+        Phase::Application,
+        TracePromotion::none(),
+    )
+    .map_err(|err| {
+        RunCodeError::Host(format!("cannot open the simulation scope: {err}"))
     })?;
-    let result = RuntimeKeyspaces::init(&mut safe_host)
+    let result = scope
+        .parts_mut()
         .map_err(|err| {
             RunCodeError::Host(format!("cannot load the runtime keyspaces: {err:?}"))
         })
-        .and_then(|mut rk| {
-            tezos_execution::run_code(&mut rk, &registry, &mut journal, &params)
+        .and_then(|(mut rk, journal)| {
+            tezos_execution::run_code(&mut rk, &registry, journal, &params)
         });
-    match (result, safe_host.revert()) {
+    match (result, scope.revert()) {
         (result, Ok(())) => result,
         // A failed revert makes the simulation result unusable.
         (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
