@@ -579,7 +579,13 @@ wasm_runtime_gen_files::
 	@echo 'Building etherlink/lib_wasm_runtime'
 	@cd etherlink/lib_wasm_runtime; cargo build
 
-octez-evm-node: wasm_runtime_gen_files
+octez-evm-node: check-sccache wasm_runtime_gen_files
+
+# If Rust build caching is not configured, print a message before building the
+# EVM node's Rust dependencies.
+.PHONY: check-sccache
+check-sccache:
+	@if [ -f scripts/sccache-mode.sh ]; then scripts/sccache-mode.sh check; fi
 
 evm-node-static:
 	@$(MAKE) PROFILE=static build OCTEZ_EXECUTABLES?="$(EVM_EXECUTABLES)"
