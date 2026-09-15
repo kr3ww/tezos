@@ -5,14 +5,22 @@
 //! The Michelson scopes.
 //!
 //! A scope is the region between a snapshot being taken and its commit or
-//! revert. [`CracOperationScope`] is generic over a [`ScopeHost`] carrier
-//! because it only needs the durable host.
+//! revert. The mirror is the `/tmp` copy of the safe roots that
+//! [`SafeStorage`] writes to until `promote`; [`RuntimeKeyspaces::with_safe_host`]
+//! lends its closure the keyspace handle rewrapped in it.
+//!
+//! [`CracOperationScope`] is generic over a [`ScopeHost`] carrier because it
+//! only needs the durable host, while [`OperationScope`] pins the concrete
+//! keyspace handle because it drives the keyspace frames and the mirror.
 
 use crate::mir_ctx::TcCtx;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace, SnapshotError};
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_tezlink::operation_result::OperationError;
 use tezosx_journal::TezosXJournal;
 
 /// Reaches the durable host under one of the kernel's context values, so a
@@ -102,6 +110,154 @@ impl<'s, C: ScopeHost> CracOperationScope<'s, C> {
     /// The host handle and the journal, for callees that need both at once.
     pub fn parts_mut(&mut self) -> (&mut C, &mut TezosXJournal) {
         (&mut *self.ctx, &mut *self.journal)
+    }
+}
+
+/// A keyspace frame that fails to open or close is a storage failure, not an
+/// invalid operation: it aborts the block.
+fn frame_abort(err: SnapshotError) -> OperationError {
+    OperationError::BlockAbort(format!("keyspace frame: {err:?}"))
+}
+
+/// The keyspace handle rewrapped in the operation mirror: what
+/// [`RuntimeKeyspaces::with_safe_host`] lends its closure.
+pub type SafeRk<'rk, 'host, 'ks, Host, KS> =
+    RuntimeKeyspaces<'rk, SafeStorage<&'host mut Host>, &'ks mut KS>;
+
+/// The phase of a Michelson operation a scope covers.
+///
+/// An operation runs in two phases, each under its own scope, and the
+/// scopes close independently: the validation scope is committed before
+/// the application scope opens, so reverting the application leaves the
+/// validation writes in place.
+#[derive(Clone, Copy, Debug)]
+pub enum Phase {
+    /// The operation is checked, the fee is debited.
+    Validation,
+    Application,
+}
+
+/// Which trace subtrees `commit` promotes.
+#[derive(Clone, Copy, Debug)]
+pub struct TracePromotion {
+    /// The call tracer's output.
+    pub tracing: bool,
+    /// The per-transaction HTTP trace replay output.
+    pub http_trace: bool,
+}
+
+impl TracePromotion {
+    /// Promote no trace subtree.
+    pub const fn none() -> Self {
+        Self {
+            tracing: false,
+            http_trace: false,
+        }
+    }
+}
+
+/// The scope of one phase of a Michelson operation.
+///
+/// Open takes the operation mirror and one keyspace frame per keyspace; close
+/// promotes both or rolls both back.
+#[must_use = "an operation scope must be committed or reverted"]
+pub struct OperationScope<'s, 'rk, 'host, 'ks, Host, KS> {
+    safe_rk: &'s mut SafeRk<'rk, 'host, 'ks, Host, KS>,
+    journal: &'s mut TezosXJournal,
+    phase: Phase,
+    traces: TracePromotion,
+    origination_index_before: u32,
+}
+
+impl<'s, 'rk, 'host, 'ks, Host, KS> OperationScope<'s, 'rk, 'host, 'ks, Host, KS>
+where
+    Host: KeyspaceHost<KS>,
+    KS: SafeKeyspace,
+{
+    /// Open the scope: `start` the mirror, `checkpoint` every keyspace, record
+    /// the origination index.
+    ///
+    /// `traces` is consumed by [`Self::commit`], `phase` by [`Self::revert`].
+    /// No EVM frame covers this path, so nothing rolls the origination index
+    /// back: it is captured here for [`Self::revert`] to restore.
+    pub fn open(
+        safe_rk: &'s mut SafeRk<'rk, 'host, 'ks, Host, KS>,
+        journal: &'s mut TezosXJournal,
+        phase: Phase,
+        traces: TracePromotion,
+    ) -> Result<Self, OperationError> {
+        safe_rk.host_mut().start()?;
+        safe_rk.checkpoint().map_err(frame_abort)?;
+        let origination_index_before = journal.michelson.origination_index();
+        Ok(Self {
+            safe_rk,
+            journal,
+            phase,
+            traces,
+            origination_index_before,
+        })
+    }
+
+    /// Close the scope on success, in this order: `commit_inner` → `promote` →
+    /// `promote_trace` if `traces.tracing` → `promote_http_trace` if
+    /// `traces.http_trace`.
+    ///
+    /// The trace subtrees are promoted only when their tracer is on.
+    pub fn commit(self) -> Result<(), OperationError> {
+        let Self {
+            safe_rk, traces, ..
+        } = self;
+        safe_rk.commit_inner().map_err(frame_abort)?;
+        safe_rk.host_mut().promote()?;
+        if traces.tracing {
+            safe_rk.host_mut().promote_trace()?;
+        }
+        if traces.http_trace {
+            safe_rk.host_mut().promote_http_trace()?;
+        }
+        Ok(())
+    }
+
+    /// Close the scope on failure, in this order: `revert_inner` → `revert` →
+    /// under [`Phase::Application`] only: `evm.clear()`,
+    /// `reset_original_source()`, `restore_origination_index(index at open)`.
+    ///
+    /// The mirror rolls back durable storage only, so the in-memory journal
+    /// state is restored by hand: the EVM journal, which would otherwise
+    /// persist the writes of a backtracked operation; the cross-runtime
+    /// originator, which must not reach the next operation; the origination
+    /// index, which a backtracked batch must not consume.
+    pub fn revert(self) -> Result<(), OperationError> {
+        let Self {
+            safe_rk,
+            journal,
+            phase,
+            origination_index_before,
+            ..
+        } = self;
+        safe_rk.revert_inner().map_err(frame_abort)?;
+        safe_rk.host_mut().revert()?;
+        if let Phase::Application = phase {
+            journal.evm.clear();
+            journal.reset_original_source();
+            journal
+                .michelson
+                .restore_origination_index(origination_index_before);
+        }
+        Ok(())
+    }
+
+    /// The keyspace handle and the journal, for callees that need both at
+    /// once.
+    pub fn parts_mut(
+        &mut self,
+    ) -> (&mut SafeRk<'rk, 'host, 'ks, Host, KS>, &mut TezosXJournal) {
+        (&mut *self.safe_rk, &mut *self.journal)
+    }
+
+    /// The keyspace handle.
+    pub fn rk_mut(&mut self) -> &mut SafeRk<'rk, 'host, 'ks, Host, KS> {
+        &mut *self.safe_rk
     }
 }
 
@@ -203,5 +359,208 @@ mod tests {
                 .expect("the probe survives"),
             b"before"
         );
+    }
+
+    #[test]
+    fn a_committed_operation_scope_keeps_its_writes() {
+        use tezos_evm_runtime::safe_storage::TMP_PATH;
+
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        // The mirror copies the safe roots: the subtree must exist.
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+
+        rk.with_safe_host(vec![world_state()], |safe_rk| {
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Application,
+                TracePromotion::none(),
+            )
+            .expect("the scope is opened");
+            scope
+                .rk_mut()
+                .host_mut()
+                .store_write_all(&probe(), b"inside")
+                .expect("the write goes through");
+            scope.commit().expect("the scope is committed");
+        });
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&probe())
+                .expect("the probe is readable"),
+            b"inside"
+        );
+        assert!(
+            rk.host_mut()
+                .store_has(&TMP_PATH)
+                .expect("/tmp is readable")
+                .is_none(),
+            "a committed scope leaves no `/tmp` behind"
+        );
+    }
+
+    #[test]
+    fn a_committed_operation_scope_promotes_the_enabled_traces() {
+        use tezos_evm_runtime::safe_storage::{safe_path, TRACE_PATH};
+
+        // Where a write to `TRACE_PATH` lands while the mirror is open.
+        let mirrored_trace_path =
+            safe_path(&TRACE_PATH).expect("the mirrored path is built");
+
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+
+        rk.with_safe_host(vec![world_state()], |safe_rk| {
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Application,
+                TracePromotion {
+                    tracing: true,
+                    http_trace: false,
+                },
+            )
+            .expect("the scope is opened");
+            scope
+                .rk_mut()
+                .host_mut()
+                .store_write_all(&TRACE_PATH, b"trace")
+                .expect("the trace is written");
+            scope.commit().expect("the scope is committed");
+        });
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&TRACE_PATH)
+                .expect("the trace is readable"),
+            b"trace",
+            "the trace subtree is promoted out of the mirror"
+        );
+        assert!(
+            rk.host_mut()
+                .store_has(&mirrored_trace_path)
+                .expect("the mirrored trace is readable")
+                .is_none(),
+            "nothing is left under `/tmp` for the promoted trace"
+        );
+    }
+
+    #[test]
+    fn a_committed_operation_scope_leaves_the_disabled_traces_in_the_mirror() {
+        use tezos_evm_runtime::safe_storage::{safe_path, TRACE_PATH};
+
+        // Where a write to `TRACE_PATH` lands while the mirror is open.
+        let mirrored_trace_path =
+            safe_path(&TRACE_PATH).expect("the mirrored path is built");
+
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+
+        rk.with_safe_host(vec![world_state()], |safe_rk| {
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Application,
+                TracePromotion::none(),
+            )
+            .expect("the scope is opened");
+            scope
+                .rk_mut()
+                .host_mut()
+                .store_write_all(&TRACE_PATH, b"trace")
+                .expect("the trace is written");
+            scope.commit().expect("the scope is committed");
+        });
+
+        assert!(
+            rk.host_mut()
+                .store_has(&TRACE_PATH)
+                .expect("the trace is readable")
+                .is_none(),
+            "a scope with the tracer off promotes no trace"
+        );
+        assert!(
+            rk.host_mut()
+                .store_has(&mirrored_trace_path)
+                .expect("the mirrored trace is readable")
+                .is_some(),
+            "the trace written with the tracer off stays under `/tmp`"
+        );
+    }
+
+    #[test]
+    fn a_reverted_application_scope_gives_the_origination_indices_back() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+        let index_before = journal.michelson.origination_index();
+
+        rk.with_safe_host(vec![world_state()], |safe_rk| {
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Application,
+                TracePromotion::none(),
+            )
+            .expect("the scope is opened");
+            let (rk, jnl) = scope.parts_mut();
+            rk.host_mut()
+                .store_write_all(&probe(), b"inside")
+                .expect("the write goes through");
+            jnl.michelson.next_origination_index();
+            scope.revert().expect("the scope is reverted");
+        });
+
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&probe())
+                .expect("the probe survives"),
+            b"before"
+        );
+        assert_eq!(journal.michelson.origination_index(), index_before);
+    }
+
+    /// Guards the shared-journal case: an operation dispatched from the EVM
+    /// runs on that execution's journal.
+    #[test]
+    fn a_reverted_validation_scope_leaves_the_origination_index_alone() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+        let index_before = journal.michelson.origination_index();
+
+        rk.with_safe_host(vec![world_state()], |safe_rk| {
+            let mut scope = OperationScope::open(
+                safe_rk,
+                &mut journal,
+                Phase::Validation,
+                TracePromotion::none(),
+            )
+            .expect("the scope is opened");
+            let (_rk, jnl) = scope.parts_mut();
+            jnl.michelson.next_origination_index();
+            scope.revert().expect("the scope is reverted");
+        });
+
+        assert_eq!(journal.michelson.origination_index(), index_before + 1);
     }
 }

@@ -80,7 +80,7 @@ pub use crate::mir_ctx::address_from_contract;
 use crate::mir_ctx::{
     convert_big_map_diff, BlockCtx, Ctx, ExecCtx, InterpretContext, OperationCtx, TcCtx,
 };
-use crate::scope::CracOperationScope;
+use crate::scope::{CracOperationScope, OperationScope, Phase, TracePromotion};
 
 /// Result of applying a single operation within a batch.
 ///
@@ -2850,12 +2850,6 @@ pub fn get_required_da_fees(
     Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
 }
 
-/// A frame that fails to open or close is a storage failure, not an invalid
-/// operation: it aborts the block.
-fn frame_abort(err: tezos_evm_runtime::snapshot::SnapshotError) -> OperationError {
-    OperationError::BlockAbort(format!("keyspace frame: {err:?}"))
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host, KS>(
     rk: &mut RuntimeKeyspaces<'_, Host, KS>,
@@ -2892,14 +2886,21 @@ where
     rk.with_safe_host(
         safe_roots.to_vec(),
         |safe_rk| -> Result<_, OperationError> {
-            safe_rk.host_mut().start()?;
-            // Open a keyspace frame alongside the `/tmp` copy.
-            safe_rk.checkpoint().map_err(frame_abort)?;
+            let traces = TracePromotion {
+                tracing: block_ctx.tracing_enabled,
+                http_trace: block_ctx.http_trace_enabled,
+            };
+            let mut validation = OperationScope::open(
+                &mut *safe_rk,
+                &mut *journal,
+                Phase::Validation,
+                traces,
+            )?;
 
             log!(Debug, "Verifying that the batch is valid");
 
             let validation_info = match validate::execute_validation(
-                safe_rk.host_mut(),
+                validation.rk_mut().host_mut(),
                 operation,
                 skip_signature_check,
                 required_fees,
@@ -2907,43 +2908,32 @@ where
                 Ok(validation_info) => validation_info,
                 Err(validity_err) => {
                     log!(Debug, "Reverting the changes because the batch is invalid.");
-                    safe_rk.revert_inner().map_err(frame_abort)?;
-                    safe_rk.host_mut().revert()?;
+                    validation.revert()?;
                     return Err(OperationError::Validation(validity_err));
                 }
             };
 
             log!(Debug, "Batch is valid!");
 
-            safe_rk.commit_inner().map_err(frame_abort)?;
-            safe_rk.host_mut().promote()?;
-            // Skip trace promotion (and its store_has probe) when the tracer is off:
-            // no trace data was written, so there is nothing to move out of /tmp.
-            if block_ctx.tracing_enabled {
-                safe_rk.host_mut().promote_trace()?;
-            }
-            if block_ctx.http_trace_enabled {
-                safe_rk.host_mut().promote_http_trace()?;
-            }
-            safe_rk.host_mut().start()?;
-            // Open a new frame for the application phase.
-            safe_rk.checkpoint().map_err(frame_abort)?;
+            validation.commit()?;
+
+            let mut application = OperationScope::open(
+                &mut *safe_rk,
+                &mut *journal,
+                Phase::Application,
+                traces,
+            )?;
 
             // Each operation uses 0-based nonces; block-sequential nonces are
             // assigned at block finalization by renumber_nonces().
             let mut nonce_counter: u16 = 0;
-            // The origination nonce lives on the journal.
-            // Snapshot the index so the revert branch below can put it back: unlike an EVM-driven frame,
-            // this path never opens a journal frame, so `revert_frame` does not roll it back for us — and a
-            // backtracked batch must not consume indices, since on L1 the nonce dies with the reverted
-            // context.
-            let origination_index_before = journal.michelson.origination_index();
             // We use `mut` here because apply_batch does not handle fee refund,
             // so we append the refund balance updates to processed_ops afterwards.
+            let (scoped_rk, scoped_journal) = application.parts_mut();
             let (mut processed_ops, applied) = apply_batch(
-                safe_rk,
+                scoped_rk,
                 registry,
-                journal,
+                scoped_journal,
                 validation_info,
                 block_ctx,
                 &mut nonce_counter,
@@ -2955,36 +2945,14 @@ where
                     Debug,
                     "Committing the changes because the batch was successfully applied."
                 );
-                safe_rk.commit_inner().map_err(frame_abort)?;
-                safe_rk.host_mut().promote()?;
-                if block_ctx.tracing_enabled {
-                    safe_rk.host_mut().promote_trace()?;
-                }
-                if block_ctx.http_trace_enabled {
-                    safe_rk.host_mut().promote_http_trace()?;
-                }
+                application.commit()?;
             } else {
                 log!(
                     Debug,
                     "Reverting the changes because some operation failed."
                 );
                 log!(Debug, "Processed operations: {processed_ops:#?}");
-                safe_rk.revert_inner().map_err(frame_abort)?;
-                safe_rk.host_mut().revert()?;
-                // Clear the in-memory EVM journal: safe_rk.host_mut().revert() only
-                // rolls back Tezos durable storage but cannot affect the in-memory REVM
-                // JournalInner. Without this, commit_evm_journal_from_external()
-                // would persist EVM state changes from a backtracked operation.
-                journal.evm.clear();
-                // The captured cross-runtime originator now lives on the shared
-                // journal (not `evm`), so drop it here too — a backtracked
-                // operation's originator must not leak into the next one.
-                journal.reset_original_source();
-                // Give the origination-nonce indices back: none of this batch's
-                // originations survived, so none of them may consume an index.
-                journal
-                    .michelson
-                    .restore_origination_index(origination_index_before);
+                application.revert()?;
             }
 
             // Apply fee refund after all transactional work is done.
@@ -3539,6 +3507,7 @@ mod tests {
         /// snapshot, and the state must come back untouched.
         #[test]
         fn runs_and_reverts_inside_a_safe_storage_transaction() {
+            use crate::scope::{OperationScope, Phase, TracePromotion};
             use tezos_evm_runtime::safe_storage::TMP_PATH;
             use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
             use tezos_smart_rollup_host::storage::StorageV1;
@@ -3556,20 +3525,23 @@ mod tests {
             rk.with_safe_host(
                 vec![OwnedPath::from(crate::context::TEZOS_ACCOUNTS_ROOT)],
                 |safe_rk| {
-                    safe_rk.host_mut().start().expect("the snapshot is taken");
-                    safe_rk.checkpoint().expect("the frame is opened");
-                    run_code(
+                    let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+                    let mut scope = OperationScope::open(
                         safe_rk,
+                        &mut journal,
+                        Phase::Application,
+                        TracePromotion::none(),
+                    )
+                    .expect("the scope is opened");
+                    let (rk, jnl) = scope.parts_mut();
+                    run_code(
+                        rk,
                         &NotWiredRegistry,
-                        &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                        jnl,
                         &params(script, storage, input, None, None),
                     )
                     .expect("it runs");
-                    safe_rk.revert_inner().expect("the frame is closed");
-                    safe_rk
-                        .host_mut()
-                        .revert()
-                        .expect("the snapshot is dropped");
+                    scope.revert().expect("the scope is reverted");
                 },
             );
 
