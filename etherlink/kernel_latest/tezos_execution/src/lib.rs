@@ -80,7 +80,7 @@ pub use crate::mir_ctx::address_from_contract;
 use crate::mir_ctx::{
     convert_big_map_diff, BlockCtx, Ctx, ExecCtx, InterpretContext, OperationCtx, TcCtx,
 };
-use crate::scope::{CracOperationScope, OperationScope, Phase, TracePromotion};
+use crate::scope::{Close, CracOperationScope, OperationScope, Phase, TracePromotion};
 
 /// Result of applying a single operation within a batch.
 ///
@@ -2890,70 +2890,72 @@ where
                 tracing: block_ctx.tracing_enabled,
                 http_trace: block_ctx.http_trace_enabled,
             };
-            let mut validation = OperationScope::open(
+            log!(Debug, "Verifying that the batch is valid");
+
+            let validation_info = OperationScope::run(
                 &mut *safe_rk,
                 &mut *journal,
                 Phase::Validation,
                 traces,
+                |validation| -> Result<Close<_>, OperationError> {
+                    match validate::execute_validation(
+                        validation.rk_mut().host_mut(),
+                        operation,
+                        skip_signature_check,
+                        required_fees,
+                    ) {
+                        Ok(validation_info) => Ok(Close::Commit(validation_info)),
+                        Err(validity_err) => {
+                            log!(
+                                Debug,
+                                "Reverting the changes because the batch is invalid."
+                            );
+                            Err(OperationError::Validation(validity_err))
+                        }
+                    }
+                },
             )?;
-
-            log!(Debug, "Verifying that the batch is valid");
-
-            let validation_info = match validate::execute_validation(
-                validation.rk_mut().host_mut(),
-                operation,
-                skip_signature_check,
-                required_fees,
-            ) {
-                Ok(validation_info) => validation_info,
-                Err(validity_err) => {
-                    log!(Debug, "Reverting the changes because the batch is invalid.");
-                    validation.revert()?;
-                    return Err(OperationError::Validation(validity_err));
-                }
-            };
 
             log!(Debug, "Batch is valid!");
-
-            validation.commit()?;
-
-            let mut application = OperationScope::open(
-                &mut *safe_rk,
-                &mut *journal,
-                Phase::Application,
-                traces,
-            )?;
 
             // Each operation uses 0-based nonces; block-sequential nonces are
             // assigned at block finalization by renumber_nonces().
             let mut nonce_counter: u16 = 0;
             // We use `mut` here because apply_batch does not handle fee refund,
             // so we append the refund balance updates to processed_ops afterwards.
-            let (scoped_rk, scoped_journal) = application.parts_mut();
-            let (mut processed_ops, applied) = apply_batch(
-                scoped_rk,
-                registry,
-                scoped_journal,
-                validation_info,
-                block_ctx,
-                &mut nonce_counter,
-            )
-            .map_err(OperationError::BlockAbort)?;
+            let mut processed_ops = OperationScope::run(
+                &mut *safe_rk,
+                &mut *journal,
+                Phase::Application,
+                traces,
+                |application| -> Result<Close<_>, OperationError> {
+                    let (scoped_rk, scoped_journal) = application.parts_mut();
+                    let (processed_ops, applied) = apply_batch(
+                        scoped_rk,
+                        registry,
+                        scoped_journal,
+                        validation_info,
+                        block_ctx,
+                        &mut nonce_counter,
+                    )
+                    .map_err(OperationError::BlockAbort)?;
 
-            if applied {
-                log!(
-                    Debug,
-                    "Committing the changes because the batch was successfully applied."
-                );
-                application.commit()?;
-            } else {
-                log!(
-                    Debug,
-                    "Reverting the changes because some operation failed."
-                );
-                log!(Debug, "Processed operations: {processed_ops:#?}");
-                application.revert()?;
-            }
+                    if applied {
+                        log!(
+                            Debug,
+                            "Committing the changes because the batch was successfully applied."
+                        );
+                        Ok(Close::Commit(processed_ops))
+                    } else {
+                        log!(
+                            Debug,
+                            "Reverting the changes because some operation failed."
+                        );
+                        log!(Debug, "Processed operations: {processed_ops:#?}");
+                        Ok(Close::Revert(processed_ops))
+                    }
+                },
+            )?;
 
             // Apply fee refund after all transactional work is done.
             // This runs outside the SafeStorage transaction (after promote/revert)
