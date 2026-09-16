@@ -783,8 +783,9 @@ where
     Host: KeyspaceHost<KS>,
     KS: SafeKeyspace,
 {
-    use tezos_execution::scope::{OperationScope, Phase, TracePromotion};
+    use tezos_execution::scope::{Close, OperationScope, Phase, TracePromotion};
     use tezos_execution::RunCodeError;
+    use tezos_tezlink::operation_result::OperationError;
 
     let input = RunCodeInput::nom_read_exact(payload).map_err(|e| {
         RunCodeError::Execution(format!("cannot decode the input: {e:?}"))
@@ -853,32 +854,24 @@ where
             .michelson_runtime_block_constants
             .safe_roots
             .clone(),
-        |safe_rk| {
-            let mut scope = OperationScope::open(
+        |safe_rk| -> Result<tezos_execution::RunCodeOutput, RunCodeError> {
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Application,
                 TracePromotion::none(),
+                |scope| -> Result<
+                    Close<Result<tezos_execution::RunCodeOutput, RunCodeError>>,
+                    OperationError,
+                > {
+                    let (rk, jnl) = scope.parts_mut();
+                    let result = tezos_execution::run_code(rk, &registry, jnl, &params);
+                    Ok(Close::Revert(result))
+                },
             )
             .map_err(|err| {
-                RunCodeError::Host(format!("cannot open the simulation scope: {err}"))
-            })?;
-
-            let (rk, jnl) = scope.parts_mut();
-            let result = tezos_execution::run_code(rk, &registry, jnl, &params);
-
-            match (result, scope.revert()) {
-                (result, Ok(())) => result,
-                // A failed revert makes the simulation result unusable.
-                (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
-                    "cannot revert the simulation: {why}"
-                ))),
-                // The run's own error is the one the caller asked about.
-                (Err(run_err), Err(why)) => {
-                    log!(Error, "Reverting the run_code simulation failed: {}", why);
-                    Err(run_err)
-                }
-            }
+                RunCodeError::Host(format!("cannot close the simulation scope: {err}"))
+            })?
         },
     )
 }
