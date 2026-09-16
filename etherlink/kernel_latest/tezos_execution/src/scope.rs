@@ -62,7 +62,6 @@ pub enum Close<T> {
 ///
 /// Open snapshots a world-state subtree through the journal; close keeps the
 /// writes made under it or restores the subtree.
-#[must_use = "a cross-runtime scope must be committed, reverted or deferred to the enclosing EVM frame"]
 pub struct CracOperationScope<'s, C: ScopeHost> {
     ctx: &'s mut C,
     journal: &'s mut TezosXJournal,
@@ -71,7 +70,7 @@ pub struct CracOperationScope<'s, C: ScopeHost> {
 
 impl<'s, C: ScopeHost> CracOperationScope<'s, C> {
     /// Open the scope: snapshot the subtree at `from_path`.
-    pub fn open(
+    fn open(
         ctx: &'s mut C,
         journal: &'s mut TezosXJournal,
         from_path: &OwnedPath,
@@ -89,7 +88,7 @@ impl<'s, C: ScopeHost> CracOperationScope<'s, C> {
     /// Close the scope on success: `checkpoint_commit`, which drops the
     /// snapshots taken under this scope and keeps its own for the enclosing
     /// EVM frame to revert through.
-    pub fn commit(self) -> Result<(), RuntimeError> {
+    fn commit(self) -> Result<(), RuntimeError> {
         let Self {
             ctx,
             journal,
@@ -102,7 +101,7 @@ impl<'s, C: ScopeHost> CracOperationScope<'s, C> {
 
     /// Close the scope on failure: `checkpoint_revert`, restoring the subtree
     /// as it was at open.
-    pub fn revert(self) -> Result<(), RuntimeError> {
+    fn revert(self) -> Result<(), RuntimeError> {
         let Self {
             ctx,
             journal,
@@ -200,7 +199,6 @@ impl TracePromotion {
 ///
 /// Open takes the operation mirror and one keyspace frame per keyspace; close
 /// promotes both or rolls both back.
-#[must_use = "an operation scope must be committed or reverted"]
 pub struct OperationScope<'s, 'rk, 'host, 'ks, Host, KS> {
     safe_rk: &'s mut SafeRk<'rk, 'host, 'ks, Host, KS>,
     journal: &'s mut TezosXJournal,
@@ -220,7 +218,7 @@ where
     /// `traces` is consumed by [`Self::commit`], `phase` by [`Self::revert`].
     /// No EVM frame covers this path, so nothing rolls the origination index
     /// back: it is captured here for [`Self::revert`] to restore.
-    pub fn open(
+    fn open(
         safe_rk: &'s mut SafeRk<'rk, 'host, 'ks, Host, KS>,
         journal: &'s mut TezosXJournal,
         phase: Phase,
@@ -243,7 +241,7 @@ where
     /// `traces.http_trace`.
     ///
     /// The trace subtrees are promoted only when their tracer is on.
-    pub fn commit(self) -> Result<(), OperationError> {
+    fn commit(self) -> Result<(), OperationError> {
         let Self {
             safe_rk, traces, ..
         } = self;
@@ -267,7 +265,7 @@ where
     /// persist the writes of a backtracked operation; the cross-runtime
     /// originator, which must not reach the next operation; the origination
     /// index, which a backtracked batch must not consume.
-    pub fn revert(self) -> Result<(), OperationError> {
+    fn revert(self) -> Result<(), OperationError> {
         let Self {
             safe_rk,
             journal,
@@ -354,13 +352,19 @@ mod tests {
             .store_write_all(&probe(), b"before")
             .expect("the probe is written");
 
-        let mut scope = CracOperationScope::open(&mut rk, &mut journal, &world_state())
-            .expect("the scope is opened");
-        let (ctx, _journal) = scope.parts_mut();
-        ctx.host_mut()
-            .store_write_all(&probe(), b"inside")
-            .expect("the write goes through");
-        scope.commit().expect("the scope is committed");
+        CracOperationScope::run(
+            &mut rk,
+            &mut journal,
+            &world_state(),
+            |scope| -> Result<Close<()>, RuntimeError> {
+                let (ctx, _journal) = scope.parts_mut();
+                ctx.host_mut()
+                    .store_write_all(&probe(), b"inside")
+                    .expect("the write goes through");
+                Ok(Close::Commit(()))
+            },
+        )
+        .expect("the scope is committed");
 
         assert_eq!(
             rk.host_mut()
@@ -379,13 +383,19 @@ mod tests {
             .store_write_all(&probe(), b"before")
             .expect("the probe is written");
 
-        let mut scope = CracOperationScope::open(&mut rk, &mut journal, &world_state())
-            .expect("the scope is opened");
-        let (ctx, _journal) = scope.parts_mut();
-        ctx.host_mut()
-            .store_write_all(&probe(), b"inside")
-            .expect("the write goes through");
-        scope.revert().expect("the scope is reverted");
+        CracOperationScope::run(
+            &mut rk,
+            &mut journal,
+            &world_state(),
+            |scope| -> Result<Close<()>, RuntimeError> {
+                let (ctx, _journal) = scope.parts_mut();
+                ctx.host_mut()
+                    .store_write_all(&probe(), b"inside")
+                    .expect("the write goes through");
+                Ok(Close::Revert(()))
+            },
+        )
+        .expect("the scope is reverted");
 
         assert_eq!(
             rk.host_mut()
@@ -499,19 +509,21 @@ mod tests {
             .expect("the probe is written");
 
         rk.with_safe_host(vec![world_state()], |safe_rk| {
-            let mut scope = OperationScope::open(
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Application,
                 TracePromotion::none(),
+                |scope| -> Result<Close<()>, OperationError> {
+                    scope
+                        .rk_mut()
+                        .host_mut()
+                        .store_write_all(&probe(), b"inside")
+                        .expect("the write goes through");
+                    Ok(Close::Commit(()))
+                },
             )
-            .expect("the scope is opened");
-            scope
-                .rk_mut()
-                .host_mut()
-                .store_write_all(&probe(), b"inside")
-                .expect("the write goes through");
-            scope.commit().expect("the scope is committed");
+            .expect("the scope is committed");
         });
 
         assert_eq!(
@@ -545,7 +557,7 @@ mod tests {
             .expect("the probe is written");
 
         rk.with_safe_host(vec![world_state()], |safe_rk| {
-            let mut scope = OperationScope::open(
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Application,
@@ -553,14 +565,16 @@ mod tests {
                     tracing: true,
                     http_trace: false,
                 },
+                |scope| -> Result<Close<()>, OperationError> {
+                    scope
+                        .rk_mut()
+                        .host_mut()
+                        .store_write_all(&TRACE_PATH, b"trace")
+                        .expect("the trace is written");
+                    Ok(Close::Commit(()))
+                },
             )
-            .expect("the scope is opened");
-            scope
-                .rk_mut()
-                .host_mut()
-                .store_write_all(&TRACE_PATH, b"trace")
-                .expect("the trace is written");
-            scope.commit().expect("the scope is committed");
+            .expect("the scope is committed");
         });
 
         assert_eq!(
@@ -595,19 +609,21 @@ mod tests {
             .expect("the probe is written");
 
         rk.with_safe_host(vec![world_state()], |safe_rk| {
-            let mut scope = OperationScope::open(
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Application,
                 TracePromotion::none(),
+                |scope| -> Result<Close<()>, OperationError> {
+                    scope
+                        .rk_mut()
+                        .host_mut()
+                        .store_write_all(&TRACE_PATH, b"trace")
+                        .expect("the trace is written");
+                    Ok(Close::Commit(()))
+                },
             )
-            .expect("the scope is opened");
-            scope
-                .rk_mut()
-                .host_mut()
-                .store_write_all(&TRACE_PATH, b"trace")
-                .expect("the trace is written");
-            scope.commit().expect("the scope is committed");
+            .expect("the scope is committed");
         });
 
         assert!(
@@ -637,19 +653,21 @@ mod tests {
         let index_before = journal.michelson.origination_index();
 
         rk.with_safe_host(vec![world_state()], |safe_rk| {
-            let mut scope = OperationScope::open(
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Application,
                 TracePromotion::none(),
+                |scope| -> Result<Close<()>, OperationError> {
+                    let (rk, jnl) = scope.parts_mut();
+                    rk.host_mut()
+                        .store_write_all(&probe(), b"inside")
+                        .expect("the write goes through");
+                    jnl.michelson.next_origination_index();
+                    Ok(Close::Revert(()))
+                },
             )
-            .expect("the scope is opened");
-            let (rk, jnl) = scope.parts_mut();
-            rk.host_mut()
-                .store_write_all(&probe(), b"inside")
-                .expect("the write goes through");
-            jnl.michelson.next_origination_index();
-            scope.revert().expect("the scope is reverted");
+            .expect("the scope is reverted");
         });
 
         assert_eq!(
@@ -674,16 +692,18 @@ mod tests {
         let index_before = journal.michelson.origination_index();
 
         rk.with_safe_host(vec![world_state()], |safe_rk| {
-            let mut scope = OperationScope::open(
+            OperationScope::run(
                 safe_rk,
                 &mut journal,
                 Phase::Validation,
                 TracePromotion::none(),
+                |scope| -> Result<Close<()>, OperationError> {
+                    let (_rk, jnl) = scope.parts_mut();
+                    jnl.michelson.next_origination_index();
+                    Ok(Close::Revert(()))
+                },
             )
-            .expect("the scope is opened");
-            let (_rk, jnl) = scope.parts_mut();
-            jnl.michelson.next_origination_index();
-            scope.revert().expect("the scope is reverted");
+            .expect("the scope is reverted");
         });
 
         assert_eq!(journal.michelson.origination_index(), index_before + 1);
