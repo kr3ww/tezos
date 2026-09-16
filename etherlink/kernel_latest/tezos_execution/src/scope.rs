@@ -48,6 +48,16 @@ impl<Host: StorageV1, KS> ScopeHost for TcCtx<'_, '_, Host, KS> {
     }
 }
 
+/// How a scope's body asks it to close. Both variants carry the body's
+/// value out to the caller of [`OperationScope::run`] or
+/// [`CracOperationScope::run`].
+pub enum Close<T> {
+    /// Keep the writes made under the scope.
+    Commit(T),
+    /// Undo the writes made under the scope.
+    Revert(T),
+}
+
 /// The scope of the Michelson side of a cross-runtime call.
 ///
 /// Open snapshots a world-state subtree through the journal; close keeps the
@@ -110,6 +120,40 @@ impl<'s, C: ScopeHost> CracOperationScope<'s, C> {
     /// The host handle and the journal, for callees that need both at once.
     pub fn parts_mut(&mut self) -> (&mut C, &mut TezosXJournal) {
         (&mut *self.ctx, &mut *self.journal)
+    }
+
+    /// Open the scope, run `body` over it, then commit or revert according
+    /// to what `body` returns.
+    ///
+    /// An open failure returns before `body` runs. A body error reverts and
+    /// is itself returned, unless the revert fails, in which case the
+    /// revert's error is returned instead.
+    pub fn run<T, E: From<RuntimeError>>(
+        ctx: &'s mut C,
+        journal: &'s mut TezosXJournal,
+        from_path: &OwnedPath,
+        body: impl FnOnce(&mut Self) -> Result<Close<T>, E>,
+    ) -> Result<T, E> {
+        let mut scope = Self::open(ctx, journal, from_path)?;
+        match body(&mut scope) {
+            Ok(Close::Commit(t)) => scope.commit().map(|()| t).map_err(E::from),
+            Ok(Close::Revert(t)) => scope.revert().map(|()| t).map_err(E::from),
+            Err(e) => {
+                scope.revert()?;
+                Err(e)
+            }
+        }
+    }
+
+    /// Open the scope and leave it to the enclosing EVM frame: its
+    /// `commit_frame` or `revert_frame` disposes of the checkpoint.
+    pub fn checkpoint_for_parent(
+        ctx: &'s mut C,
+        journal: &'s mut TezosXJournal,
+        from_path: &OwnedPath,
+    ) -> Result<(), RuntimeError> {
+        let _scope = Self::open(ctx, journal, from_path)?;
+        Ok(())
     }
 }
 
@@ -259,6 +303,30 @@ where
     pub fn rk_mut(&mut self) -> &mut SafeRk<'rk, 'host, 'ks, Host, KS> {
         &mut *self.safe_rk
     }
+
+    /// Open the scope, run `body` over it, then commit or revert according
+    /// to what `body` returns.
+    ///
+    /// An open failure returns before `body` runs. A body error reverts and
+    /// is itself returned, unless the revert fails, in which case the
+    /// revert's error is returned instead.
+    pub fn run<T, E: From<OperationError>>(
+        safe_rk: &'s mut SafeRk<'rk, 'host, 'ks, Host, KS>,
+        journal: &'s mut TezosXJournal,
+        phase: Phase,
+        traces: TracePromotion,
+        body: impl FnOnce(&mut Self) -> Result<Close<T>, E>,
+    ) -> Result<T, E> {
+        let mut scope = Self::open(safe_rk, journal, phase, traces)?;
+        match body(&mut scope) {
+            Ok(Close::Commit(t)) => scope.commit().map(|()| t).map_err(E::from),
+            Ok(Close::Revert(t)) => scope.revert().map(|()| t).map_err(E::from),
+            Err(e) => {
+                scope.revert()?;
+                Err(e)
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +391,69 @@ mod tests {
             .expect("the write goes through");
         scope.revert().expect("the scope is reverted");
 
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&probe())
+                .expect("the probe survives"),
+            b"before"
+        );
+    }
+
+    #[test]
+    fn run_reverts_when_the_body_errs() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+
+        let result = CracOperationScope::run(
+            &mut rk,
+            &mut journal,
+            &world_state(),
+            |scope| -> Result<Close<()>, RuntimeError> {
+                let (ctx, _journal) = scope.parts_mut();
+                ctx.host_mut()
+                    .store_write_all(&probe(), b"inside")
+                    .expect("the write goes through");
+                Err(RuntimeError::PathNotFound)
+            },
+        );
+
+        assert!(matches!(result, Err(RuntimeError::PathNotFound)));
+        assert_eq!(
+            rk.host_mut()
+                .store_read_all(&probe())
+                .expect("the probe survives"),
+            b"before"
+        );
+    }
+
+    #[test]
+    fn run_returns_the_bodys_value_after_a_revert() {
+        let mut host = MockKernelHost::default();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).expect("the handle is built");
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        rk.host_mut()
+            .store_write_all(&probe(), b"before")
+            .expect("the probe is written");
+
+        let value = CracOperationScope::run(
+            &mut rk,
+            &mut journal,
+            &world_state(),
+            |scope| -> Result<Close<u8>, RuntimeError> {
+                let (ctx, _journal) = scope.parts_mut();
+                ctx.host_mut()
+                    .store_write_all(&probe(), b"inside")
+                    .expect("the write goes through");
+                Ok(Close::Revert(42))
+            },
+        )
+        .expect("the scope is reverted");
+
+        assert_eq!(value, 42);
         assert_eq!(
             rk.host_mut()
                 .store_read_all(&probe())
