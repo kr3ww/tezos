@@ -19,11 +19,35 @@ create_opam_switch() {
   opam switch create "$1" --repositories=tezos "ocaml-base-compiler.$ocaml_version" --no-install
 }
 
-if [ "$1" = "--dev" ]; then
-  dev=yes
-else
-  dev=
-fi
+# Options.
+#
+# [--no-depext] is for callers that install the external (system) dependencies
+# themselves -- the Docker images install them with apt/apk, Homebrew installs
+# them from the formula's [depends_on] list. opam's depext step then has
+# nothing to do, and some build sandboxes forbid it outright: Homebrew sets
+# OPAMNODEPEXTS=1 in every formula build (Homebrew/brew#23810), which opam
+# refuses to combine with [--depext-only].
+#
+# Installing them is the default: the installation instructions tell a
+# developer to run [make build-deps] on a fresh machine, where the external
+# dependencies (libgmp, libev, libffi, hidapi, ...) are exactly what is
+# missing.
+dev=
+tps=
+depext=yes
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --dev) dev=yes ;;
+  --tps) tps=yes ;;
+  --no-depext) depext= ;;
+  *)
+    echo "Unknown option: $1" >&2
+    echo "Usage: $0 [--dev] [--tps] [--no-depext]" >&2
+    exit 1
+    ;;
+  esac
+  shift
+done
 
 # if the variable is defined in the environment, re-export them for
 # opam to pick them up. Otherwise they are ignored.
@@ -131,17 +155,21 @@ OPAMASSUMEDEPEXTS=true opam install conf-rust conf-rust-2021
 
 # Opam < 2.1 uses opam-depext as a plugin, later versions provide the option `--depext-only`.
 # We assume Opam >= 2.0.0 (2.0.0 was released in 2018; Debian Buster already had Opam 2.0.3).
-case $(opam --version) in
-2.0.*)
-  opam pin add -n -y --locked=locked octez-deps opam/virtual/ && opam depext octez-deps
-  opam pin remove octez-deps
-  ;;
-*) opam install --depext-only opam/virtual/octez-deps.opam.locked ;;
-esac
+if [ -z "$depext" ]; then
+  echo "Skipping external dependencies (--no-depext): the caller provides them."
+else
+  case $(opam --version) in
+  2.0.*)
+    opam pin add -n -y --locked=locked octez-deps opam/virtual/ && opam depext octez-deps
+    opam pin remove octez-deps
+    ;;
+  *) opam install --depext-only opam/virtual/octez-deps.opam.locked ;;
+  esac
+fi
 
 opam install opam/virtual/octez-deps.opam.locked --deps-only --criteria="-notuptodate,-changed,-removed"
 
-if [ "$1" = "--tps" ]; then
+if [ -n "$tps" ]; then
   opam install caqti-driver-postgresql
 fi
 

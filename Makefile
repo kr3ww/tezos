@@ -441,13 +441,21 @@ dpkg: all
 	./scripts/dpkg/make_dpkg.sh scripts/dpkg/B && \
 	./scripts/dpkg/make_dpkg.sh scripts/dpkg/A
 
+# Set DEPEXT=no to skip installing the external (system) dependencies, for
+# callers that provide them themselves (the Docker images install them with
+# apt/apk, Homebrew from the formula's [depends_on] list). The default installs
+# them: [make build-deps] is what the installation instructions tell a
+# developer to run on a fresh machine.
+DEPEXT ?= yes
+DEPEXT_FLAG := $(if $(filter no,$(DEPEXT)),--no-depext)
+
 .PHONY: build-deps
 build-deps:
-	@./scripts/install_build_deps.sh
+	@./scripts/install_build_deps.sh $(DEPEXT_FLAG)
 
 .PHONY: build-dev-deps
 build-dev-deps:
-	@./scripts/install_build_deps.sh --dev
+	@./scripts/install_build_deps.sh --dev $(DEPEXT_FLAG)
 
 .PHONY: lift-protocol-limits-patch
 lift-protocol-limits-patch:
@@ -456,7 +464,7 @@ lift-protocol-limits-patch:
 
 .PHONY: build-tps-deps
 build-tps-deps:
-	@./scripts/install_build_deps.sh --tps
+	@./scripts/install_build_deps.sh --tps $(DEPEXT_FLAG)
 
 .PHONY: build-tps
 build-tps: lift-protocol-limits-patch all build-tezt
