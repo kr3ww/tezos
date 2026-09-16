@@ -13,6 +13,10 @@ let only_if_changed =
     "scripts/packaging/homebrew_install.sh";
     "scripts/packaging/octez/homebrew/Formula/*";
     "scripts/version.sh";
+    (* The formula's script.sh runs [make build-deps], i.e. this script, inside
+       the brew build. It is what broke these jobs in #8398, so a change to it
+       must exercise them. *)
+    "scripts/install_build_deps.sh";
     "manifest/**/*.ml*";
   ]
 

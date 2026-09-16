@@ -3013,6 +3013,7 @@ oc.build-homebrew-formula:
   - changes:
     - images/scripts/install-gcloud.sh
     - manifest/**/*.ml*
+    - scripts/install_build_deps.sh
     - scripts/packaging/homebrew_install.sh
     - scripts/packaging/homebrew_release.sh
     - scripts/packaging/octez/homebrew/Formula/*
@@ -3051,6 +3052,7 @@ oc.build-homebrew-formula-macosx:
   - changes:
     - images/scripts/install-gcloud.sh
     - manifest/**/*.ml*
+    - scripts/install_build_deps.sh
     - scripts/packaging/homebrew_install.sh
     - scripts/packaging/homebrew_release.sh
     - scripts/packaging/octez/homebrew/Formula/*
@@ -4091,6 +4093,7 @@ oc.create-homebrew-formula:
   - changes:
     - images/scripts/install-gcloud.sh
     - manifest/**/*.ml*
+    - scripts/install_build_deps.sh
     - scripts/packaging/homebrew_install.sh
     - scripts/packaging/homebrew_release.sh
     - scripts/packaging/octez/homebrew/Formula/*
