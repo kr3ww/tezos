@@ -46,6 +46,7 @@ use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::snapshot::{KeyspaceHost, SafeKeyspace};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
@@ -2257,6 +2258,24 @@ impl From<TransferError> for CracTransferError {
     }
 }
 
+impl From<RuntimeError> for CracTransferError {
+    fn from(error: RuntimeError) -> Self {
+        Self::from(gw(error))
+    }
+}
+
+/// The three ways the body of [`cross_runtime_transfer`] can leave its
+/// scope, carrying what the post-close processing needs once the scope
+/// itself has committed or reverted.
+enum Step {
+    /// The transfer and all the internal operations it drove applied.
+    Applied(TransferTarget),
+    /// The transfer applied but one of its internal operations failed.
+    InternalFailure,
+    /// The transfer itself failed.
+    Failed(CracError),
+}
+
 /// Execute a cross-runtime transfer with automatic rollback on failure.
 ///
 /// Snapshots the world state before executing the transfer.  On success
@@ -2288,98 +2307,104 @@ where
 
     let world_state =
         tezos_smart_rollup_host::path::OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
-    let mut scope = CracOperationScope::open(&mut *tc_ctx, &mut *journal, &world_state)
-        .map_err(|e| CracTransferError::from(gw(e)))?;
-
     let mut internal_receipts = Vec::new();
-    let (scoped_ctx, scoped_journal) = scope.parts_mut();
-    match transfer(
-        scoped_ctx,
-        operation_ctx,
-        registry,
-        scoped_journal,
-        sender,
-        amount,
-        dest,
-        entrypoint,
-        value,
-        parser,
-        &mut internal_receipts,
-        true, // skip_sender_debit: the calling runtime already debited the sender
-        // big maps cannot be sent across runtimes
-        AllowForgedLazyStorageId::No,
-        nonce_counter,
-    ) {
-        Ok(TransferOutcome {
-            success, subtree, ..
-        }) => {
-            // transfer() returns Ok even when internal operations failed: the
-            // failure is contained and only reported. `subtree` carries the
-            // verdict of the ops it drove, and the receipt tail catches a
-            // failure no frame saw — the same pair [`finalize_statuses`] uses
-            // in the normal Tezos operation path. Deciding on the tail alone
-            // would commit the snapshot of a failed sub-execution (L2-1863).
-            let all_internal_succeeded = subtree.all_applied()
-                && internal_receipts.last().is_none_or(|t| t.op.is_applied());
-            if all_internal_succeeded {
-                // promote: discard the snapshot, keep changes
-                scope.commit().map_err(|e| CracTransferError::from(gw(e)))?;
-
-                let target: TransferTarget = success.into();
-                let own_storage_cost =
-                    storage_fees::compute_storage_fees::<TransferContent>(&target)?;
-                let own_storage_cost: BigUint = internal_receipts
-                    .iter()
-                    .filter(|t| t.is_own())
-                    .try_fold(own_storage_cost, |acc, t| {
-                        let fee = storage_fees::compute_internal_op_storage_fees(&t.op)?;
-                        Ok::<BigUint, TransferError>(acc + fee)
-                    })?;
-
-                Ok(CrossRuntimeTransferResult {
-                    target,
-                    internal_receipts: untag_internals(internal_receipts),
-                    own_storage_cost,
-                })
-            } else {
-                // revert: restore the snapshot
-                scope.revert().map_err(|e| CracTransferError::from(gw(e)))?;
-                internal_receipts
-                    .iter_mut()
-                    .for_each(|t| t.op.transform_result_backtrack());
-                // Meter the persisted error bodies of internal-op failures
-                // before recording the failed CRAC receipt.  Each
-                // `ContentResult::Failed` entry carries the FAILWITH body;
-                // charging here closes the bypass by which an attacker
-                // whose KT1 issues an internal TRANSFER_TOKENS to a
-                // FAILWITHing contract would otherwise route a large body
-                // into the receipt unmetered.  On OOG the oversized body is
-                // replaced with `OutOfGas` while the entry is preserved so
-                // the failed CRAC receipt always carries its internal-op list.
-                let mut internal_receipts = untag_internals(internal_receipts);
-                charge_internal_receipt_bodies(
-                    tc_ctx.operation_gas,
-                    &mut internal_receipts,
-                );
-                // Return the internal receipts so the failed CRAC
-                // receipt can include backtracked/failed/skipped ops.
-                // deep_failure=true: the target's own call returned Ok
-                // but one of its internal ops recorded a Failed receipt.
-                // The real error is already present in internal_receipts;
-                // the alias→target synthetic op should be BackTracked.
-                Err(CracTransferError {
-                    error: CracError::Operation(
-                        TransferError::FailedToExecuteInternalOperation(
-                            "internal operation failed during cross-runtime call".into(),
-                        ),
-                    ),
-                    internal_receipts,
-                    deep_failure: true,
-                })
+    let step = CracOperationScope::run(
+        &mut *tc_ctx,
+        &mut *journal,
+        &world_state,
+        |scope| -> Result<Close<Step>, CracTransferError> {
+            let (scoped_ctx, scoped_journal) = scope.parts_mut();
+            match transfer(
+                scoped_ctx,
+                operation_ctx,
+                registry,
+                scoped_journal,
+                sender,
+                amount,
+                dest,
+                entrypoint,
+                value,
+                parser,
+                &mut internal_receipts,
+                true, // skip_sender_debit: the calling runtime already debited the sender
+                // big maps cannot be sent across runtimes
+                AllowForgedLazyStorageId::No,
+                nonce_counter,
+            ) {
+                Ok(TransferOutcome {
+                    success, subtree, ..
+                }) => {
+                    // transfer() returns Ok even when internal operations failed: the
+                    // failure is contained and only reported. `subtree` carries the
+                    // verdict of the ops it drove, and the receipt tail catches a
+                    // failure no frame saw — the same pair [`finalize_statuses`] uses
+                    // in the normal Tezos operation path. Deciding on the tail alone
+                    // would commit the snapshot of a failed sub-execution (L2-1863).
+                    let all_internal_succeeded = subtree.all_applied()
+                        && internal_receipts.last().is_none_or(|t| t.op.is_applied());
+                    if all_internal_succeeded {
+                        // promote: discard the snapshot, keep changes
+                        Ok(Close::Commit(Step::Applied(success.into())))
+                    } else {
+                        // revert: restore the snapshot
+                        Ok(Close::Revert(Step::InternalFailure))
+                    }
+                }
+                Err(e) => Ok(Close::Revert(Step::Failed(e))),
             }
+        },
+    )?;
+
+    match step {
+        Step::Applied(target) => {
+            let own_storage_cost =
+                storage_fees::compute_storage_fees::<TransferContent>(&target)?;
+            let own_storage_cost: BigUint = internal_receipts
+                .iter()
+                .filter(|t| t.is_own())
+                .try_fold(own_storage_cost, |acc, t| {
+                    let fee = storage_fees::compute_internal_op_storage_fees(&t.op)?;
+                    Ok::<BigUint, TransferError>(acc + fee)
+                })?;
+
+            Ok(CrossRuntimeTransferResult {
+                target,
+                internal_receipts: untag_internals(internal_receipts),
+                own_storage_cost,
+            })
         }
-        Err(e) => {
-            scope.revert().map_err(|e| CracTransferError::from(gw(e)))?;
+        Step::InternalFailure => {
+            internal_receipts
+                .iter_mut()
+                .for_each(|t| t.op.transform_result_backtrack());
+            // Meter the persisted error bodies of internal-op failures
+            // before recording the failed CRAC receipt.  Each
+            // `ContentResult::Failed` entry carries the FAILWITH body;
+            // charging here closes the bypass by which an attacker
+            // whose KT1 issues an internal TRANSFER_TOKENS to a
+            // FAILWITHing contract would otherwise route a large body
+            // into the receipt unmetered.  On OOG the oversized body is
+            // replaced with `OutOfGas` while the entry is preserved so
+            // the failed CRAC receipt always carries its internal-op list.
+            let mut internal_receipts = untag_internals(internal_receipts);
+            charge_internal_receipt_bodies(tc_ctx.operation_gas, &mut internal_receipts);
+            // Return the internal receipts so the failed CRAC
+            // receipt can include backtracked/failed/skipped ops.
+            // deep_failure=true: the target's own call returned Ok
+            // but one of its internal ops recorded a Failed receipt.
+            // The real error is already present in internal_receipts;
+            // the alias→target synthetic op should be BackTracked.
+            Err(CracTransferError {
+                error: CracError::Operation(
+                    TransferError::FailedToExecuteInternalOperation(
+                        "internal operation failed during cross-runtime call".into(),
+                    ),
+                ),
+                internal_receipts,
+                deep_failure: true,
+            })
+        }
+        Step::Failed(e) => {
             internal_receipts
                 .iter_mut()
                 .for_each(|t| t.op.transform_result_backtrack());
