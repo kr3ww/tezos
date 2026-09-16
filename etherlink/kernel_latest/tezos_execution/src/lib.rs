@@ -3460,7 +3460,7 @@ mod tests {
     mod run_code {
         use super::test_host;
         use crate::gas::TezlinkOperationGas;
-        use crate::{run_code, RunCodeError, RunCodeParams};
+        use crate::{run_code, OperationError, RunCodeError, RunCodeParams};
         use mir::ast::{AddressHash, Entrypoint, Micheline};
         use mir::gas::Gas;
         use mir::parser::Parser;
@@ -3558,7 +3558,7 @@ mod tests {
         /// snapshot, and the state must come back untouched.
         #[test]
         fn runs_and_reverts_inside_a_safe_storage_transaction() {
-            use crate::scope::{OperationScope, Phase, TracePromotion};
+            use crate::scope::{Close, OperationScope, Phase, TracePromotion};
             use tezos_evm_runtime::safe_storage::TMP_PATH;
             use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
             use tezos_smart_rollup_host::storage::StorageV1;
@@ -3575,28 +3575,27 @@ mod tests {
 
             {
                 let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
-                let mut scope = OperationScope::open(
-                    rk.host_mut(),
+                OperationScope::run(
+                    &mut rk,
                     &[OwnedPath::from(
                         tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH,
                     )],
                     &mut journal,
                     Phase::Application,
                     TracePromotion::none(),
+                    |scope| -> Result<Close<()>, OperationError> {
+                        let (mut scoped_rk, scoped_journal) = scope.parts_mut()?;
+                        run_code(
+                            &mut scoped_rk,
+                            &NotWiredRegistry,
+                            scoped_journal,
+                            &params(script, storage, input, None, None),
+                        )
+                        .expect("it runs");
+                        Ok(Close::Revert(()))
+                    },
                 )
-                .expect("the scope is opened");
-                {
-                    let (mut scoped_rk, scoped_journal) =
-                        scope.parts_mut().expect("the keyspaces are loaded");
-                    run_code(
-                        &mut scoped_rk,
-                        &NotWiredRegistry,
-                        scoped_journal,
-                        &params(script, storage, input, None, None),
-                    )
-                    .expect("it runs");
-                }
-                scope.revert().expect("the scope is reverted");
+                .expect("the scope is reverted");
             }
 
             assert_eq!(

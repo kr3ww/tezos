@@ -777,8 +777,9 @@ fn run_code_from_input<Host>(
 where
     Host: StorageV1 + KeySpaceLoader,
 {
-    use tezos_execution::scope::{OperationScope, Phase, TracePromotion};
+    use tezos_execution::scope::{Close, OperationScope, Phase, TracePromotion};
     use tezos_execution::RunCodeError;
+    use tezos_tezlink::operation_result::OperationError;
 
     let input = RunCodeInput::nom_read_exact(payload)
         .map_err(|e| RunCodeError::Execution(format!("cannot decode the input: {e}")))?;
@@ -832,38 +833,37 @@ where
         block_constants.evm_runtime_block_constants.clone(),
     );
 
+    let mut rk = RuntimeKeyspaces::init(host).map_err(|err| {
+        RunCodeError::Host(format!("cannot load the runtime keyspaces: {err:?}"))
+    })?;
     // The roots an applied Michelson operation mirrors, unnarrowed: nothing
     // here proves the run touches accounts only.
-    let mut scope = OperationScope::open(
-        host,
+    OperationScope::run(
+        &mut rk,
         &block_constants.michelson_runtime_block_constants.safe_roots,
         &mut journal,
         Phase::Application,
         TracePromotion::none(),
+        |scope| -> Result<
+            Close<Result<tezos_execution::RunCodeOutput, RunCodeError>>,
+            OperationError,
+        > {
+            let result = scope
+                .parts_mut()
+                .map_err(|err| {
+                    RunCodeError::Host(format!(
+                        "cannot load the runtime keyspaces: {err:?}"
+                    ))
+                })
+                .and_then(|(mut rk, journal)| {
+                    tezos_execution::run_code(&mut rk, &registry, journal, &params)
+                });
+            Ok(Close::Revert(result))
+        },
     )
     .map_err(|err| {
-        RunCodeError::Host(format!("cannot open the simulation scope: {err}"))
-    })?;
-    let result = scope
-        .parts_mut()
-        .map_err(|err| {
-            RunCodeError::Host(format!("cannot load the runtime keyspaces: {err:?}"))
-        })
-        .and_then(|(mut rk, journal)| {
-            tezos_execution::run_code(&mut rk, &registry, journal, &params)
-        });
-    match (result, scope.revert()) {
-        (result, Ok(())) => result,
-        // A failed revert makes the simulation result unusable.
-        (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
-            "cannot revert the simulation: {why}"
-        ))),
-        // The run's own error is the one the caller asked about.
-        (Err(run_err), Err(why)) => {
-            log!(Error, "Reverting the run_code simulation failed: {}", why);
-            Err(run_err)
-        }
-    }
+        RunCodeError::Host(format!("cannot open or revert the simulation scope: {err}"))
+    })?
 }
 
 /// Query the entrypoints and synthetic views of a contract and write
