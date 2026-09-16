@@ -81,7 +81,9 @@ class Octez < Formula
       rustup install $recommended_rust_version
       opam init --bare --disable-sandboxing
 
-      make build-deps
+      # brew installs the system dependencies from [depends_on] above, and
+      # forbids opam from installing any itself (it sets OPAMNODEPEXTS=1).
+      make build-deps DEPEXT=no
 
       eval $(opam env)
       make release

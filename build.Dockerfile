@@ -111,7 +111,7 @@ RUN --network=host \
     else \
       echo "### sccache disabled (no bucket configured)"; \
     fi && \
-    opam exec -- make -C tezos build-deps release OCTEZ_EXECUTABLES="${OCTEZ_EXECUTABLES}" OCTEZ_BIN_DIR=bin && \
+    opam exec -- make -C tezos build-deps release DEPEXT=no OCTEZ_EXECUTABLES="${OCTEZ_EXECUTABLES}" OCTEZ_BIN_DIR=bin && \
     if [ -n "${SCCACHE_GCS_BUCKET}" ]; then \
       echo "### sccache stats:"; \
       sccache --show-stats || true; \

@@ -81,7 +81,7 @@ ENV OPAMFETCH="/tmp/kiss-fetch.sh"
 RUN . ./scripts/version.sh && \
     eval $(opam env) && \
     . "/root/.cargo/env" && \
-    make build-deps && \
+    make build-deps DEPEXT=no && \
 # print kisscache stats
     /tmp/kiss-logs.sh /tmp/kiss.log \
     && rm -f /tmp/kiss.log
