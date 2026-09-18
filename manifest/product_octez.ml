@@ -964,6 +964,20 @@ let octez_ml_dsa =
     ~synopsis:"ML-DSA-44 signature scheme"
     ~deps:[octez_libcrux_ml_dsa]
 
+let octez_leanvm =
+  public_lib
+    "octez-leanvm"
+    ~path:"src/lib_leanvm"
+    ~synopsis:"Idiomatic OCaml wrapper around the leanVM FFI"
+    ~deps:[octez_rust_leanvm]
+
+let _octez_leanvm_tests =
+  tezt
+    ["test_leanvm"]
+    ~path:"src/lib_leanvm/test"
+    ~opam:"octez-libs"
+    ~deps:[octez_leanvm |> open_; alcotezt]
+
 let octez_crypto =
   octez_lib
     "crypto"
