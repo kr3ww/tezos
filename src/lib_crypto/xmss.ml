@@ -446,3 +446,131 @@ let deterministic_nonce_hash sk msg =
   Blake2B.to_bytes (Blake2B.hash_bytes [deterministic_nonce sk msg])
 
 include (Compare.Bytes : Compare.S with type t := t)
+
+(* === XMSS Aggregate Signature Scheme === *)
+
+(* WHIR rate of the recursive aggregation, fixed here: smaller means a larger
+   proof and faster proving. *)
+let aggregate_log_inv_rate = 2
+
+let setup_prover = Leanvm.setup_prover
+
+let setup_verifier = Leanvm.setup_verifier
+
+module Aggregated_proof = struct
+  (* A recursive zkVM proof attesting that every signer produced a valid XMSS
+     signature on its own message at its own slot. Variable length, so —
+     unlike public keys and signatures — it carries no fixed-size base58
+     encoding, only a data-encoding for protocol use. *)
+  type t = Leanvm.aggregated_proof
+
+  let name = "XMSS.Aggregated_proof"
+
+  let title = "An XMSS aggregated proof"
+
+  let to_bytes = Leanvm.aggregated_proof_to_bytes
+
+  let of_bytes_opt = Leanvm.aggregated_proof_from_bytes_opt
+
+  let of_bytes_exn b =
+    match of_bytes_opt b with
+    | Some p -> p
+    | None -> Format.kasprintf Stdlib.invalid_arg "%s.of_bytes_exn" name
+
+  let encoding =
+    let open Data_encoding in
+    def name ~title @@ conv to_bytes of_bytes_exn Variable.bytes
+
+  include Compare.Make (struct
+    type nonrec t = t
+
+    let compare a b = Bytes.compare (to_bytes a) (to_bytes b)
+  end)
+
+  let pp ppf t = Format.fprintf ppf "%a" Hex.pp (Hex.of_bytes (to_bytes t))
+end
+
+(* Build the [(public_key, message, signature)] list leanVM expects.
+   Each per-signer message is Blake2B-hashed exactly as [sign] does — the
+   signer's slot is already embedded in its signature. Returns [None] if any
+   signature is malformed. *)
+let raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list =
+  List.map_e
+    (fun (pk, sig_bytes, msg) ->
+      match Leanvm.signature_from_bytes_opt sig_bytes with
+      | None -> Error ()
+      | Some s -> Ok (pk, hash_message ?watermark msg, s))
+    pk_sig_msg_list
+  |> Result.to_option
+
+(* The canonical order an aggregate publishes its claims in: strictly sorted
+   and deduplicated on the whole (key, message) pair. The proof sorts on the
+   key's bytes and then the message's, so the order is reproducible from the
+   bytes alone. *)
+let canonical_claims pairs =
+  List.sort_uniq
+    (fun (pk_a, msg_a) (pk_b, msg_b) ->
+      let c = Public_key.compare pk_a pk_b in
+      if Compare.Int.(c <> 0) then c else Bytes.compare msg_a msg_b)
+    pairs
+
+let aggregate ?watermark ?(children = []) pk_sig_msg_list =
+  (* An empty aggregate attests to no signer and is never a useful proof, so
+     reject it up front rather than handing leanVM a degenerate zero-signer
+     batch. With [children], the fresh-signer list may be empty as long as some
+     child proof is folded in. *)
+  match (pk_sig_msg_list, children) with
+  | [], [] -> None
+  | _ -> (
+      match raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list with
+      | None -> None
+      | Some raw ->
+          (* A child proof carries the claims it covers, so it is folded in as
+             itself: nothing has to be supplied alongside it, and nothing has to
+             be reordered to match it. *)
+          Leanvm.setup_prover () ;
+          Leanvm.aggregate_opt
+            ~children
+            ~raw
+            ~log_inv_rate:aggregate_log_inv_rate)
+
+let verify_aggregate ?watermark pubkeys_msgs proof =
+  (* An empty signer set is never a meaningful attestation: reject it at the
+     boundary rather than relying on the proof having been built over zero
+     signers. *)
+  match pubkeys_msgs with
+  | [] -> false
+  | _ :: _ ->
+      (* Hash each message as [sign] does, then compare against the claims the
+         proof itself publishes. The proof does not take a signer set as
+         input: it carries one, so verification is "this proof is valid" plus
+         "its claims are the ones I expected". Comparing the whole list, rather
+         than checking inclusion, is what stops a caller being shown a proof
+         over a different set and counting phantom signers. *)
+      let expected =
+        List.map
+          (fun (pk, msg) -> (pk, hash_message ?watermark msg))
+          pubkeys_msgs
+        |> canonical_claims
+      in
+      (* [canonical_claims] only ever shrinks, by collapsing exact duplicates.
+         A length change therefore means [pubkeys_msgs] was not the
+         duplicate-free signer set the proof commits to. *)
+      if Compare.List_lengths.(expected <> pubkeys_msgs) then false
+      else
+        (* Compare the claims first: they are read from the parsed proof at no
+           cost, while verifying the proof is expensive. A proof over other
+           signers or messages, such as a real aggregate replayed under a
+           different branch, is then rejected without being verified. *)
+        let claimed = Leanvm.claims proof in
+        Compare.List_lengths.(claimed = expected)
+        && List.for_all2
+             ~when_different_lengths:()
+             (fun (pk_a, msg_a) (pk_b, msg_b) ->
+               Public_key.equal pk_a pk_b && Bytes.equal msg_a msg_b)
+             claimed
+             expected
+           |> Result.value ~default:false
+        &&
+        (Leanvm.setup_verifier () ;
+         Leanvm.verify_aggregate_b proof)

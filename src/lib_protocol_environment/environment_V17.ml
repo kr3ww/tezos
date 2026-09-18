@@ -91,6 +91,8 @@ module type T = sig
         Tezos_crypto.Signature.Xmss.Public_key_hash.t
        and type Xmss.Public_key.t = Tezos_crypto.Signature.Xmss.Public_key.t
        and type Xmss.t = Tezos_crypto.Signature.Xmss.t
+       and type Xmss.Aggregated_proof.t =
+        Tezos_crypto.Signature.Xmss.Aggregated_proof.t
        and type Signature.public_key_hash =
         Tezos_crypto.Signature.V4.public_key_hash
        and type Signature.public_key = Tezos_crypto.Signature.V4.public_key

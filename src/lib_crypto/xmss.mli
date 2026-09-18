@@ -161,3 +161,89 @@ val generate_key :
 val deterministic_nonce : Secret_key.t -> bytes -> bytes
 
 val deterministic_nonce_hash : Secret_key.t -> bytes -> bytes
+
+(** {1 XMSS Aggregate Signature Scheme} *)
+
+(** A recursive zkVM proof attesting that every signer in an aggregate produced
+    a valid XMSS signature on its own message at its own slot. Variable
+    length, hence no fixed-size base58 representation — only a data-encoding. *)
+module Aggregated_proof : sig
+  type t
+
+  val to_bytes : t -> bytes
+
+  val of_bytes_opt : bytes -> t option
+
+  val encoding : t Data_encoding.t
+
+  include Compare.S with type t := t
+
+  val pp : Format.formatter -> t -> unit
+end
+
+(** [setup_prover ()] sets up the aggregation prover now instead of on the
+    first {!aggregate}, so that proof does not pay for it. Only the first call
+    in a process does the work. It has the same allocator side effect as the
+    setup done by {!aggregate}. It blocks the calling thread until done, with
+    the OCaml runtime lock released. *)
+val setup_prover : unit -> unit
+
+(** [setup_verifier ()] sets up what decoding and verifying an aggregated proof
+    need, now instead of on the first proof decoded, so that proof does not pay
+    for it. It took about 0.4 s and kept about 90 MB resident for the rest
+    of the process. Only the first call in a process does the work, and
+    {!setup_prover} does it too. It blocks the calling thread until done, with
+    the OCaml runtime lock released. It raises [Failure] if the setup fails; a
+    later decoding or verification then retries it. *)
+val setup_verifier : unit -> unit
+
+(** [aggregate ?watermark ?children pk_sig_msg_list] folds the per-signer XMSS
+    signatures in [pk_sig_msg_list] into a single aggregated proof. Each entry is
+    a triple [(public_key, signature, message)]: [signature] must be
+    [public_key]'s XMSS signature of [message]. Signers may sign distinct
+    messages at distinct slots: each signer's slot is read from its own
+    signature and is no part of what the proof claims. The [watermark] (if any)
+    must match the one used at signing and is applied to every message. The
+    prover is set up on first use and the WHIR rate is fixed internally.
+    Setting up the prover stops the Rust allocator from returning freed pages
+    to the OS, for the rest of the process, which keeps the proving peak
+    (several GiB) resident.
+
+    [children] holds previously-aggregated proofs to fold in via recursive
+    aggregation. A child carries the claims it covers, so it is passed as
+    itself: nothing has to be supplied alongside it. This lets a caller extend
+    an existing aggregate with fresh signatures without holding the original
+    individual signatures (which a finished proof no longer carries). Children
+    and fresh signers may overlap; the proof commits to the deduplicated union.
+
+    Every signature in [pk_sig_msg_list] should already verify. Aggregation
+    does not check them up front: an invalid one makes it return [None], but
+    only once proving reaches it, after the work spent until then.
+
+    @return the aggregated proof, or [None] if both [pk_sig_msg_list] and
+    [children] are empty, if any signature is malformed, or if aggregation
+    fails. *)
+val aggregate :
+  ?watermark:watermark ->
+  ?children:Aggregated_proof.t list ->
+  (Public_key.t * t * bytes) list ->
+  Aggregated_proof.t option
+
+(** [verify_aggregate ?watermark pubkeys_msgs proof] checks that [proof] is
+    valid and that the claims it carries are exactly the [(public_key,
+    message)] pairs in [pubkeys_msgs]. [pubkeys_msgs] may be given in any
+    order, and [watermark] must match the one passed to {!aggregate}.
+
+    A proof publishes its own signer set rather than taking one, so this is two
+    checks: the proof verifies, and its claims are the expected ones. Comparing
+    the whole set, rather than checking that the expected pairs are among the
+    claims, is what stops a caller being shown a proof over a different set and
+    counting phantom signers. An empty list or one holding duplicate pairs is
+    rejected for the same reason. The verifier is set up on first use.
+
+    @return [false] if verification fails for any reason. *)
+val verify_aggregate :
+  ?watermark:watermark ->
+  (Public_key.t * bytes) list ->
+  Aggregated_proof.t ->
+  bool
