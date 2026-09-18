@@ -5152,7 +5152,7 @@ let octez_signer_backends =
 
 let _octez_signer_backends_tests =
   tezt
-    ["test_encrypted"]
+    ["test_encrypted"; "test_xmss_key_cache"]
     ~path:"src/lib_signer_backends/test"
     ~opam:"octez-shell-libs"
     ~with_macos_security_framework:true

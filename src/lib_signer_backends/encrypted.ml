@@ -187,21 +187,45 @@ module Raw = struct
            CPU-bound FFI call. Run it on a preemptive worker thread so the Lwt
            event loop keeps making progress instead of freezing for the whole
            reconstruction; the Rust FFI releases the OCaml runtime lock during
-           the heavy compute (see [run_unlocked] in rust_leanvm). *)
-        let*! sk_opt =
+           the heavy compute (see [run_unlocked] in rust_leanvm).
+
+           The rebuild is also cached on disk, so a restart reads a verified
+           expansion instead of paying it again. That expansion is NOT
+           encrypted: it carries the deciphered seed, protected only by its
+           file permissions (see [Xmss_key_cache]). The deciphered key stays
+           authoritative: its two halves are what a cached expansion is checked
+           against, so a stale or foreign blob costs a rebuild, not a wrong
+           key. *)
+        let rebuild () =
           Lwt_preemptive.detach
             (fun () ->
-              Data_encoding.Binary.of_bytes_opt
-                Signature.Xmss.Secret_key.encoding
-                bytes)
+              match
+                Data_encoding.Binary.of_bytes_opt
+                  Signature.Xmss.Secret_key.encoding
+                  bytes
+              with
+              | Some sk -> Ok sk
+              | None ->
+                  error_with
+                    "Corrupted wallet, deciphered key is not a valid XMSS \
+                     secret key")
             ()
         in
-        match sk_opt with
-        | Some sk ->
+        let*! sk =
+          match Signature.Xmss.Secret_key.parts_of_bytes_opt bytes with
+          | Some (compact, expected_public_key) ->
+              Xmss_key_cache.load_xmss
+                ~compact
+                ~expected_public_key
+                ~reconstruct:rebuild
+          | None -> rebuild ()
+        in
+        match sk with
+        | Ok sk ->
             return_some
               (Decrypted_sk
                  (Xmss (sk, 0l) : Tezos_crypto.Signature.Secret_key.t))
-        | None ->
+        | Error _ ->
             failwith
               "Corrupted wallet, deciphered key is not a valid XMSS secret key")
 end

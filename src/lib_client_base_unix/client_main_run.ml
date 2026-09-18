@@ -151,6 +151,10 @@ let register_default_signer ?signing_version ?other_registrations ?logger
 
       let cctxt = cctxt
     end)) ;
+  (* Reconstructing an XMSS key rebuilds its Merkle tree, seconds over a wide
+     slot range and paid again on every restart. Cache the expansion under the
+     base directory, which already holds the key material it derives from. *)
+  Tezos_signer_backends.Xmss_key_cache.set_directory cctxt#get_base_dir ;
   Client_keys.register_signer (module Tezos_signer_backends.Unencrypted) ;
   Client_keys.register_signer
     (module struct

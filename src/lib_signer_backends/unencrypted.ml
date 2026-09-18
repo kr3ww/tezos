@@ -64,17 +64,37 @@ let secret_key sk_uri =
     match String.Hashtbl.find_opt xmss_secret_key_cache path with
     | Some sk -> return sk
     | None ->
-        (* On a cache miss, run the Merkle-tree rebuild on a preemptive worker
-           thread so the Lwt event loop keeps making progress instead of
-           freezing for the whole reconstruction: the Rust FFI releases the
-           OCaml runtime lock during the heavy compute (see [run_unlocked] in
-           rust_leanvm), so the main thread can run while the worker
-           drives the rebuild. *)
-        let* sk =
+        (* The disk cache turns a restart from a rebuild per key into a
+           verified read. On a miss, run the Merkle-tree rebuild on a
+           preemptive worker thread so the Lwt event loop keeps making
+           progress instead of freezing for the whole reconstruction: the Rust
+           FFI releases the OCaml runtime lock during the heavy compute (see
+           [run_unlocked] in rust_leanvm). The wallet's own key stays
+           authoritative: its two halves are what the cached expansion is
+           checked against. *)
+        let rebuild () =
           Lwt_preemptive.detach
-            (fun () -> Signature.Secret_key.of_b58check path)
+            (fun () ->
+              match Signature.Secret_key.of_b58check path with
+              | Ok (Xmss (sk, _placeholder_slot) : Signature.Secret_key.t) ->
+                  Ok sk
+              | Ok _ -> error_with "Not an XMSS secret key: %s" path
+              | Error e -> Error e)
             ()
         in
+        let*! sk =
+          match Signature.Xmss.Secret_key.parts_of_b58check_opt path with
+          | Some (compact, expected_public_key) ->
+              Xmss_key_cache.load_xmss
+                ~compact
+                ~expected_public_key
+                ~reconstruct:rebuild
+          | None -> rebuild ()
+        in
+        let*? sk = sk in
+        (* The slot is a placeholder here exactly as it is on the decode path:
+           the real, mutable one is read and validated in [sign] alone. *)
+        let sk = (Xmss (sk, 0l) : Signature.Secret_key.t) in
         String.Hashtbl.replace xmss_secret_key_cache path sk ;
         return sk)
   else
