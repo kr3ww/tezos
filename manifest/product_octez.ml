@@ -903,6 +903,60 @@ let octez_libcrux_ml_dsa =
           ];
         ]
 
+let octez_rust_leanvm =
+  public_lib
+    "octez-rust-leanvm"
+    ~internal_name:"octez_rust_leanvm"
+    ~path:"src/rust_leanvm/src"
+    ~opam:"octez-rust-leanvm"
+    ~synopsis:"Rust foreign archive for leanVM (XMSS + recursive aggregation)"
+    ~foreign_archives:["octez_rust_leanvm"]
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dune:
+      Dune.
+        [
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_rust_leanvm.a";
+              S "dlloctez_rust_leanvm.so";
+            ];
+            [
+              S "deps";
+              [S "glob_files"; S "*.rs"];
+              [S "file"; S "../Cargo.toml"];
+              [S "file"; S "../Cargo.lock"];
+              [S "file"; S "../../../rust-toolchain"];
+              [S "source_tree"; S "../.cargo"];
+              [S "source_tree"; S "../../../vendors/leanVM"];
+            ];
+            [
+              S "action";
+              [
+                S "progn";
+                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [
+                  S "run";
+                  S "sh";
+                  S "-c";
+                  S
+                    "mv ../target/release/liboctez_rust_leanvm.so \
+                     ./dlloctez_rust_leanvm.so 2> /dev/null || mv \
+                     ../target/release/liboctez_rust_leanvm.dylib \
+                     ./dlloctez_rust_leanvm.so";
+                ];
+                [
+                  S "run";
+                  S "mv";
+                  S "../target/release/liboctez_rust_leanvm.a";
+                  S "liboctez_rust_leanvm.a";
+                ];
+              ];
+            ];
+          ];
+        ]
+
 let octez_ml_dsa =
   public_lib
     "octez-ml-dsa"
@@ -5651,6 +5705,20 @@ let _octez_libcrux_ml_dsa_tests =
         octez_stdlib_unix |> open_;
         alcotezt;
         octez_ml_dsa;
+      ]
+
+let _octez_rust_leanvm_tests =
+  tezt
+    ["test_main"; "test_bindings"]
+    ~path:"src/rust_leanvm/test"
+    ~opam:"octez-rust-leanvm-test"
+    ~synopsis:"Tests for the leanVM FFI bindings"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        alcotezt;
+        octez_rust_leanvm;
       ]
 
 let octez_layer2_store =
