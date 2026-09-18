@@ -87,6 +87,10 @@ module type T = sig
        and type Mldsa44.Public_key.t =
         Tezos_crypto.Signature.Mldsa44.Public_key.t
        and type Mldsa44.t = Tezos_crypto.Signature.Mldsa44.t
+       and type Xmss.Public_key_hash.t =
+        Tezos_crypto.Signature.Xmss.Public_key_hash.t
+       and type Xmss.Public_key.t = Tezos_crypto.Signature.Xmss.Public_key.t
+       and type Xmss.t = Tezos_crypto.Signature.Xmss.t
        and type Signature.public_key_hash =
         Tezos_crypto.Signature.V4.public_key_hash
        and type Signature.public_key = Tezos_crypto.Signature.V4.public_key
@@ -348,6 +352,7 @@ struct
   module P256 = Tezos_crypto.Signature.P256
   module Bls = Tezos_crypto.Signature.Bls
   module Mldsa44 = Tezos_crypto.Signature.Mldsa44
+  module Xmss = Tezos_crypto.Signature.Xmss
 
   module Signature = struct
     include Tezos_crypto.Signature.V4
@@ -368,7 +373,8 @@ struct
             | Secp256k1 _ -> "check_signature_secp256k1"
             | P256 _ -> "check_signature_p256"
             | Bls _ -> "check_signature_bls"
-            | Mldsa44 _ -> "check_signature_mldsa44");
+            | Mldsa44 _ -> "check_signature_mldsa44"
+            | Xmss _ -> "check_signature_xmss");
           ]]
   end
 

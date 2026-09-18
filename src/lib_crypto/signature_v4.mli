@@ -11,6 +11,7 @@ type public_key_hash =
   | P256 of P256.Public_key_hash.t
   | Bls of Bls.Public_key_hash.t
   | Mldsa44 of Mldsa44.Public_key_hash.t
+  | Xmss of Xmss.Public_key_hash.t
 
 type public_key =
   | Ed25519 of Ed25519.Public_key.t
@@ -18,6 +19,7 @@ type public_key =
   | P256 of P256.Public_key.t
   | Bls of Bls.Public_key.t
   | Mldsa44 of Mldsa44.Public_key.t
+  | Xmss of Xmss.Public_key.t
 
 type secret_key =
   | Ed25519 of Ed25519.Secret_key.t
@@ -25,6 +27,7 @@ type secret_key =
   | P256 of P256.Secret_key.t
   | Bls of Bls.Secret_key.t
   | Mldsa44 of Mldsa44.Secret_key.t
+  | Xmss of Xmss.Secret_key.t * int32
 
 type watermark = Signature_v0.watermark =
   | Block_header of Chain_id.t
@@ -42,11 +45,15 @@ type signature =
   | P256 of P256.t
   | Bls of Bls.t
   | Mldsa44 of Mldsa44.t
+  | Xmss of Xmss.t
   | Unknown of Bytes.t
 
 (** A signature prefix holds data only for signature that are more than 64 bytes
     long.  *)
-type prefix = Bls_prefix of Bytes.t | Mldsa44_prefix of Bytes.t
+type prefix =
+  | Bls_prefix of Bytes.t
+  | Mldsa44_prefix of Bytes.t
+  | Xmss_prefix of Bytes.t
 
 include
   S.SPLIT_SIGNATURE
@@ -63,6 +70,14 @@ module Public_key_hash : sig
   val is_bls : t -> bool
 end
 
+(** [sign_result] is {!sign} reporting a signing failure as an [Error] instead
+    of raising. Only XMSS secret keys can fail: XMSS signing may reject the
+    request, for instance for a slot outside the key's range. Every caller that
+    has an error monad available should use this rather than {!sign}, which
+    raises [Failure] in that case. *)
+val sign_result :
+  ?watermark:watermark -> secret_key -> Bytes.t -> (t, string) result
+
 (** [append sk buf] is the concatenation of [buf] and the
     serialization of the signature of [buf] signed by [sk]. *)
 val append : ?watermark:watermark -> secret_key -> Bytes.t -> Bytes.t
@@ -74,8 +89,8 @@ val concat : Bytes.t -> t -> Bytes.t
 include S.RAW_DATA with type t := t
 
 (** The size of the signature in bytes. Can be [64] for Ed25519, Secp256k1 and
-    P256 signatures, [96] for BLS signatures and [2420] for ML-DSA-44
-    signatures. *)
+    P256 signatures, [96] for BLS signatures, [2420] for ML-DSA-44 signatures,
+    or [1212] for XMSS signatures. *)
 val size : t -> int
 
 (** [of_secp256k1 s] returns a wrapped version of the Secp256k1 signature [s] in
@@ -96,8 +111,11 @@ val of_bls : Bls.t -> t
     {!t}. *)
 val of_mldsa44 : Mldsa44.t -> t
 
+(** [of_xmss s] returns a wrapped version of the Xmss signature [s] in {!t}. *)
+val of_xmss : Xmss.t -> t
+
 (** The type of signing algorithms. *)
-type algo = Ed25519 | Secp256k1 | P256 | Bls | Mldsa44
+type algo = Ed25519 | Secp256k1 | P256 | Bls | Mldsa44 | Xmss
 
 (** The list of signing algorithm supported, i.e. all constructors of type
     {!algo}. *)
@@ -108,6 +126,17 @@ val algos : algo list
 val generate_key :
   ?algo:algo ->
   ?seed:Bytes.t ->
+  unit ->
+  public_key_hash * public_key * secret_key
+
+(** [generate_key_xmss ~seed ~slot_start ~slot_end ()] generates a fresh XMSS key
+    pair valid for the signing slots [slot_start..slot_end] (inclusive).
+    [slot_start] and [slot_end] default to [0l] and [1023l] respectively. The
+    returned secret key is positioned at its first usable slot [slot_start]. *)
+val generate_key_xmss :
+  ?seed:Bytes.t ->
+  ?slot_start:int32 ->
+  ?slot_end:int32 ->
   unit ->
   public_key_hash * public_key * secret_key
 
@@ -167,8 +196,8 @@ end
 
 (** This module provides conversion functions for values (of keys and
     signatures) of the module {!Signature_V3}. Note that these functions are
-    total because [Signature_v4] supports the same signature kinds as
-    {!Signature_v3}. *)
+    total because [Signature_v4] supports more signature kinds than
+    {!Signature_v3}: it adds XMSS. *)
 module Of_V3 : sig
   (** Convert a public key hash from V3 to V4. *)
   val public_key_hash : Signature_v3.Public_key_hash.t -> Public_key_hash.t

@@ -115,8 +115,12 @@ let sign ?version ?watermark sk_uri buf =
       | None ->
           Error_monad.failwith
             "Failed to handle secret key in Signature version 3")
-  | Some Version_4 | None ->
-      return (Tezos_crypto.Signature.V_latest.sign ?watermark sk buf)
+  | Some Version_4 | None -> (
+      (* XMSS signing can fail in the prover; keep it inside the error monad
+         rather than letting [sign] raise out of the backend. *)
+      match Tezos_crypto.Signature.V_latest.sign_result ?watermark sk buf with
+      | Ok signature -> return signature
+      | Error err -> Error_monad.failwith "Signing failed: %s" err)
 
 let deterministic_nonce sk_uri buf =
   let open Lwt_result_syntax in

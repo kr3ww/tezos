@@ -16,7 +16,7 @@
 module S = Tezos_crypto.Signature
 open Signer_messages
 
-let versions = [S.Version_0; S.Version_1; S.Version_2; S.Version_3]
+let versions = [S.Version_0; S.Version_1; S.Version_2; S.Version_3; S.Version_4]
 
 let pkh_of_algo algo =
   let pkh, _pk, _sk = S.generate_key ~algo () in
@@ -59,7 +59,7 @@ let decode bytes = Data_encoding.Binary.of_bytes Sign.Request.encoding bytes
    field comes first, and union tags are one byte wide. *)
 let tag bytes = Char.code (Bytes.get bytes 0)
 
-(** The tags must stay those of [Signature_V3.raw_encoding], so that a request
+(** The tags must stay those of [Signature_V4.raw_encoding], so that a request
     remains readable by a signer linked against a different signature
     version. *)
 let test_tags () =
@@ -70,7 +70,14 @@ let test_tags () =
         (Format.asprintf "tag of %a" pp_pkh pkh)
         expected
         (tag (encode_exn pkh)))
-    [(S.Ed25519, 0); (S.Secp256k1, 1); (S.P256, 2); (S.Bls, 3); (S.Mldsa44, 4)]
+    [
+      (S.Ed25519, 0);
+      (S.Secp256k1, 1);
+      (S.P256, 2);
+      (S.Bls, 3);
+      (S.Mldsa44, 4);
+      (S.Xmss, 5);
+    ]
 
 (** Every unversioned request round-trips. BLS is the exception: it has no
     unversioned case, so it is normalised to the latest version. *)
@@ -183,7 +190,7 @@ let test_versioned_case_rejects_non_bls () =
           Alcotest.failf
             "the versioned case accepted a public key hash of tag %d"
             inner_tag)
-    [0; 1; 2; 4]
+    [0; 1; 2; 4; 5]
 
 let tests =
   [

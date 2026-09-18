@@ -978,6 +978,8 @@ module V0 = Make (struct
           tzfail (Exn (Failure "BLS public key hash not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V0"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
       | P256 k -> return (P256 k : Public_key_hash.t)
@@ -989,6 +991,7 @@ module V0 = Make (struct
       | Bls _ -> tzfail (Exn (Failure "BLS public key not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V0"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
       | P256 k -> return (P256 k : Public_key.t)
@@ -999,6 +1002,7 @@ module V0 = Make (struct
       | Bls _ -> tzfail (Exn (Failure "BLS signature not supported by V0"))
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V0"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
       | P256 k -> return (P256 k : t)
@@ -1018,6 +1022,8 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V1"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V1"))
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -1029,6 +1035,7 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V1"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V1"))
       | Bls k -> return (Bls k : Public_key.t)
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
@@ -1039,6 +1046,7 @@ module V1 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V1"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V1"))
       | Bls k -> return (Bls k : t)
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
@@ -1059,6 +1067,8 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key hash not supported by V2"))
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V2"))
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -1070,6 +1080,7 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 public key not supported by V2"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V2"))
       | Bls k -> return (Bls k : Public_key.t)
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
@@ -1080,6 +1091,7 @@ module V2 = Make (struct
       function
       | Mldsa44 _ ->
           tzfail (Exn (Failure "ML-DSA-44 signature not supported by V2"))
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V2"))
       | Bls k -> return (Bls k : t)
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
@@ -1103,6 +1115,8 @@ module V3 = Make (struct
       | P256 k -> return (P256 k : Public_key_hash.t)
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Mldsa44 k -> return (Mldsa44 k : Public_key_hash.t)
+      | Xmss _ ->
+          tzfail (Exn (Failure "XMSS public key hash not supported by V3"))
 
     let public_key :
         Tezos_crypto.Signature.Public_key.t -> Public_key.t tzresult =
@@ -1113,6 +1127,7 @@ module V3 = Make (struct
       | P256 k -> return (P256 k : Public_key.t)
       | Bls k -> return (Bls k : Public_key.t)
       | Mldsa44 k -> return (Mldsa44 k : Public_key.t)
+      | Xmss _ -> tzfail (Exn (Failure "XMSS public key not supported by V3"))
 
     let signature : Tezos_crypto.Signature.t -> t tzresult =
       let open Result_syntax in
@@ -1123,6 +1138,7 @@ module V3 = Make (struct
       | Bls k -> return (Bls k : t)
       | Unknown k -> return (Unknown k : t)
       | Mldsa44 k -> return (Mldsa44 k : t)
+      | Xmss _ -> tzfail (Exn (Failure "XMSS signature not supported by V3"))
   end
 end)
 

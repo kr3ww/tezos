@@ -78,12 +78,18 @@ let pkh_encoding =
            Tezos_crypto.Signature.Mldsa44.Public_key_hash.encoding
            (function Pkh (Mldsa44 x) -> Some x | _ -> None)
            (function x -> Pkh (Mldsa44 x));
+         case
+           (Tag 5)
+           ~title:"Xmss"
+           Tezos_crypto.Signature.Xmss.Public_key_hash.encoding
+           (function Pkh (Xmss x) -> Some x | _ -> None)
+           (function x -> Pkh (Xmss x));
        ]
 
 let request_pkh ?version (pkh : Tezos_crypto.Signature.Public_key_hash.t) =
   match (pkh, version) with
   | _, None -> Pkh pkh
-  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _ -> Pkh pkh
+  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _), Some _ -> Pkh pkh
   | Bls _, Some version -> Pkh_with_version (pkh, version)
 
 module type Authenticated_signing_request = sig

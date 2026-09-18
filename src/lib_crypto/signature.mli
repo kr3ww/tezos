@@ -137,7 +137,8 @@ module V3 : sig
     CONV_OPT with module V_from := V_latest and module V_to := Signature_v3
 end
 
-(** [V4] supports Ed25519, Secp256k1, P256, BLS (pop), and ML-DSA-44. *)
+(** [V4] supports Ed25519, Secp256k1, P256, BLS (pop), ML-DSA-44, and XMSS
+    (consensus keys only). *)
 module V4 : sig
   val version : version
 

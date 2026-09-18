@@ -66,6 +66,7 @@ let algo_to_prefix algo =
   | P256 -> "tz3"
   | Bls -> "tz4"
   | Mldsa44 -> "tz5"
+  | Xmss -> "tz6"
 
 let gen_keys_containing ?(encrypted = false) ?(prefix = false)
     ?(ignore_case = false) ?(force = false) ~algo ~containing ~name
