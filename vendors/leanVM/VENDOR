@@ -1,0 +1,81 @@
+upstream: https://github.com/leanEthereum/leanVM
+commit:   40bdeac68d0609a8578f12173cd47bcf6f0ad7eb  ("gkr: avoid sampling the
+          `combiner` at the last step")
+
+Vendored subset: everything upstream ships except `formal/` (Lean 4 proofs, 8.5 MB),
+`.github/` and `.vscode/`.
+
+Local patches on top of that commit, newest last. Re-apply each one when
+refreshing this directory, and delete the entry if it lands upstream.
+
+Upstream renamed the XMSS epoch to a leaf index in 35fae678 (`Epoch` ->
+`LeafIndex`, `MAX_EPOCHS` -> `MAX_LEAF_INDICES`, `epoch_range` ->
+`leaf_index_range`). The patches follow its vocabulary; their titles below
+say "epoch" where that is what they were first written against.
+
+  1. xmss: carry the epoch in the signature
+     `XmssSignature` holds the leaf index it was made at (`leaf_index`), so
+     `verify` takes only the key, the message and the signature. SIG_SIZE
+     1208 -> 1212, the leaf index four little-endian bytes after the Merkle
+     proof in the SSZ encoding (`LEAF_INDEX_LEN`).
+
+  2. parallel: rebuild the pool in a fork child
+     A `pthread_atfork` child handler flags an inherited pool and the next
+     dispatch builds a fresh one. Without it a process that has proved (or
+     verified) once hangs forever in the child of a fork, spinning on a
+     completion count that no worker will drain. Regression test in
+     `crates/parallel/tests/fork.rs`.
+
+  3. leanVM: flatten XMSS claims to (key, message)
+     An XMSS claim was a leaf-index group, so within an aggregate the message
+     was a function of the leaf index and two claims at one leaf index with
+     different messages were refused. Consensus operations carrying DAL content
+     are exactly that shape. A claim is now a key and the message it signed, the
+     leaf index staying in the signature and existentially quantified in the
+     statement.
+
+     Upstream lifted the same restriction differently in 48a90420, keying a
+     group on `(leaf_index, message)` rather than on the leaf index alone.
+     Groups stay in its API, and the leaf index stays in its `aggregate` input,
+     so it does not subsume this patch: patch 1 takes the leaf index out of
+     both. The conflicting
+     hunks of that commit were therefore resolved in favour of this patch.
+
+     Its prose was not: the module header of `rec_aggregation/src/aggregation.rs`,
+     the "Three verifiers" paragraph of `AGENTS.md` and
+     `doc/leanvm/body/10-ethereum.tex` are upstream's, and describe the group
+     design that this patch removes. They were already stale before the refresh,
+     this patch having only ever touched the code. Keeping them verbatim keeps
+     the next refresh free of prose conflicts; rewriting them for the flattened
+     claim is the open piece of work here.
+
+  4. bench: one epoch, one message per signer
+     `LEANVM_DISTINCT` on the incremental benchmark, measuring the shape above.
+     The `#[ignore]`d benchmarks in `rec_aggregation/src/aggregation.rs`
+     (`aggregate_one_leaf_index_per_signature_bench`,
+     `aggregate_incremental_bench`) take `env_usize` and `peak_rss_bytes` from
+     the `bench` crate, a dev-dependency of `rec_aggregation`, since upstream
+     moved them out of `primitives` in 6bb66273. Also local:
+     `key_gen_sign_verify_bench` in `crates/xmss/tests/xmss_tests.rs` and
+     `crates/sphincs/tests/sphincs_tests.rs`.
+
+  5. primitives: avoid the unstable `ptr::as_mut_unchecked`
+     The batched hash transpose in `crates/primitives/src/hash/batch.rs` called
+     `<*mut T>::as_mut_unchecked`, which is unstable in Rust 1.94, the toolchain
+     Octez pins. It is `&mut *ptr` instead, the same reborrow under the same
+     `unsafe` block and SAFETY argument.
+
+  6. flock: avoid the unstable `isolate_lowest_one`
+     The lookup tables in `crates/flock/src/zerocheck/bit_fold.rs` called
+     `usize::isolate_lowest_one`, unstable in Rust 1.94 like patch 5's call. It
+     is `v & v.wrapping_neg()` instead, the same lowest set bit.
+
+  7. parallel: run with fewer workers when one cannot be spawned
+     `build_pool` panicked (`expect("failed to spawn a pool worker")`) when the
+     process was out of threads. That is the one panic of the library that
+     depends on the machine rather than on the input. An embedder that reports
+     a panic as a failed verification would then reject a valid proof on one
+     machine only. The
+     pool now keeps the workers started so far (`Pool::live`) and dispatch
+     counts only those; results do not depend on the worker count.
+     Regression test in `crates/parallel/tests/spawn_failure.rs`.
