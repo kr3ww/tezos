@@ -333,47 +333,78 @@ end = struct
         | None -> false
         | Some cell -> Compare.Z.(cell.index = start_index) && check cell rest)
 
-  let next_index_scale ~equal_ptr cell k pointer =
-    match back_pointer cell (k + 1) with
-    | Some next when equal_ptr pointer next -> k + 1
-    | None | Some _ -> k
+  (* Index proofs derive the index of a cell from the shape of its list,
+     because cell hashes need not commit to [index]. The back pointer at index
+     [k] of cell [n] skips [(n mod basis^k) + 1] cells; it is a full hop when
+     it skips [basis^k] cells, i.e. when the [k] lowest base-[basis] digits of
+     [n] are all [basis - 1]. A walk that takes only full hops knows each hop
+     length without reading indices. It ends on the first cell with no back
+     pointer at the current hop index [k], which is the cell of index
+     [basis^k - 1], so the start index is the sum of the hops plus
+     [basis^k - 1]. *)
+
+  (* [next_full_hop_index ~equal_ptr cell hop_index pointer] is the index of
+     the next full hop: the index of the back pointer to follow at the cell
+     reached from [cell] through [pointer], itself expected to be the back
+     pointer at index [hop_index] of [cell].
+
+     The back pointers at indexes [hop_index] and [hop_index + 1] of [cell]
+     coincide exactly when the digit [hop_index] of the index of [cell] is
+     zero, in which case the cell reached has one more trailing [basis - 1]
+     digit than [cell], and its full hops are [basis] times longer. *)
+  let next_full_hop_index ~equal_ptr cell hop_index pointer =
+    match back_pointer cell (hop_index + 1) with
+    | Some next when equal_ptr pointer next -> hop_index + 1
+    | None | Some _ -> hop_index
 
   let produce_index_proof ~equal_ptr ~deref ~cell_ptr =
-    let rec collect acc k ptr =
+    let rec collect acc hop_index ptr =
       match deref ptr with
       | None -> None
       | Some cell -> (
           let acc = ptr :: acc in
-          match back_pointer cell k with
+          match back_pointer cell hop_index with
           | None -> Some (List.rev acc)
           | Some pointer ->
-              collect acc (next_index_scale ~equal_ptr cell k pointer) pointer)
+              let next_hop_index =
+                next_full_hop_index ~equal_ptr cell hop_index pointer
+              in
+              collect acc next_hop_index pointer)
     in
     collect [] 0 cell_ptr
 
   let verify_index_proof ~equal_ptr ~deref ~cell_ptr ~inclusion_proof proof =
     let basis = Z.of_int basis in
-    let rec derive k power offset visited ptr rest =
+    let rec derive hop_index hop distance visited ptr rest =
       match deref ptr with
       | None -> None
       | Some cell -> (
-          let visited = (cell, offset) :: visited in
-          match (back_pointer cell k, rest) with
+          let visited = (cell, distance) :: visited in
+          match (back_pointer cell hop_index, rest) with
           | None, [] ->
-              let head_index = Z.(add offset (pred power)) in
+              let head_index = Z.(add distance (pred hop)) in
               if
                 List.for_all
-                  (fun (cell, offset) ->
-                    Z.equal cell.index Z.(sub head_index offset))
+                  (fun (cell, distance) ->
+                    Z.equal cell.index Z.(sub head_index distance))
                   visited
               then Some head_index
               else None
           | Some pointer, next :: rest when equal_ptr pointer next ->
-              let next_k = next_index_scale ~equal_ptr cell k pointer in
-              let next_power =
-                if Compare.Int.equal next_k k then power else Z.mul power basis
+              let next_hop_index =
+                next_full_hop_index ~equal_ptr cell hop_index pointer
               in
-              derive next_k next_power Z.(add offset power) visited next rest
+              let next_hop =
+                if Compare.Int.equal next_hop_index hop_index then hop
+                else Z.mul hop basis
+              in
+              derive
+                next_hop_index
+                next_hop
+                Z.(add distance hop)
+                visited
+                next
+                rest
           | None, _ :: _ | Some _, [] | Some _, _ :: _ -> None)
     in
     match proof with

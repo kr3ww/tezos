@@ -242,9 +242,12 @@ end
 module type INDEX_CHECKS = sig
   type ('content, 'ptr) cell
 
-  (** [produce_index_proof ~equal_ptr ~deref ~cell_ptr] produces a compact path
-      that determines the index of [cell_ptr] from the authenticated shape of
-      its skip list, without trusting the cells' index fields. *)
+  (** [produce_index_proof ~equal_ptr ~deref ~cell_ptr] produces the compact
+      path of cells whose hop lengths determine the index of [cell_ptr], or
+      [None] when [deref] fails on one of them. That path depends only on how
+      many back pointers the cells it visits have and on which of them they
+      share, hence it determines that index without trusting the cells' index
+      fields. *)
   val produce_index_proof :
     equal_ptr:('ptr -> 'ptr -> bool) ->
     deref:('ptr -> ('content, 'ptr) cell option) ->
@@ -252,9 +255,18 @@ module type INDEX_CHECKS = sig
     'ptr list option
 
   (** [verify_index_proof ~equal_ptr ~deref ~cell_ptr ~inclusion_proof proof]
-      checks that [proof] determines [cell_ptr]'s claimed index and that indices
-      are propagated correctly along [inclusion_proof]. Pointer authentication
-      and ordinary inclusion-path validity must be checked separately. *)
+      checks that [proof] is the path [produce_index_proof] produces for
+      [cell_ptr], derives the index [i] it determines, then checks that both
+      [proof] and [inclusion_proof] carry indices consistent with [cell_ptr]
+      being at index [i], as [valid_back_path_indices] does.
+
+      [inclusion_proof] is checked here rather than by the caller because [i]
+      is not returned: until this function succeeds, the caller has no index
+      it can trust to pass to [valid_back_path_indices].
+
+      Pointer authentication and ordinary inclusion-path validity must be
+      checked separately: the derived index is only meaningful if [deref]
+      returns cells that their pointers authenticate. *)
   val verify_index_proof :
     equal_ptr:('ptr -> 'ptr -> bool) ->
     deref:('ptr -> ('content, 'ptr) cell option) ->
