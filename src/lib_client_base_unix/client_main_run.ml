@@ -29,7 +29,10 @@
 
 open Client_context_unix
 
-let builtin_commands =
+let default_understood_protocols () =
+  Client_commands.get_versions () |> Seq.map fst |> List.of_seq
+
+let builtin_commands ?(understood_protocols = default_understood_protocols) () =
   let open Lwt_syntax in
   let open Tezos_clic in
   [
@@ -39,9 +42,9 @@ let builtin_commands =
       (fixed ["list"; "understood"; "protocols"])
       (fun () (cctxt : #Client_context.full) ->
         let* () =
-          Seq.S.iter
-            (fun (ver, _) -> cctxt#message "%a" Protocol_hash.pp_short ver)
-            (Client_commands.get_versions ())
+          List.iter_s
+            (fun ver -> cctxt#message "%a" Protocol_hash.pp_short ver)
+            (understood_protocols ())
         in
         return_ok_unit);
   ]
@@ -698,7 +701,7 @@ let main (module C : M) ~select_commands ?(disable_logging = false) () =
               (C.clic_commands
                  ~base_dir
                  ~config_commands
-                 ~builtin_commands
+                 ~builtin_commands:(builtin_commands ())
                  ~other_commands
                  ~require_auth)
           in

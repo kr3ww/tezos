@@ -343,6 +343,51 @@ let test_man () =
   in
   unit
 
+(* The agnostic baker keeps its own registry of protocol plugins rather than
+   registering protocol-specific commands in [Client_commands], which is what
+   the builtin [list understood protocols] command reports on by default. The
+   command used to print nothing at all as a result. *)
+let test_list_understood_protocols () =
+  Test.register
+    ~__FILE__
+    ~title:"Agnostic baker list understood protocols"
+    ~tags:[team; "sandbox"; "agnostic"; "baker"; "protocols"]
+    ~uses:[Constant.octez_agnostic_baker]
+    ~uses_node:false
+    ~uses_client:false
+    ~uses_admin_client:false
+  @@ fun () ->
+  let* output =
+    Process.run_and_read_stdout
+      (Uses.path Constant.octez_agnostic_baker)
+      ["list"; "understood"; "protocols"]
+  in
+  let protocols =
+    String.split_on_char '\n' output
+    |> List.map String.trim
+    |> List.filter (fun line -> line <> "")
+  in
+  Check.is_true
+    (protocols <> [])
+    ~error_msg:
+      "Expected the agnostic baker to report the protocols it understands, but \
+       it printed nothing." ;
+  List.iter
+    (fun protocol ->
+      Check.is_true
+        (String.length protocol = 12 && protocol.[0] = 'P')
+        ~error_msg:
+          (sf
+             "Expected a short protocol hash, got %S among the protocols \
+              understood by the agnostic baker."
+             protocol))
+    protocols ;
+  Log.info
+    "✓ Agnostic baker understands %d protocol(s): %s"
+    (List.length protocols)
+    (String.concat ", " protocols) ;
+  unit
+
 let test_keep_alive =
   Protocol.register_test
     ~__FILE__
@@ -1227,4 +1272,5 @@ let register_migration ~migrate_from ~migrate_to =
 
 let register_protocol_independent () =
   test_start_and_stop () ;
-  test_man ()
+  test_man () ;
+  test_list_understood_protocols ()
