@@ -941,8 +941,16 @@ let aggregate_xmss_preattestations ~chain_id
 
 (* [partition_consensus_operations_on_proposal operations] partitions consensus
    operations as follows :
+   - an optional pre-existing Attestations_aggregate
    - a list of tz4 attestations eligible for aggregation
-   - a Prioritized_operation_set of remaining operations *)
+   - a list of tz6 attestations eligible for aggregation
+   - a list of pre-existing Xmss_attestations_aggregate operations
+   - a Prioritized_operation_set of remaining operations
+
+   A fresh proposal carries over the attestations of the proposal it replaces
+   (see [State_transitions.propose_block_action]), so its pool can already hold
+   an aggregate; like on a reproposal, it is folded into the fresh one rather
+   than emitted next to it. *)
 let partition_consensus_operations_on_proposal consensus_operations =
   let open Operation_pool in
   Prioritized_operation_set.fold
@@ -950,6 +958,7 @@ let partition_consensus_operations_on_proposal consensus_operations =
          ( attestations_aggregate_opt,
            eligible_attestations,
            eligible_xmss_attestations,
+           xmss_attestations_aggregates,
            remaining_operations )
        ->
       let ({shell; protocol_data = Operation_data protocol_data; _} as
@@ -967,6 +976,7 @@ let partition_consensus_operations_on_proposal consensus_operations =
           ( attestations_aggregate_opt,
             attestation :: eligible_attestations,
             eligible_xmss_attestations,
+            xmss_attestations_aggregates,
             remaining_operations )
       | Single (Attestation _), Some (Xmss _) ->
           let attestation : Kind.attestation Operation.t =
@@ -978,6 +988,7 @@ let partition_consensus_operations_on_proposal consensus_operations =
           ( attestations_aggregate_opt,
             eligible_attestations,
             attestation :: eligible_xmss_attestations,
+            xmss_attestations_aggregates,
             remaining_operations )
       | ( Single (Attestations_aggregate {consensus_content; committee}),
           Some (Bls signature) ) ->
@@ -991,14 +1002,25 @@ let partition_consensus_operations_on_proposal consensus_operations =
           ( attestations_aggregate_opt,
             eligible_attestations,
             eligible_xmss_attestations,
+            xmss_attestations_aggregates,
+            remaining_operations )
+      | Single (Xmss_attestations_aggregate _), _ ->
+          let remaining_operations =
+            Prioritized_operation_set.remove operation remaining_operations
+          in
+          ( attestations_aggregate_opt,
+            eligible_attestations,
+            eligible_xmss_attestations,
+            packed_operation :: xmss_attestations_aggregates,
             remaining_operations )
       | _, _ ->
           ( attestations_aggregate_opt,
             eligible_attestations,
             eligible_xmss_attestations,
+            xmss_attestations_aggregates,
             remaining_operations ))
     consensus_operations
-    (None, [], [], consensus_operations)
+    (None, [], [], [], consensus_operations)
 
 (* [partition_consensus_operations_on_reproposal consensus_operations] partitions
    [consensus_operations] as follows :
@@ -1132,6 +1154,7 @@ let aggregate_attestations_on_proposal ~chain_id ~xmss_pk_of_slot attestations =
   let ( attestations_aggregate_opt,
         eligible_attestations,
         eligible_xmss_attestations,
+        xmss_attestations_aggregates,
         remaining_attestations ) =
     partition_consensus_operations_on_proposal attestations
   in
@@ -1146,16 +1169,36 @@ let aggregate_attestations_on_proposal ~chain_id ~xmss_pk_of_slot attestations =
   let*? bls_aggregate_opt =
     aggregate_attestations attestations_aggregate_opt eligible_attestations
   in
+  (* Same invariant as on a reproposal: a valid block carries at most one
+     Xmss_attestations_aggregate, and both the merge below and the
+     no-fresh-signer pass-through assume it. Fail with a diagnosable error
+     rather than forge a block the protocol rejects. *)
+  let* () =
+    match xmss_attestations_aggregates with
+    | [] | [_] -> return_unit
+    | _ :: _ :: _ ->
+        tzfail (Baking_errors.Multiple_xmss_aggregates {kind = "attestations"})
+  in
   let* xmss_aggregate_opt =
     aggregate_xmss_attestations
       ~chain_id
       ~xmss_pk_of_slot
+      ~children:xmss_attestations_aggregates
       eligible_xmss_attestations
   in
+  (* A merged aggregate absorbed the pre-existing one as a child, so that one
+     must not be re-included; when no fresh signer made a merge necessary, pass
+     it through unchanged. *)
+  let xmss_attestations_ops =
+    match xmss_aggregate_opt with
+    | Some op -> [op]
+    | None -> xmss_attestations_aggregates
+  in
   return
-  @@ add_opt
+  @@ List.fold_left
+       (fun set op -> add_opt set (Some op))
        (add_opt remaining_attestations bls_aggregate_opt)
-       xmss_aggregate_opt
+       xmss_attestations_ops
 
 let aggregate_preattestations_on_reproposal aggregate_opt
     eligible_preattestations =
@@ -1276,17 +1319,14 @@ let aggregate_consensus_operations_on_reproposal ~chain_id ~xmss_pk_of_slot
     match xmss_attestations_aggregates with
     | [] | [_] -> return_unit
     | _ :: _ :: _ ->
-        tzfail
-          (Baking_errors.Multiple_xmss_aggregates_on_reproposal
-             {kind = "attestations"})
+        tzfail (Baking_errors.Multiple_xmss_aggregates {kind = "attestations"})
   in
   let* () =
     match xmss_preattestations_aggregates with
     | [] | [_] -> return_unit
     | _ :: _ :: _ ->
         tzfail
-          (Baking_errors.Multiple_xmss_aggregates_on_reproposal
-             {kind = "preattestations"})
+          (Baking_errors.Multiple_xmss_aggregates {kind = "preattestations"})
   in
   let* xmss_attestations_aggregate_opt =
     aggregate_xmss_attestations

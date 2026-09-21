@@ -2892,6 +2892,268 @@ let multi_node_crash_resilience =
       let* () = supervisor_shutdown_waiter in
       termination_waiter)
 
+(* Regression test for predecessor-quorum recovery across a cold restart, when
+   that quorum is carried by an [xmss_attestations_aggregate].
+
+   A fresh Tenderbake block at level [L] must embed attestations for its
+   predecessor [L-1] totalling at least the consensus threshold. A baker that
+   has just started holds no such quorum in memory, and the (also just
+   restarted) node's mempool holds no loose attestation for [L-1] — those are
+   never re-emitted, [L-1] being final. The baker therefore reuses the quorum
+   already published inside the head block: [propose_block_action] hands
+   [last_proposal.block.quorum] to the fresh proposal, and that field is what
+   [Node_rpc] extracted from the head block's consensus pass.
+
+   Since the node accepted the head block, the attestations it carries are by
+   construction above the threshold — so this recovery can only fail if the
+   baker reads them back incompletely. That is what happens when the
+   extraction recognises individually-signed attestations but drops
+   [xmss_attestations_aggregate]: the recovered quorum falls short, forging
+   fails with [validate.block.not_enough_attestations], and because every
+   later round hits the same wall and no block is ever broadcast, the chain
+   stalls at [L] for good.
+
+   Two shapes of head quorum are covered, via [quorum_shape]:
+
+   - [`Fully_aggregated]: every bootstrap delegate gets an XMSS consensus key,
+     so the whole quorum sits in a single [xmss_attestations_aggregate] and
+     there is no individually-signed attestation to fall back on. Dropping the
+     aggregate leaves a quorum of exactly zero.
+   - [`Aggregate_and_individual]: only some delegates get XMSS consensus keys,
+     so the head carries an aggregate {e and} individually-signed attestations
+     — the shape a mixed network produces, and the one seen in the incident
+     this is a regression test for. Dropping the aggregate leaves a non-empty
+     but sub-threshold quorum, and the fresh block must also carry over the
+     individual attestations alongside the aggregate.
+
+   Note the non-zero [consensus_threshold_size]: the sandbox default is 0,
+   which makes {e any} attestation set — including the empty one — satisfy
+   [Validate]'s check, so the recovery this test is about cannot be observed
+   with the default constants. *)
+let xmss_cold_restart_reuses_head_quorum ~quorum_shape protocol =
+  log_step 1 "Initialize a node and a client with protocol" ;
+  let consensus_rights_delay = 1 in
+  let consensus_committee_size = 256 in
+  (* XMSS signing grinds and is slow, so attestations can arrive late. Use a
+     longer block time to give the signer time to produce them before the next
+     block is forged, so the aggregate reliably lands in the head block. *)
+  let block_time = 6 in
+  (* The five bootstrap delegates hold roughly a fifth of the committee each.
+     [`Fully_aggregated] only needs a threshold above zero, and a low one keeps
+     both the setup phase and the recovery from depending on every XMSS
+     attestation arriving in time. [`Aggregate_and_individual] additionally
+     needs a threshold the two non-XMSS delegates cannot reach on their own,
+     otherwise the individually-signed leftovers would carry the block and the
+     dropped aggregate would go unnoticed; the assertion below checks that this
+     actually holds of the head. *)
+  let consensus_threshold_size =
+    match quorum_shape with
+    | `Fully_aggregated -> 70
+    | `Aggregate_and_individual -> 120
+  in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (* Diminish some constants to activate consensus keys faster *)
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+         (["consensus_committee_size"], `Int consensus_committee_size);
+         (["consensus_threshold_size"], `Int consensus_threshold_size);
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  (* A synchronisation threshold of 0 keeps the single node bootstrapped when
+     it comes back up, with no peer to synchronise with. *)
+  let nodes_args = Node.[Synchronisation_threshold 0; Connections 0] in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ~nodes_args
+      ()
+      ~timestamp:Now
+  in
+  log_step 2 "Wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+  let xmss_delegates =
+    match quorum_shape with
+    | `Fully_aggregated ->
+        [bootstrap1; bootstrap2; bootstrap3; bootstrap4; bootstrap5]
+    | `Aggregate_and_individual -> [bootstrap1; bootstrap2; bootstrap3]
+  in
+  log_step
+    3
+    "Generate fresh XMSS consensus keys for %d of the 5 bootstrap delegates"
+    (List.length xmss_delegates) ;
+  let* xmss_keys =
+    Lwt_list.map_s
+      (fun delegate ->
+        Client.update_fresh_consensus_key ~algo:"xmss" delegate client)
+      xmss_delegates
+  in
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list |> List.append xmss_keys
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+  in
+  log_step
+    4
+    "Bake past the XMSS consensus-key activation. [bake for] runs its own \
+     mini-consensus over the given keys and forges through the same \
+     [block_forge], so the heads it produces carry the same aggregated quorum \
+     a baker daemon would produce — while not itself depending on the recovery \
+     under test." ;
+  let* () = Client.bake_for_and_wait ~count:11 ~keys:delegates client in
+  let* stall_level = Node.get_level node in
+  log_step
+    5
+    "Check that the head (level %d) carries an XMSS aggregate its \
+     individually-signed attestations cannot substitute for"
+    stall_level ;
+  let block = string_of_int stall_level in
+  let* () =
+    check_consensus_operation_kind_present
+      ~block
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  (* The scenario is only meaningful if what survives a dropped aggregate — the
+     individually-signed attestations — cannot carry the block on its own,
+     since those are recovered even without aggregate support. *)
+  let* operations = fetch_consensus_operations ~block client in
+  let individual_attestations =
+    List.filter
+      JSON.(
+        fun op ->
+          match
+            op |-> "contents" |> as_list |> List.hd |-> "kind" |> as_string
+          with
+          | "attestation" | "attestation_with_dal" -> true
+          | _ -> false)
+      operations
+  in
+  let individual_attesting_power =
+    List.fold_left
+      (fun acc op ->
+        acc
+        + JSON.(
+            op |-> "contents" |> as_list |> List.hd |-> "metadata"
+            |-> "consensus_power" |-> "slots" |> as_int))
+      0
+      individual_attestations
+  in
+  (match quorum_shape with
+  | `Fully_aggregated ->
+      if individual_attestations <> [] then
+        Test.fail
+          "Setup precondition not met: block %s still carries %d \
+           individually-signed attestation(s), so its quorum is not \
+           exclusively aggregated and the recovery under test would not be \
+           exercised."
+          block
+          (List.length individual_attestations)
+  | `Aggregate_and_individual ->
+      if individual_attestations = [] then
+        Test.fail
+          "Setup precondition not met: block %s carries no individually-signed \
+           attestation, so it does not have the mixed shape under test."
+          block ;
+      if individual_attesting_power >= consensus_threshold_size then
+        Test.fail
+          "Setup precondition not met: the %d individually-signed \
+           attestation(s) of block %s already total %d slots, at or above the \
+           %d-slot threshold, so the block would be forgeable without the \
+           aggregate and a dropped aggregate would go unnoticed."
+          (List.length individual_attestations)
+          block
+          individual_attesting_power
+          consensus_threshold_size) ;
+  log_step
+    6
+    "Cold-restart the node, dropping the mempool: no loose attestation for \
+     level %d is left anywhere"
+    (stall_level - 1) ;
+  let* () = Node.terminate node in
+  let* () = Node.run node [] in
+  let* () = Node.wait_for_ready node in
+  log_step
+    7
+    "Start a baker with no in-memory Tenderbake state: it must rebuild the \
+     level-%d quorum from the head block"
+    (stall_level - 1) ;
+  (* The simulation mode is pinned rather than parameterised: everything under
+     test here — extracting a block's quorum, and the aggregation done when
+     forging on top of it — runs before [block_forge] consults that mode, so a
+     remote-node variant would exercise nothing extra. *)
+  let* baker =
+    Agnostic_baker.init
+      ~remote_mode:false
+      ~event_level:`Notice
+      ~delegates
+      node
+      client
+  in
+  Agnostic_baker.on_event baker (fun {name; value; _} ->
+      (* Internal-event names reach tezt with a version suffix (e.g.
+         [failed_to_prepare_block.v0]); match on the base name to be robust. *)
+      if
+        name =~ rex "^failed_to_prepare_block"
+        && JSON.encode value =~ rex "not_enough_attestations"
+      then
+        Test.fail
+          "The restarted baker cannot forge a fresh block at level %d: it \
+           failed to recover the level-%d quorum carried by the head block's \
+           xmss_attestations_aggregate. Event: %s"
+          stall_level
+          (stall_level - 1)
+          (JSON.encode value)) ;
+  let target_level = stall_level + 2 in
+  log_step 8 "Check that the chain resumes and reaches level %d" target_level ;
+  let timeout = 180. in
+  with_timeout
+    ~timeout
+    ~on_timeout:(fun () ->
+      Test.fail
+        "The chain did not reach level %d within %.0f s of the cold restart: \
+         the baker cannot forge a fresh block at level %d because the level-%d \
+         quorum embedded in the head block was not recovered."
+        target_level
+        timeout
+        stall_level
+        (stall_level - 1))
+    (fun () ->
+      let* _ = Node.wait_for_level node target_level in
+      unit)
+
+let xmss_cold_restart_reuses_head_quorum_local_context =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS cold restart reuses head quorum local context"
+    ~tags:
+      [team; "baker"; "attestation"; "aggregation"; "xmss"; "restart"; "local"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_cold_restart_reuses_head_quorum ~quorum_shape:`Fully_aggregated protocol
+
+let xmss_cold_restart_reuses_split_head_quorum_local_context =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS cold restart reuses split head quorum local context"
+    ~tags:
+      [team; "baker"; "attestation"; "aggregation"; "xmss"; "restart"; "local"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_cold_restart_reuses_head_quorum
+    ~quorum_shape:`Aggregate_and_individual
+    protocol
+
 let register_with_abaab ~abaab ~protocols =
   baker_check_consensus_branch ~abaab protocols ;
   force_apply_from_round ~abaab protocols ;
@@ -2925,6 +3187,8 @@ let register ~protocols =
   xmss_large_slot_range_no_signing_stall_remote_node protocols ;
   xmss_attestations_aggregation_on_reproposal_local_context protocols ;
   xmss_attestations_aggregation_on_reproposal_remote_node protocols ;
+  xmss_cold_restart_reuses_head_quorum_local_context protocols ;
+  xmss_cold_restart_reuses_split_head_quorum_local_context protocols ;
   baker_shutdown_on_node_shutdown protocols ;
   multi_node_inconsistent_chain_id protocols ;
   multi_node_staggered_crash protocols ;

@@ -363,7 +363,7 @@ type error +=
   | Signature_aggregation_failure
   | Unexpected_signature_type of Signature.t
   | Unexpected_public_key_type of Signature.public_key
-  | Multiple_xmss_aggregates_on_reproposal of {kind : string}
+  | Multiple_xmss_aggregates of {kind : string}
 
 let () =
   register_error_kind
@@ -377,21 +377,20 @@ let () =
     (fun () -> Signature_aggregation_failure) ;
   register_error_kind
     `Permanent
-    ~id:"baker.multiple_xmss_aggregates_on_reproposal"
-    ~title:"Multiple XMSS aggregates on reproposal"
+    ~id:"baker.multiple_xmss_aggregates"
+    ~title:"Multiple XMSS aggregates"
     ~description:
-      "The pool to repropose holds more than one XMSS consensus aggregate of \
+      "The pool to (re)propose holds more than one XMSS consensus aggregate of \
        the same kind, which a valid block can never contain."
     ~pp:(fun ppf kind ->
       Format.fprintf
         ppf
-        "Cannot repropose: the pool holds more than one Xmss_%s_aggregate, but \
-         a valid block contains at most one."
+        "Cannot forge: the pool holds more than one Xmss_%s_aggregate, but a \
+         valid block contains at most one."
         kind)
     Data_encoding.(obj1 (req "kind" string))
-    (function
-      | Multiple_xmss_aggregates_on_reproposal {kind} -> Some kind | _ -> None)
-    (fun kind -> Multiple_xmss_aggregates_on_reproposal {kind}) ;
+    (function Multiple_xmss_aggregates {kind} -> Some kind | _ -> None)
+    (fun kind -> Multiple_xmss_aggregates {kind}) ;
   register_error_kind
     `Permanent
     ~id:"Baking_actions.unexpected_signature_type"
