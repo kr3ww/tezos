@@ -270,49 +270,45 @@ end = struct
     | Some ptr -> ptr
     | None -> (* By precondition and invariants of cells. *) assert false
 
-  let valid_indices ~deref cell =
-    let n = cell.index in
+  (* For the back pointer of [cell] at index [k], with [power = basis ^ k],
+     [expected_target_index cell power] is the index it must point to. *)
+  let expected_target_index cell power =
+    Z.(pred (sub cell.index (rem cell.index power)))
+
+  (* [for_all_back_pointers cell f] checks that [cell] has a non-negative
+     index, that it carries exactly one back pointer per power of [basis] not
+     exceeding that index, and that [f ptr power] holds of each of them. *)
+  let for_all_back_pointers cell f =
     let length = FallbackArray.length cell.back_pointers in
-    let rec check i power =
-      if Compare.Z.(power > n) then Compare.Int.(i = length)
-      else if Compare.Int.(i >= length) then false
+    let rec check k power =
+      if Compare.Z.(power > cell.index) then Compare.Int.(k = length)
       else
-        match back_pointer cell i with
+        Compare.Int.(k < length)
+        &&
+        match back_pointer cell k with
         | None -> false
-        | Some ptr -> (
-            match deref ptr with
-            | None -> false
-            | Some target ->
-                Compare.Z.(target.index = Z.(pred (sub n (rem n power))))
-                && check (i + 1) Z.(mul power (of_int basis)))
+        | Some ptr -> f ptr power && check (k + 1) Z.(mul power (of_int basis))
     in
-    Compare.Z.(n >= Z.zero) && check 0 Z.one
+    Compare.Z.(cell.index >= Z.zero) && check 0 Z.one
+
+  let valid_indices ~deref cell =
+    for_all_back_pointers cell @@ fun ptr power ->
+    match deref ptr with
+    | None -> false
+    | Some target -> Compare.Z.(target.index = expected_target_index cell power)
 
   let valid_back_path_indices ~equal_ptr ~deref ~start_index path =
-    let valid_count cell =
-      let length = FallbackArray.length cell.back_pointers in
-      let rec check i power =
-        if Compare.Z.(power > cell.index) then Compare.Int.(i = length)
-        else
-          Compare.Int.(i < length)
-          && Option.is_some (back_pointer cell i)
-          && check (i + 1) Z.(mul power (of_int basis))
-      in
-      Compare.Z.(cell.index >= Z.zero) && check 0 Z.one
-    in
+    let valid_count cell = for_all_back_pointers cell (fun _ _ -> true) in
     let valid_step cell next_ptr next_cell =
-      let rec check i power =
-        if Compare.Int.(i >= FallbackArray.length cell.back_pointers) then false
+      let rec check k power =
+        if Compare.Int.(k >= FallbackArray.length cell.back_pointers) then false
         else
-          let expected_index =
-            Z.(pred (sub cell.index (rem cell.index power)))
-          in
-          Compare.Z.(next_cell.index = expected_index)
+          Compare.Z.(next_cell.index = expected_target_index cell power)
           && Option.fold
                ~none:false
                ~some:(fun candidate -> equal_ptr candidate next_ptr)
-               (back_pointer cell i)
-          || check (i + 1) Z.(mul power (of_int basis))
+               (back_pointer cell k)
+          || check (k + 1) Z.(mul power (of_int basis))
       in
       check 0 Z.one
     in
@@ -475,9 +471,8 @@ end = struct
   let best_skip cell target_index powers =
     let open FallbackArray in
     let pointed_cell_index i =
-      Z.(pred @@ sub cell.index (rem cell.index (of_int (get powers i))))
+      expected_target_index cell Z.(of_int (get powers i))
     in
-    (* cell.index - (cell.index mod get powers i) - 1 in *)
     let rec binary_search start_idx end_idx =
       if Compare.Int.(start_idx >= end_idx) then Some start_idx
       else
