@@ -521,6 +521,7 @@ let lib_rustzcash =
                  [S "file"; S "Cargo.toml"];
                  [S "file"; S "Cargo.lock"];
                  [S "file"; S "../../rust-toolchain"];
+                 [S "file"; S "../../rust-compiler-id"];
                  [S "source_tree"; S ".cargo"];
                  [S "source_tree"; S "bin"];
                  [S "source_tree"; S "include"];
@@ -560,6 +561,7 @@ let octez_rust_deps, lib_wasmer_riscv =
                 [S "file"; S "Cargo.toml"];
                 [S "file"; S "Cargo.lock"];
                 [S "file"; S "../../rust-toolchain"];
+                [S "file"; S "../../rust-compiler-id"];
                 [S "source_tree"; S ".cargo"];
                 [S "source_tree"; S "../rustzcash_deps"];
                 [S "source_tree"; S "wasmer-7.2.1"];
@@ -875,6 +877,7 @@ let octez_libcrux_ml_dsa =
               [S "file"; S "../Cargo.toml"];
               [S "file"; S "../Cargo.lock"];
               [S "file"; S "../../../rust-toolchain"];
+              [S "file"; S "../../../rust-compiler-id"];
               [S "source_tree"; S "../.cargo"];
             ];
             [
@@ -928,6 +931,7 @@ let octez_rust_leanvm =
               [S "file"; S "../Cargo.toml"];
               [S "file"; S "../Cargo.lock"];
               [S "file"; S "../../../rust-toolchain"];
+              [S "file"; S "../../../rust-compiler-id"];
               [S "source_tree"; S "../.cargo"];
               [S "source_tree"; S "../../../vendors/leanVM"];
             ];
@@ -4028,6 +4032,7 @@ let lib_rollup_node_rust_deps =
                  [S "file"; S "Cargo.toml"];
                  [S "file"; S "Cargo.lock"];
                  [S "file"; S "../../rust-toolchain"];
+                 [S "file"; S "../../rust-compiler-id"];
                  [S "source_tree"; S ".cargo"];
                  [S "source_tree"; S "src"];
                  [S "source_tree"; S "../riscv"];
