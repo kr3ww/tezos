@@ -236,6 +236,8 @@ val unparsing_mode_arg :
 
 val enforce_indentation_flag : (bool, full) Tezos_clic.arg
 
+val primitive_parameter : (Script.prim, full) Tezos_clic.parameter
+
 val display_names_flag : (bool, full) Tezos_clic.arg
 
 val level_arg : (Script_int.n Script_int.num option, full) Tezos_clic.arg

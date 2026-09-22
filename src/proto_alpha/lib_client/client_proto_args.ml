@@ -794,6 +794,23 @@ let enforce_indentation_flag =
        well-indented."
     ()
 
+let all_primitives =
+  match Script.prim_encoding.encoding with
+  | Describe d -> (
+      match d.encoding.encoding with
+      | String_enum (table, array) ->
+          Array.to_list
+            (Array.map (fun p -> fst (Stdlib.Hashtbl.find table p)) array)
+      | _ -> assert false)
+  | _ -> assert false
+
+let primitive_parameter =
+  Tezos_clic.parameter
+    ~autocomplete:(fun _cctxt -> return all_primitives)
+    (fun _cctxt s ->
+      Lwt.return @@ Environment.wrap_tzresult
+      @@ Michelson_v1_primitives.prim_of_string s)
+
 let display_names_flag =
   Tezos_clic.switch
     ~long:"display-names"

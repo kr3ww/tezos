@@ -96,6 +96,9 @@ let commands () =
   in
   let now_arg = Client_proto_args.now_arg in
   let level_arg = Client_proto_args.level_arg in
+  let short_switch =
+    switch ~long:"short" ~doc:"Display only a short description" ()
+  in
   let resolve_max_gas cctxt block =
     let open Lwt_result_syntax in
     function
@@ -1570,4 +1573,21 @@ let commands () =
             }
         in
         print_view_result cctxt res);
+    command
+      ~group
+      ~desc:"Document a Michelson primitive."
+      (args1 short_switch)
+      (prefixes ["document"; "michelson"; "primitive"]
+      @@ param
+           ~name:"prim"
+           ~desc:"the primitive to document"
+           Client_proto_args.primitive_parameter
+      @@ stop)
+      (fun short prim _cctxt ->
+        let open Lwt_result_syntax in
+        Format.printf
+          "%a@."
+          (Michelson_v1_documentation.pp_prim_doc ~short)
+          prim ;
+        return_unit);
   ]
