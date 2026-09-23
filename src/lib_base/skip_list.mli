@@ -169,29 +169,33 @@ module type S = sig
      integer for cells after the target. The value returned by this
      function is [{rev_path; last_cell}] such that.
 
-     - [rev_path = []] if and only if [compare (content cell) > 0]
+     - [rev_path] is never empty, and its last element is always
+     [cell]. It is the singleton [[cell]] exactly when the search
+     cannot take a first step, that is when [compare (content cell) <=
+     0], when [cell] is the genesis cell, or when [deref] fails on the
+     back pointer at index [0] of [cell].
 
      - For all the cases below, if there is a path from cell [A] to
      cell [B], [rev_path] contains the list of cells to go from [B] to
      [A]. Consequently, the first element of [rev_path] is [B].
-     Except for [Nearest_lower], this path is a minimal path.
+     Except for [Nearest], this path is a minimal path.
 
-     - [last_pointer = Deref_returned_none] if [deref] fails to
+     - [last_cell = Deref_returned_none] if [deref] fails to
      associate a cell to a pointer during the search. In that case,
      [rev_path] is a path from [cell] to [candidate] where [candidate]
      is the last cell for which candidate did not fail and such that
      [compare (content (candidate)) > 0].
 
-     - [last_pointer = No_exact_or_lower_ptr] if for all cell of the
+     - [last_cell = No_exact_or_lower_ptr] if for all cell of the
      skip list, [compare (content cell) > 0]. In that case, [rev_path]
      is a path from [cell] to the genesis cell.
 
-     - [last_pointer = Found target] if there is a cell [target] such
+     - [last_cell = Found target] if there is a cell [target] such
      that [compare (content target) = 0] and a path from [cell] to
      [target]. In that case, [rev_path] is the minimal path from
      [cell] to [target].
 
-     - [last_pointer = Nearest_lower {lower;upper}] if there is no
+     - [last_cell = Nearest {lower;upper}] if there is no
      cell in the skip list such that [compare (content cell) = 0]. In
      that case [lower] is the unique cell such that [compare (content
      lower) < 0] and for all other cells [candidate] such that
@@ -202,7 +206,7 @@ module type S = sig
      [lower]. This path is *NOT* minimal but almost. The path is
      minimal from [cell] to [upper=Some up]. By minimality, the path
      is logarithmic. Consequently, since there is a direct pointer
-     from [up] to [lower], the passe to [lower] is also
+     from [up] to [lower], the path to [lower] is also
      logarithmic.
 
      If a target cell [target_cell] exists, i.e. there is a cell such
