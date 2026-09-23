@@ -160,14 +160,21 @@ module type S = sig
       'ptr list ->
       bool result
 
-    (** [search ~deref ~compare ~cell] allows to find a cell of the skip
-     list according to its content. This function assumes that the
-     content of the cells is in increasing order according to the
-     ordering defined by the function [compare]. In other words, this
-     function assumes that [compare] is a function that returns a
-     negative integer for cells before the target and a positive
-     integer for cells after the target. The value returned by this
-     function is [{rev_path; last_cell}] such that.
+    (** [search ~deref ~compare ~cell] allows to find a cell of the skip list
+     according to its content.
+
+     Precondition: for all cells [a] and [b] of the list,
+     {[
+       index a <= index b  =>  content a <= content b
+     ]}
+     i.e. content of the cells is in increasing order according to the ordering
+     defined by the function [compare].
+
+     {b Note:} Checking sortedness is impractical. Instead, callers should keep
+     the list sorted when calling [next], and let [compare] use that same
+     ordering against the target.
+
+     The value returned by this function is [{rev_path; last_cell}] such that:
 
      - [rev_path] is never empty, and its last element is always
      [cell]. It is the singleton [[cell]] exactly when the search
