@@ -1,0 +1,248 @@
+# Base images
+
+## TL;DR
+
+- Base images are statically versioned Docker images tagged
+  `master-<short-sha>` consumer jobs reference them by that tag.
+- They are **not** rebuilt on regular MR/master pipelines — only by
+  the scheduled `base_images.daily` pipeline (or a manual run of it).
+- Updating a base image takes **two MRs**: MR 1 changes the
+  `Dockerfile.<name>` (or its inputs); MR 2 bumps the matching version
+  constant(s) in
+  [`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml)
+  once a new `master-<short-sha>` tag exists.
+- To test MR 1's image in downstream CI before merging, temporarily
+  point `Images.Base_images.<image>` at
+  `${GCP_REGISTRY}/.../<image>:<release>-${CI_COMMIT_REF_SLUG}` —
+  revert before merging.
+
+## Overview
+
+This directory contains the Dockerfiles for the **base images** used by
+CI jobs in this repository. A base image is a Docker image that bundles
+a Linux distribution and a fixed set of system-level dependencies (apt
+or dnf packages, scripts, toolchains) on top of which higher-level CI
+images and CI jobs are built.
+
+Each `Dockerfile.<name>` here corresponds to one base image. The CI
+job that builds it is named `images.<name>` (with an additional
+`images.<name>.merge` job when the image is built natively on multiple
+architectures and a manifest needs to be merged).
+
+| Dockerfile                       | Image (`<name>`)     | Built by job(s)                                  |
+|----------------------------------|----------------------|--------------------------------------------------|
+| `Dockerfile.debian`              | `debian`, `ubuntu`   | `images.debian`, `images.ubuntu`                 |
+| `Dockerfile.debian-build`        | `debian-build`, `ubuntu-build` | `images.debian-build[.merge]`, `images.ubuntu-build[.merge]` |
+| `Dockerfile.debian-systemd`      | `debian-systemd`, `ubuntu-systemd` | `images.debian-systemd`, `images.ubuntu-systemd` |
+| `Dockerfile.debian-homebrew`     | `debian-homebrew`    | `images.debian-homebrew`                         |
+| `Dockerfile.debian-jsonnet`      | `debian-jsonnet`     | `images.debian-jsonnet`                          |
+| `Dockerfile.debian-release`      | `ci-release`         | `images.ci-release`                              |
+| `Dockerfile.rust`                | `debian-rust`        | `images.debian-rust[.merge]`                     |
+| `Dockerfile.rpm`                 | `fedora`, `rockylinux` | `images.fedora`, `images.rockylinux` (currently disabled) |
+| `Dockerfile.alpine-docker-ci`    | `alpine-docker-ci`   | `images.alpine-docker-ci`                        |
+
+The OCaml definitions of these jobs live in
+[`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml).
+
+## Static versioning
+
+Base images are **statically versioned**: each consumer references an
+image by a tag of the form `master-<short-sha>`, where `<short-sha>`
+is the abbreviated git commit on `master` for which the image was
+produced. The tag is immutable and maps unambiguously to a specific
+revision of the source files in this directory (and the scripts they
+depend on).
+
+The version constants live in
+[`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml),
+inside `module Images.Base_images`. Each image (or family of related
+images) is pinned independently:
+
+- `debian_version` is shared across the DEB-family images
+  (`debian_bookworm`, `debian_trixie`, `ubuntu_22_04`, `ubuntu_24_04`);
+- `rpm_version` is shared across the RPM-family images
+  (`rockylinux_9`, `rockylinux_10`, `fedora_39`, `fedora_42`) — these
+  are currently not built in regular pipelines;
+- `debian_jsonnet_trixie`, `debian_homebrew_trixie` and
+  `debian_rust_trixie` inline their version directly at the
+  `make_img` call site.
+
+For background on this design, see the ADR *Static versioning for new
+CI images / base images*.
+
+## Where base images are built
+
+Base images are built by the **`base_images.daily`** scheduled
+pipeline. They are *not* rebuilt automatically on the
+`before_merging` / `merge_train` / `master_branch` pipelines: pushing
+to `master` does not in itself produce a new image tag.
+
+The protected, long-lived images consumed by other CI pipelines live
+under `${GCP_PROTECTED_REGISTRY}/tezos/tezos/<image>:<release>-master-<short-sha>`
+and are pushed only by pipelines running on protected refs (typically
+`master`).
+
+Branch pipelines push to the unprotected registry
+`${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/<image>:<release>-<branch-slug>-<short-sha>`,
+which is what you use when you want to test an in-progress change
+(see [Testing changes from your branch](#testing-changes-from-your-branch)).
+
+## Updating a base image: the two-MR procedure
+
+The standard flow to land a change to a base image takes two merge
+requests.
+
+### MR 1 — change the image
+
+In your branch, edit the relevant `Dockerfile.<name>` (or any of the
+scripts/files listed in the corresponding `Files.*` changeset in
+[`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml)).
+
+The matching `images.<name>` (and `.merge`) jobs run on your MR
+pipeline. The image is pushed to the unprotected GCP registry under
+your branch slug; it is **not yet** consumed by the rest of the CI.
+
+If you want the rest of the CI to pick up your in-progress image
+**within the same MR**, see
+[Testing changes from your branch](#testing-changes-from-your-branch).
+That temporary wiring must be reverted before merging.
+
+Once MR 1 is merged into `master`, the next nightly
+`base_images.daily` pipeline will produce a new tag of the form
+`master-<short-sha>` for the merge commit. If you do not want to wait
+until the next night, ask someone with the appropriate rights to
+trigger a `base_images.daily` pipeline manually on `master` (see
+[Triggering a base-images pipeline manually](#triggering-a-base-images-pipeline-manually)).
+
+### MR 2 — bump the version
+
+Once a fresh image exists on `master`, open a second MR that updates
+the version for the affected image(s) in
+[`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml) so
+that consumer jobs start using it.
+
+For a shared-family image, bump `debian_version` or `rpm_version` to
+the new `master-<short-sha>`:
+
+```ocaml
+(* Version created by https://gitlab.com/tezos/tezos/-/pipelines/<pipeline-id>
+   May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
+   https://gitlab.com/tezos/tezos/-/commit/<short-sha>/pipelines *)
+let debian_version = "master-<short-sha>"
+```
+
+For `debian_jsonnet_trixie`, `debian_homebrew_trixie` and
+`debian_rust_trixie`, update the version string inlined at the
+`make_img` call site and refresh the preceding comment. Update only
+the constants for the images you actually rebuilt.
+
+After editing the OCaml, regenerate the CI YAMLs:
+
+```sh
+make -C ci
+```
+
+and commit both the OCaml change and the regenerated `.gitlab/ci/`
+files.
+
+#### Example bump commit
+
+See [`24294673f6` *CI, Base-images: Bump Debian version to
+[master-05e36a5c]*](https://gitlab.com/tezos/tezos/-/commit/24294673f645141768a970acb845599a1f338ed0)
+for a shared-family bump, or [`cfce1d2410` *CI/Images: bump rust
+toolchain to commit
+8afd610a*](https://gitlab.com/tezos/tezos/-/commit/cfce1d2410b438a23e0b10912b72da5819943d16)
+for an inlined per-image bump.
+
+## Testing changes from your branch
+
+Within MR 1 you can have downstream CI jobs use the image *built from
+your branch* by replacing the registry and tag in
+`Images.Base_images.<image>`:
+
+- registry: `${GCP_PROTECTED_REGISTRY}` → `${GCP_REGISTRY}`
+- tag: `<release>-master-<short-sha>` → `<release>-<branch-slug>`
+
+For instance, in
+[`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml):
+
+```ocaml
+(* TEMP: use the debian-rust image built from this branch.
+   Revert before merging. *)
+let debian_rust_trixie =
+  Image.mk_external
+    ~image_path:
+      "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian-rust:trixie-${CI_COMMIT_REF_SLUG}"
+```
+
+Then run `make -C ci` and commit the regenerated YAML. Mark the
+commit as temporary (e.g. `temp:` prefix) and **drop it before merging
+MR 1**. Real-world example:
+[`4e31556b4b` *temp: use dev branch [distro-build] images*](https://gitlab.com/tezos/tezos/-/commit/4e31556b4b4b5f5c4f0c9f8022a33b8324bea1a0).
+
+You can also exercise downstream daily/scheduled pipelines on your
+branch by running the helper scripts in
+[`ci/run_pipeline/`](../../ci/run_pipeline/), e.g.:
+
+```sh
+ci/run_pipeline/etherlink.daily.sh
+ci/run_pipeline/debian.daily.sh
+```
+
+These need a `GITLAB_PRIVATE_TOKEN` (or `TEZOS_GITLAB_API_TOKEN`)
+exported in your environment.
+
+## Triggering a `base_images.daily` pipeline manually
+
+The scheduled `base_images.daily` pipeline can also be launched
+on-demand:
+
+```sh
+ci/run_pipeline/base_images.daily.sh
+```
+
+This runs against the currently checked-out commit. Targeting a
+specific commit (typically the merge commit of MR 1 on `master`) is
+done by checking that commit out before invoking the script.
+
+You need a `GITLAB_PRIVATE_TOKEN` and the right permissions to push
+to the protected registry — ask a maintainer if your token is not
+sufficient.
+
+## Adding a new base image
+
+1. Add `Dockerfile.<name>` in this directory and any helper scripts
+   it needs under `images/scripts/` or `scripts/`.
+2. In [`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml):
+   - declare a `Files.<name>` changeset listing every file the
+     Dockerfile depends on (the build script is implicitly added);
+   - add a `make_job_base_images` (or `make_job_base_image_distribution`)
+     call inside `jobs ()`, choosing the appropriate `compilation`
+     mode (`Emulated`, `Native`, `Amd64_only`, `Arm64_only`);
+   - if the image is built natively on multiple architectures, also
+     define a `<name>.merge` job;
+   - append the new job(s) to the returned list.
+3. In [`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml),
+   add an entry under `module Images.Base_images` referring to the
+   new image, pinned to the appropriate family version constant
+   (`debian_version`, `rpm_version`) or with the version inlined at
+   the `make_img` call site.
+4. Run `make -C ci` and commit the regenerated YAMLs.
+5. Land MR 1, wait for the next `base_images.daily` (or trigger it
+   manually), then open MR 2 to pin consumers to the produced
+   `master-<short-sha>` tag.
+
+## Forced rebuild (e.g. security refresh)
+
+If you need a fresh rebuild for the same source commit — typically to
+pick up newer upstream package versions for security reasons —
+without bumping the version, use:
+
+```sh
+DOCKER_FORCE_BUILD=true ci/run_pipeline/base_images.daily.sh
+```
+
+`DOCKER_FORCE_BUILD=true` causes `scripts/ci/build-base-images.sh` to
+pass `--no-cache` to `docker buildx build`, so all layers are
+rebuilt. The resulting images are pushed under the same
+`master-<short-sha>` tag as before, so no MR 2 is required.

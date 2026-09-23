@@ -14,6 +14,12 @@ For more details on the contents and usage of each image, see below,
 in the header comment of each corresponding Dockerfile and in the
 `IMAGE/README.md` file when applicable.
 
+A separate set of **base images** (Debian/Ubuntu/etc. distribution
+images and their build variants) is used directly by CI jobs that
+need a Linux baseline — packaging, building, systemd tests, etc. They
+are documented, together with the procedure to update them, in
+[`base-images/README.md`](base-images/README.md).
+
 ## Input hashes
 
 Images are rebuilt on-demand in the Tezos CI whenever one of their
