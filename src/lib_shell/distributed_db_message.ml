@@ -122,7 +122,10 @@ module Bounded_encoding = struct
 
   let block_locator_max_length, set_block_locator_max_length = M.create 1000
 
-  let operation_max_size, set_operation_max_size = M.create (Some (128 * 1024))
+  (* Matches the protocol's [max_operation_data_length]: an operation the
+     protocol accepts, such as an XMSS attestations aggregate, must be
+     transferable, including as part of a block fetched from a peer. *)
+  let operation_max_size, set_operation_max_size = M.create (Some (512 * 1024))
 
   let operation_list_max_size, set_operation_list_max_size =
     M.create (Some (1024 * 1024))
