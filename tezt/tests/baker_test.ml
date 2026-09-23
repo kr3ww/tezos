@@ -868,31 +868,33 @@ let simple_attestations_aggregation_remote_node ~abaab =
   @@ fun protocol ->
   simple_attestation_aggregation ~abaab ~remote_mode:true protocol
 
+(* Protocol parameters shared by the XMSS aggregation tests. *)
+let xmss_aggregation_parameter_file protocol =
+  let consensus_rights_delay = 1 in
+  (* XMSS signing grinds and is slow, so attestations can arrive late. Use a
+     longer block time to give the signer time to produce them before the next
+     block is forged, so the aggregate reliably lands in the head block. *)
+  let block_time = 6 in
+  Protocol.write_parameter_file
+    ~base:(Right (protocol, None))
+    ([
+       (* Diminish some constants to activate consensus keys faster *)
+       (["blocks_per_cycle"], `Int 4);
+       (["nonce_revelation_threshold"], `Int 1);
+       (["minimal_block_delay"], `String (string_of_int block_time));
+       (["delay_increment_per_round"], `String "0");
+     ]
+    |> Protocol.parameters_with_custom_consensus_rights_delay
+         ~protocol
+         ~consensus_rights_delay)
+
 (* End-to-end test that the baker assembles eligible XMSS (tz6) attestations
    into an [Xmss_attestations_aggregate] in produced blocks. Exercises the
    real baker forging path (block_forge) and the committee-pk RPC fetch.
    Alpha-only (XMSS aggregation does not exist in earlier protocols). *)
 let xmss_attestation_aggregation ~remote_mode protocol =
   log_step 1 "Initialize a node and a client with protocol" ;
-  let consensus_rights_delay = 1 in
-  (* XMSS signing grinds and is slow, so attestations can arrive late. Use a
-     longer block time to give the signer time to produce them before the next
-     block is forged, so the aggregate reliably lands in the head block. *)
-  let block_time = 6 in
-  let* parameter_file =
-    Protocol.write_parameter_file
-      ~base:(Right (protocol, None))
-      ([
-         (* Diminish some constants to activate consensus keys faster *)
-         (["blocks_per_cycle"], `Int 4);
-         (["nonce_revelation_threshold"], `Int 1);
-         (["minimal_block_delay"], `String (string_of_int block_time));
-         (["delay_increment_per_round"], `String "0");
-       ]
-      |> Protocol.parameters_with_custom_consensus_rights_delay
-           ~protocol
-           ~consensus_rights_delay)
-  in
+  let* parameter_file = xmss_aggregation_parameter_file protocol in
   let* node, client =
     Client.init_with_protocol
       `Client
@@ -948,6 +950,91 @@ let xmss_attestation_aggregation_remote_node =
     ~supports:Protocol.(From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol -> xmss_attestation_aggregation ~remote_mode:true protocol
+
+(* An XMSS attestations aggregate carries a STARK proof of a hundred kilobytes
+   or more, while the P2P layer decodes every operation, including those of a
+   block fetched from a peer, under a fixed per-operation bound
+   ([operation_max_size] in [Distributed_db_message]). Single-node tests never
+   exercise that path: here a second node must fetch blocks carrying such an
+   aggregate from the first one and reach the same head. *)
+let xmss_attestation_aggregation_propagates_between_nodes =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregate propagates between nodes"
+    ~tags:[team; "baker"; "attestation"; "aggregation"; "xmss"; "p2p"]
+    ~supports:Protocol.(From_protocol 026)
+  @@ fun protocol ->
+  log_step 1 "Initialize node1 with protocol and a connected node2" ;
+  let* parameter_file = xmss_aggregation_parameter_file protocol in
+  let nodes_args = Node.[Synchronisation_threshold 0; Connections 1] in
+  let* node1, client1 =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ~nodes_args
+      ()
+      ~timestamp:Now
+  in
+  let* node2, client2 = Client.init_with_node ~nodes_args `Client () in
+  let* () = Client.Admin.connect_address ~peer:node1 client2 in
+  let* _ = Node.wait_for_level node1 1 in
+  let* _ = Node.wait_for_level node2 1 in
+  log_step 2 "Generate fresh XMSS consensus keys for bootstrap1 to bootstrap3" ;
+  let* x1 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap1 client1 in
+  let* x2 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap2 client1 in
+  let* x3 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap3 client1 in
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.append [x1; x2; x3]
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+  in
+  log_step
+    3
+    "Bake 9 blocks on node1 and check that the head holds an XMSS attestations \
+     aggregate" ;
+  let* () = Client.bake_for_and_wait ~count:9 ~keys:delegates client1 in
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client1
+  in
+  let* level = Client.level client1 in
+  let* head1 = Client.RPC.call client1 @@ RPC.get_chain_block_hash () in
+  let* operations = fetch_consensus_operations client1 in
+  List.iter
+    (fun op ->
+      let contents = JSON.(op |-> "contents" |> as_list |> List.hd) in
+      if JSON.(contents |-> "kind" |> as_string) = "xmss_attestations_aggregate"
+      then
+        Log.info
+          "XMSS aggregate proof in head: %d bytes"
+          (String.length JSON.(contents |-> "proof" |> as_string) / 2))
+    operations ;
+  log_step 4 "Wait for node2 to fetch the blocks from node1" ;
+  let timeout = 120. in
+  let* _ =
+    Lwt.pick
+      [
+        Node.wait_for_level node2 level;
+        (let* () = Lwt_unix.sleep timeout in
+         Test.fail
+           "node2 did not reach level %d within %.0fs: blocks carrying an XMSS \
+            attestations aggregate did not propagate over P2P"
+           level
+           timeout);
+      ]
+  in
+  log_step 5 "Check that node2 has the same head, aggregate included" ;
+  let* head2 =
+    Client.RPC.call client2
+    @@ RPC.get_chain_block_hash ~block:(string_of_int level) ()
+  in
+  Check.((head2 = head1) string ~error_msg:"node2 is at %L, node1 at %R") ;
+  check_consensus_operation_kind_present
+    ~block:(string_of_int level)
+    ~kind:"xmss_attestations_aggregate"
+    client2
 
 (* Regression test for the XMSS signing-latency fix.
 
@@ -2833,6 +2920,7 @@ let register ~protocols =
   register_with_abaab ~abaab:true ~protocols ;
   xmss_attestation_aggregation_local_context protocols ;
   xmss_attestation_aggregation_remote_node protocols ;
+  xmss_attestation_aggregation_propagates_between_nodes protocols ;
   xmss_large_slot_range_no_signing_stall_local_context protocols ;
   xmss_large_slot_range_no_signing_stall_remote_node protocols ;
   xmss_attestations_aggregation_on_reproposal_local_context protocols ;
