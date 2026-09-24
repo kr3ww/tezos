@@ -196,7 +196,7 @@ let check_not_tz5 kind : Signature.Public_key.t -> unit tzresult =
   let open Result_syntax in
   function
   | Mldsa44 pk -> tzfail (Invalid_consensus_key_update_tz5 (pk, kind))
-  | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ -> return_unit
+  | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ | Xmss _ -> return_unit
 
 let check_is_not_another_delegate ctxt kind pkh delegate =
   let open Lwt_result_syntax in

@@ -992,6 +992,24 @@ let cost_N_ICheck_signature_secp256k1_synthesized size =
   let size = S.safe_int size in
   (size lsr 3) + size + S.safe_int 51600
 
+(* model interpreter/N_ICheck_signature_xmss *)
+(* fun size -> max 10 (1447600. + (1.125 * size)) *)
+let cost_N_ICheck_signature_xmss size =
+  let size = S.safe_int size in
+  (size lsr 3) + size + S.safe_int 1447600
+
+(* model interpreter/N_ICheck_signature_xmss_alloc *)
+(* fun size -> max 10 0. *)
+let cost_N_ICheck_signature_xmss_alloc _size = S.safe_int 10
+
+(* model interpreter/N_ICheck_signature_xmss_synthesized *)
+(* fun size ->
+     let time = 1447600. + (1.125 * size) in
+     let alloc = 0. in max 10 (max time alloc) *)
+let cost_N_ICheck_signature_xmss_synthesized size =
+  let size = S.safe_int size in
+  (size lsr 3) + size + S.safe_int 1447600
+
 (* model interpreter/N_IComb *)
 (* fun size -> max 10 (40. + (3.25 * (sub size 2))) *)
 let cost_N_IComb size =
