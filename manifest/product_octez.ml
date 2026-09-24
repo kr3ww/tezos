@@ -5663,6 +5663,28 @@ let octez_layer2_irmin_context =
     ~linkall:true
     ~conflicts:[Conflicts.checkseum]
 
+let _octez_riscv_nds_benchmarks =
+  private_exe
+    "main"
+    ~path:"src/lib_riscv_nds/benchmarks"
+    ~opam:"octez-riscv-nds"
+    ~bisect_ppx:No
+    ~modules:["bench"; "utils"; "nds_backend"; "irmin_backend"; "main"]
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        bls12_381_archive;
+        octez_layer2_store |> open_;
+        octez_layer2_irmin_context |> open_;
+        octez_riscv_nds_disk;
+        checkseum;
+        checkseum_ocaml;
+        hex;
+        unix;
+        lwt_unix;
+      ]
+    ~conflicts:[Conflicts.checkseum]
+
 let octez_layer2_shell =
   octez_l2_lib
     "layer2_shell"

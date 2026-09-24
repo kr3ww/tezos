@@ -107,6 +107,26 @@ let start_simulation node_ctxt ~reveal_map ?log_kernel_debug_file
     plugin;
   }
 
+let stays_inside_directory file =
+  let does_not_escape file =
+    String.split_on_char '/' file
+    |> List.fold_left
+         (fun depth segment ->
+           match (depth, segment) with
+           (* Already escaped, short-circuit *)
+           | None, _ -> None
+           (* Double slash: no-op *)
+           | Some d, "" -> Some d
+           | Some d, "." -> Some d
+           (* Would go above the root *)
+           | Some 0, ".." -> None
+           | Some d, ".." -> Some (d - 1)
+           | Some d, _ -> Some (d + 1))
+         (Some 0)
+    |> Option.is_some
+  in
+  Filename.is_relative file && does_not_escape file
+
 let simulate_messages_no_checks
     ({
        node_ctxt;

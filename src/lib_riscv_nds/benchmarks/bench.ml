@@ -1,0 +1,303 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Functori <contact@functori.com>              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(* SPDX-FileCopyrightText: 2026 Trilitech <contact@trili.tech>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Shared scaffolding for the NDS-vs-Irmin storage benchmarks: the
+    workload description, the deterministic key/value generation, and the
+    result type with its reporting helpers.
+
+    The goal is to measure raw key-value throughput of the two on-disk
+    backends on a single database:
+
+    - populate a fresh database with [n_populate] key/value pairs,
+    - commit and check out fresh (so the working state starts from disk),
+    - run [n_ops] operations split 50/50 between reads and writes, where
+      writes are themselves split between updates of existing keys and
+      inserts of brand new keys,
+    - finish with a root-hash computation.
+
+    The same {!workload} is handed to both backends so they perform
+    exactly the same sequence of operations on identical data. *)
+
+(** Wall-clock timer. *)
+let now = Unix.gettimeofday
+
+(** Benchmark parameters, typically overridden from the command line. *)
+type params = {
+  n_populate : int;  (** Number of key/value pairs inserted before commit. *)
+  n_ops : int;  (** Number of read/write operations in the timed phase. *)
+  hash_every : int;
+      (** Compute a root hash every [hash_every] operations during the
+          timed phase (in addition to a final one). *)
+  commit_per_block : bool;
+      (** If [true], each block boundary performs a full [commit] (persist to
+          disk + hash), as an RPC node must. If [false], it only computes an
+          in-memory root hash. *)
+  checkout_per_block : bool;
+      (** If [true], check out the committed context afresh before each block,
+          as a node replaying blocks from disk would. Implies
+          [commit_per_block] (a checkout needs a commit to target). *)
+  read_ratio : float;  (** Fraction of operations that are reads. *)
+  insert_ratio : float;
+      (** Among write operations, the fraction that insert a brand new key
+          (the rest update an existing key). Set to [0.] to keep the
+          context size fixed. *)
+  key_size : int;  (** Key length in bytes (32 by default). *)
+  value_size : int;  (** Value length in bytes (32 by default). *)
+  seed : int;  (** PRNG seed, for reproducible workloads. *)
+  base_dir : string;  (** Directory under which each backend stores its data. *)
+  keep : bool;  (** Whether to keep the on-disk data after the run. *)
+}
+
+(** A single operation of the timed phase. The [int] is an index into the
+    workload's {!field:keys} / value arrays. *)
+type op =
+  | Read of int  (** Read the value associated with an existing key. *)
+  | Update of int  (** Overwrite the value of an existing key. *)
+  | Insert of int  (** Associate a value with a brand new key. *)
+
+(** A fully materialised workload, shared by every backend. *)
+type workload = {
+  ops : op array;  (** The timed operation sequence. *)
+  keys : bytes array;
+      (** [keys.(i)] is the i-th key (distinct 32-byte blob). *)
+  insert_values : bytes array;  (** Values used for populate and insert ops. *)
+  update_values : bytes array;  (** Values used for update ops. *)
+  n_populate : int;
+  total_keys : int;  (** [n_populate] plus the number of inserts. *)
+  n_reads : int;
+  n_updates : int;
+  n_inserts : int;
+}
+
+(** The measurements collected from one backend run. Times are in seconds. *)
+type result = {
+  backend : string;
+  root_hash : bytes;
+  populate_time : float;
+  commit_time : float;
+  checkout_time : float;
+  read_time : float;
+  update_time : float;
+  insert_time : float;
+  n_root_hashes : int;
+      (** Number of root hashes computed at block boundaries. *)
+  root_hash_time : float;  (** Total time spent on those root hashes. *)
+  n_commits : int;  (** Number of per-block commits in the timed phase. *)
+  commit_loop_time : float;  (** Total time spent on those per-block commits. *)
+  n_checkouts : int;  (** Number of per-block checkouts in the timed phase. *)
+  checkout_loop_time : float;
+      (** Total time spent on those per-block checkouts. *)
+}
+
+(** [fill seed size] produces a deterministic [size]-byte blob that looks
+    pseudo-random (so keys spread across the Merkle/AVL trees the way real
+    hashed storage paths would), fully determined by [seed]. Uses a small
+    xorshift64 generator. *)
+let fill seed size =
+  let b = Bytes.create size in
+  let state = ref Int64.(logxor (of_int seed) 0x9E3779B97F4A7C15L) in
+  let next () =
+    let x = !state in
+    let x = Int64.logxor x (Int64.shift_left x 13) in
+    let x = Int64.logxor x (Int64.shift_right_logical x 7) in
+    let x = Int64.logxor x (Int64.shift_left x 17) in
+    state := x ;
+    x
+  in
+  let i = ref 0 in
+  while !i < size do
+    let w = next () in
+    let m = min 8 (size - !i) in
+    for j = 0 to m - 1 do
+      let byte =
+        Int64.(to_int (logand (shift_right_logical w (8 * j)) 0xffL))
+      in
+      Bytes.set b (!i + j) (Char.chr byte)
+    done ;
+    i := !i + m
+  done ;
+  b
+
+(** [make_workload params] materialises the full operation sequence and the
+    key/value arrays.
+
+    Each op is a read with probability [read_ratio]; otherwise it is a write,
+    which is an insert with probability [insert_ratio] and an update
+    otherwise. Reads and updates only ever target keys that already exist at
+    that point in the sequence (indices in [\[0, n_live)]), so every read and
+    update hits a live key. Inserts allocate fresh indices
+    [n_populate, n_populate + 1, ...]. When the context is empty the op is
+    forced to an insert. *)
+let make_workload params =
+  let rng = Random.State.make [|params.seed|] in
+  let ops = Array.make params.n_ops (Read 0) in
+  let n_live = ref params.n_populate in
+  let n_reads = ref 0 and n_updates = ref 0 and n_inserts = ref 0 in
+  for k = 0 to params.n_ops - 1 do
+    if !n_live = 0 then (
+      ops.(k) <- Insert !n_live ;
+      incr n_inserts ;
+      incr n_live)
+    else if Random.State.float rng 1.0 < params.read_ratio then (
+      ops.(k) <- Read (Random.State.int rng !n_live) ;
+      incr n_reads)
+    else if Random.State.float rng 1.0 < params.insert_ratio then (
+      ops.(k) <- Insert !n_live ;
+      incr n_inserts ;
+      incr n_live)
+    else (
+      ops.(k) <- Update (Random.State.int rng !n_live) ;
+      incr n_updates)
+  done ;
+  let total_keys = !n_live in
+  let keys = Array.init total_keys (fun i -> fill i params.key_size) in
+  let insert_values =
+    Array.init total_keys (fun i -> fill (i lxor 0x1000_0000) params.value_size)
+  in
+  let update_values =
+    Array.init total_keys (fun i -> fill (i lxor 0x2000_0000) params.value_size)
+  in
+  {
+    ops;
+    keys;
+    insert_values;
+    update_values;
+    n_populate = params.n_populate;
+    total_keys;
+    n_reads = !n_reads;
+    n_updates = !n_updates;
+    n_inserts = !n_inserts;
+  }
+
+(** The interface a benchmark backend must implement. *)
+module type BACKEND = sig
+  val name : string
+
+  (** [run params workload] executes the whole scenario against a fresh
+      on-disk store (created under [params.base_dir]) and returns the
+      collected measurements. *)
+  val run : params -> workload -> result Lwt.t
+end
+
+(** Whether a root hash should be taken right after the (0-based) operation
+    index [k], i.e. every [hash_every] operations. *)
+let hash_now params k =
+  params.hash_every > 0 && (k + 1) mod params.hash_every = 0
+
+let rate count seconds =
+  if seconds > 0. then float_of_int count /. seconds else 0.
+
+(** Total number of operations executed in the timed phase. *)
+let total_ops w = w.n_reads + w.n_updates + w.n_inserts
+
+(** Time spent on read/write operations alone (excluding hashing). *)
+let op_time r = r.read_time +. r.update_time +. r.insert_time
+
+(** Raw operation throughput, i.e. ignoring per-block finalization. *)
+let raw_ops_per_s w r = rate (total_ops w) (op_time r)
+
+(** Time spent finalizing blocks: root hashing and/or committing. *)
+let finalize_time r = r.root_hash_time +. r.commit_loop_time
+
+(** Number of block finalizations (root hashes and/or commits). *)
+let n_finalizations r = r.n_root_hashes + r.n_commits
+
+(** Total per-block overhead: checkout + finalize (hash/commit). *)
+let block_overhead_time r = finalize_time r +. r.checkout_loop_time
+
+(** Effective operation throughput once all per-block overhead (checkout and
+    root hash / commit) is folded in. This is the sustainable rate: ops divided
+    by the time to check out, apply them, and finalize the state each block. *)
+let effective_ops_per_s w r =
+  rate (total_ops w) (op_time r +. block_overhead_time r)
+
+(** Average time (seconds) of a single block finalization. *)
+let avg_finalize_time r =
+  let n = n_finalizations r in
+  if n > 0 then finalize_time r /. float_of_int n else 0.
+
+(** Average time (seconds) of a single per-block checkout. *)
+let avg_checkout_time r =
+  if r.n_checkouts > 0 then r.checkout_loop_time /. float_of_int r.n_checkouts
+  else 0.
+
+(** Pretty-print a count of operations-per-second in a human-friendly unit. *)
+let pp_rate ppf r =
+  if r >= 1_000_000. then Format.fprintf ppf "%.2f M ops/s" (r /. 1_000_000.)
+  else if r >= 1_000. then Format.fprintf ppf "%.2f k ops/s" (r /. 1_000.)
+  else Format.fprintf ppf "%.0f ops/s" r
+
+let print_workload w =
+  Format.printf
+    "@[<v>Workload:@,\
+    \  populate keys : %d@,\
+    \  timed ops     : %d@,\
+    \    reads   : %d (%.1f%%)@,\
+    \    updates : %d (%.1f%%)@,\
+    \    inserts : %d (%.1f%%)@,\
+    \  total keys    : %d@]@."
+    w.n_populate
+    (Array.length w.ops)
+    w.n_reads
+    (100. *. float_of_int w.n_reads /. float_of_int (Array.length w.ops))
+    w.n_updates
+    (100. *. float_of_int w.n_updates /. float_of_int (Array.length w.ops))
+    w.n_inserts
+    (100. *. float_of_int w.n_inserts /. float_of_int (Array.length w.ops))
+    w.total_keys
+
+let print_result w r =
+  let write_time = r.update_time +. r.insert_time in
+  let n_writes = w.n_updates + w.n_inserts in
+  let finalize_label =
+    if r.n_commits > 0 then "commits    " else "root hashes"
+  in
+  Format.printf
+    "@[<v>== %s ==@,\
+    \  root hash        : %s@,\
+    \  populate (%d)     : %.3f s (%a)@,\
+    \  commit            : %.3f s@,\
+    \  checkout          : %.3f s@,\
+    \  reads   (%d)      : %.3f s (%a)@,\
+    \  updates (%d)      : %.3f s (%a)@,\
+    \  inserts (%d)      : %.3f s (%a)@,\
+    \  writes  (%d)      : %.3f s (%a)@,\
+    \  checkouts   (%d)  : %.3f s total (%.3f ms avg)@,\
+    \  %s (%d)  : %.3f s total (%.3f ms avg)@]@."
+    r.backend
+    (Hex.show (Hex.of_bytes r.root_hash))
+    w.n_populate
+    r.populate_time
+    pp_rate
+    (rate w.n_populate r.populate_time)
+    r.commit_time
+    r.checkout_time
+    w.n_reads
+    r.read_time
+    pp_rate
+    (rate w.n_reads r.read_time)
+    w.n_updates
+    r.update_time
+    pp_rate
+    (rate w.n_updates r.update_time)
+    w.n_inserts
+    r.insert_time
+    pp_rate
+    (rate w.n_inserts r.insert_time)
+    n_writes
+    write_time
+    pp_rate
+    (rate n_writes write_time)
+    r.n_checkouts
+    r.checkout_loop_time
+    (1000. *. avg_checkout_time r)
+    finalize_label
+    (n_finalizations r)
+    (finalize_time r)
+    (1000. *. avg_finalize_time r)
