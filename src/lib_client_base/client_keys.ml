@@ -418,6 +418,7 @@ module type S = sig
 
   val sign :
     #Client_context.wallet ->
+    ?wallet_locked:bool ->
     ?watermark:watermark ->
     sk_uri ->
     Bytes.t ->
@@ -490,6 +491,9 @@ module type S = sig
     (string * public_key_hash * public_key * sk_uri) list tzresult Lwt.t
 
   val force_switch : unit -> (bool, 'ctx) Tezos_clic.arg
+
+  val write_xmss_slot :
+    #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 end
 
 module type SIGNER =
@@ -526,6 +530,44 @@ let join_keys keys1_opt keys2 =
   | Some (_, _, Some _), _ -> keys1_opt
   | _ -> Some keys2
 
+let xmss_slots_encoding =
+  Data_encoding.(list (obj2 (req "uri" string) (req "slot" int32)))
+
+let is_xmss_sk_uri (sk_uri : sk_uri) =
+  let p = Uri.path (sk_uri :> Uri.t) in
+  let n = String.length p in
+  (n >= 4 && String.sub p 0 4 = "xmsk") || (n >= 5 && String.sub p 0 5 = "xmesk")
+
+(* [sign] embeds the pre-claimed signing slot as the [xmss_slot] query
+   parameter of the sk URI before calling a backend. This reads it back and
+   validates it against the key's slot range, so all backends agree on slot
+   validation. [sign] always adds the parameter after a successful claim (a
+   missing counter entry already fails there), so a missing or unparseable
+   slot means the backend was reached without going through [sign]. A slot
+   past [slot_end] means the key is exhausted; one below [slot_start] means
+   the recorded counter is wrong. In every case reusing or guessing a slot
+   would compromise the XMSS key, so we fail rather than sign. *)
+let xmss_signing_slot uri (xmsk : Signature.Xmss.Secret_key.t) =
+  let open Lwt_result_syntax in
+  match
+    Option.bind (Uri.get_query_param uri "xmss_slot") Int32.of_string_opt
+  with
+  | None ->
+      failwith
+        "Corrupted XMSS signing state: slot counter missing or invalid. The \
+         xmss_slots wallet file may be corrupted or missing."
+  | Some slot ->
+      let slot_start = Signature.Xmss.Secret_key.slot_start xmsk in
+      let slot_end = Signature.Xmss.Secret_key.slot_end xmsk in
+      if Compare.Int32.(slot < slot_start || slot > slot_end) then
+        failwith
+          "XMSS signing slot %ld is out of the key's valid range [%ld, %ld]: \
+           the key is exhausted."
+          slot
+          slot_start
+          slot_end
+      else return slot
+
 module Make (Signature : Signature_S) :
   S
     with type public_key_hash := Signature.Public_key_hash.t
@@ -551,11 +593,11 @@ module Make (Signature : Signature_S) :
 
     type t = sk_uri
 
-    include (CompareUri : Compare.S with type t := t)
+    include CompareUri
 
-    let of_source s = Lwt.return (make_sk_uri @@ Uri.of_string s)
+    let of_source s = Lwt.return (make_sk_uri (Uri.of_string s))
 
-    let to_source t = Lwt.return_ok (Uri.to_string t)
+    let to_source uri = Lwt.return_ok (Uri.to_string (uri :> Uri.t))
 
     let encoding = uri_encoding
   end)
@@ -722,13 +764,80 @@ module Make (Signature : Signature_S) :
     with_scheme_simple_signer uri (fun (module Signer) ->
         Signer.list_known_keys uri)
 
-  let sign cctxt ?watermark sk_uri buf =
+  (* Reads the current slot for [sk_uri] from the [xmss_slots] wallet file,
+     writes slot+1 as the next available slot before returning the slot to
+     sign with: wasting a slot is safe, reusing is not.
+
+     This survives a process crash: the write goes through a temporary file
+     and a rename, so the file holds either the old or the new counter. It is
+     not durable across a power loss or OS crash: nothing is fsynced, so the
+     new counter can be lost after the signature has left, and the slot would
+     then be handed out again.
+
+     The whole read-modify-write runs under [cctxt#with_lock]: both wallet
+     accesses yield, and the file is shared by every XMSS key, so concurrent
+     signs (two delegates, a block header and an attestation, or separate
+     client/baker/signer processes on one base dir) would otherwise interleave
+     and lose an increment — handing the same one-time slot out twice. Slot
+     reuse breaks the underlying WOTS key, and nothing downstream re-checks
+     freshness, so this counter is the only protection.
+
+     [wallet_locked] tells that the caller already holds [cctxt#with_lock]
+     (e.g. the signer's high-watermark check): the lock is not reentrant, so
+     taking it again would deadlock. *)
+  let claim_xmss_slot ?(wallet_locked = false) (cctxt : #Client_context.wallet)
+      (sk_uri : sk_uri) =
+    let open Lwt_result_syntax in
+    let uri_str = Uri.to_string sk_uri in
+    let with_lock f = if wallet_locked then f () else cctxt#with_lock f in
+    with_lock @@ fun () ->
+    let* slots = cctxt#load "xmss_slot" ~default:[] xmss_slots_encoding in
+    let slot =
+      Option.value
+        ~default:0l
+        (List.assoc_opt ~equal:String.equal uri_str slots)
+    in
+    let updated =
+      (uri_str, Int32.succ slot)
+      :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
+    in
+    let* () = cctxt#write "xmss_slot" updated xmss_slots_encoding in
+    return slot
+
+  (* Locked for the same reason as [claim_xmss_slot]: this read-modify-write
+     shares the [xmss_slots] file with every other key, so an unlocked write
+     racing a concurrent claim would drop the claim's increment. *)
+  let write_xmss_slot (cctxt : #Client_context.wallet) (sk_uri : sk_uri) slot =
+    let open Lwt_result_syntax in
+    let uri_str = Uri.to_string sk_uri in
+    cctxt#with_lock @@ fun () ->
+    let* slots = cctxt#load "xmss_slot" ~default:[] xmss_slots_encoding in
+    let updated =
+      (uri_str, slot)
+      :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
+    in
+    cctxt#write "xmss_slot" updated xmss_slots_encoding
+
+  let sign (cctxt : #Client_context.wallet) ?wallet_locked ?watermark sk_uri buf
+      =
     let open Lwt_result_syntax in
     with_scheme_simple_signer sk_uri (fun (module Signer) ->
-        let* signature =
-          Signer.sign ~version:Signature.version ?watermark sk_uri buf
+        let* signing_uri =
+          if is_xmss_sk_uri sk_uri then
+            let* slot = claim_xmss_slot ?wallet_locked cctxt sk_uri in
+            let signing_raw =
+              Uri.add_query_param'
+                (sk_uri : sk_uri)
+                ("xmss_slot", Int32.to_string slot)
+            in
+            let*? signing = make_sk_uri signing_raw in
+            return signing
+          else return sk_uri
         in
-        let* pk_uri = Signer.neuterize sk_uri in
+        let* signature =
+          Signer.sign ~version:Signature.version ?watermark signing_uri buf
+        in
+        let* pk_uri = Signer.neuterize signing_uri in
         let* pubkey =
           let* o = Secret_key.rev_find cctxt sk_uri in
           match o with

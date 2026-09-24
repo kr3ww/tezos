@@ -43,10 +43,11 @@ let algo_param () =
       | "p256" -> return Signature.P256
       | "bls" -> return Signature.Bls
       | "mldsa44" -> return Signature.Mldsa44
+      | "xmss" -> return Signature.Xmss
       | name ->
           failwith
             "Unknown signature algorithm (%s). Available: 'ed25519', \
-             'secp256k1','p256', 'bls' or 'mldsa44'"
+             'secp256k1', 'p256', 'bls', 'mldsa44' or 'xmss'"
             name)
 
 let sig_algo_arg =
@@ -54,7 +55,7 @@ let sig_algo_arg =
     ~doc:"use custom signature algorithm"
     ~long:"sig"
     ~short:'s'
-    ~placeholder:"ed25519|secp256k1|p256|bls|mldsa44"
+    ~placeholder:"ed25519|secp256k1|p256|bls|mldsa44|xmss"
     ~default:"ed25519"
     (algo_param ())
 
@@ -618,13 +619,37 @@ let commands network : Client_context.full Tezos_clic.command list =
             ~io:(cctxt :> Client_context.io_wallet)
             pk_uri
         in
+        (* XMSS keys carry mutable signing state (slot counter).  The slot
+           must be provided explicitly so that the imported key resumes from
+           the correct position. *)
+        let* clean_sk_uri =
+          if Client_keys.is_xmss_sk_uri sk_uri then
+            match Uri.get_query_param (sk_uri :> Uri.t) "xmss_slot" with
+            | None ->
+                failwith
+                  "XMSS keys require an explicit slot counter on import (e.g. \
+                   unencrypted:xmsk...?xmss_slot=42)."
+            | Some slot_str -> (
+                match Int32.of_string_opt slot_str with
+                | None -> failwith "Invalid xmss_slot value in URI: %s" slot_str
+                | Some slot ->
+                    let clean_uri =
+                      Uri.remove_query_param (sk_uri :> Uri.t) "xmss_slot"
+                    in
+                    let*? clean_sk_uri = Client_keys.make_sk_uri clean_uri in
+                    let* () =
+                      Client_keys.write_xmss_slot cctxt clean_sk_uri slot
+                    in
+                    return clean_sk_uri)
+          else return sk_uri
+        in
         let*! () =
           cctxt#message
             "Tezos address added: %a"
             Signature.Public_key_hash.pp
             pkh
         in
-        register_key cctxt ~force (pkh, pk_uri, sk_uri) ?public_key name);
+        register_key cctxt ~force (pkh, pk_uri, clean_sk_uri) ?public_key name);
   ]
   @ (if network <> Some `Mainnet then []
      else

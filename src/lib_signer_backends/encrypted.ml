@@ -590,6 +590,13 @@ struct
   let sign ?version ?watermark sk_uri buf =
     let open Lwt_result_syntax in
     let* sk = decrypt C.cctxt sk_uri in
+    let* sk =
+      match (sk : secret_key) with
+      | Xmss (xmsk, _) ->
+          let* slot = Client_keys.xmss_signing_slot (sk_uri :> Uri.t) xmsk in
+          return (Xmss (xmsk, slot) : secret_key)
+      | other -> return other
+    in
     match version with
     | Some Tezos_crypto.Signature.Version_0 -> (
         match Tezos_crypto.Signature.V0.Of_V_latest.secret_key sk with

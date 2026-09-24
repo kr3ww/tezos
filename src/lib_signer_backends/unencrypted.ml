@@ -41,8 +41,14 @@ let description =
    where <public_key> is the public key in Base58."
 
 let secret_key sk_uri =
-  Lwt.return
-    (Signature.Secret_key.of_b58check (Uri.path (sk_uri : sk_uri :> Uri.t)))
+  let open Lwt_result_syntax in
+  let uri = (sk_uri : sk_uri :> Uri.t) in
+  let* sk = Lwt.return (Signature.Secret_key.of_b58check (Uri.path uri)) in
+  match (sk : secret_key) with
+  | Xmss (xmsk, _) ->
+      let* slot = Client_keys.xmss_signing_slot uri xmsk in
+      return (Xmss (xmsk, slot) : secret_key)
+  | other -> return other
 
 let make_sk sk =
   Client_keys.make_sk_uri

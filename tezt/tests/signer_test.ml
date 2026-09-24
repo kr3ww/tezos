@@ -492,14 +492,18 @@ let signer_bls_proof_command_test () =
     ~error_msg:"Expected proof with override to differ from default proof" ;
   unit
 
-let signer_mldsa44_test ~authenticate =
+(* [sig_alg] is the scheme of the remote key, ["mldsa44"] (tz5) or ["xmss"]
+   (tz6). With [authenticate], requests are authenticated with a tz5 key,
+   whatever [sig_alg]. *)
+let signer_pq_test ~sig_alg ~authenticate =
+  let prefix = match sig_alg with "xmss" -> "tz6" | _ -> "tz5" in
   register_signer_test
     ~__FILE__
     ~title:
-      (if authenticate then "signer tz5 keys with authentication test"
-       else "signer tz5 keys test")
+      (if authenticate then sf "signer %s keys with authentication test" prefix
+       else sf "signer %s keys test" prefix)
     ~tags:
-      ([team; "signer"; "mldsa44"]
+      ([team; "signer"; sig_alg]
       @ if authenticate then ["authentication"] else [])
     ~uses:(fun _ -> [Constant.octez_signer])
   @@ fun launch_mode protocol ->
@@ -507,9 +511,17 @@ let signer_mldsa44_test ~authenticate =
   (* Generate the key in a throwaway client, so that [client] only knows it
      as a remote key. *)
   let keygen_client = Client.create () in
-  let alias = "remote_mldsa44" in
-  let* _ = Client.gen_keys ~alias ~sig_alg:"mldsa44" keygen_client in
+  let alias = "remote_" ^ sig_alg in
+  let* _ = Client.gen_keys ~alias ~sig_alg keygen_client in
   let* key = Client.show_address ~alias keygen_client in
+  (* An XMSS secret key is imported along with its slot counter. The key is
+     fresh, so the signer starts at slot 0. *)
+  let key =
+    match (sig_alg, key.secret_key) with
+    | "xmss", Unencrypted sk ->
+        {key with secret_key = Unencrypted (sk ^ "?xmss_slot=0")}
+    | _ -> key
+  in
   let* signer =
     Signer.init ~launch_mode ~keys:[key] ~require_authentication:authenticate ()
   in
@@ -554,8 +566,14 @@ let register ~protocols =
   signer_simple_test protocols ;
   signer_magic_bytes_test protocols ;
   signer_bls_test protocols ;
-  signer_mldsa44_test ~authenticate:false protocols ;
-  signer_mldsa44_test ~authenticate:true protocols ;
+  signer_pq_test ~sig_alg:"mldsa44" ~authenticate:false protocols ;
+  signer_pq_test ~sig_alg:"mldsa44" ~authenticate:true protocols ;
+  (* XMSS is introduced by signature version 4, which only Alpha uses. *)
+  let xmss_protocols =
+    List.filter (fun p -> Protocol.number p >= Protocol.number Alpha) protocols
+  in
+  signer_pq_test ~sig_alg:"xmss" ~authenticate:false xmss_protocols ;
+  signer_pq_test ~sig_alg:"xmss" ~authenticate:true xmss_protocols ;
   signer_known_remote_keys_test protocols ;
   signer_prove_possession_test
     (List.filter (fun p -> Protocol.number p > 022) protocols) ;
