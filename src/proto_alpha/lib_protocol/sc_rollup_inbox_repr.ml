@@ -57,6 +57,12 @@ type error += Tried_to_add_zero_messages
 
 type error += Inbox_level_reached_messages_limit
 
+type error +=
+  | Inbox_proof_invalid_level of {
+      expected : Raw_level_repr.t;
+      actual : Raw_level_repr.t;
+    }
+
 let () =
   let open Data_encoding in
   register_error_kind
@@ -96,7 +102,28 @@ let () =
     ~pp:(fun ppf _ -> Format.pp_print_string ppf description)
     empty
     (function Inbox_level_reached_messages_limit -> Some () | _ -> None)
-    (fun () -> Inbox_level_reached_messages_limit)
+    (fun () -> Inbox_level_reached_messages_limit) ;
+
+  register_error_kind
+    `Permanent
+    ~id:"smart_rollup_inbox_proof_invalid_level"
+    ~title:"Inbox proof has an unexpected level"
+    ~description:"The inbox proof level does not match the requested level."
+    ~pp:(fun ppf (expected, actual) ->
+      Format.fprintf
+        ppf
+        "Inbox proof level mismatch: expected %a, got %a"
+        Raw_level_repr.pp
+        expected
+        Raw_level_repr.pp
+        actual)
+    (obj2
+       (req "expected" Raw_level_repr.encoding)
+       (req "actual" Raw_level_repr.encoding))
+    (function
+      | Inbox_proof_invalid_level {expected; actual} -> Some (expected, actual)
+      | _ -> None)
+    (fun (expected, actual) -> Inbox_proof_invalid_level {expected; actual})
 
 module Int64_map = Map.Make (Int64)
 module Hash = Smart_rollup.Inbox_hash
@@ -632,6 +659,12 @@ let verify_proof (l, n) inbox_snapshot {inclusion_proof; message_proof} =
   let open Result_syntax in
   assert (Z.(geq n zero)) ;
   let* history_proof = verify_inclusion_proof inclusion_proof inbox_snapshot in
+  let* () =
+    error_unless
+      Raw_level_repr.((Skip_list.content history_proof).level = l)
+      (Inbox_proof_invalid_level
+         {expected = l; actual = (Skip_list.content history_proof).level})
+  in
   let level_proof = Skip_list.content history_proof in
   let* payload_opt = verify_payloads_proof message_proof level_proof.hash n in
   match payload_opt with
