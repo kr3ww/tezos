@@ -6768,10 +6768,11 @@ end = struct
     let ( == ) a b = compare_asymmetric a b == 0
   end
 
-  let signature_version_number ~protocol_number =
-    if N.(protocol_number <= 022) then 1
-    else if N.(protocol_number <= 024) then 2
-    else 3
+  let signature_version_number ~env_version =
+    if env_version <= 14 then 1
+    else if env_version <= 15 then 2
+    else if env_version <= 16 then 3
+    else 4
 
   let only_if condition make = if condition then Some (make ()) else None
 
@@ -7606,6 +7607,10 @@ let hash = Protocol.hash
     let name_underscore = Name.name_underscore name in
     let number = Name.number name in
     let path = Name.base_path name in
+    let env_version =
+      (Tezos_protocol.of_file_exn (path // "lib_protocol" // "TEZOS_PROTOCOL"))
+        .expected_env_version
+    in
     (* Container of the registered sublibraries of [octez-protocol-libs] *)
     let registered_octez_protocol_libs = Sub_lib.make_container () in
     let octez_protocol_lib =
@@ -7664,10 +7669,10 @@ let hash = Protocol.hash
   module P256 = Tezos_crypto.Signature.P256
   module Secp256k1 = Tezos_crypto.Signature.Secp256k1%s
   include Tezos_crypto.Signature.V%d|}
-                 (if N.(number <= 024) then ""
+                 (if env_version <= 15 then ""
                   else {|
 module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
-                 (signature_version_number ~protocol_number:number));
+                 (signature_version_number ~env_version));
           ]
     in
     let dune_client_keys_version_rule =
@@ -7681,7 +7686,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
               S
                 (sf
                    {|include Tezos_client_base.Client_keys_v%d|}
-                   (signature_version_number ~protocol_number:number));
+                   (signature_version_number ~env_version));
             ])
     in
     let parameters =
@@ -8586,7 +8591,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
                     (sf
                        "include module type of \
                         Tezos_benchmark.Crypto_samplers.V%d"
-                       (signature_version_number ~protocol_number:number));
+                       (signature_version_number ~env_version));
                 ];
             Dune.targets_rule
               ["crypto_samplers.ml"]
@@ -8597,7 +8602,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
                   S
                     (sf
                        "include Tezos_benchmark.Crypto_samplers.V%d"
-                       (signature_version_number ~protocol_number:number));
+                       (signature_version_number ~env_version));
                 ];
           ]
     in
