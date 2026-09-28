@@ -25,7 +25,8 @@
     {v
       dune exec src/lib_riscv_nds/benchmarks/main.exe -- [OPTIONS]
 
-      --scenario mix|erc20   which scenario to run (default mix)
+      --scenario mix|erc20|erc20-trace
+                         which scenario to run (default mix)
 
       common:
       --key-size N       key size in bytes (default 32)
@@ -58,6 +59,8 @@
       --block-ops N      storage ops per block (default 100000, i.e. 5000
                          ERC-20 tx at --ops-per-tx 20)
       --ops-per-tx N     storage ops per ERC-20 transfer (default 20)
+      --tx-per-block N   (`erc20-trace`) transaction trace repetitions per block
+                         (default 5000)
     v} *)
 
 open Bench
@@ -84,7 +87,7 @@ let default_params =
     reuse_prepared = false;
   }
 
-type scenario = Mix | Erc20
+type scenario = Mix | Erc20 | Erc20_trace
 
 type cli = {
   scenario : scenario;
@@ -93,6 +96,7 @@ type cli = {
   blocks : int;
   block_ops : int;
   ops_per_tx : int;
+  tx_per_block : int;
 }
 
 let default_cli =
@@ -103,15 +107,17 @@ let default_cli =
     blocks = 5;
     block_ops = 100_000;
     ops_per_tx = 20;
+    tx_per_block = 5_000;
   }
 
 let usage () =
   prerr_endline
-    "usage: main.exe [--scenario mix|erc20] [--key-size N] [--value-size N] \
-     [--seed N] [--commit] [--commit-every-block N] [--checkout] [--base-dir \
-     DIR] [--keep] [--prepare-only] [--reuse-prepared] [--populate N] [--ops \
-     N] [--hash-every N] [--context-sizes N,N,...] [--blocks N] [--block-ops \
-     N] [--ops-per-tx N]" ;
+    "usage: main.exe [--scenario mix|erc20|erc20-trace] [--key-size N] \
+     [--value-size N] [--seed N] [--commit] [--commit-every-block N] \
+     [--checkout] [--base-dir DIR] [--keep] [--prepare-only] \
+     [--reuse-prepared] [--populate N] [--ops N] [--hash-every N] \
+     [--context-sizes N,N,...] [--blocks N] [--block-ops N] [--ops-per-tx N] \
+     [--tx-per-block N]" ;
   exit 1
 
 let parse_sizes s =
@@ -125,6 +131,8 @@ let parse_args () =
     | [] -> c
     | "--scenario" :: "mix" :: rest -> loop {c with scenario = Mix} rest
     | "--scenario" :: "erc20" :: rest -> loop {c with scenario = Erc20} rest
+    | "--scenario" :: "erc20-trace" :: rest ->
+        loop {c with scenario = Erc20_trace} rest
     | "--populate" :: n :: rest ->
         loop
           (set_params c (fun p -> {p with n_populate = int_of_string n}))
@@ -179,6 +187,8 @@ let parse_args () =
         loop {c with block_ops = int_of_string n} rest
     | "--ops-per-tx" :: n :: rest ->
         loop {c with ops_per_tx = int_of_string n} rest
+    | "--tx-per-block" :: n :: rest ->
+        loop {c with tx_per_block = int_of_string n} rest
     | _ -> usage ()
   in
   let args = match Array.to_list Sys.argv with _ :: rest -> rest | [] -> [] in
@@ -259,14 +269,25 @@ let run_erc20_size cli ~size =
       base_dir = dir;
       n_populate = size;
       n_ops = cli.blocks * cli.block_ops;
-      hash_every = cli.block_ops;
+      hash_every =
+        (match cli.scenario with
+        | Erc20_trace -> trace_ops_per_block ~tx_per_block:cli.tx_per_block
+        | Mix | Erc20 -> cli.block_ops);
       (* ERC-20 transfers touch existing accounts: reads and updates on a
          fixed-size context, so hashing cost maps cleanly to [size]. *)
       read_ratio = 0.5;
       insert_ratio = 0.0;
     }
   in
-  let workload = make_workload params in
+  let workload =
+    match cli.scenario with
+    | Erc20_trace ->
+        make_trace_workload
+          params
+          ~blocks:cli.blocks
+          ~tx_per_block:cli.tx_per_block
+    | Mix | Erc20 -> make_workload params
+  in
   let* results =
     Lwt_list.map_s
       (fun (module B : BACKEND) ->
@@ -279,10 +300,16 @@ let run_erc20_size cli ~size =
   if (not cli.params.keep) && not cli.params.reuse_prepared then Utils.rm_rf dir ;
   Lwt.return (workload, results)
 
+let erc20_block_ops cli =
+  match cli.scenario with
+  | Erc20_trace -> trace_ops_per_block ~tx_per_block:cli.tx_per_block
+  | Mix | Erc20 -> cli.block_ops
+
 let erc20_commit_interval_ops cli =
+  let block_ops = erc20_block_ops cli in
   if cli.params.commit_per_block then
-    cli.block_ops * max 1 cli.params.commit_every_block
-  else cli.block_ops
+    block_ops * max 1 cli.params.commit_every_block
+  else block_ops
 
 let print_erc20_table cli rows =
   let finalize =
@@ -337,7 +364,7 @@ let run_erc20 cli =
   let cli = {cli with params} in
   Utils.mkdir_p base_dir ;
   Format.printf
-    "@[<v>NDS vs Irmin storage benchmark (scenario: erc20)@,\
+    "@[<v>NDS vs Irmin storage benchmark (scenario: %s)@,\
     \  model      : %.0f tx/s target, ~%d storage ops/tx@,\
     \  block      : %d ops@,\
     \  finalize   : %s every %d ops@,\
@@ -345,9 +372,12 @@ let run_erc20 cli =
     \  key/value  : %d / %d bytes@,\
     \  seed       : %d@,\
     \  data dir   : %s@]@.@."
+    (match cli.scenario with
+    | Erc20_trace -> "erc20-trace"
+    | Mix | Erc20 -> "erc20")
     target_tx_per_s
     cli.ops_per_tx
-    cli.block_ops
+    (erc20_block_ops cli)
     (let finalize =
        if cli.params.commit_per_block then "commit" else "root hash"
      in
@@ -378,4 +408,6 @@ let run_erc20 cli =
 let () =
   let cli = parse_args () in
   if cli.params.prepare_only && cli.params.reuse_prepared then usage () ;
-  match cli.scenario with Mix -> run_mix cli | Erc20 -> run_erc20 cli
+  match cli.scenario with
+  | Mix -> run_mix cli
+  | Erc20 | Erc20_trace -> run_erc20 cli

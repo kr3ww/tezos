@@ -64,10 +64,57 @@ type params = {
 
 (** A single operation of the timed phase. The [int] is an index into the
     workload's {!field:keys} / value arrays. *)
+type trace_op =
+  | Store_has of string
+  | Store_read of string * int
+  | Store_read_all of string * int
+  | Store_read_slice of string * int
+  | Store_value_size of string
+  | Store_write of string * int
+  | Store_write_all of string * int
+  | Store_delete of string
+  | Store_copy of {from_path : string; to_path : string}
+  | Store_get_hash of string
+
+let trace_op_path = function
+  | Store_has p
+  | Store_read (p, _)
+  | Store_read_all (p, _)
+  | Store_read_slice (p, _)
+  | Store_value_size p
+  | Store_write (p, _)
+  | Store_write_all (p, _)
+  | Store_delete p
+  | Store_get_hash p ->
+      Some p
+  | Store_copy _ -> None
+
+let trace_op_is_read = function
+  | Store_has _ | Store_read _ | Store_read_all _ | Store_read_slice _
+  | Store_value_size _ | Store_get_hash _ ->
+      true
+  | Store_write _ | Store_write_all _ | Store_delete _ | Store_copy _ -> false
+
+let trace_op_is_write op = not (trace_op_is_read op)
+
+let path_to_irmin_key path =
+  String.split_on_char '/' path |> List.filter (fun s -> s <> "")
+
+let path_to_nds_key path = Bytes.of_string (Digest.to_hex (Digest.string path))
+
+let trace_value path size =
+  let size = max 0 size in
+  let b = Bytes.create size in
+  for i = 0 to size - 1 do
+    Bytes.set b i (Char.chr (Stdlib.Hashtbl.hash (path, i) land 0xff))
+  done ;
+  b
+
 type op =
   | Read of int  (** Read the value associated with an existing key. *)
   | Update of int  (** Overwrite the value of an existing key. *)
   | Insert of int  (** Associate a value with a brand new key. *)
+  | Trace of trace_op
 
 (** A fully materialised workload, shared by every backend. *)
 type workload = {
@@ -81,6 +128,8 @@ type workload = {
   n_reads : int;
   n_updates : int;
   n_inserts : int;
+  initial_values : (string * int) list;
+      (** Initial durable paths and value sizes for trace-driven workloads. *)
 }
 
 (** The measurements collected from one backend run. Times are in seconds. *)
@@ -181,6 +230,173 @@ let make_workload params =
     n_reads = !n_reads;
     n_updates = !n_updates;
     n_inserts = !n_inserts;
+    initial_values = [];
+  }
+
+let setup_trace =
+  [
+    Store_has "/evm/keep_events";
+    Store_read_slice ("/evm/events/length", 8);
+    Store_delete "/evm/events/length";
+    Store_write ("/evm/info_per_level/timestamp", 8);
+    Store_write ("/evm/l1_level", 4);
+    Store_read_slice ("/chunked_transactions/tx/num_chunks", 2);
+    Store_write ("/chunked_transactions/tx/num_chunks", 2);
+    Store_write ("/chunked_transactions/tx/chunk_hashes", 68);
+    Store_read_all ("/chunked_transactions/tx/chunk_hashes", 68);
+    Store_write ("/chunked_transactions/tx/1", 590);
+    Store_write ("/chunked_transactions/tx/0", 2048);
+    Store_write ("/chunked_transactions/tx/0", 1959);
+    Store_read ("/chunked_transactions/tx/0", 2048);
+    Store_read ("/chunked_transactions/tx/1", 2048);
+    Store_delete "/chunked_transactions/tx/0";
+    Store_delete "/chunked_transactions/tx/1";
+    Store_delete "/chunked_transactions/tx/num_chunks";
+    Store_delete "/chunked_transactions/tx/chunk_hashes";
+    Store_write_all ("/evm/blueprints/0/0", 48027);
+    Store_read_all ("/evm/blueprints/0/0", 48027);
+    Store_copy
+      {from_path = "/evm/world_state"; to_path = "/tmp/evm/world_state"};
+  ]
+
+let transaction_trace =
+  [
+    Store_read
+      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
+        77 );
+    Store_read_all
+      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/code",
+        0 );
+    Store_read
+      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/info",
+        77 );
+    Store_read_all
+      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/code",
+        3434 );
+    Store_read
+      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/53a660bc3650c8e2ac16d52c0384149d93b4a8bb3796a1b3c6a241218b21b272",
+        32 );
+    Store_read
+      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/08e00ad51b7ea136b939b8b13bad52c822c0f203c98e9e0f355bcdfe4b989af2",
+        32 );
+    Store_has
+      "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/code";
+    Store_read
+      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/ref_count",
+        8 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/ref_count",
+        8 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
+        77 );
+    Store_read
+      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/ref_count",
+        8 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/ref_count",
+        8 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/53a660bc3650c8e2ac16d52c0384149d93b4a8bb3796a1b3c6a241218b21b272",
+        32 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/08e00ad51b7ea136b939b8b13bad52c822c0f203c98e9e0f355bcdfe4b989af2",
+        32 );
+    Store_read
+      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
+        77 );
+    Store_write
+      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
+        77 );
+    Store_read ("/tmp/evm/world_state/fees/burned", 32);
+    Store_write ("/tmp/evm/world_state/fees/burned", 32);
+  ]
+
+let block_creation_trace =
+  [
+    Store_read_slice ("/tmp/evm/world_state/fees/last_timestamp", 8);
+    Store_write ("/tmp/evm/world_state/fees/last_timestamp", 8);
+    Store_read_slice ("/tmp/evm/world_state/fees/backlog", 8);
+    Store_write ("/tmp/evm/world_state/fees/backlog", 8);
+    Store_get_hash "/tmp/evm/world_state/eth_accounts";
+    Store_write_all
+      ("/tmp/evm/world_state/blocks/current/transactions_receipts", 131220);
+    Store_write_all
+      ("/tmp/evm/world_state/blocks/current/transactions_objects", 77927);
+    Store_write_all ("/tmp/evm/world_state/blocks/current/block", 7368);
+    Store_delete "/evm/blueprints/0/0";
+    Store_delete "/evm/blueprints/0/generation";
+    Store_delete "/evm/blueprints/0/nb_chunks";
+    Store_write_all ("/evm/current_block_header", 147);
+    Store_write_all ("/evm/events/0", 71);
+    Store_read ("/evm/chain_id", 32);
+    Store_read_all ("/evm/kernel_version", 40);
+    Store_read
+      ( "/evm/world_state/eth_accounts/0000000000000000000000000000000000000000/info",
+        77 );
+    Store_read
+      ( "/evm/world_state/eth_accounts/ff00000000000000000000000000000000000001/info",
+        77 );
+    Store_read
+      ( "/evm/world_state/eth_accounts/ff00000000000000000000000000000000000002/info",
+        77 );
+  ]
+
+let trace_ops_per_block ~tx_per_block =
+  List.length setup_trace
+  + (tx_per_block * List.length transaction_trace)
+  + List.length block_creation_trace
+
+let make_trace_workload (params : params) ~blocks ~tx_per_block =
+  let ops = ref [] in
+  for _block = 1 to blocks do
+    ops := List.rev_append setup_trace !ops ;
+    for _tx = 1 to tx_per_block do
+      ops := List.rev_append transaction_trace !ops
+    done ;
+    ops := List.rev_append block_creation_trace !ops
+  done ;
+  let trace_ops = List.rev !ops in
+  let n_reads = List.length (List.filter trace_op_is_read trace_ops) in
+  let n_updates = List.length (List.filter trace_op_is_write trace_ops) in
+  let initial = Stdlib.Hashtbl.create 128 in
+  let remember p size =
+    let previous =
+      Option.value ~default:0 (Stdlib.Hashtbl.find_opt initial p)
+    in
+    Stdlib.Hashtbl.replace initial p (max previous size)
+  in
+  List.iter
+    (function
+      | Store_read (p, size)
+      | Store_read_all (p, size)
+      | Store_read_slice (p, size)
+      | Store_write (p, size)
+      | Store_write_all (p, size) ->
+          remember p (max 8 size)
+      | Store_value_size p | Store_has p | Store_get_hash p -> remember p 8
+      | Store_delete _ -> ()
+      | Store_copy {from_path; to_path} ->
+          remember (from_path ^ "/fees/burned") 32 ;
+          remember (to_path ^ "/fees/burned") 32)
+    trace_ops ;
+  for i = 0 to params.n_populate - 1 do
+    remember (Printf.sprintf "/evm/world_state/dummy/%08d" i) params.value_size
+  done ;
+  let initial_values =
+    Stdlib.Hashtbl.fold (fun k v acc -> (k, v) :: acc) initial []
+  in
+  {
+    ops = Array.of_list (List.map (fun op -> Trace op) trace_ops);
+    keys = [||];
+    insert_values = [||];
+    update_values = [||];
+    n_populate = List.length initial_values;
+    total_keys = List.length initial_values;
+    n_reads;
+    n_updates;
+    n_inserts = 0;
+    initial_values;
   }
 
 let metadata_file dir = Filename.concat dir "prepared_context.meta"

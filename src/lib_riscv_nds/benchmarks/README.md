@@ -181,6 +181,27 @@ cache), unlike the ≤1M sizes. Numbers are from one machine with a bounded
 > and, for Irmin, the whole working tree is in memory). Expect ~hundreds of
 > MB per million keys.
 
+## Trace-driven ERC-20 scenario
+
+`--scenario erc20-trace` replays a host-storage-operation trace shaped like an
+ERC-20 benchmark block: setup once per block, the transaction trace
+`--tx-per-block` times, then block creation once. The Irmin backend uses the
+same durable value layout as the WASM host functions (`path/@/length` and
+`path/@/contents/<chunk>` with 512-byte chunks), while NDS uses flat durable
+keys derived from paths.
+
+Example:
+
+```bash
+dune exec --profile release src/lib_riscv_nds/benchmarks/main.exe -- \
+  --scenario erc20-trace \
+  --context-sizes 1000000 \
+  --blocks 5 \
+  --tx-per-block 5000 \
+  --commit \
+  --commit-every-block 1
+```
+
 ## Running
 
 Build and run in the **release** profile for meaningful numbers:
@@ -243,7 +264,7 @@ Options:
 
 | Option              | Default                | Meaning                                          |
 |---------------------|------------------------|--------------------------------------------------|
-| `--scenario S`      | `mix`                  | `mix` or `erc20`                                 |
+| `--scenario S`      | `mix`                  | `mix`, `erc20`, or `erc20-trace`                 |
 | `--key-size N`      | `32`                   | key size in bytes                                |
 | `--value-size N`    | `32`                   | value size in bytes                              |
 | `--seed N`          | `0`                    | PRNG seed (reproducible workload)                |
@@ -261,6 +282,7 @@ Options:
 | `--blocks N`        | `5`                    | (`erc20`) blocks run per context size            |
 | `--block-ops N`     | `100000`               | (`erc20`) storage ops per block (5000 ERC-20 tx at `--ops-per-tx 20`) |
 | `--ops-per-tx N`    | `20`                   | (`erc20`) storage ops per ERC-20 transfer        |
+| `--tx-per-block N`  | `5000`                 | (`erc20-trace`) transaction trace repetitions per block |
 
 ## Caveats
 

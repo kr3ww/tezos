@@ -30,6 +30,67 @@ let cache_size = 100_000
    chain depth (and hence the OCaml stack) on the large op loops. *)
 let pause_every = 0xFFF
 
+let chunk_size = 512
+
+let int64_bytes i = Data_encoding.Binary.to_bytes_exn Data_encoding.int64 i
+
+let irmin_empty_vector () =
+  Irmin_context.Tree.add
+    (Irmin_context.Tree.empty ())
+    ["length"]
+    (int64_bytes 0L)
+
+let irmin_set_vector tree key bytes =
+  let open Lwt_syntax in
+  let* vector = irmin_empty_vector () in
+  let* vector =
+    Irmin_context.Tree.add
+      vector
+      ["length"]
+      (int64_bytes (Int64.of_int (Bytes.length bytes)))
+  in
+  let rec add_chunks vector offset index =
+    if offset >= Bytes.length bytes then Lwt.return vector
+    else
+      let len = min chunk_size (Bytes.length bytes - offset) in
+      let chunk = Bytes.sub bytes offset len in
+      let* vector =
+        Irmin_context.Tree.add vector ["contents"; string_of_int index] chunk
+      in
+      add_chunks vector (offset + len) (index + 1)
+  in
+  let* vector = add_chunks vector 0 0 in
+  Irmin_context.Tree.add_tree tree (key @ ["@"]) vector
+
+let irmin_vector_length vector =
+  let open Lwt_syntax in
+  let+ len_bytes = Irmin_context.Tree.find vector ["length"] in
+  match len_bytes with
+  | Some len_bytes ->
+      Int64.to_int
+        (Data_encoding.Binary.of_bytes_exn Data_encoding.int64 len_bytes)
+  | None -> 0
+
+let irmin_get_vector tree key = Irmin_context.Tree.find_tree tree (key @ ["@"])
+
+let irmin_read_vector tree key size =
+  let open Lwt_syntax in
+  let* vector = irmin_get_vector tree key in
+  match vector with
+  | None -> Lwt.return_unit
+  | Some vector ->
+      let* len = irmin_vector_length vector in
+      let to_read = if size = 0 then len else min size len in
+      let rec loop offset index =
+        if offset >= to_read then Lwt.return_unit
+        else
+          let* _chunk =
+            Irmin_context.Tree.find vector ["contents"; string_of_int index]
+          in
+          loop (offset + chunk_size) (index + 1)
+      in
+      loop 0 0
+
 let run params w =
   let open Lwt_syntax in
   let dir = Filename.concat params.base_dir "irmin" in
@@ -50,17 +111,30 @@ let run params w =
     let st = ref (Ctx.Tree.empty ()) in
     let t0 = now () in
     let* () =
-      let rec loop i =
-        if i >= w.n_populate then Lwt.return_unit
-        else
-          let* tree = Ctx.Tree.add !st keys.(i) w.insert_values.(i) in
-          st := tree ;
-          if i land pause_every = 0 then
-            let* () = Lwt.pause () in
-            loop (i + 1)
-          else loop (i + 1)
-      in
-      loop 0
+      if w.initial_values <> [] then
+        Lwt_list.iter_s
+          (fun (path, size) ->
+            let* tree =
+              irmin_set_vector
+                !st
+                (path_to_irmin_key path)
+                (trace_value path size)
+            in
+            st := tree ;
+            Lwt.return_unit)
+          w.initial_values
+      else
+        let rec loop i =
+          if i >= w.n_populate then Lwt.return_unit
+          else
+            let* tree = Ctx.Tree.add !st keys.(i) w.insert_values.(i) in
+            st := tree ;
+            if i land pause_every = 0 then
+              let* () = Lwt.pause () in
+              loop (i + 1)
+            else loop (i + 1)
+        in
+        loop 0
     in
     let populate_time = now () -. t0 in
     (* Commit the working tree directly. *)
@@ -121,6 +195,53 @@ let run params w =
     let root_hash_time = ref 0. and n_root_hashes = ref 0 in
     let commit_loop_time = ref 0. and n_commits = ref 0 in
     let checkout_loop_time = ref 0. and n_checkouts = ref 0 in
+    let apply_trace_op = function
+      | Store_has path ->
+          let key = path_to_irmin_key path in
+          let* _value_exists = Ctx.Tree.mem_tree !st (key @ ["@"]) in
+          let* _num_subtrees = Ctx.Tree.length !st key in
+          Lwt.return_unit
+      | Store_read (path, size)
+      | Store_read_all (path, size)
+      | Store_read_slice (path, size) ->
+          irmin_read_vector !st (path_to_irmin_key path) size
+      | Store_value_size path -> (
+          let* vector = irmin_get_vector !st (path_to_irmin_key path) in
+          match vector with
+          | None -> Lwt.return_unit
+          | Some vector ->
+              let* _ = irmin_vector_length vector in
+              Lwt.return_unit)
+      | Store_write (path, size) | Store_write_all (path, size) ->
+          let* tree =
+            irmin_set_vector
+              !st
+              (path_to_irmin_key path)
+              (trace_value path size)
+          in
+          st := tree ;
+          Lwt.return_unit
+      | Store_delete path ->
+          let* tree = Ctx.Tree.remove !st (path_to_irmin_key path) in
+          st := tree ;
+          Lwt.return_unit
+      | Store_copy {from_path; to_path} -> (
+          let* subtree = Ctx.Tree.find_tree !st (path_to_irmin_key from_path) in
+          match subtree with
+          | None -> Lwt.return_unit
+          | Some subtree ->
+              let* tree =
+                Ctx.Tree.add_tree !st (path_to_irmin_key to_path) subtree
+              in
+              st := tree ;
+              Lwt.return_unit)
+      | Store_get_hash path ->
+          let* subtree = Ctx.Tree.find_tree !st (path_to_irmin_key path) in
+          Option.iter
+            (fun tree -> ignore (Ctx.Tree.hash tree : Context_hash.t))
+            subtree ;
+          Lwt.return_unit
+    in
     let apply_op k =
       let op = w.ops.(k) in
       let t0 = now () in
@@ -137,12 +258,16 @@ let run params w =
             let* tree = Ctx.Tree.add !st keys.(idx) w.insert_values.(idx) in
             st := tree ;
             Lwt.return_unit
+        | Trace op -> apply_trace_op op
       in
       let dt = now () -. t0 in
       (match op with
       | Read _ -> read_time := !read_time +. dt
       | Update _ -> update_time := !update_time +. dt
-      | Insert _ -> insert_time := !insert_time +. dt) ;
+      | Insert _ -> insert_time := !insert_time +. dt
+      | Trace op ->
+          if trace_op_is_read op then read_time := !read_time +. dt
+          else update_time := !update_time +. dt) ;
       Lwt.return_unit
     in
     let checkout_block () =
