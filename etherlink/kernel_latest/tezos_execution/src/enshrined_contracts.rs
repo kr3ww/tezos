@@ -1488,7 +1488,8 @@ where
             | TezosXRuntimeError::BadRequest(_)
             | TezosXRuntimeError::NotFound(_)
             | TezosXRuntimeError::MethodNotAllowed(_)
-            | TezosXRuntimeError::HeaderError(_) => {
+            | TezosXRuntimeError::HeaderError(_)
+            | TezosXRuntimeError::CheckNativeAddressError(_) => {
                 mir::interpreter::EnshrinedViewDispatchError::AliasResolution.into()
             }
         })?;

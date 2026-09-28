@@ -1437,6 +1437,19 @@ impl RuntimeInterface for TezosRuntime {
         Ok((Classification::from(origin), consumed))
     }
 
+    fn check_is_native_address<Host>(
+        &self,
+        _host: &Host,
+        _address: &str,
+        _public_key: Option<&str>,
+        _budget: &mut TezosXGas,
+    ) -> Result<(), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
+        Ok(())
+    }
+
     // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
     fn get_balance(

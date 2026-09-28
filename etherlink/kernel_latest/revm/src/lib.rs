@@ -1212,6 +1212,19 @@ mod test {
                     Err(e) => Err(TezosXRuntimeError::Runtime(e)),
                 }
             }
+
+            fn check_is_native_address<Host>(
+                &self,
+                _host: &Host,
+                _address: &str,
+                _public_key: Option<&str>,
+                _budget: &mut tezosx_interfaces::Gas,
+            ) -> Result<(), TezosXRuntimeError>
+            where
+                Host: StorageV1,
+            {
+                Ok(())
+            }
         }
 
         sol!("contracts/tests/create_and_revert.sol");

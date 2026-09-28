@@ -223,6 +223,16 @@ pub trait RuntimeInterface {
     where
         Host: StorageV1;
 
+    fn check_is_native_address<Host>(
+        &self,
+        host: &Host,
+        address: &str,
+        public_key: Option<&str>,
+        budget: &mut Gas,
+    ) -> Result<(), TezosXRuntimeError>
+    where
+        Host: StorageV1;
+
     #[cfg(feature = "testing")]
     fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;
 
