@@ -13,7 +13,7 @@
     backed by a Merkle tree, providing content-addressed hashing and
     persistence through commits.
 
-    Keys are byte sequences of at most 256 bytes. Values are arbitrary byte
+    Keys are byte sequences of at most 255 bytes. Values are arbitrary byte
     sequences.
 
     Two kinds of errors may occur:
@@ -104,13 +104,13 @@ end
 (** Common signature for database key-value operations.
 
     Each database is an isolated key-space. Keys are byte sequences of
-    at most 256 bytes. *)
+    at most 255 bytes. *)
 module type DATABASE = sig
   type registry
 
   (** [exists registry ~db_index ~key] returns [true] if [key] exists in
       the database at [db_index]. Returns an error if [db_index] is out
-      of bounds or [key] exceeds 256 bytes. *)
+      of bounds or [key] exceeds 255 bytes. *)
   val exists :
     registry ->
     db_index:int64 ->
@@ -120,7 +120,7 @@ module type DATABASE = sig
   (** [set registry ~db_index ~key ~value] associates [key] with [value]
       in the database at [db_index], replacing any previous value
       entirely. Returns an error if [db_index] is out of bounds or [key]
-      exceeds 256 bytes. *)
+      exceeds 255 bytes. *)
   val set :
     registry ->
     db_index:int64 ->
@@ -135,7 +135,7 @@ module type DATABASE = sig
       non-existent key creates it. Returns the number of bytes written
       (i.e. [Bytes.length value]). Returns an error if the key does not
       exist and [offset] is non-zero, if [offset] exceeds the current
-      value length, if [key] exceeds 256 bytes, or if [db_index] is out
+      value length, if [key] exceeds 255 bytes, or if [db_index] is out
       of bounds. *)
   val write :
     registry ->
@@ -150,7 +150,7 @@ module type DATABASE = sig
       with [key]. The returned byte sequence may be shorter than [len] if
       the value ends before [offset + len]. Returns an error if the key
       does not exist, if [offset] exceeds the value length, if [key]
-      exceeds 256 bytes, or if [db_index] is out of bounds. *)
+      exceeds 255 bytes, or if [db_index] is out of bounds. *)
   val read :
     registry ->
     db_index:int64 ->
@@ -161,7 +161,7 @@ module type DATABASE = sig
 
   (** [value_length registry ~db_index ~key] returns the length in bytes
       of the value associated with [key]. Returns an error if the key
-      does not exist, if [key] exceeds 256 bytes, or if [db_index] is
+      does not exist, if [key] exceeds 255 bytes, or if [db_index] is
       out of bounds. *)
   val value_length :
     registry ->
@@ -171,7 +171,7 @@ module type DATABASE = sig
 
   (** [delete registry ~db_index ~key] removes [key] and its associated
       value. Deleting a non-existent key is a silent no-op (the root hash
-      is unchanged). Returns an error if [key] exceeds 256 bytes or
+      is unchanged). Returns an error if [key] exceeds 255 bytes or
       [db_index] is out of bounds. *)
   val delete :
     registry ->

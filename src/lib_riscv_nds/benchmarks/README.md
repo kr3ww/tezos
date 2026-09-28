@@ -93,7 +93,11 @@ target hardware before drawing conclusions.**
 
 An RPC node must **persist** a commit each block, not just compute a hash.
 `--commit` replaces the per-block root hash with a full `commit` (persist to
-disk + hash). This is much heavier and changes the ranking:
+disk + hash). By default it commits every block; pass
+`--commit-every-block N` to commit every `N` blocks instead. Each ERC-20 block
+is `--block-ops` database operations (default 100000, i.e. 5000 ERC-20
+transactions at `--ops-per-tx 20`). This is much heavier and changes the
+ranking:
 
 ```
 context     backend         raw ops/s  commit avg     eff ops/s    eff tx/s  >=target
@@ -189,6 +193,44 @@ dune exec --profile release src/lib_riscv_nds/benchmarks/main.exe -- \
   --populate 100000 --ops 1000000 --hash-every 200000 --seed 0
 ```
 
+### Reusing a large prepared context
+
+To avoid repopulating a large context for every measurement, first prepare it
+once in a stable data directory:
+
+```bash
+dune exec --profile release src/lib_riscv_nds/benchmarks/main.exe -- \
+  --scenario erc20 \
+  --context-sizes 1000000 \
+  --base-dir /tmp/octez-nds-bench \
+  --prepare-only
+```
+
+This creates one prepared context per backend under, for example:
+
+```text
+/tmp/octez-nds-bench/ctx_1000000/nds
+/tmp/octez-nds-bench/ctx_1000000/irmin
+```
+
+Then reuse it for timed runs:
+
+```bash
+dune exec --profile release src/lib_riscv_nds/benchmarks/main.exe -- \
+  --scenario erc20 \
+  --context-sizes 1000000 \
+  --blocks 5 \
+  --block-ops 100000 \
+  --commit \
+  --commit-every-block 10 \
+  --base-dir /tmp/octez-nds-bench \
+  --reuse-prepared
+```
+
+The reuse metadata records and checks the context size, key size, value size,
+and seed. Use the same values for preparation and reuse. Both
+`--prepare-only` and `--reuse-prepared` imply `--keep`.
+
 Notes on build profile:
 
 - The NDS Rust core (RocksDB) is always built with `cargo --release`
@@ -205,16 +247,19 @@ Options:
 | `--key-size N`      | `32`                   | key size in bytes                                |
 | `--value-size N`    | `32`                   | value size in bytes                              |
 | `--seed N`          | `0`                    | PRNG seed (reproducible workload)                |
-| `--commit`          | off                    | finalize each block with a full disk commit instead of an in-memory root hash |
-| `--checkout`        | off                    | check out the committed context before each block (implies `--commit`) |
+| `--commit`          | off                    | finalize with full disk commits instead of in-memory root hashes |
+| `--commit-every-block N` | `1`              | when `--commit` is set, commit every `N` blocks |
+| `--checkout`        | off                    | check out the committed context before each commit interval (implies `--commit`) |
 | `--base-dir DIR`    | fresh dir in `$TMPDIR` | where the on-disk data is written                |
 | `--keep`            | off                    | keep the on-disk data after the run              |
+| `--prepare-only`    | off                    | populate, commit, write prepared-context metadata, then stop |
+| `--reuse-prepared`  | off                    | skip population and checkout a context prepared by `--prepare-only` |
 | `--populate N`      | `100000`               | (`mix`) keys inserted before the commit          |
 | `--ops N`           | `1000000`              | (`mix`) operations in the timed phase            |
 | `--hash-every N`    | `200000`               | (`mix`) compute a root hash every N operations   |
 | `--context-sizes L` | `100000,500000,1000000`| (`erc20`) comma-separated context sizes to sweep |
 | `--blocks N`        | `5`                    | (`erc20`) blocks run per context size            |
-| `--block-ops N`     | `100000`               | (`erc20`) storage ops per block                  |
+| `--block-ops N`     | `100000`               | (`erc20`) storage ops per block (5000 ERC-20 tx at `--ops-per-tx 20`) |
 | `--ops-per-tx N`    | `20`                   | (`erc20`) storage ops per ERC-20 transfer        |
 
 ## Caveats

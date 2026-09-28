@@ -32,6 +32,7 @@ use octez_riscv_api_common::OcamlFallible;
 use octez_riscv_api_common::bytes::BytesWrapper;
 use octez_riscv_api_common::move_semantics::MutableState;
 use octez_riscv_api_common::safe_pointer::SafePointer;
+use octez_riscv_data::codec::Bincode;
 use octez_riscv_data::hash::Hash;
 use octez_riscv_data::merkle_proof::proof::Proof as NdsProof;
 use octez_riscv_data::merkle_proof::proof::deserialise_proof;
@@ -671,8 +672,10 @@ pub fn octez_riscv_durable_in_memory_deserialise_proof(
     // We discard the verify state, as it was deserialised with the stream deserialiser -
     // so currently doesn't have support for verify operations directly. (TZX-161)
     let (proof, _state) =
-        deserialise_proof::<DsRegistry<InMemoryKeyValueStore, Verify>, _>(proof.0.iter().copied())
-            .map_err(|err| err.to_string())?;
+        deserialise_proof::<Bincode, DsRegistry<InMemoryKeyValueStore, Verify>, _>(
+            proof.0.iter().copied(),
+        )
+        .map_err(|err| err.to_string())?;
 
     Ok(SafePointer::from(Proof(proof)))
 }

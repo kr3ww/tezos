@@ -42,7 +42,7 @@ module Bytes_map = Map.Make (Bytes)
     keys to byte sequence values.
 
     Invariants:
-    - Keys are byte sequences of at most 256 bytes.
+    - Keys are byte sequences of at most 255 bytes.
     - Values are arbitrary byte sequences.
     - Databases are identified by zero-based indices. *)
 type registry = {mutable dbs : Bytes.t Bytes_map.t array}
@@ -59,11 +59,11 @@ let check_db_in_bounds r db =
   if i >= 0 && i < Array.length r.dbs then Ok ()
   else fail Database_index_out_of_bounds
 
-(** Keys must be at most 256 bytes. *)
-let check_key_valid key = fail_when (Bytes.length key > 256) Key_too_long
+(** Keys must be at most 255 bytes. *)
+let check_key_valid key = fail_when (Bytes.length key > 255) Key_too_long
 
 (** Validate key length and database index. Key length is checked
-    first: if the key exceeds 256 bytes the error is [Key_too_long],
+    first: if the key exceeds 255 bytes the error is [Key_too_long],
     otherwise if the database index is out of bounds the error is
     [Database_index_out_of_bounds]. Returns [None] when both are valid. *)
 let check_key_db r key db =
@@ -186,7 +186,7 @@ module Database = struct
       the database at [db_index].
 
       Spec (OCaml binding — differs from Rust-level spec):
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds. *)
   let exists r ~db_index ~key =
@@ -199,7 +199,7 @@ module Database = struct
       replacing any previous value entirely.
 
       Spec (OCaml binding — differs from Rust-level spec):
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds.
       - The value is copied so that later mutations of the input
@@ -228,7 +228,7 @@ module Database = struct
         the current end, but is never truncated:
         [new_len = max cur_len (offset + Bytes.length value)].
       - Returns the number of bytes written (i.e. [Bytes.length value]).
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds.
 
@@ -270,7 +270,7 @@ module Database = struct
         [actual_len = min len (value_length - offset)].
       - Returns [Key_not_found] if the key does not exist.
       - Returns [Offset_too_large] if [offset > value length].
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds.
 
@@ -296,7 +296,7 @@ module Database = struct
 
       Spec:
       - Returns [Key_not_found] if the key does not exist.
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds. *)
   let value_length r ~db_index ~key =
@@ -312,7 +312,7 @@ module Database = struct
       Spec:
       - Deleting a non-existent key is a silent no-op: the map's
         [remove] is idempotent, so the hash is unchanged.
-      - Returns [Key_too_long] if [Bytes.length key > 256].
+      - Returns [Key_too_long] if [Bytes.length key > 255].
       - Returns [Database_index_out_of_bounds] if [db_index] is out of
         bounds. *)
   let delete r ~db_index ~key =

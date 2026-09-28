@@ -35,9 +35,11 @@ type params = {
       (** Compute a root hash every [hash_every] operations during the
           timed phase (in addition to a final one). *)
   commit_per_block : bool;
-      (** If [true], each block boundary performs a full [commit] (persist to
-          disk + hash), as an RPC node must. If [false], it only computes an
+      (** If [true], commit at finalization boundaries instead of computing an
           in-memory root hash. *)
+  commit_every_block : int;
+      (** When [commit_per_block] is [true], commit every
+          [commit_every_block] blocks. A block is [hash_every] operations. *)
   checkout_per_block : bool;
       (** If [true], check out the committed context afresh before each block,
           as a node replaying blocks from disk would. Implies
@@ -52,6 +54,12 @@ type params = {
   seed : int;  (** PRNG seed, for reproducible workloads. *)
   base_dir : string;  (** Directory under which each backend stores its data. *)
   keep : bool;  (** Whether to keep the on-disk data after the run. *)
+  prepare_only : bool;
+      (** If [true], populate and commit the initial context, write metadata,
+          and skip the timed phase. *)
+  reuse_prepared : bool;
+      (** If [true], skip population and check out a previously prepared
+          context from metadata in [base_dir]. *)
 }
 
 (** A single operation of the timed phase. The [int] is an index into the
@@ -175,6 +183,80 @@ let make_workload params =
     n_inserts = !n_inserts;
   }
 
+let metadata_file dir = Filename.concat dir "prepared_context.meta"
+
+let write_prepared_metadata dir (params : params) root_hash =
+  let oc = open_out (metadata_file dir) in
+  Fun.protect
+    ~finally:(fun () -> close_out oc)
+    (fun () ->
+      Printf.fprintf oc "version=1\n" ;
+      Printf.fprintf oc "n_populate=%d\n" params.n_populate ;
+      Printf.fprintf oc "key_size=%d\n" params.key_size ;
+      Printf.fprintf oc "value_size=%d\n" params.value_size ;
+      Printf.fprintf oc "seed=%d\n" params.seed ;
+      Printf.fprintf oc "root_hash=%s\n" (Hex.show (Hex.of_bytes root_hash)))
+
+let read_prepared_metadata dir (params : params) =
+  let file = metadata_file dir in
+  if not (Sys.file_exists file) then
+    Stdlib.failwith
+      (Printf.sprintf "missing prepared context metadata: %s" file) ;
+  let ic = open_in file in
+  let fields = Stdlib.Hashtbl.create 8 in
+  Fun.protect
+    ~finally:(fun () -> close_in ic)
+    (fun () ->
+      (try
+         while true do
+           match String.split_on_char '=' (input_line ic) with
+           | [k; v] -> Stdlib.Hashtbl.replace fields k v
+           | _ -> ()
+         done
+       with End_of_file -> ()) ;
+      let get k =
+        match Stdlib.Hashtbl.find_opt fields k with
+        | Some v -> v
+        | None ->
+            Stdlib.failwith
+              (Printf.sprintf "prepared metadata %s misses field %s" file k)
+      in
+      let check_int k expected =
+        let actual = int_of_string (get k) in
+        if actual <> expected then
+          Stdlib.failwith
+            (Printf.sprintf
+               "prepared metadata mismatch for %s: got %d, expected %d"
+               k
+               actual
+               expected)
+      in
+      check_int "n_populate" params.n_populate ;
+      check_int "key_size" params.key_size ;
+      check_int "value_size" params.value_size ;
+      check_int "seed" params.seed ;
+      match Hex.to_bytes (`Hex (get "root_hash")) with
+      | Some bytes -> bytes
+      | None -> Stdlib.failwith "invalid prepared root_hash hex")
+
+let empty_result ~backend ~root_hash ~populate_time ~commit_time =
+  {
+    backend;
+    root_hash;
+    populate_time;
+    commit_time;
+    checkout_time = 0.;
+    read_time = 0.;
+    update_time = 0.;
+    insert_time = 0.;
+    n_root_hashes = 0;
+    root_hash_time = 0.;
+    n_commits = 0;
+    commit_loop_time = 0.;
+    n_checkouts = 0;
+    checkout_loop_time = 0.;
+  }
+
 (** The interface a benchmark backend must implement. *)
 module type BACKEND = sig
   val name : string
@@ -187,8 +269,14 @@ end
 
 (** Whether a root hash should be taken right after the (0-based) operation
     index [k], i.e. every [hash_every] operations. *)
+let commit_interval_ops params =
+  if params.commit_per_block then
+    params.hash_every * max 1 params.commit_every_block
+  else params.hash_every
+
 let hash_now params k =
-  params.hash_every > 0 && (k + 1) mod params.hash_every = 0
+  let every = commit_interval_ops params in
+  every > 0 && (k + 1) mod every = 0
 
 let rate count seconds =
   if seconds > 0. then float_of_int count /. seconds else 0.

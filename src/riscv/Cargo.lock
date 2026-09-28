@@ -739,12 +739,9 @@ dependencies = [
 
 [[package]]
 name = "deranged"
-version = "0.5.5"
+version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ececcb659e7ba858fb4f10388c250a7252eb0a27373f1a72b8748afdd248e587"
-dependencies = [
- "powerfmt",
-]
+checksum = "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c"
 
 [[package]]
 name = "derive_more"
@@ -1164,9 +1161,9 @@ dependencies = [
 
 [[package]]
 name = "itertools"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
 dependencies = [
  "either",
 ]
@@ -1236,9 +1233,9 @@ dependencies = [
 
 [[package]]
 name = "librocksdb-sys"
-version = "0.17.3+10.4.2"
+version = "0.19.0+11.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cef2a00ee60fe526157c9023edab23943fae1ce2ab6f4abb2a807c1746835de9"
+checksum = "4f45e86edad8e88efe97dbf384b4e48e1ff0f111eabf154c7b09d7a1e5fb573c"
 dependencies = [
  "bindgen",
  "bzip2-sys",
@@ -1246,6 +1243,7 @@ dependencies = [
  "libc",
  "libz-sys",
  "lz4-sys",
+ "rustflags",
  "zstd-sys",
 ]
 
@@ -1412,9 +1410,9 @@ dependencies = [
 
 [[package]]
 name = "num-conv"
-version = "0.2.0"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf97ec579c3c42f953ef76dbf8d55ac91fb219dde70e49aa4a6b7d74e9919050"
+checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
 
 [[package]]
 name = "num-integer"
@@ -1510,7 +1508,7 @@ dependencies = [
 [[package]]
 name = "octez-riscv"
 version = "0.0.0"
-source = "git+https://github.com/tezos/riscv-pvm.git?rev=ef6cf179e728d77536abda8c2c6f2ee83e71be6f#ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+source = "git+https://github.com/tezos/riscv-pvm.git?rev=4393ac40fed9f1e94a80b2d47c0bca28c6586797#4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 dependencies = [
  "arbitrary-int 2.1.1",
  "bincode",
@@ -1525,7 +1523,7 @@ dependencies = [
  "enum-tag",
  "hex",
  "ieee-apsqrt",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "libsecp256k1",
  "num_enum",
  "octez-riscv-data",
@@ -1541,7 +1539,7 @@ dependencies = [
  "tezos-smart-rollup-utils",
  "tezos_crypto_rs",
  "thiserror 2.0.18",
- "trait-set",
+ "trait-set 0.5.0",
  "try-blocks",
  "tuples",
  "vm-fdt",
@@ -1579,7 +1577,7 @@ dependencies = [
 [[package]]
 name = "octez-riscv-data"
 version = "0.0.0"
-source = "git+https://github.com/tezos/riscv-pvm.git?rev=ef6cf179e728d77536abda8c2c6f2ee83e71be6f#ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+source = "git+https://github.com/tezos/riscv-pvm.git?rev=4393ac40fed9f1e94a80b2d47c0bca28c6586797#4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 dependencies = [
  "bincode",
  "blake3",
@@ -1590,14 +1588,14 @@ dependencies = [
  "perfect-derive",
  "range-collections",
  "thiserror 2.0.18",
- "trait-set",
+ "trait-set 0.5.0",
  "unty",
 ]
 
 [[package]]
 name = "octez-riscv-durable-storage"
 version = "0.0.0"
-source = "git+https://github.com/tezos/riscv-pvm.git?rev=ef6cf179e728d77536abda8c2c6f2ee83e71be6f#ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+source = "git+https://github.com/tezos/riscv-pvm.git?rev=4393ac40fed9f1e94a80b2d47c0bca28c6586797#4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 dependencies = [
  "bincode",
  "bytes",
@@ -1605,8 +1603,10 @@ dependencies = [
  "derive_more",
  "goldenfile",
  "hex",
+ "libc",
  "log",
  "octez-riscv-data",
+ "once_cell",
  "perfect-derive",
  "rand 0.10.1",
  "rocksdb",
@@ -1614,7 +1614,7 @@ dependencies = [
  "tezos-smart-rollup-constants",
  "thiserror 2.0.18",
  "tokio",
- "trait-set",
+ "trait-set 0.5.0",
 ]
 
 [[package]]
@@ -1627,7 +1627,7 @@ dependencies = [
  "octez-riscv-data",
  "octez-riscv-durable-storage",
  "thiserror 2.0.18",
- "trait-set",
+ "trait-set 0.3.0",
 ]
 
 [[package]]
@@ -1662,9 +1662,9 @@ dependencies = [
 
 [[package]]
 name = "once_cell"
-version = "1.19.0"
+version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fdb12b2476b595f9358c5161aa467c2438859caa136dec86c26fdd2efe17b92"
+checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "opaque-debug"
@@ -2049,9 +2049,9 @@ dependencies = [
 
 [[package]]
 name = "rocksdb"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddb7af00d2b17dbd07d82c0063e25411959748ff03e8d4f96134c2ff41fce34f"
+checksum = "d8d90add70d1d420ee487bce4a1449880a8d147451c6051b2ee5f8354553dcbf"
 dependencies = [
  "libc",
  "librocksdb-sys",
@@ -2081,6 +2081,12 @@ checksum = "bfa0f585226d2e68097d4f95d113b15b83a82e819ab25717ec0590d9584ef366"
 dependencies = [
  "semver",
 ]
+
+[[package]]
+name = "rustflags"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a39e0e9135d7a7208ee80aa4e3e4b88f0f5ad7be92153ed70686c38a03db2e63"
 
 [[package]]
 name = "rustix"
@@ -2379,6 +2385,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "syn"
+version = "3.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8593e8e72159ed2257d083c7a454a85cbf854f37a0966d8d483aff8c8a3ebcee"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
+
+[[package]]
 name = "tap"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2406,7 +2423,7 @@ dependencies = [
 [[package]]
 name = "tezos-protocol"
 version = "0.1.0"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "hex",
  "nom",
@@ -2418,7 +2435,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-build-utils"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "rustc_version",
 ]
@@ -2426,12 +2443,12 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-constants"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 
 [[package]]
 name = "tezos-smart-rollup-core"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "tezos-smart-rollup-build-utils",
  "tezos-smart-rollup-constants",
@@ -2440,7 +2457,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-encoding"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "hex",
  "nom",
@@ -2460,9 +2477,11 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-host"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
+ "cfg-if",
  "tezos-smart-rollup-build-utils",
+ "tezos-smart-rollup-constants",
  "tezos-smart-rollup-core",
  "tezos_crypto_rs",
  "tezos_data_encoding",
@@ -2471,7 +2490,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-mock"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "hex",
  "tezos-smart-rollup-core",
@@ -2484,7 +2503,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-utils"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "clap",
  "hex",
@@ -2500,7 +2519,7 @@ dependencies = [
 [[package]]
 name = "tezos_crypto_rs"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "anyhow",
  "bs58",
@@ -2525,7 +2544,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "bit-vec",
  "bitvec",
@@ -2542,7 +2561,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding_derive"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#e7336ffde792a1a6b33e7a64ecdf50d716bcc7e5"
+source = "git+https://gitlab.com/tezos/tezos.git#cc087853fdea4a5d017b18667eb783facc83fa57"
 dependencies = [
  "lazy_static",
  "once_cell",
@@ -2594,12 +2613,11 @@ dependencies = [
 
 [[package]]
 name = "time"
-version = "0.3.47"
+version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "743bd48c283afc0388f9b8827b976905fb217ad9e647fae3a379a9283c4def2c"
+checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
- "itoa",
  "num-conv",
  "powerfmt",
  "serde_core",
@@ -2609,15 +2627,15 @@ dependencies = [
 
 [[package]]
 name = "time-core"
-version = "0.1.8"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7694e1cfe791f8d31026952abf09c69ca6f6fa4e1a1229e18988f06a04a12dca"
+checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "time-macros"
-version = "0.2.27"
+version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e70e4c5a0e0a8a4823ad65dfe1a6930e4f4d756dcd9dd7939022b5e8c501215"
+checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
@@ -2692,6 +2710,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 1.0.109",
+]
+
+[[package]]
+name = "trait-set"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55442dd31337ec4b06189213a6a65cc414e4ae34e4cbc7bc050fae1573d14ed5"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]

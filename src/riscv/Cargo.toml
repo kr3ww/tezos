@@ -31,17 +31,17 @@ features = ["derive"]
 [workspace.dependencies.octez-riscv]
 # The rev and regression assets can be updated via `make update-riscv-pvm`
 git = "https://github.com/tezos/riscv-pvm.git"
-rev = "ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+rev = "4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 
 [workspace.dependencies.octez-riscv-data]
 # The rev and regression assets can be updated via `make update-riscv-pvm`
 git = "https://github.com/tezos/riscv-pvm.git"
-rev = "ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+rev = "4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 
 [workspace.dependencies.octez-riscv-durable-storage]
 # The rev and regression assets can be updated via `make update-riscv-pvm`
 git = "https://github.com/tezos/riscv-pvm.git"
-rev = "ef6cf179e728d77536abda8c2c6f2ee83e71be6f"
+rev = "4393ac40fed9f1e94a80b2d47c0bca28c6586797"
 default-features = false
 
 [workspace.dependencies.octez-riscv-api-common]

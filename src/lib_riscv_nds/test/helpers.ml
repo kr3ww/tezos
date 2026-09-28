@@ -290,11 +290,11 @@ let ( let^? ) r f = f (get_ok r)
 
 (** {1 QCheck2 generators} *)
 
-(** Generate a valid key: 0 to 256 bytes of random content. *)
+(** Generate a valid key: 0 to 255 bytes of random content. *)
 let gen_valid_key =
   let open QCheck2.Gen in
   let* len =
-    frequency [(1, pure 0); (5, 1 -- 10); (3, 11 -- 100); (1, pure 256)]
+    frequency [(1, pure 0); (5, 1 -- 10); (3, 11 -- 100); (1, pure 255)]
   in
   map Bytes.of_string (string_size (pure len))
 

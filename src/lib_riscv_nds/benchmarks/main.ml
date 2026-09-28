@@ -31,13 +31,20 @@
       --key-size N       key size in bytes (default 32)
       --value-size N     value size in bytes (default 32)
       --seed N           PRNG seed (default 0)
-      --commit           finalize each block with a full commit (persist to
-                         disk) instead of an in-memory root hash
+      --commit           finalize with a full commit (persist to disk)
+                         instead of an in-memory root hash
+      --commit-every-block N
+                         when --commit is set, commit every N blocks
+                         (default: 1)
       --checkout         check out the committed context before each block
                          (implies --commit)
       --base-dir DIR     where to put the on-disk data
                          (default: a fresh directory under $TMPDIR)
       --keep             do not delete the on-disk data at the end
+      --prepare-only     populate, commit, save metadata, then stop
+                         (implies --keep)
+      --reuse-prepared   reuse metadata from a previous --prepare-only run
+                         (implies --keep)
 
       mix scenario:
       --populate N       key/value pairs to insert before commit (default 100000)
@@ -48,7 +55,8 @@
       --context-sizes L  comma-separated context sizes to sweep
                          (default 100000,500000,1000000)
       --blocks N         number of blocks to run per context size (default 5)
-      --block-ops N      storage ops per block (default 100000, = 0.5s at target)
+      --block-ops N      storage ops per block (default 100000, i.e. 5000
+                         ERC-20 tx at --ops-per-tx 20)
       --ops-per-tx N     storage ops per ERC-20 transfer (default 20)
     v} *)
 
@@ -63,6 +71,7 @@ let default_params =
     n_ops = 1_000_000;
     hash_every = 200_000;
     commit_per_block = false;
+    commit_every_block = 1;
     checkout_per_block = false;
     read_ratio = 0.5;
     insert_ratio = 0.5;
@@ -71,6 +80,8 @@ let default_params =
     seed = 0;
     base_dir = "";
     keep = false;
+    prepare_only = false;
+    reuse_prepared = false;
   }
 
 type scenario = Mix | Erc20
@@ -97,9 +108,10 @@ let default_cli =
 let usage () =
   prerr_endline
     "usage: main.exe [--scenario mix|erc20] [--key-size N] [--value-size N] \
-     [--seed N] [--commit] [--checkout] [--base-dir DIR] [--keep] [--populate \
-     N] [--ops N] [--hash-every N] [--context-sizes N,N,...] [--blocks N] \
-     [--block-ops N] [--ops-per-tx N]" ;
+     [--seed N] [--commit] [--commit-every-block N] [--checkout] [--base-dir \
+     DIR] [--keep] [--prepare-only] [--reuse-prepared] [--populate N] [--ops \
+     N] [--hash-every N] [--context-sizes N,N,...] [--blocks N] [--block-ops \
+     N] [--ops-per-tx N]" ;
   exit 1
 
 let parse_sizes s =
@@ -135,8 +147,25 @@ let parse_args () =
         loop (set_params c (fun p -> {p with base_dir = d})) rest
     | "--keep" :: rest ->
         loop (set_params c (fun p -> {p with keep = true})) rest
+    | "--prepare-only" :: rest ->
+        loop
+          (set_params c (fun p -> {p with prepare_only = true; keep = true}))
+          rest
+    | "--reuse-prepared" :: rest ->
+        loop
+          (set_params c (fun p -> {p with reuse_prepared = true; keep = true}))
+          rest
     | "--commit" :: rest ->
         loop (set_params c (fun p -> {p with commit_per_block = true})) rest
+    | "--commit-every-block" :: n :: rest ->
+        loop
+          (set_params c (fun p ->
+               {
+                 p with
+                 commit_per_block = true;
+                 commit_every_block = int_of_string n;
+               }))
+          rest
     | "--checkout" :: rest ->
         (* Checking out a block requires a commit to target. *)
         loop
@@ -179,16 +208,20 @@ let run_mix cli =
   let base_dir = resolve_base_dir cli.params in
   let params = {cli.params with base_dir} in
   Utils.mkdir_p base_dir ;
+  let finalize_label =
+    if params.commit_per_block then "commit every" else "hash every"
+  in
   Format.printf
     "@[<v>NDS vs Irmin storage benchmark (scenario: mix)@,\
     \  key size   : %d bytes@,\
     \  value size : %d bytes@,\
-    \  hash every : %d ops@,\
+    \  %s : %d ops@,\
     \  seed       : %d@,\
     \  data dir   : %s@]@.@."
     params.key_size
     params.value_size
-    params.hash_every
+    finalize_label
+    (commit_interval_ops params)
     params.seed
     base_dir ;
   let workload = make_workload params in
@@ -204,7 +237,9 @@ let run_mix cli =
          Format.printf "@." ;
          Lwt.return_unit)
        backends ;
-  if not params.keep then Utils.rm_rf base_dir
+  if params.prepare_only then
+    Format.printf "Prepared data kept in %s@." base_dir
+  else if not params.keep then Utils.rm_rf base_dir
   else Format.printf "Data kept in %s@." base_dir
 
 (* ---------------------------------------------------------------------- *)
@@ -239,8 +274,15 @@ let run_erc20_size cli ~size =
         B.run params workload)
       backends
   in
-  if not cli.params.keep then Utils.rm_rf dir ;
+  if cli.params.prepare_only then
+    List.iter (fun result -> print_result workload result) results ;
+  if (not cli.params.keep) && not cli.params.reuse_prepared then Utils.rm_rf dir ;
   Lwt.return (workload, results)
+
+let erc20_commit_interval_ops cli =
+  if cli.params.commit_per_block then
+    cli.block_ops * max 1 cli.params.commit_every_block
+  else cli.block_ops
 
 let print_erc20_table cli rows =
   let finalize =
@@ -253,10 +295,10 @@ let print_erc20_table cli rows =
   in
   Format.printf
     "@[<v>Effective throughput including per-block overhead@,\
-     (target: %.0f tx/s = %.0f ops/s; block = %d ops, %s)@]@.@."
+     (target: %.0f tx/s = %.0f ops/s; finalization interval = %d ops, %s)@]@.@."
     target_tx_per_s
     (target_tx_per_s *. float_of_int cli.ops_per_tx)
-    cli.block_ops
+    (erc20_commit_interval_ops cli)
     block_desc ;
   Printf.printf
     "%-10s  %-26s  %10s  %12s  %12s  %12s  %10s  %-8s\n"
@@ -297,7 +339,8 @@ let run_erc20 cli =
   Format.printf
     "@[<v>NDS vs Irmin storage benchmark (scenario: erc20)@,\
     \  model      : %.0f tx/s target, ~%d storage ops/tx@,\
-    \  block      : %d ops, %s (0.5s cadence)@,\
+    \  block      : %d ops@,\
+    \  finalize   : %s every %d ops@,\
     \  blocks/run : %d@,\
     \  key/value  : %d / %d bytes@,\
     \  seed       : %d@,\
@@ -310,6 +353,7 @@ let run_erc20 cli =
      in
      if cli.params.checkout_per_block then "checkout + ops + " ^ finalize
      else "ops + " ^ finalize)
+    (erc20_commit_interval_ops cli)
     cli.blocks
     cli.params.key_size
     cli.params.value_size
@@ -325,10 +369,13 @@ let run_erc20 cli =
          cli.context_sizes
   in
   Format.printf "@." ;
-  print_erc20_table cli rows ;
-  if not cli.params.keep then Utils.rm_rf base_dir
+  if not cli.params.prepare_only then print_erc20_table cli rows ;
+  if cli.params.prepare_only then
+    Format.printf "\nPrepared data kept in %s@." base_dir
+  else if not cli.params.keep then Utils.rm_rf base_dir
   else Format.printf "\nData kept in %s@." base_dir
 
 let () =
   let cli = parse_args () in
+  if cli.params.prepare_only && cli.params.reuse_prepared then usage () ;
   match cli.scenario with Mix -> run_mix cli | Erc20 -> run_erc20 cli
