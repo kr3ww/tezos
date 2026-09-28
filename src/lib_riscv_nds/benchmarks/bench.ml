@@ -259,55 +259,50 @@ let setup_trace =
       {from_path = "/evm/world_state"; to_path = "/tmp/evm/world_state"};
   ]
 
-let transaction_trace =
+let pseudo_hex prefix len i =
+  let rec loop acc n =
+    if String.length acc >= len then String.sub acc 0 len
+    else
+      loop
+        (acc
+        ^ Digest.to_hex (Digest.string (Printf.sprintf "%s:%d:%d" prefix i n)))
+        (n + 1)
+  in
+  loop "" 0
+
+let account_path address = "/tmp/evm/world_state/eth_accounts/" ^ address
+
+let code_path code_hash = "/tmp/evm/world_state/eth_codes/" ^ code_hash
+
+let transaction_trace_for ~sender ~receiver ~contract ~code_hash
+    ~empty_code_hash ~slot_a ~slot_b =
+  let sender_info = account_path sender ^ "/info" in
+  let receiver_info = account_path receiver ^ "/info" in
+  let contract_info = account_path contract ^ "/info" in
+  let contract_storage slot = account_path contract ^ "/storage/" ^ slot in
+  let empty_code = code_path empty_code_hash in
+  let contract_code = code_path code_hash in
   [
-    Store_read
-      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
-        77 );
-    Store_read_all
-      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/code",
-        0 );
-    Store_read
-      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/info",
-        77 );
-    Store_read_all
-      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/code",
-        3434 );
-    Store_read
-      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/53a660bc3650c8e2ac16d52c0384149d93b4a8bb3796a1b3c6a241218b21b272",
-        32 );
-    Store_read
-      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/08e00ad51b7ea136b939b8b13bad52c822c0f203c98e9e0f355bcdfe4b989af2",
-        32 );
-    Store_has
-      "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/code";
-    Store_read
-      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/ref_count",
-        8 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_codes/c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470/ref_count",
-        8 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
-        77 );
-    Store_read
-      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/ref_count",
-        8 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_codes/c1322933d9acd214e678a232707235ba28655314de4ae24f9214b6809f1466f8/ref_count",
-        8 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/53a660bc3650c8e2ac16d52c0384149d93b4a8bb3796a1b3c6a241218b21b272",
-        32 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_accounts/12f142944da31ab85458787aaecaf5e34128619d/storage/08e00ad51b7ea136b939b8b13bad52c822c0f203c98e9e0f355bcdfe4b989af2",
-        32 );
-    Store_read
-      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
-        77 );
-    Store_write
-      ( "/tmp/evm/world_state/eth_accounts/f0affc80a5f69f4a9a3ee01a640873b6ba53e539/info",
-        77 );
+    Store_read (sender_info, 77);
+    Store_read_all (empty_code ^ "/code", 0);
+    Store_read (sender_info, 77);
+    Store_read (sender_info, 77);
+    Store_read (contract_info, 77);
+    Store_read_all (contract_code ^ "/code", 3434);
+    Store_read (contract_storage slot_a, 32);
+    Store_read (contract_storage slot_b, 32);
+    Store_read (receiver_info, 77);
+    Store_has (empty_code ^ "/code");
+    Store_read (empty_code ^ "/ref_count", 8);
+    Store_write (empty_code ^ "/ref_count", 8);
+    Store_write (sender_info, 77);
+    Store_has (contract_code ^ "/code");
+    Store_read (contract_code ^ "/ref_count", 8);
+    Store_write (contract_code ^ "/ref_count", 8);
+    Store_write (contract_storage slot_a, 32);
+    Store_write (contract_storage slot_b, 32);
+    Store_read (sender_info, 77);
+    Store_write (sender_info, 77);
     Store_read ("/tmp/evm/world_state/fees/burned", 32);
     Store_write ("/tmp/evm/world_state/fees/burned", 32);
   ]
@@ -342,17 +337,48 @@ let block_creation_trace =
         77 );
   ]
 
+let transaction_trace_length =
+  List.length
+    (transaction_trace_for
+       ~sender:(pseudo_hex "sender" 40 0)
+       ~receiver:(pseudo_hex "receiver" 40 0)
+       ~contract:(pseudo_hex "contract" 40 0)
+       ~code_hash:(pseudo_hex "code" 64 0)
+       ~empty_code_hash:(pseudo_hex "empty_code" 64 0)
+       ~slot_a:(pseudo_hex "slot_a" 64 0)
+       ~slot_b:(pseudo_hex "slot_b" 64 0))
+
 let trace_ops_per_block ~tx_per_block =
   List.length setup_trace
-  + (tx_per_block * List.length transaction_trace)
+  + (tx_per_block * transaction_trace_length)
   + List.length block_creation_trace
 
-let make_trace_workload (params : params) ~blocks ~tx_per_block =
+let make_trace_workload (params : params) ~blocks ~tx_per_block ~n_accounts
+    ~n_contracts =
+  let n_accounts = max 2 n_accounts in
+  let n_contracts = max 1 n_contracts in
+  let account i = pseudo_hex "account" 40 (i mod n_accounts) in
+  let contract i = pseudo_hex "contract" 40 (i mod n_contracts) in
+  let code_hash i = pseudo_hex "code" 64 (i mod n_contracts) in
+  let empty_code_hash = pseudo_hex "empty_code" 64 0 in
+  let slot_a i = pseudo_hex "slot_a" 64 (i mod n_contracts) in
+  let slot_b i = pseudo_hex "slot_b" 64 (i mod n_contracts) in
   let ops = ref [] in
-  for _block = 1 to blocks do
+  for block = 0 to blocks - 1 do
     ops := List.rev_append setup_trace !ops ;
-    for _tx = 1 to tx_per_block do
-      ops := List.rev_append transaction_trace !ops
+    for tx = 0 to tx_per_block - 1 do
+      let i = (block * tx_per_block) + tx in
+      let tx_trace =
+        transaction_trace_for
+          ~sender:(account i)
+          ~receiver:(account (i + 1))
+          ~contract:(contract i)
+          ~code_hash:(code_hash i)
+          ~empty_code_hash
+          ~slot_a:(slot_a i)
+          ~slot_b:(slot_b i)
+      in
+      ops := List.rev_append tx_trace !ops
     done ;
     ops := List.rev_append block_creation_trace !ops
   done ;

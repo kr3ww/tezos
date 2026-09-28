@@ -61,6 +61,10 @@
       --ops-per-tx N     storage ops per ERC-20 transfer (default 20)
       --tx-per-block N   (`erc20-trace`) transaction trace repetitions per block
                          (default 5000)
+      --accounts N       (`erc20-trace`) number of accounts to cycle through
+                         as senders/receivers (default 100000)
+      --contracts N      (`erc20-trace`) number of contracts to cycle through
+                         (default 1)
     v} *)
 
 open Bench
@@ -97,6 +101,8 @@ type cli = {
   block_ops : int;
   ops_per_tx : int;
   tx_per_block : int;
+  n_accounts : int;
+  n_contracts : int;
 }
 
 let default_cli =
@@ -108,6 +114,8 @@ let default_cli =
     block_ops = 100_000;
     ops_per_tx = 20;
     tx_per_block = 5_000;
+    n_accounts = 100_000;
+    n_contracts = 1;
   }
 
 let usage () =
@@ -117,7 +125,7 @@ let usage () =
      [--checkout] [--base-dir DIR] [--keep] [--prepare-only] \
      [--reuse-prepared] [--populate N] [--ops N] [--hash-every N] \
      [--context-sizes N,N,...] [--blocks N] [--block-ops N] [--ops-per-tx N] \
-     [--tx-per-block N]" ;
+     [--tx-per-block N] [--accounts N] [--contracts N]" ;
   exit 1
 
 let parse_sizes s =
@@ -189,6 +197,10 @@ let parse_args () =
         loop {c with ops_per_tx = int_of_string n} rest
     | "--tx-per-block" :: n :: rest ->
         loop {c with tx_per_block = int_of_string n} rest
+    | "--accounts" :: n :: rest ->
+        loop {c with n_accounts = int_of_string n} rest
+    | "--contracts" :: n :: rest ->
+        loop {c with n_contracts = int_of_string n} rest
     | _ -> usage ()
   in
   let args = match Array.to_list Sys.argv with _ :: rest -> rest | [] -> [] in
@@ -286,6 +298,8 @@ let run_erc20_size cli ~size =
           params
           ~blocks:cli.blocks
           ~tx_per_block:cli.tx_per_block
+          ~n_accounts:cli.n_accounts
+          ~n_contracts:cli.n_contracts
     | Mix | Erc20 -> make_workload params
   in
   let* results =

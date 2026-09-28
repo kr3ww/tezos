@@ -185,10 +185,12 @@ cache), unlike the ≤1M sizes. Numbers are from one machine with a bounded
 
 `--scenario erc20-trace` replays a host-storage-operation trace shaped like an
 ERC-20 benchmark block: setup once per block, the transaction trace
-`--tx-per-block` times, then block creation once. The Irmin backend uses the
-same durable value layout as the WASM host functions (`path/@/length` and
-`path/@/contents/<chunk>` with 512-byte chunks), while NDS uses flat durable
-keys derived from paths.
+`--tx-per-block` times, then block creation once. The transaction trace cycles
+through `--accounts` accounts as senders/receivers and `--contracts` contracts,
+so large contexts exercise a wider hot set instead of repeatedly touching the
+same few paths. The Irmin backend uses the same durable value layout as the
+WASM host functions (`path/@/length` and `path/@/contents/<chunk>` with
+512-byte chunks), while NDS uses flat durable keys derived from paths.
 
 Example:
 
@@ -198,6 +200,8 @@ dune exec --profile release src/lib_riscv_nds/benchmarks/main.exe -- \
   --context-sizes 1000000 \
   --blocks 5 \
   --tx-per-block 5000 \
+  --accounts 100000 \
+  --contracts 100 \
   --commit \
   --commit-every-block 1
 ```
@@ -283,6 +287,8 @@ Options:
 | `--block-ops N`     | `100000`               | (`erc20`) storage ops per block (5000 ERC-20 tx at `--ops-per-tx 20`) |
 | `--ops-per-tx N`    | `20`                   | (`erc20`) storage ops per ERC-20 transfer        |
 | `--tx-per-block N`  | `5000`                 | (`erc20-trace`) transaction trace repetitions per block |
+| `--accounts N`      | `100000`               | (`erc20-trace`) accounts cycled as senders/receivers |
+| `--contracts N`     | `1`                    | (`erc20-trace`) contracts cycled by transactions |
 
 ## Caveats
 
