@@ -40,12 +40,17 @@ unset OPAMSWITCH
 
 echo "Use opam repository commit: $opam_repository_tag"
 opam_repository="https://github.com/ocaml/opam-repository.git#$opam_repository_tag"
-# [set-url] fails when the repository is not registered yet (a fresh opam root),
-# which is expected, so only its output is silenced. [add] is the fallback that
-# must work: let it report, and fail the script if it does not -- otherwise the
-# repository is missing and the build only fails much later, with an unrelated
-# message such as "dune: not found".
-if ! opam repository set-url tezos --dont-select "$opam_repository" > /dev/null 2>&1; then
+# [tezos] is already registered in the CI images, pointing at the filtered
+# clone baked by images/ci/scripts/create_opam_repo.sh, but not in a fresh opam
+# root. Pick the command that applies instead of running one and falling back:
+# the fallback form had to silence [set-url], so any failure of it -- a full
+# disk, an unreachable github -- was reported by [add] as "Repository tezos is
+# already set up", which is true and says nothing about the cause. Neither
+# command is silenced here, and [set -e] fails the script on either, carrying
+# opam's own message.
+if opam repository list --all --short | grep -qx tezos; then
+  opam repository set-url tezos --dont-select "$opam_repository"
+else
   opam repository add tezos --dont-select "$opam_repository"
 fi
 
