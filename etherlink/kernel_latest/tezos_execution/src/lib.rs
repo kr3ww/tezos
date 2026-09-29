@@ -2896,13 +2896,13 @@ fn interpret_encoded_script<'a>(
     Ok((internal_operations, new_storage))
 }
 
-/// The DA fee an operation must cover, in mutez. `Ok(None)` when the raw
-/// byte-cost multiplication or the mutez-domain narrowing overflows — the
-/// caller treats that the same way, as an unpayable fee — `Err` only for
-/// the genuine failure to serialize the operation.
+/// The DA fee an operation must cover, in mutez. `Ok(None)` when the
+/// byte-cost multiplication leaves the mutez domain — the caller treats
+/// that as an unpayable fee — `Err` only for the genuine failure to
+/// serialize the operation.
 pub fn get_required_da_fees(
     operation: &Operation,
-    da_fee_per_byte_mutez: u64,
+    da_fee_per_byte_mutez: Mutez,
 ) -> anyhow::Result<Option<Mutez>> {
     let op_raw_size = operation
         .to_bytes()
@@ -2912,8 +2912,7 @@ pub fn get_required_da_fees(
     // It is needed for the fees to be updated but without
     // a proper gas system 'à-la-Ethereum' we can't use for `FeeUpdates`
     // for now.
-    let raw_fee = da_fee_per_byte_mutez.checked_mul(op_raw_size as u64);
-    Ok(raw_fee.and_then(|fee| Mutez::try_from(fee).ok()))
+    Ok(da_fee_per_byte_mutez.checked_mul(op_raw_size as u64).ok())
 }
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host>(
@@ -11671,7 +11670,7 @@ mod tests {
         );
 
         // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
-        let da_fee_per_byte_mutez = 4;
+        let da_fee_per_byte_mutez = Mutez::try_from(4u64).unwrap();
         let required_da_fees = Some(
             get_required_da_fees(&batch, da_fee_per_byte_mutez)
                 .unwrap()
@@ -11728,7 +11727,7 @@ mod tests {
         );
 
         // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
-        let da_fee_per_byte_mutez = 4;
+        let da_fee_per_byte_mutez = Mutez::try_from(4u64).unwrap();
         let required_da_fees = Some(
             get_required_da_fees(&operation, da_fee_per_byte_mutez)
                 .unwrap()
@@ -11786,7 +11785,7 @@ mod tests {
         );
 
         // DA fee = 4 mutez/byte: for any operation > 0 bytes, 1 mutez is insufficient.
-        let da_fee_per_byte_mutez = 4;
+        let da_fee_per_byte_mutez = Mutez::try_from(4u64).unwrap();
         let required_da_fees = Some(
             get_required_da_fees(&operation, da_fee_per_byte_mutez)
                 .unwrap()
