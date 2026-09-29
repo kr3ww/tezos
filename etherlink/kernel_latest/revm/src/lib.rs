@@ -960,6 +960,27 @@ mod test {
                 }
             }
 
+            fn check_is_native_address<Host>(
+                &self,
+                host: &Host,
+                addr_runtime: RuntimeId,
+                address: &str,
+                public_key: Option<&str>,
+                budget: &mut tezosx_interfaces::Gas,
+            ) -> Result<(), TezosXRuntimeError>
+            where
+                Host: StorageV1,
+            {
+                match addr_runtime {
+                    RuntimeId::Tezos => self
+                        .mock_tezos
+                        .check_is_native_address(host, address, public_key, budget),
+                    RuntimeId::Ethereum => self
+                        .ethereum
+                        .check_is_native_address(host, address, public_key, budget),
+                }
+            }
+
             fn serve<Host>(
                 &self,
                 host: &mut Host,
@@ -1223,6 +1244,7 @@ mod test {
             where
                 Host: StorageV1,
             {
+                // Every address is native, for free.
                 Ok(())
             }
         }

@@ -68,6 +68,20 @@ impl Registry for UnimplementedRegistry {
         unimplemented!("UnimplementedRegistry::read_origin")
     }
 
+    fn check_is_native_address<Host>(
+        &self,
+        _host: &Host,
+        _addr_runtime: RuntimeId,
+        _address: &str,
+        _public_key: Option<&str>,
+        _budget: &mut Gas,
+    ) -> Result<(), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
+        unimplemented!("UnimplementedRegistry::check_is_native_address")
+    }
+
     fn serve<Host>(
         &self,
         _host: &mut Host,
@@ -124,6 +138,20 @@ impl Registry for NotWiredRegistry {
         _addr: &str,
         _gas: Gas,
     ) -> Result<(crate::Classification, Gas), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
+        Err(TezosXRuntimeError::RuntimeNotFound(addr_runtime))
+    }
+
+    fn check_is_native_address<Host>(
+        &self,
+        _host: &Host,
+        addr_runtime: RuntimeId,
+        _address: &str,
+        _public_key: Option<&str>,
+        _budget: &mut Gas,
+    ) -> Result<(), TezosXRuntimeError>
     where
         Host: StorageV1,
     {
@@ -266,6 +294,20 @@ impl Registry for MockRegistry {
         Host: StorageV1,
     {
         Ok((crate::Classification::Unknown, Gas::ZERO))
+    }
+
+    fn check_is_native_address<Host>(
+        &self,
+        _host: &Host,
+        _addr_runtime: RuntimeId,
+        _address: &str,
+        _public_key: Option<&str>,
+        _budget: &mut Gas,
+    ) -> Result<(), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
+        Ok(())
     }
 
     fn serve<Host>(
@@ -434,6 +476,20 @@ impl Registry for StubRegistry {
                 .unwrap_or_else(|| self.classification.clone())
         };
         Ok((classification, Gas::ZERO))
+    }
+
+    fn check_is_native_address<Host>(
+        &self,
+        _host: &Host,
+        _addr_runtime: RuntimeId,
+        _address: &str,
+        _public_key: Option<&str>,
+        _budget: &mut Gas,
+    ) -> Result<(), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
+        Ok(())
     }
 
     fn serve<Host>(
