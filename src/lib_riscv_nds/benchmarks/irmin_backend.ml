@@ -235,6 +235,17 @@ let run params w =
               in
               st := tree ;
               Lwt.return_unit)
+      | Store_move {from_path; to_path} -> (
+          let* subtree = Ctx.Tree.find_tree !st (path_to_irmin_key from_path) in
+          match subtree with
+          | None -> Lwt.return_unit
+          | Some subtree ->
+              let* tree =
+                Ctx.Tree.add_tree !st (path_to_irmin_key to_path) subtree
+              in
+              let* tree = Ctx.Tree.remove tree (path_to_irmin_key from_path) in
+              st := tree ;
+              Lwt.return_unit)
       | Store_get_hash path ->
           let* subtree = Ctx.Tree.find_tree !st (path_to_irmin_key path) in
           Option.iter

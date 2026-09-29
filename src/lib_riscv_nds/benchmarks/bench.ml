@@ -74,6 +74,7 @@ type trace_op =
   | Store_write_all of string * int
   | Store_delete of string
   | Store_copy of {from_path : string; to_path : string}
+  | Store_move of {from_path : string; to_path : string}
   | Store_get_hash of string
 
 let trace_op_path = function
@@ -87,13 +88,15 @@ let trace_op_path = function
   | Store_delete p
   | Store_get_hash p ->
       Some p
-  | Store_copy _ -> None
+  | Store_copy _ | Store_move _ -> None
 
 let trace_op_is_read = function
   | Store_has _ | Store_read _ | Store_read_all _ | Store_read_slice _
   | Store_value_size _ | Store_get_hash _ ->
       true
-  | Store_write _ | Store_write_all _ | Store_delete _ | Store_copy _ -> false
+  | Store_write _ | Store_write_all _ | Store_delete _ | Store_copy _
+  | Store_move _ ->
+      false
 
 let trace_op_is_write op = not (trace_op_is_read op)
 
@@ -255,6 +258,7 @@ let setup_trace =
     Store_delete "/chunked_transactions/tx/chunk_hashes";
     Store_write_all ("/evm/blueprints/0/0", 48027);
     Store_read_all ("/evm/blueprints/0/0", 48027);
+    Store_delete "/tmp";
     Store_copy
       {from_path = "/evm/world_state"; to_path = "/tmp/evm/world_state"};
   ]
@@ -319,6 +323,8 @@ let block_creation_trace =
     Store_write_all
       ("/tmp/evm/world_state/blocks/current/transactions_objects", 77927);
     Store_write_all ("/tmp/evm/world_state/blocks/current/block", 7368);
+    Store_move
+      {from_path = "/tmp/evm/world_state"; to_path = "/evm/world_state"};
     Store_delete "/evm/blueprints/0/0";
     Store_delete "/evm/blueprints/0/generation";
     Store_delete "/evm/blueprints/0/nb_chunks";
@@ -392,6 +398,23 @@ let make_trace_workload (params : params) ~blocks ~tx_per_block ~n_accounts
     in
     Stdlib.Hashtbl.replace initial p (max previous size)
   in
+  let tmp_world_state_prefix = "/tmp/evm/world_state" in
+  let base_world_state_prefix = "/evm/world_state" in
+  let remember_durable_path p size =
+    if
+      String.length p >= String.length tmp_world_state_prefix
+      && String.sub p 0 (String.length tmp_world_state_prefix)
+         = tmp_world_state_prefix
+    then
+      let suffix =
+        String.sub
+          p
+          (String.length tmp_world_state_prefix)
+          (String.length p - String.length tmp_world_state_prefix)
+      in
+      remember (base_world_state_prefix ^ suffix) size
+    else remember p size
+  in
   List.iter
     (function
       | Store_read (p, size)
@@ -399,12 +422,12 @@ let make_trace_workload (params : params) ~blocks ~tx_per_block ~n_accounts
       | Store_read_slice (p, size)
       | Store_write (p, size)
       | Store_write_all (p, size) ->
-          remember p (max 8 size)
-      | Store_value_size p | Store_has p | Store_get_hash p -> remember p 8
+          remember_durable_path p (max 8 size)
+      | Store_value_size p | Store_has p | Store_get_hash p ->
+          remember_durable_path p 8
       | Store_delete _ -> ()
-      | Store_copy {from_path; to_path} ->
-          remember (from_path ^ "/fees/burned") 32 ;
-          remember (to_path ^ "/fees/burned") 32)
+      | Store_copy {from_path; _} | Store_move {from_path; _} ->
+          remember_durable_path (from_path ^ "/fees/burned") 32)
     trace_ops ;
   for i = 0 to params.n_populate - 1 do
     remember (Printf.sprintf "/evm/world_state/dummy/%08d" i) params.value_size
@@ -432,7 +455,7 @@ let write_prepared_metadata dir (params : params) root_hash =
   Fun.protect
     ~finally:(fun () -> close_out oc)
     (fun () ->
-      Printf.fprintf oc "version=1\n" ;
+      Printf.fprintf oc "version=2\n" ;
       Printf.fprintf oc "n_populate=%d\n" params.n_populate ;
       Printf.fprintf oc "key_size=%d\n" params.key_size ;
       Printf.fprintf oc "value_size=%d\n" params.value_size ;
@@ -473,6 +496,13 @@ let read_prepared_metadata dir (params : params) =
                actual
                expected)
       in
+      (match get "version" with
+      | "2" -> ()
+      | version ->
+          Stdlib.failwith
+            (Printf.sprintf
+               "prepared metadata version mismatch: got %s, expected 2"
+               version)) ;
       check_int "n_populate" params.n_populate ;
       check_int "key_size" params.key_size ;
       check_int "value_size" params.value_size ;

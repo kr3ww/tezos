@@ -9,17 +9,21 @@
 
 (** NDS (RISC-V new durable storage, on-disk RocksDB backend) benchmark.
 
-    The whole workload runs on a single database (index [0L]) of a fresh
-    registry. NDS operations are synchronous, so the timed loops are plain
-    [for]/[Array.iter] loops; the result is only wrapped in [Lwt.return] to
-    match {!Bench.BACKEND}. *)
+    The raw key/value workload runs on database [0L]. Trace-driven workloads
+    model Etherlink's temporary world-state copy with two NDS databases:
+    [0L] is [/evm/world_state], [1L] is [/tmp/evm/world_state]. NDS
+    operations are synchronous, so the timed loops are plain [for]/[Array.iter]
+    loops; the result is only wrapped in [Lwt.return] to match
+    {!Bench.BACKEND}. *)
 
 open Bench
 module D = Octez_riscv_nds_disk
 
 let name = "NDS (on-disk / RocksDB)"
 
-let db_index = 0L
+let base_db_index = 0L
+
+let tmp_db_index = 1L
 
 let get_ok = function
   | Ok x -> x
@@ -30,13 +34,34 @@ let run params w =
   Utils.mkdir_p dir ;
   let repo = D.Repo.create dir in
   let r = D.Normal.Registry.create repo in
-  (* Single database. *)
+  (* Two databases: base world-state and temporary world-state. Non-trace
+     workloads only use [base_db_index]. *)
   get_ok (D.Normal.Registry.resize r 1L) ;
+  get_ok (D.Normal.Registry.resize r 2L) ;
   let len = Int64.of_int params.value_size in
-  let known_paths = Stdlib.Hashtbl.create 1024 in
+  let has_prefix ~prefix path =
+    String.length path >= String.length prefix
+    && String.sub path 0 (String.length prefix) = prefix
+  in
+  let world_state_prefix = "/evm/world_state" in
+  let tmp_world_state_prefix = "/tmp/evm/world_state" in
+  let relative_to_prefix ~prefix path =
+    String.sub
+      path
+      (String.length prefix)
+      (String.length path - String.length prefix)
+  in
+  let db_and_key_of_path path =
+    if has_prefix ~prefix:tmp_world_state_prefix path then
+      let suffix = relative_to_prefix ~prefix:tmp_world_state_prefix path in
+      (tmp_db_index, path_to_nds_key suffix)
+    else if has_prefix ~prefix:world_state_prefix path then
+      let suffix = relative_to_prefix ~prefix:world_state_prefix path in
+      (base_db_index, path_to_nds_key suffix)
+    else (base_db_index, path_to_nds_key path)
+  in
   let set_path_on registry path size =
-    Stdlib.Hashtbl.replace known_paths path size ;
-    let key = path_to_nds_key path in
+    let db_index, key = db_and_key_of_path path in
     get_ok (D.Normal.Database.delete registry ~db_index ~key) ;
     let value = trace_value path size in
     if Bytes.length value = 0 then
@@ -57,9 +82,11 @@ let run params w =
       done
   in
   let delete_path_on registry path =
-    Stdlib.Hashtbl.remove known_paths path ;
-    get_ok
-      (D.Normal.Database.delete registry ~db_index ~key:(path_to_nds_key path))
+    if path = "/tmp" || path = tmp_world_state_prefix then
+      get_ok (D.Normal.Registry.clear registry tmp_db_index)
+    else
+      let db_index, key = db_and_key_of_path path in
+      get_ok (D.Normal.Database.delete registry ~db_index ~key)
   in
   let populate_and_commit () =
     (* Populate. *)
@@ -71,7 +98,7 @@ let run params w =
         get_ok
           (D.Normal.Database.set
              r
-             ~db_index
+             ~db_index:base_db_index
              ~key:w.keys.(i)
              ~value:w.insert_values.(i))
       done ;
@@ -110,51 +137,51 @@ let run params w =
     let apply_trace_op op =
       match op with
       | Store_has path ->
-          ignore
-            (get_ok
-               (D.Normal.Database.exists
-                  !r
-                  ~db_index
-                  ~key:(path_to_nds_key path)))
+          let db_index, key = db_and_key_of_path path in
+          ignore (get_ok (D.Normal.Database.exists !r ~db_index ~key))
       | Store_read (path, size)
       | Store_read_all (path, size)
       | Store_read_slice (path, size) ->
+          let db_index, key = db_and_key_of_path path in
           ignore
             (D.Normal.Database.read
                !r
                ~db_index
-               ~key:(path_to_nds_key path)
+               ~key
                ~offset:0L
                ~len:(Int64.of_int size))
       | Store_value_size path ->
-          ignore
-            (D.Normal.Database.value_length
-               !r
-               ~db_index
-               ~key:(path_to_nds_key path))
+          let db_index, key = db_and_key_of_path path in
+          ignore (D.Normal.Database.value_length !r ~db_index ~key)
       | Store_write (path, size) | Store_write_all (path, size) ->
           set_path_on !r path size
       | Store_delete path -> delete_path_on !r path
+      | Store_copy
+          {from_path = "/evm/world_state"; to_path = "/tmp/evm/world_state"} ->
+          get_ok
+            (D.Normal.Registry.copy_database
+               !r
+               ~src:base_db_index
+               ~dst:tmp_db_index)
       | Store_copy {from_path; to_path} ->
-          let copies =
-            Stdlib.Hashtbl.fold
-              (fun path size acc ->
-                if
-                  String.length path >= String.length from_path
-                  && String.sub path 0 (String.length from_path) = from_path
-                then
-                  let suffix =
-                    String.sub
-                      path
-                      (String.length from_path)
-                      (String.length path - String.length from_path)
-                  in
-                  (to_path ^ suffix, size) :: acc
-                else acc)
-              known_paths
-              []
-          in
-          List.iter (fun (path, size) -> set_path_on !r path size) copies
+          Stdlib.failwith
+            (Printf.sprintf
+               "nds: unsupported trace Store_copy %s -> %s"
+               from_path
+               to_path)
+      | Store_move
+          {from_path = "/tmp/evm/world_state"; to_path = "/evm/world_state"} ->
+          get_ok
+            (D.Normal.Registry.move_database
+               !r
+               ~src:tmp_db_index
+               ~dst:base_db_index)
+      | Store_move {from_path; to_path} ->
+          Stdlib.failwith
+            (Printf.sprintf
+               "nds: unsupported trace Store_move %s -> %s"
+               from_path
+               to_path)
       | Store_get_hash _path -> ignore (D.Normal.Registry.hash !r : bytes)
     in
     let apply_op op =
@@ -165,7 +192,7 @@ let run params w =
             (get_ok
                (D.Normal.Database.read
                   !r
-                  ~db_index
+                  ~db_index:base_db_index
                   ~key:w.keys.(idx)
                   ~offset:0L
                   ~len))
@@ -173,14 +200,14 @@ let run params w =
           get_ok
             (D.Normal.Database.set
                !r
-               ~db_index
+               ~db_index:base_db_index
                ~key:w.keys.(idx)
                ~value:w.update_values.(idx))
       | Insert idx ->
           get_ok
             (D.Normal.Database.set
                !r
-               ~db_index
+               ~db_index:base_db_index
                ~key:w.keys.(idx)
                ~value:w.insert_values.(idx))
       | Trace op -> apply_trace_op op) ;

@@ -185,12 +185,18 @@ cache), unlike the ≤1M sizes. Numbers are from one machine with a bounded
 
 `--scenario erc20-trace` replays a host-storage-operation trace shaped like an
 ERC-20 benchmark block: setup once per block, the transaction trace
-`--tx-per-block` times, then block creation once. The transaction trace cycles
-through `--accounts` accounts as senders/receivers and `--contracts` contracts,
-so large contexts exercise a wider hot set instead of repeatedly touching the
-same few paths. The Irmin backend uses the same durable value layout as the
-WASM host functions (`path/@/length` and `path/@/contents/<chunk>` with
-512-byte chunks), while NDS uses flat durable keys derived from paths.
+`--tx-per-block` times, then block creation once. It mimics Etherlink's
+`SafeStorage` block lifecycle by deleting stale `/tmp`, copying
+`/evm/world_state` to `/tmp/evm/world_state`, applying block writes under
+`/tmp`, then promoting the successful block with a move back to
+`/evm/world_state`. The transaction trace cycles through `--accounts` accounts
+as senders/receivers and `--contracts` contracts, so large contexts exercise a
+wider hot set instead of repeatedly touching the same few paths. The Irmin
+backend uses the same durable value layout as the WASM host functions
+(`path/@/length` and `path/@/contents/<chunk>` with 512-byte chunks). The NDS
+backend maps `/evm/world_state` and `/tmp/evm/world_state` to two separate NDS
+databases and implements the SafeStorage copy/promote steps with NDS
+`copy_database`/`move_database`, not by iterating over all durable paths.
 
 Example:
 
