@@ -16,8 +16,8 @@ use revm::{
     inspector::JournalExt,
     interpreter::Gas,
     primitives::{
-        hardfork::SpecId, Address, AddressMap, AddressSet, HashSet, Log, StorageKey,
-        StorageValue, B256, U256,
+        hardfork::SpecId, hex::FromHex, Address, AddressMap, AddressSet, HashSet, Log,
+        StorageKey, StorageValue, B256, U256,
     },
     state::{Account, EvmState},
     DatabaseCommit, JournalEntry,
@@ -32,7 +32,7 @@ use crate::error::{EvmDbError, EvmRunError};
 use crate::precompiles::send_outbox_message::{
     check_outbox_message_size, SendOutboxRevertReason,
 };
-use crate::storage::world_state_handler::StorageAccount;
+use crate::storage::world_state_handler::{AccountOrigin, StorageAccount};
 use evm_types::{
     CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
     DatabasePrecompileStateChanges, FaDepositWithProxy, IntoWithRemainder,
@@ -45,6 +45,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
     CrossRuntimeContext, Gas as TezosXGas, Registry, RoutingDecision, RuntimeId,
+    TezosXRuntimeError, ALIAS_LOOKUP_COST,
 };
 
 /// A journal of state changes internal to the EVM
@@ -525,6 +526,33 @@ impl<Host: StorageV1, R: Registry> JournalExt for Journal<'_, Host, R> {
 }
 
 impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
+    /// Whether the EVM alias `alias` already exists, i.e. is classified as
+    /// an alias, either staged earlier in this transaction or persisted by a
+    /// previous one. Fails if `alias` is recorded as native.
+    fn evm_alias_exists(&mut self, alias: &str) -> Result<bool, TezosXRuntimeError> {
+        let alias = Address::from_hex(alias).map_err(|e| {
+            TezosXRuntimeError::Custom(format!("Invalid alias address string: {e}"))
+        })?;
+        if self
+            .journal
+            .evm
+            .layered_state
+            .pending_alias_origin(&alias)
+            .is_some()
+        {
+            return Ok(true);
+        }
+        let storage_info =
+            StorageAccount::from_address(&alias)?.info(self.database.host)?;
+        match storage_info.origin {
+            AccountOrigin::Alias(_) => Ok(true),
+            AccountOrigin::Native => Err(TezosXRuntimeError::Custom(format!(
+                "alias_exists: address {alias} is recorded as Native"
+            ))),
+            AccountOrigin::Unclassified => Ok(false),
+        }
+    }
+
     pub fn get_and_increment_global_counter(
         &mut self,
     ) -> Result<U256, LayeredStateError> {
@@ -635,6 +663,21 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
     }
 }
 
+/// Outcome of [`CrossRuntimeCall::tezosx_materialize_evm_alias`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum MaterializedAlias {
+    /// The alias exists already and is left untouched. Holds its address.
+    Existing(String),
+    /// The alias is created by this call.
+    Created {
+        /// The address of the created alias.
+        alias: String,
+        /// Storage cost in mutez that the creation delegates to the caller,
+        /// or `None` when it delegates none.
+        delegated_storage_cost: Option<u64>,
+    },
+}
+
 /// Outcome of resolving a source alias for an outgoing CRAC: what the
 /// caller must charge for the resolution.
 ///
@@ -697,6 +740,19 @@ pub trait CrossRuntimeCall {
         target_runtime: RuntimeId,
         remaining_evm_gas: u64,
     ) -> Result<String, CustomPrecompileError>;
+
+    /// Materialize the EVM alias of the native account `alias_info`
+    /// describes, storing `native_public_key` in it. The caller must have
+    /// checked that the account is native.
+    ///
+    /// The lookup of the alias, and its materialization when it doesn't
+    /// exist yet, are consumed from `budget`.
+    fn tezosx_materialize_evm_alias(
+        &mut self,
+        alias_info: AliasInfo,
+        native_public_key: &[u8],
+        budget: &mut TezosXGas,
+    ) -> Result<MaterializedAlias, TezosXRuntimeError>;
 
     /// Dispatch a cross-runtime HTTP call by invoking the runtime
     /// registry's `serve` synchronously.
@@ -845,6 +901,58 @@ where
                 delegated_storage_cost,
             },
         ))
+    }
+
+    fn tezosx_materialize_evm_alias(
+        &mut self,
+        alias_info: AliasInfo,
+        native_public_key: &[u8],
+        budget: &mut TezosXGas,
+    ) -> Result<MaterializedAlias, TezosXRuntimeError> {
+        let registry = self.database.registry;
+        budget.consume(ALIAS_LOOKUP_COST)?;
+        let alias = registry.compute_alias(AliasInfo {
+            runtime: RuntimeId::Ethereum,
+            native_address: alias_info.native_address.clone(),
+        })?;
+        if self.evm_alias_exists(&alias)? {
+            return Ok(MaterializedAlias::Existing(alias));
+        }
+        let context = CrossRuntimeContext {
+            timestamp: self.database.block.timestamp,
+            block_number: self.database.block.number,
+        };
+        // The alias is initialized by a nested EVM transaction: seed its
+        // call depth from the current frame, as a re-entrant CRAC does (see
+        // `tezosx_call_http`).
+        let revm_depth = self.depth().try_into().unwrap_or(u32::MAX);
+        let saved = self.journal.evm.revm_call_depth();
+        self.journal.evm.set_revm_call_depth(Some(revm_depth));
+        let result = registry.ensure_alias(
+            self.database.host,
+            self.journal,
+            alias_info,
+            Some(native_public_key),
+            RuntimeId::Ethereum,
+            context,
+            *budget,
+        );
+        self.journal.evm.set_revm_call_depth(saved);
+        // TODO: https://linear.app/tezos/issue/L2-2188
+        // On failure, the gas used by the alias creation (e.g. its nested
+        // init transaction) is not reported, so it is not charged.
+        let (
+            alias,
+            AliasResolution {
+                gas_remaining,
+                delegated_storage_cost,
+            },
+        ) = result?;
+        budget.consume(*budget - gas_remaining)?;
+        Ok(MaterializedAlias::Created {
+            alias,
+            delegated_storage_cost,
+        })
     }
 
     fn tezosx_resolve_source_alias_readonly(
