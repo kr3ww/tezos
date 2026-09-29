@@ -322,6 +322,33 @@ impl From<tezos_data_encoding::enc::BinError> for LazyStorageError {
     }
 }
 
+/// Signed change in a big map's persisted byte count, produced by
+/// [LazyStorage::big_map_update_ref].
+///
+/// Not yet persisted: fold it (and any other deltas for the same big map)
+/// into a single [LazyStorage::big_map_add_total_bytes] call.
+#[must_use = "the delta is not persisted; fold it into big_map_add_total_bytes"]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TotalBytesDelta(pub Zarith);
+
+impl TotalBytesDelta {
+    /// A delta of zero bytes.
+    pub fn zero() -> Self {
+        TotalBytesDelta(Zarith(BigInt::zero()))
+    }
+
+    /// Returns whether this delta represents no change in the persisted byte count.
+    pub fn is_zero(&self) -> bool {
+        self.0 .0.is_zero()
+    }
+}
+
+impl std::ops::AddAssign for TotalBytesDelta {
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 .0 += rhs.0 .0;
+    }
+}
+
 /// All the operations for working with the lazy storage.
 ///
 /// Note that in the Tezos protocol implementation, work with this layer is
@@ -380,7 +407,7 @@ pub trait LazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<Zarith, LazyStorageError>;
+    ) -> Result<TotalBytesDelta, LazyStorageError>;
 
     /// Owned-value convenience wrapper over [LazyStorage::big_map_update_ref],
     /// for the single-entry case.
@@ -398,7 +425,7 @@ pub trait LazyStorage<'a> {
     fn big_map_add_total_bytes(
         &mut self,
         id: &BigMapId,
-        delta: &Zarith,
+        delta: &TotalBytesDelta,
     ) -> Result<(), LazyStorageError>;
 
     /// Allocate a new empty big map.
@@ -463,9 +490,9 @@ pub trait LazyStorageBulkUpdate<'a>: LazyStorage<'a> {
     where
         'a: 'b,
     {
-        let mut delta = Zarith(BigInt::zero());
+        let mut delta = TotalBytesDelta::zero();
         for (k, v) in entries_iter {
-            delta.0 += self.big_map_update_ref(id, k, v)?.0;
+            delta += self.big_map_update_ref(id, k, v)?;
         }
         self.big_map_add_total_bytes(id, &delta)
     }
@@ -611,7 +638,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<Zarith, LazyStorageError> {
+    ) -> Result<TotalBytesDelta, LazyStorageError> {
         let info = self.access_big_map_mut(id)?;
         match value {
             None => {
@@ -626,7 +653,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         }
         // No persisted byte counter in the in-memory storage, so nothing to
         // report to `big_map_add_total_bytes`.
-        Ok(Zarith(BigInt::zero()))
+        Ok(TotalBytesDelta::zero())
     }
 
     fn big_map_new(
@@ -674,7 +701,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
     fn big_map_add_total_bytes(
         &mut self,
         _id: &BigMapId,
-        _delta: &Zarith,
+        _delta: &TotalBytesDelta,
     ) -> Result<(), LazyStorageError> {
         // No-op, as this implementations does not keep a persisted counter.
         Ok(())
@@ -2446,7 +2473,7 @@ mod review_verification {
             id: &BigMapId,
             key: &TypedValue<'a>,
             value: std::option::Option<&TypedValue<'a>>,
-        ) -> Result<Zarith, LazyStorageError> {
+        ) -> Result<TotalBytesDelta, LazyStorageError> {
             self.inner.big_map_update_ref(id, key, value)
         }
 
@@ -2474,7 +2501,7 @@ mod review_verification {
         fn big_map_add_total_bytes(
             &mut self,
             _id: &BigMapId,
-            _delta: &Zarith,
+            _delta: &TotalBytesDelta,
         ) -> Result<(), LazyStorageError> {
             // No-op, as this implementations does not keep a persisted counter.
             Ok(())
