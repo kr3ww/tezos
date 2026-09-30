@@ -192,3 +192,9 @@ let decode_last_from_list block_hash bytes =
       | None ->
           raise (Invalid_argument "At least one receipt should be available"))
   | _ -> raise (Invalid_argument "Expected a List of receipts")
+
+let decode_nth_from_list ~index block_hash bytes =
+  match Rlp.decode bytes with
+  | Ok (Rlp.List receipts) ->
+      Option.map (of_rlp_item block_hash) (List.nth_opt receipts index)
+  | _ -> raise (Invalid_argument "Expected a List of receipts")
