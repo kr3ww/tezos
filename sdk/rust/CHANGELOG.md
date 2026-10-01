@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   [Serializer::serialize_newtype_struct](https://docs.rs/serde/latest/serde/trait.Serializer.html#tymethod.serialize_newtype_struct).
 - Refactor `blake2b` digest methods to return fixed-size arrays for improved consistency and type safety
 - Refactor `Hasher` trait to use fixed-size arrays for hash outputs and update `TezosHasher` implementation
+- `convert_error` names a nom error kind by its `description()`, for example `End of file`, not by its `Debug` name, such as `Eof`.
 
 ### Fixed
 
