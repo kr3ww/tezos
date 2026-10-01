@@ -180,6 +180,28 @@ module type COMPONENT_API = sig
       [only_if_changed] can include glob patterns such as [dir/**/*.ml].
       Its default value is the [paths] of the current component.
 
+      [only_if_variables] is a list of pairs [(variable, regex)].
+      The job is included only if, for each pair, the value of [variable]
+      matches [regex]. [regex] is anchored: it must match the whole value,
+      so [("VAR", "true")] holds only if [VAR] is exactly [true].
+      To match a part of the value, use [.*], e.g. [("VAR", ".*true.*")].
+      Slashes in [regex] must not be escaped. An unset variable matches no
+      [regex]. If [only_if_variables] is empty,
+      the job is included no matter what variables are set to. This expresses
+      that some jobs only make sense in some contexts, for instance only in
+      some projects, or only for some tags. Contrary to [only_if_changed] and
+      [force_if_label], which can only add a job to a pipeline,
+      [only_if_variables] can only remove one; both can be used on the same
+      job, in which case the job is included if its [only_if] conditions hold
+      and all of its [only_if_variables] match.
+
+      Jobs that need a job with [only_if_variables] must have all the same
+      [only_if_variables], and possibly more, otherwise they would end up with
+      a [needs] on a job that is not in the pipeline. This is checked when the
+      job is defined. Their dependencies are deliberately not excluded
+      automatically: a job that was explicitly added to a pipeline should be
+      in this pipeline.
+
       The job will not start before all [needs] jobs succeed.
       Additionally, [needs] are automatically added to pipelines in which the job
       is present if they are not already present.
@@ -213,6 +235,7 @@ module type COMPONENT_API = sig
     ?tag:Tezos_ci.Runner.Tag.t ->
     ?image:Tezos_ci.Image.t ->
     ?only_if_changed:string list ->
+    ?only_if_variables:(string * string) list ->
     ?force:bool ->
     ?force_if_label:string list ->
     ?needs:(need * job) list ->
@@ -446,7 +469,8 @@ type global_pipeline
       interruptible;
     - if [with_condition] is [true], the conditions of jobs (see [only_if])
       are taken into account; use this for merge request pipelines only,
-      as other pipelines run all of their jobs unconditionally;
+      as other pipelines run all of their jobs unconditionally
+      (except for [only_if_variables], which applies to all pipelines);
     - if [with_job_trigger] is [true], the manual [trigger] job is added to the
       pipeline and all jobs that are not [Immediate] or [Manual] are made to
       depend on it;

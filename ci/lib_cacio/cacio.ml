@@ -208,6 +208,7 @@ type job = {
   needs : (need * job) list;
   parallel : Gitlab_ci.Types.parallel option;
   only_if : Condition.t;
+  only_if_variables : (string * string) list;
   variables : Gitlab_ci.Types.variables;
   before_script : string list;
   script : string list;
@@ -554,6 +555,12 @@ let convert_stage (trigger : trigger) (stage : stage) : Tezos_ci.Stage.t =
 
 type tezos_job_graph = Tezos_ci.tezos_job UID_map.t
 
+(* Make a GitLab regular expression literal from a regular expression,
+   anchored to match whole values, and escaping the slashes that delimit it.
+   The group makes anchors apply to all branches of alternations. *)
+let regex_literal regex =
+  "/^(?:" ^ String.concat "\\/" (String.split_on_char '/' regex) ^ ")$/"
+
 (* Convert jobs to [Tezos_ci] jobs.
    See GRAPH TRANSFORMATIONS above (step 5).
 
@@ -608,6 +615,7 @@ let convert_graph ?(interruptible_pipeline = true)
                     needs;
                     parallel;
                     only_if = _;
+                    only_if_variables;
                     variables;
                     before_script;
                     script;
@@ -661,7 +669,34 @@ let convert_graph ?(interruptible_pipeline = true)
                 let condition =
                   if with_condition then only_if else Condition.true_
                 in
-                Condition.encode ?when_ ?allow_failure condition
+                let rules = Condition.encode ?when_ ?allow_failure condition in
+                match only_if_variables with
+                | [] -> rules
+                | first :: rest ->
+                    (* The job is excluded unless all variables match.
+                       The rules that would have applied otherwise are kept
+                       after this one, so that they only apply to jobs that are
+                       not excluded. A job whose [rules] match nothing is
+                       excluded by GitLab, so a catch-all is added when there
+                       were no rules. *)
+                    let does_not_match (name, regex) =
+                      Gitlab_ci.If.(var name =~! regex_literal regex)
+                    in
+                    let if_ =
+                      List.fold_left
+                        (fun acc variable ->
+                          Gitlab_ci.If.(acc || does_not_match variable))
+                        (does_not_match first)
+                        rest
+                    in
+                    let skip = Gitlab_ci.Util.job_rule ~if_ ~when_:Never () in
+                    let rules =
+                      match rules with
+                      | None ->
+                          [Gitlab_ci.Util.job_rule ?when_ ?allow_failure ()]
+                      | Some rules -> rules
+                    in
+                    Some (skip :: rules)
               in
               let interruptible, interruptible_runner =
                 match stage with
@@ -793,6 +828,7 @@ module type COMPONENT_API = sig
     ?tag:Tezos_ci.Runner.Tag.t ->
     ?image:Tezos_ci.Image.t ->
     ?only_if_changed:string list ->
+    ?only_if_variables:(string * string) list ->
     ?force:bool ->
     ?force_if_label:string list ->
     ?needs:(need * job) list ->
@@ -1085,9 +1121,9 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
     | Some component -> component ^ "." ^ name
 
   let job ~__POS__:source_location ~stage ~description ?provider ?arch ?cpu
-      ?storage ?tag ?image ?only_if_changed ?(force = false)
-      ?(force_if_label = []) ?(needs = []) ?parallel ?environment
-      ?resource_group ?(variables = []) ?artifacts ?(cache = [])
+      ?storage ?tag ?image ?only_if_changed ?(only_if_variables = [])
+      ?(force = false) ?(force_if_label = []) ?(needs = []) ?parallel
+      ?environment ?resource_group ?(variables = []) ?artifacts ?(cache = [])
       ?(cargo_cache = false) ?sccache ?(dune_cache = false)
       ?(disable_datadog = false) ?allow_failure ?retry ?timeout ?services
       ?id_tokens ?(script = []) name =
@@ -1106,6 +1142,36 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
           (show_stage stage)
           dep.name
           (show_stage dep.stage) ) ;
+    (* Check that this job is included at most as often as its dependencies.
+       Including a job in cases where one of the jobs it needs is excluded would
+       leave it with a [needs] on a job that is not in the pipeline. We do not
+       exclude it automatically: a job that the developer explicitly added to a
+       pipeline should be in this pipeline. *)
+    ( Fun.flip List.iter needs @@ fun (_, dep) ->
+      (* Conditions are compared syntactically: this job must have
+         all the conditions of the dependency, i.e. the same variables
+         with the same regular expressions, possibly more. *)
+      let missing =
+        List.filter
+          (fun condition -> not (List.mem condition only_if_variables))
+          dep.only_if_variables
+      in
+      match missing with
+      | [] -> ()
+      | _ :: _ ->
+          error
+            source_location
+            "job %s needs %s, which only runs if %s, so %s must not run more \
+             often: add those conditions to its ~only_if_variables"
+            name
+            dep.name
+            (String.concat
+               " and "
+               (List.map
+                  (fun (variable, regex) ->
+                    sf "$%s =~ %s" variable (regex_literal regex))
+                  missing))
+            name ) ;
     (* ~dune_cache *)
     let dune_cache_path = "$CI_PROJECT_DIR/_dune_cache" in
     let cache =
@@ -1224,6 +1290,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
                 | None -> default_only_if_changed
                 | Some list -> Tezos_ci.Changeset.make list))
              (Condition.label force_if_label));
+      only_if_variables;
       variables;
       before_script;
       script;
