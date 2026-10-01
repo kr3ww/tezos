@@ -135,11 +135,9 @@ pub enum StoreBinError {
 #[error("value does not decode: {0}")]
 pub struct NomReadError(String);
 
-/// The decoder's error borrows the bytes it stopped on, so it is rendered
-/// here to outlive the read.
 #[cfg(feature = "tezos-encoding")]
-impl From<tezos_data_encoding::nom::NomError<'_>> for NomReadError {
-    fn from(err: tezos_data_encoding::nom::NomError<'_>) -> Self {
+impl From<tezos_data_encoding::nom::error::NomReadExactError> for NomReadError {
+    fn from(err: tezos_data_encoding::nom::error::NomReadExactError) -> Self {
         NomReadError(format!("{err:?}"))
     }
 }

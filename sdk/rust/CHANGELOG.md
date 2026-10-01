@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Refactor `blake2b` digest methods to return fixed-size arrays for improved consistency and type safety
 - Refactor `Hasher` trait to use fixed-size arrays for hash outputs and update `TezosHasher` implementation
 - `convert_error` names a nom error kind by its `description()`, for example `End of file`, not by its `Debug` name, such as `Eof`.
+- `NomReader::nom_read_exact` returns `nom::error::NomReadExactError`, an error that owns its data,
+  instead of a `NomError` that borrows the input. Its `Display` renders the same text as `convert_error`.
+- Add `Display` for `BoundedEncodingKind`.
 
 ### Fixed
 
