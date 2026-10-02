@@ -37,6 +37,10 @@ const TEZ_ACCOUNTS_ROOT: &str = "/tez/tez_accounts";
 /// the Michelson runtime.
 pub const TEZ_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static(TEZ_ACCOUNTS_ROOT);
 
+/// The durable path of [`TEZ_ACCOUNTS_KEYSPACE_NAME`].
+pub const TEZ_ACCOUNTS_ROOT_PATH: RefPath =
+    RefPath::assert_from(TEZ_ACCOUNTS_ROOT.as_bytes());
+
 /// Storage handle threaded through kernel execution.
 ///
 /// The host is borrowed for `'host`: its owner keeps it, and gets it back
