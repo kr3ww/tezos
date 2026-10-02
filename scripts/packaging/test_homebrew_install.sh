@@ -35,10 +35,24 @@ TestBranch | TestProtectedBranch)
   ;;
 esac
 
-echo "installing formula from https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb"
-
-# get around the fact that we cannot install a formula directly from https
-curl -q "https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb" -O
+# brew cannot install a formula directly from a URL, so fetch it first.
+case "$RELEASETYPE" in
+TestBranch)
+  # Formulae of unprotected refs live in a bucket that is not publicly
+  # readable (#8407): download it with the GCP identity of the job, the same
+  # one oc.create-homebrew-formula uploads with. The GitLab SaaS macOS runners
+  # have gsutil but no GCP identity: there gsutil fails with "401 Anonymous
+  # caller", and the job stays red until it is given credentials.
+  echo "installing formula from gs://$BUCKET/$TARGETDIR/octez.rb"
+  . scripts/ci/gcp_auth.sh
+  gsutil -q cp "gs://$BUCKET/$TARGETDIR/octez.rb" .
+  ;;
+*)
+  # Protected refs publish to a public bucket.
+  echo "installing formula from https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb"
+  curl -q "https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb" -O
+  ;;
+esac
 # Create pre-compiled bottle from local octez formula
 # with verbose output and developer checks enabled
 export HOMEBREW_DEVELOPER=1
