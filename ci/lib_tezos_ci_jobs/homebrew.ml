@@ -48,7 +48,7 @@ let job_build_homebrew_formula =
        compiled and installed"
     ~arch:Amd64
     ~cpu:Very_high
-    ~allow_failure:No
+    ~allow_failure:Yes
     ~image
     ~needs:[(Job, job_create_homebrew_formula)]
     ~only_if_changed

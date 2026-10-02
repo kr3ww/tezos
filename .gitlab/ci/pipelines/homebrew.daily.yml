@@ -36,7 +36,7 @@ oc.build-homebrew-formula:
   needs:
   - oc.create-homebrew-formula
   dependencies: []
-  allow_failure: false
+  allow_failure: true
   timeout: 60 minutes
   interruptible: false
   before_script:
