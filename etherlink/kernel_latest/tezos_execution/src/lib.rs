@@ -3326,7 +3326,7 @@ mod tests {
     use tezosx_journal::TezosXHashes;
 
     use tezos_smart_rollup_keyspace::extensions::KeySpaceExtBin;
-    use tezos_smart_rollup_keyspace::KeySpaceLoader;
+    use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
     use crate::account_storage::TezosImplicitAccount;
     use crate::account_storage::{self, Code};
@@ -4234,8 +4234,8 @@ mod tests {
     }
 
     // This function sets up an account that will pass the validity checks
-    fn init_contract(
-        host: &mut impl StorageV1,
+    fn init_contract<Host: StorageV1, KS: KeySpace>(
+        rk: &mut RuntimeKeyspaces<Host, KS>,
         src: &ContractKt1Hash,
         script: &str,
         storage_micheline: &Micheline,
@@ -4252,7 +4252,7 @@ mod tests {
 
         account
             .init(
-                host,
+                rk.host_mut(),
                 Some(
                     &script_micheline
                         .encode(&mut Gas::default())
@@ -4268,7 +4268,7 @@ mod tests {
             .expect("Account initialisation should have succeeded");
 
         account
-            .set_balance(host, balance)
+            .set_balance(rk.host_mut(), balance)
             .expect("Set balance should have succeeded");
 
         account
@@ -5076,7 +5076,7 @@ mod tests {
             "#,
             &Micheline::from(()),
         );
-        let faucet = init_contract(rk.host_mut(), &desthash, code, storage, &1000.into());
+        let faucet = init_contract(&mut rk, &desthash, code, storage, &1000.into());
         let requested_amount = 100;
         let operation = make_transfer_operation(
             fees,
@@ -5319,13 +5319,8 @@ mod tests {
         // storage burn (4 × COST_PER_BYTES) + 5 remaining balance.
         let source = init_account(rk.host_mut(), &src.pkh, 54);
         reveal_account(rk.host_mut(), &src);
-        let destination = init_contract(
-            rk.host_mut(),
-            &dest,
-            SCRIPT,
-            &initial_storage,
-            &50_u64.into(),
-        );
+        let destination =
+            init_contract(&mut rk, &dest, SCRIPT, &initial_storage, &50_u64.into());
 
         let storage_value = Micheline::from("Hello world")
             .encode(&mut Gas::default())
@@ -5462,13 +5457,8 @@ mod tests {
         // storage burn (4 × COST_PER_BYTES) + 5 remaining balance.
         init_account(rk.host_mut(), &src.pkh, 1050);
         reveal_account(rk.host_mut(), &src);
-        let destination = init_contract(
-            rk.host_mut(),
-            &dest,
-            SCRIPT,
-            &initial_storage,
-            &50_u64.into(),
-        );
+        let destination =
+            init_contract(&mut rk, &dest, SCRIPT, &initial_storage, &50_u64.into());
 
         let storage_value = Micheline::from("Hello world")
             .encode(&mut Gas::default())
@@ -5530,7 +5520,7 @@ mod tests {
         let source = init_account(rk.host_mut(), &src.pkh, 48);
         reveal_account(rk.host_mut(), &src);
         let destination = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             SCRIPT,
             &initial_storage.clone(),
@@ -5876,7 +5866,7 @@ mod tests {
         reveal_account(rk.host_mut(), &src);
 
         let destination = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             FAILING_SCRIPT,
             &initial_storage,
@@ -6398,14 +6388,14 @@ mod tests {
         let succ_dest = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
 
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &fail_dest,
             FAILING_SCRIPT,
             &Micheline::from(()),
             &0_u64.into(),
         );
         let succ_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &succ_dest,
             SCRIPT,
             &Micheline::from("initial"),
@@ -6762,7 +6752,7 @@ mod tests {
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -6772,7 +6762,7 @@ mod tests {
             .expect("ContractKt1Hash b58 conversion should have succeed");
         let initial_storage = Micheline::Bytes(vec![]);
         let raising_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &raising_hash,
             EMIT_THEN_SET_DELEGATE_SCRIPT,
             &initial_storage,
@@ -6954,7 +6944,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -6965,7 +6955,7 @@ mod tests {
         let internal_fail_contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &internal_fail_contract_hash,
             FAILING_SCRIPT,
             &Micheline::from(()),
@@ -6977,7 +6967,7 @@ mod tests {
             ContractKt1Hash::from_base58_check(CONTRACT_3)
                 .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &internal_success_contract_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7199,7 +7189,7 @@ mod tests {
                 let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
                     .expect("ContractKt1Hash b58 conversion should have succeed");
                 init_contract(
-                    rk.host_mut(),
+                    &mut rk,
                     &contract_hash,
                     SELF_RECURSIVE_TRANSFER_SCRIPT,
                     &Micheline::from(()),
@@ -7297,7 +7287,7 @@ mod tests {
         let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SELF_RECURSIVE_TRANSFER_SCRIPT,
             &Micheline::from(()),
@@ -7460,7 +7450,7 @@ mod tests {
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -7469,7 +7459,7 @@ mod tests {
         let set_delegate_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &set_delegate_hash,
             SET_DELEGATE_SCRIPT,
             &Micheline::from(()),
@@ -7478,7 +7468,7 @@ mod tests {
         let sibling_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &sibling_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7618,7 +7608,7 @@ mod tests {
         let emitter_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &emitter_hash,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -7627,7 +7617,7 @@ mod tests {
         let recursive_hash = ContractKt1Hash::from_base58_check(CONTRACT_3)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &recursive_hash,
             SELF_RECURSIVE_FAILING_SCRIPT,
             &Micheline::from(()),
@@ -7638,7 +7628,7 @@ mod tests {
         let starter_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &starter_hash,
             CHAIN_STARTER_SCRIPT,
             &Micheline::Bytes(
@@ -7796,7 +7786,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_TRANSFER_SCRIPT,
             &Micheline::from(()),
@@ -7806,7 +7796,7 @@ mod tests {
         let receiver_hash = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &receiver_hash,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -7933,7 +7923,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_ORIGINATION_SCRIPT,
             &Micheline::prim0(mir::lexer::Prim::None, &mut Gas::default()).unwrap(),
@@ -8052,7 +8042,7 @@ mod tests {
         let parent_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent_hash,
             DUP_EMIT_SCRIPT,
             &Micheline::from(()),
@@ -8166,7 +8156,7 @@ mod tests {
         let initial_amount = 0;
         let transfer_amount = 30;
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT,
             &Micheline::from(initial_amount),
@@ -8242,7 +8232,7 @@ mod tests {
         let transfer_amount = 30;
         let initial_balance = 200;
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT,
             &Micheline::from(0),
@@ -8318,7 +8308,7 @@ mod tests {
                 .unwrap(),
         );
         let src_contract = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_hash,
             SCRIPT_ADDR,
             &micheline_address,
@@ -8549,7 +8539,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8741,7 +8731,7 @@ mod tests {
                 make_script_emitting_internal_origination(&originated_script);
             let contract_hash = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
             init_contract(
-                rk.host_mut(),
+                &mut rk,
                 &contract_hash,
                 &init_script,
                 &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8829,7 +8819,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -8973,7 +8963,7 @@ mod tests {
         let contract_chapo_hash = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeed");
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &contract_chapo_hash,
             &init_script,
             &Micheline::prim0(mir::lexer::Prim::None, &mut gas).unwrap(),
@@ -9769,7 +9759,7 @@ mod tests {
             "#,
             &Micheline::from(()),
         );
-        init_contract(rk.host_mut(), &kt1_addr, code, storage, &0.into());
+        init_contract(&mut rk, &kt1_addr, code, storage, &0.into());
 
         // An empty external transfer to an implicit account fails.
         let operation = make_transfer_operation(
@@ -9997,13 +9987,7 @@ mod tests {
             "#,
             &Micheline::from(5),
         );
-        init_contract(
-            rk.host_mut(),
-            &view_addr,
-            code_view,
-            storage_view,
-            &0.into(),
-        );
+        init_contract(&mut rk, &view_addr, code_view, storage_view, &0.into());
 
         let mich_addr = TypedValue::Address(Address {
             hash: mir::ast::AddressHash::Kt1(view_addr),
@@ -10027,7 +10011,7 @@ mod tests {
         );
 
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &caller_addr,
             code_caller,
             storage_caller,
@@ -10096,7 +10080,7 @@ mod tests {
         // Contract with a view that returns its BALANCE
         let view_balance = 500;
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &view_addr,
             r#"
                 parameter unit ;
@@ -10117,7 +10101,7 @@ mod tests {
 
         // Caller invokes the view and asserts the result equals 500
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &caller_addr,
             r#"
                 parameter unit ;
@@ -10221,7 +10205,7 @@ mod tests {
         let parser = Parser::new();
 
         let sender_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &sender_addr,
             script_sender,
             &parser
@@ -10231,7 +10215,7 @@ mod tests {
         );
 
         let receiver_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &receiver_addr,
             script_receiver,
             &parser
@@ -10554,7 +10538,7 @@ mod tests {
         let parser = Parser::new();
 
         let originator_contract = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &originator_addr,
             &script_originator,
             &parser
@@ -10806,7 +10790,7 @@ mod tests {
         let victim_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _victim = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &victim_addr,
             "parameter unit ; storage (big_map nat string) ; \
              code { CDR ; NIL operation ; PAIR }",
@@ -10820,7 +10804,7 @@ mod tests {
         let writer_addr = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _writer = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &writer_addr,
             "parameter (big_map nat string) ; storage (big_map nat string) ; \
              code { CAR ; PUSH string \"Hacked-by-mi\" ; SOME ; PUSH nat 0 ; \
@@ -10915,7 +10899,7 @@ mod tests {
         let victim_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let _victim = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &victim_addr,
             "parameter unit ; storage (big_map nat string) ; \
              code { CDR ; NIL operation ; PAIR }",
@@ -11056,7 +11040,7 @@ mod tests {
             ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
 
         let _ = init_contract(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &second_sender_contract,
             &script_sender,
             &parser
@@ -11725,7 +11709,7 @@ mod tests {
 
         let storage_micheline = Micheline::String(evm_address.to_string());
         let _alias_account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &alias_kt1,
             forwarder_script,
             &storage_micheline,
@@ -11840,7 +11824,7 @@ mod tests {
         // Chapo contract: emits internal transfers to each address in param
         let chapo = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &chapo,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -11850,7 +11834,7 @@ mod tests {
         // OK target: accepts unit, does nothing
         let ok_target = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &ok_target,
             UNIT_SCRIPT,
             &Micheline::from(()),
@@ -11860,7 +11844,7 @@ mod tests {
         // Fail target: always FAILWITHs
         let fail_target = ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &fail_target,
             FAILING_SCRIPT,
             &Micheline::from(()),
@@ -12125,7 +12109,7 @@ mod tests {
         // Destination: a KT1 contract with `PUSH string; FAILWITH`.
         let dest_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest_kt1,
             &push_failwith_script(n),
             &Micheline::from(()),
@@ -12349,7 +12333,7 @@ mod tests {
         // Balance 100 mutez so it can forward 10 mutez per internal op.
         let outer_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &outer_kt1,
             SCRIPT_EMITING_INTERNAL_TRANSFER,
             &Micheline::from(()),
@@ -12359,7 +12343,7 @@ mod tests {
         // Inner contract: FAILWITHs with `n` bytes.
         let inner_kt1 = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &inner_kt1,
             &push_failwith_script(n),
             &Micheline::from(()),
@@ -12860,7 +12844,7 @@ mod tests {
 
         let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
         let account = init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
@@ -13058,7 +13042,7 @@ mod tests {
 
         let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &child,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
@@ -13066,7 +13050,7 @@ mod tests {
         );
         let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent,
             INDEX_THEN_CALL_CHILD_SCRIPT,
             &Micheline::from(999i128),
@@ -13193,7 +13177,7 @@ mod tests {
 
         let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &child,
             r#"
                 parameter address;
@@ -13210,7 +13194,7 @@ mod tests {
         );
         let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &parent,
             INDEX_THEN_CALL_CHILD_SCRIPT,
             &Micheline::from(999i128),
@@ -13336,7 +13320,7 @@ mod tests {
         let parser = mir::parser::Parser::new();
         let empty_list = parser.parse("{}").unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             r#"
                 parameter (list address);
@@ -13458,7 +13442,7 @@ mod tests {
 
         let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
         init_contract(
-            rk.host_mut(),
+            &mut rk,
             &dest,
             INDEX_ADDRESS_SCRIPT,
             &Micheline::from(999i128),
