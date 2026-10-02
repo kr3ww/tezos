@@ -26,6 +26,13 @@ let job_docker_merge_manifests = Docker.job_docker_merge_manifests `released
 
 let vuln_predicate = "vuln-predicate.json"
 
+(* One predicate per released image variant, produced by
+   container_scanning_gcp.sh. [vuln_predicate] is the minimal image's;
+   it keeps the plain name because docker-promote.sh references it via
+   VULN_PREDICATE. *)
+let vuln_predicates =
+  [vuln_predicate; "vuln-predicate-debug.json"; "vuln-predicate-bare.json"]
+
 let scanning_report = "gl-container-scanning-report.json"
 
 let job_docker_container_scanning =
@@ -43,9 +50,15 @@ let job_docker_container_scanning =
       (Gitlab_ci.Util.artifacts
          ~reports:
            (Gitlab_ci.Util.reports ~container_scanning:scanning_report ())
-         [vuln_predicate])
+         vuln_predicates)
     ~variables:
-      [("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true")]
+      [
+        ("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true");
+        (* Enforcement is delegated to [job_docker_vulnerability_policy]
+           (conftest/Rego), which supports acknowledged-vulnerability
+           waivers. This job only produces the report + predicate. *)
+        ("SECURITY_GATE_DISABLED", "true");
+      ]
     ~script:
       [
         "./scripts/ci/docker_image_names.sh";
@@ -55,6 +68,33 @@ let job_docker_container_scanning =
           "./scripts/ci/container_scanning_gcp.sh %s %s"
           scanning_report
           vuln_predicate;
+      ]
+
+(* Release gate: evaluate the cosign-vuln predicate produced by
+   [job_docker_container_scanning] against the Rego policy in
+   [scripts/ci/policy] using conftest. The release fails on any
+   vulnerability whose severity is blocking per [blocking_severities]
+   (defined in [scripts/ci/policy/vulnerabilities.rego], the single
+   source of truth for the severity list) and that is not acknowledged
+   in [scripts/ci/policy/acknowledged_vulnerabilities.rego]. *)
+let job_docker_vulnerability_policy =
+  Cacio.parameterize @@ fun mode ->
+  CI.job
+    "docker:vulnerability_policy"
+    ~__POS__
+    ~description:
+      "Enforce the release vulnerability policy (conftest/Rego) on the \
+       cosign-vuln predicate of released Docker images."
+    ~stage:Publish
+    ~image:Images.Base_images.alpine_docker_ci
+    ~needs:[(Artifacts, job_docker_container_scanning mode)]
+    ~services:[{name = Images.Base_images.dind_service}]
+    ~script:
+      [
+        "./scripts/ci/docker_wait_for_daemon.sh";
+        sf
+          "./scripts/ci/docker_verify_vulnerabilities.sh %s"
+          (String.concat " " vuln_predicates);
       ]
 
 (* This job normally runs in the {!Octez_latest_release} pipeline
@@ -300,6 +340,7 @@ let () =
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
+      (Auto, job_docker_vulnerability_policy `test);
       (Auto, job_gitlab_release `test);
       (Manual, job_deploy_release_page_assets `test);
       (Auto, job_render_site `test ~components:component_deploys);
@@ -324,6 +365,7 @@ let () =
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
+      (Auto, job_docker_vulnerability_policy `test);
       (Auto, job_gitlab_release `test);
       (Manual, job_deploy_release_page_assets `test);
       (Auto, job_render_site `test);
@@ -348,6 +390,7 @@ let () =
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
+      (Auto, job_docker_vulnerability_policy `test);
       (Auto, job_gitlab_release `test);
       (Manual, job_deploy_release_page_assets `test);
       (Auto, job_render_site `test ~components:component_deploys);
@@ -368,6 +411,7 @@ let () =
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
+      (Auto, job_docker_vulnerability_policy `test);
       (Auto, job_gitlab_publish `non_release_tag);
       (Auto, Debian_repository.job_apt_repo_debian Release);
       (Auto, Debian_repository.job_apt_repo_ubuntu Release);
@@ -378,6 +422,7 @@ let () =
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
+      (Auto, job_docker_vulnerability_policy `test);
       (Auto, job_gitlab_publish `scheduled_test);
       (Auto, Debian_repository.job_apt_repo_debian Release);
       (Auto, Debian_repository.job_apt_repo_ubuntu Release);

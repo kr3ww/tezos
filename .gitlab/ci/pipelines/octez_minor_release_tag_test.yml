@@ -122,9 +122,12 @@ docker:container_scanning:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CI_DOCKER_HUB: "false"
+    SECURITY_GATE_DISABLED: "true"
   artifacts:
     paths:
     - vuln-predicate.json
+    - vuln-predicate-debug.json
+    - vuln-predicate-bare.json
     reports:
       container_scanning: gl-container-scanning-report.json
   retry: 0
@@ -185,6 +188,32 @@ docker:promote_to_latest:
     CI_DOCKER_HUB: "false"
     DOCKER_VERSION: 28.5.1
     VULN_PREDICATE: vuln-predicate.json
+  retry: 0
+
+docker:vulnerability_policy:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-d26a8bef
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  needs:
+  - docker:container_scanning
+  dependencies:
+  - docker:container_scanning
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/docker_wait_for_daemon.sh
+  - ./scripts/ci/docker_verify_vulnerabilities.sh vuln-predicate.json vuln-predicate-debug.json
+    vuln-predicate-bare.json
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   retry: 0
 
 gitlab:release:
