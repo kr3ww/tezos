@@ -74,6 +74,12 @@ let job_build_homebrew_formula_macosx =
     ~image:(Image.mk_external ~image_path:"$MACOS_IMAGE")
     ~allow_failure:Yes
     ~needs:[(Job, job_create_homebrew_formula)]
+      (* The SaaS macOS runners have no GCP identity, so these jobs read the
+         (not publicly readable, #8407) tezos-linux-repo bucket with the
+         read-only service account whose key is in the CI variable
+         GCP_LINUX_REPO_READER_SA. That variable is scoped to this
+         environment, so no other job ever sees it. *)
+    ~environment:Gitlab_ci.Types.{name = "homebrew-macos"; action = Some Access}
     ~only_if_changed
     ~parallel:
       (Matrix [[("MACOS_IMAGE", ["macos-15-xcode-16"; "macos-26-xcode-26"])]])

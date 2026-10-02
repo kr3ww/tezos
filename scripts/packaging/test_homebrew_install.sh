@@ -40,9 +40,10 @@ case "$RELEASETYPE" in
 TestBranch)
   # Formulae of unprotected refs live in a bucket that is not publicly
   # readable (#8407): download it with the GCP identity of the job, the same
-  # one oc.create-homebrew-formula uploads with. The GitLab SaaS macOS runners
-  # have gsutil but no GCP identity: there gsutil fails with "401 Anonymous
-  # caller", and the job stays red until it is given credentials.
+  # one oc.create-homebrew-formula uploads with. On our GKE runners that is
+  # the cluster's service account; on the GitLab SaaS macOS runners, which
+  # have none, gcp_auth.sh activates the read-only service account from the
+  # CI variable GCP_LINUX_REPO_READER_SA.
   echo "installing formula from gs://$BUCKET/$TARGETDIR/octez.rb"
   . scripts/ci/gcp_auth.sh
   gsutil -q cp "gs://$BUCKET/$TARGETDIR/octez.rb" .

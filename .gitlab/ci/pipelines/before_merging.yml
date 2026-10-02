@@ -3077,6 +3077,9 @@ oc.build-homebrew-formula-macosx:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     TAGS: saas-macos-large-m2pro
+  environment:
+    name: homebrew-macos
+    action: access
   parallel:
     matrix:
     - MACOS_IMAGE:
