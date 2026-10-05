@@ -756,7 +756,9 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH;
+    use tezos_evm_runtime::runtime_keyspaces::{
+        TEZ_ACCOUNTS_KEYSPACE_NAME, TEZ_ACCOUNTS_ROOT_PATH,
+    };
     use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezos_execution::context;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -1926,6 +1928,9 @@ mod tests {
         };
 
         let mut host = MockKernelHost::default();
+        let tez_accounts = host
+            .load_or_create(TEZ_ACCOUNTS_KEYSPACE_NAME)
+            .expect("the accounts keyspace loads on a fresh host");
         // Disable DA fees so the test operations are not rejected.
         storage::store_da_fee(&mut host, U256::zero()).unwrap();
 
@@ -2044,7 +2049,7 @@ mod tests {
 
         let stored = context::originated_from_contract(&generated_contract)
             .expect("originated account interface should be correct")
-            .storage(&host)
+            .storage(&tez_accounts)
             .expect("contract storage should be readable");
 
         assert_eq!(
