@@ -485,7 +485,7 @@ impl<'a, Host: KeySpaceLoader + StorageV1, R: Registry> CtxTrait<'a>
         //   `VIEW addr "name"; IF_NONE { ... }`
         // against a possibly-missing KT1.
         if !account
-            .exists(self.tc_ctx.rk.host(), self.tc_ctx.rk.tez_accounts())
+            .exists(self.tc_ctx.rk.tez_accounts())
             .map_err(|e| LookupViewError::HostError(e.to_string()))?
         {
             return Ok(None);
@@ -1009,7 +1009,7 @@ impl<'a, 'operation, 'host, Host: KeySpaceLoader + StorageV1, R: Registry> HasOr
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.tc_ctx.rk.host(), address)
+        crate::context::read_origin_for_address(self.tc_ctx.rk.tez_accounts(), address)
     }
 }
 
@@ -1051,7 +1051,7 @@ impl<'operation, 'host, Host: KeySpaceLoader + StorageV1> HasOriginLookup
         &self,
         address: &AddressHash,
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error> {
-        crate::context::read_origin_for_address(self.rk.host(), address)
+        crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
     }
 }
 
@@ -3565,7 +3565,7 @@ pub(crate) mod mock {
         }
     }
 
-    impl<'rk, 'j, 'r, 'host, Host: StorageV1, KS, R: Registry> HasOriginLookup
+    impl<'rk, 'j, 'r, 'host, Host: StorageV1, KS: KeySpace, R: Registry> HasOriginLookup
         for MockCtx<'rk, 'j, 'r, 'host, Host, KS, R>
     {
         fn read_origin_for_address(
@@ -3573,7 +3573,7 @@ pub(crate) mod mock {
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(self.rk.host(), address)
+            crate::context::read_origin_for_address(self.rk.tez_accounts(), address)
         }
     }
 
