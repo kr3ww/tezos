@@ -23,7 +23,11 @@ use tezosx_interfaces::Origin;
 pub fn implicit_from_public_key_hash(
     pkh: &PublicKeyHash,
 ) -> Result<TezosImplicitAccount, tezos_storage::error::Error> {
-    Ok(TezosImplicitAccount { pkh: pkh.clone() })
+    let key = crate::account_storage::key_to_tezos_account(pkh)?;
+    Ok(TezosImplicitAccount {
+        pkh: pkh.clone(),
+        key,
+    })
 }
 
 /// Resolve the implicit account backing a [`Contract`]. Errors on an
@@ -83,7 +87,7 @@ pub mod contracts {
 
     use super::*;
 
-    const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
+    const BALANCE: Key = Key::from_static(b"/balance");
 
     /// The contract index, as a key of the accounts keyspace.
     const INDEX_KEY: Key = Key::from_static(b"/contracts/index");
@@ -116,16 +120,17 @@ pub mod contracts {
         Ok(INDEX_KEY.concat(account_path(contract)?.as_bytes())?)
     }
 
-    /// Path of an originated account's mutez balance. (Implicit accounts keep
-    /// their balance in the RLP `/info` record, so only originated accounts
-    /// use this path.)
-    pub fn balance_path(
+    /// Returns the key of `account`'s mutez balance in the accounts keyspace.
+    ///
+    /// Implicit accounts keep their balance in their RLP `/info` record
+    /// instead.
+    ///
+    /// Fails with [`Error::Key`](tezos_storage::error::Error::Key) when the
+    /// resulting key is invalid (for example, too long).
+    pub fn balance_key(
         account: &TezosOriginatedAccount,
-    ) -> Result<OwnedPath, PathError> {
-        concat(
-            &concat(&TEZ_ACCOUNTS_ROOT_PATH, &account.key)?,
-            &BALANCE_PATH,
-        )
+    ) -> Result<Key, tezos_storage::error::Error> {
+        Ok(account.key.concat(&BALANCE)?)
     }
 }
 
@@ -433,6 +438,29 @@ mod tests {
             durable(&contracts::account_key(&implicit).unwrap()),
             format!("/tez/tez_accounts/contracts/index/{}", hex::encode(bytes))
                 .into_bytes()
+        );
+    }
+
+    /// The RLP info record of an implicit account resolves to
+    /// `/tez/tez_accounts/tezosx/<pkh>/info`.
+    #[test]
+    fn implicit_account_key_keeps_its_durable_path() {
+        let pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        assert_eq!(
+            durable(&crate::account_storage::key_to_tezos_account(&pkh).unwrap()),
+            b"/tez/tez_accounts/tezosx/tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx/info"
+        );
+    }
+
+    /// The balance of an originated account resolves to `/balance` under the
+    /// durable path of the account.
+    #[test]
+    fn balance_key_keeps_its_durable_path() {
+        let (_, account, index) = sample_originated();
+        assert_eq!(
+            durable(&contracts::balance_key(&account).unwrap()),
+            format!("{index}/balance").into_bytes()
         );
     }
 
