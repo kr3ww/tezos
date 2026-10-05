@@ -217,7 +217,7 @@ pub fn address_from_contract(contract: Contract) -> AddressHash {
 
 impl ExecCtx {
     pub fn create(
-        host: &mut impl StorageV1,
+        tez_accounts: &mut impl KeySpace,
         sender_account: &impl TezosAccount,
         dest_account: &TezosOriginatedAccount,
         amount: &Narith,
@@ -230,7 +230,7 @@ impl ExecCtx {
         )?;
         let self_address = address_from_contract(dest_account.contract());
         let balance = dest_account
-            .balance(host)
+            .balance(tez_accounts)
             .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
         let balance = balance.0.try_into().map_err(
             |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -521,7 +521,7 @@ impl<'a, Host: KeySpaceLoader + StorageV1, R: Registry> CtxTrait<'a>
                     .storage(self.tc_ctx.rk.host())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance = account
-                    .balance(self.tc_ctx.rk.host())
+                    .balance(self.tc_ctx.rk.tez_accounts())
                     .map_err(|e| LookupViewError::HostError(e.to_string()))?;
                 let balance: i64 = balance
                     .0
