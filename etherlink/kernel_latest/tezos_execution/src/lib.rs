@@ -1494,15 +1494,10 @@ where
         Contract::Originated(kt1) => {
             let dest_account = context::originated_from_kt1(kt1)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            // Reject transfers to a never-originated KT1 before any state
-            // write. Without this check, `transfer_tez` would create a
-            // balance entry under the bogus contract path and the failure
-            // would only surface at `code()` as RuntimeError::PathNotFound,
-            // wrapped as FailedToFetchContractCode → CracError::BlockAbort
-            // — a user-controllable block-abort handle. Mirrors Tezos's
-            // `Contract.Non_existing_contract`.
+            // Reject a transfer to a never-originated KT1 before any write, as
+            // Tezos does. Otherwise the NotFound error of `code()` aborts the block.
             if !dest_account
-                .exists(tc_ctx.rk.host())
+                .exists(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?
             {
                 return Err(TransferError::ContractDoesNotExist(Contract::Originated(
@@ -1525,7 +1520,7 @@ where
                 )?
             };
             let code = dest_account
-                .code(tc_ctx.rk.host())
+                .code(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchContractCode)?;
             let (code_read_count, code_size) = match &code {
                 Code::Code(code_bytes) => (1, code_bytes.len() as u64),
@@ -1538,7 +1533,7 @@ where
             )
             .map_err(TransferError::OutOfGas)?;
             let storage = dest_account
-                .storage(tc_ctx.rk.host())
+                .storage(tc_ctx.rk.tez_accounts())
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
             consume_storage_read_milligas(tc_ctx.operation_gas, 1, storage.len() as u64)
                 .map_err(TransferError::OutOfGas)?;
@@ -1621,7 +1616,7 @@ where
                     )
                 } else {
                     let (prev_info, info_bytes_read) = dest_account
-                        .read_info_with_len(tc_ctx.rk.host())
+                        .read_info_with_len(tc_ctx.rk.tez_accounts())
                         .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
                     let (new_info, space) = prev_info.with_storage_size(
                         new_storage.len() as u64,
@@ -1670,7 +1665,11 @@ where
             // their gas has been charged (no-op for enshrined contracts).
             if let Some(info) = &info_to_write {
                 dest_account
-                    .write_storage_and_info(tc_ctx.rk.host_mut(), &new_storage, info)
+                    .write_storage_and_info(
+                        tc_ctx.rk.tez_accounts_mut(),
+                        &new_storage,
+                        info,
+                    )
                     .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
             }
             let StorageSpace {
@@ -1741,13 +1740,13 @@ fn get_originated_contract_entrypoint(
 }
 
 pub fn get_contract_entrypoint(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
     gas: &mut Gas,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account = context::originated_from_contract(&contract).ok()?;
-    let code = contract_account.code(host).ok()?;
+    let code = contract_account.code(tez_accounts).ok()?;
     match code {
         Code::Code(code) => get_originated_contract_entrypoint(code, gas),
         Code::Enshrined(contract) => get_enshrined_contract_entrypoint(contract),
@@ -1783,13 +1782,13 @@ impl From<StorageError> for AliasUpgradeError {
 }
 
 /// Atomically upgrade the single shared Michelson alias implementation (see
-/// [`account_storage::ALIAS_IMPLEMENTATION_PATH`]). A single durable-storage
+/// [`account_storage::write_alias_implementation`]). A single durable-storage
 /// write here changes the behaviour of **every** existing and future alias at
 /// once — O(1) in the number of aliases.
 ///
 /// `new_code` must be a typeable Michelson script. To protect downstream
-/// callers, the upgrade enforces two invariants against the currently-installed
-/// implementation:
+/// callers, the upgrade enforces two invariants against the current
+/// implementation, when the host holds one that it can read:
 ///
 /// - **Entrypoint monotonicity:** every entrypoint exposed today must still be
 ///   present, with the same type, in `new_code` (new entrypoints may be added).
@@ -1797,6 +1796,9 @@ impl From<StorageError> for AliasUpgradeError {
 /// - **Storage-type invariance:** the storage type must not change. Each alias
 ///   keeps its own `/data/storage` typed against the shared code, so a
 ///   storage-type change would brick every alias at its next execution.
+///
+/// An absent or unreadable implementation leaves nothing to compare, so the
+/// upgrade writes `new_code` without these two checks.
 ///
 /// Note on widening the parameter while keeping the implicit `default`
 /// entrypoint: in Michelson the `default` entrypoint's type is the *whole* root
@@ -1812,8 +1814,8 @@ impl From<StorageError> for AliasUpgradeError {
 // governance decision reaches the kernel is out of scope for L2-1528. When a
 // metered caller is wired, revisit gas accounting and distinguishing
 // out-of-gas from a genuinely invalid script.
-pub fn upgrade_alias_implementation<Host: StorageV1>(
-    host: &mut Host,
+pub fn upgrade_alias_implementation(
+    tez_accounts: &mut impl KeySpace,
     new_code: &[u8],
     gas: &mut Gas,
 ) -> Result<(), AliasUpgradeError> {
@@ -1822,8 +1824,9 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
         .ok_or(AliasUpgradeError::InvalidScript)?;
 
     // Check invariants against the currently-installed implementation. An
-    // absent slot (not seeded yet) means there is nothing to preserve.
-    if let Some(current_code) = account_storage::read_alias_implementation(host)? {
+    // absent implementation (not set up yet, or unreadable) means there is
+    // nothing to preserve.
+    if let Some(current_code) = account_storage::read_alias_implementation(tez_accounts) {
         // The current implementation is already installed and trusted; typecheck
         // it with a fresh budget (it is small and known-good) so `new_code`'s
         // gas consumption cannot starve this check and misreport it as corrupt.
@@ -1853,7 +1856,7 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
     }
 
     // One write upgrades every alias.
-    account_storage::write_alias_implementation(host, new_code)?;
+    account_storage::write_alias_implementation(tez_accounts, new_code)?;
     Ok(())
 }
 
@@ -1867,12 +1870,12 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
 /// [`crate::mir_ctx::enshrined_synthetic_views`] for the source of
 /// truth.
 pub fn get_enshrined_contract_views(
-    host: &impl StorageV1,
+    tez_accounts: &impl KeySpace,
     address: &AddressHash,
 ) -> Option<Vec<(&'static str, mir::ast::Type, mir::ast::Type)>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account = context::originated_from_contract(&contract).ok()?;
-    let code = contract_account.code(host).ok()?;
+    let code = contract_account.code(tez_accounts).ok()?;
     match code {
         Code::Code(_) => None,
         Code::Enshrined(contract) => {
@@ -2621,7 +2624,7 @@ where
         allocated_bytes: paid_storage_size_diff,
     } = smart_contract
         .init(
-            ctx.rk.host_mut(),
+            ctx.rk.tez_accounts_mut(),
             script_code,
             &new_storage,
             lazy_storage_size_diff,
@@ -2667,7 +2670,7 @@ where
     // writer of the origin path for a freshly created KT1, so write it
     // unconditionally.
     smart_contract
-        .set_origin(ctx.rk.host_mut(), origin)
+        .set_origin(ctx.rk.tez_accounts_mut(), origin)
         .map_err(|_| OriginationError::CantInitContract)?;
 
     let origination_success = OriginationSuccess {
@@ -3782,7 +3785,7 @@ mod tests {
     #[test]
     fn alias_entrypoints_resolve_via_shared_implementation() {
         use crate::account_storage::write_alias_implementation;
-        use crate::context::code::origin_path;
+        use crate::context::code::origin_key;
         use crate::get_contract_entrypoint;
         use mir::ast::{AddressHash, Entrypoint, Type};
         use tezosx_interfaces::{AliasInfo, Origin, RuntimeId};
@@ -3798,7 +3801,7 @@ mod tests {
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
-        write_alias_implementation(rk.host_mut(), &code).unwrap();
+        write_alias_implementation(rk.tez_accounts_mut(), &code).unwrap();
 
         // A code-less KT1 classified as an alias.
         let kt1 = ContractKt1Hash::from_b58check(CONTRACT_1).unwrap();
@@ -3809,12 +3812,12 @@ mod tests {
         });
         let mut buf = vec![];
         origin.bin_write(&mut buf).unwrap();
-        rk.host_mut()
-            .store_write_all(&origin_path(&account).unwrap(), &buf)
+        rk.tez_accounts_mut()
+            .set(&origin_key(&account).unwrap(), &buf)
             .unwrap();
 
         let entrypoints = get_contract_entrypoint(
-            rk.host(),
+            rk.tez_accounts(),
             &AddressHash::Kt1(kt1),
             &mut Gas::default(),
         )
@@ -3847,16 +3850,20 @@ mod tests {
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
 
         let superset = encode_script(UPGRADE_SUPERSET_SCRIPT);
-        upgrade_alias_implementation(rk.host_mut(), &superset, &mut Gas::default())
-            .expect("adding an entrypoint while keeping `default` must be accepted");
+        upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &superset,
+            &mut Gas::default(),
+        )
+        .expect("adding an entrypoint while keeping `default` must be accepted");
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(superset)
         );
     }
@@ -3867,20 +3874,23 @@ mod tests {
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         // Start from the superset (default + foo)...
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_SUPERSET_SCRIPT),
         )
         .unwrap();
 
         // ...then try to drop `foo` by going back to the bare default script.
         let dropped = encode_script(UPGRADE_BASE_SCRIPT);
-        let err =
-            upgrade_alias_implementation(rk.host_mut(), &dropped, &mut Gas::default())
-                .expect_err("dropping an exposed entrypoint must be rejected");
+        let err = upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &dropped,
+            &mut Gas::default(),
+        )
+        .expect_err("dropping an exposed entrypoint must be rejected");
         assert!(matches!(err, AliasUpgradeError::EntrypointRemoved(_)));
         // The slot is left untouched.
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(encode_script(UPGRADE_SUPERSET_SCRIPT))
         );
     }
@@ -3890,7 +3900,7 @@ mod tests {
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
@@ -3899,9 +3909,12 @@ mod tests {
         let retyped = encode_script(
             "parameter string; storage unit; code { CDR; NIL operation; PAIR }",
         );
-        let err =
-            upgrade_alias_implementation(rk.host_mut(), &retyped, &mut Gas::default())
-                .expect_err("changing an entrypoint's type must be rejected");
+        let err = upgrade_alias_implementation(
+            rk.tez_accounts_mut(),
+            &retyped,
+            &mut Gas::default(),
+        )
+        .expect_err("changing an entrypoint's type must be rejected");
         assert!(matches!(err, AliasUpgradeError::EntrypointTypeChanged(_)));
     }
 
@@ -3911,7 +3924,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         // Base storage is `string` (like the forwarder).
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_SUPERSET_SCRIPT),
         )
         .unwrap();
@@ -3923,7 +3936,7 @@ mod tests {
              NIL operation; PAIR }",
         );
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &retyped_storage,
             &mut Gas::default(),
         )
@@ -3941,7 +3954,7 @@ mod tests {
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
@@ -3951,7 +3964,7 @@ mod tests {
              operation; PAIR }",
         );
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &widened_no_default,
             &mut Gas::default(),
         )
@@ -3964,13 +3977,13 @@ mod tests {
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         account_storage::write_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
         )
         .unwrap();
 
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             b"not a michelson script",
             &mut Gas::default(),
         )
@@ -3978,7 +3991,7 @@ mod tests {
         assert!(matches!(err, AliasUpgradeError::InvalidScript));
         // The core safety property: the slot is left untouched on rejection.
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(encode_script(UPGRADE_BASE_SCRIPT))
         );
     }
@@ -3988,10 +4001,11 @@ mod tests {
         // A non-typeable slot means the current implementation is corrupt.
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        account_storage::write_alias_implementation(rk.host_mut(), b"garbage").unwrap();
+        account_storage::write_alias_implementation(rk.tez_accounts_mut(), b"garbage")
+            .unwrap();
 
         let err = upgrade_alias_implementation(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &encode_script(UPGRADE_BASE_SCRIPT),
             &mut Gas::default(),
         )
@@ -4008,10 +4022,10 @@ mod tests {
         let mut host = test_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let code = encode_script(UPGRADE_BASE_SCRIPT);
-        upgrade_alias_implementation(rk.host_mut(), &code, &mut Gas::default())
+        upgrade_alias_implementation(rk.tez_accounts_mut(), &code, &mut Gas::default())
             .expect("seeding an empty slot has no monotonicity constraint");
         assert_eq!(
-            account_storage::read_alias_implementation(rk.host()).unwrap(),
+            account_storage::read_alias_implementation(rk.tez_accounts()),
             Some(code)
         );
     }
@@ -4257,7 +4271,7 @@ mod tests {
 
         account
             .init(
-                rk.host_mut(),
+                rk.tez_accounts_mut(),
                 Some(
                     &script_micheline
                         .encode(&mut Gas::default())
@@ -5449,7 +5463,7 @@ mod tests {
         );
 
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            destination.storage(rk.tez_accounts()).unwrap(),
             storage_value,
             "Storage has not been updated"
         )
@@ -5514,11 +5528,17 @@ mod tests {
         // is `code_size + |encoded("Hello world")|`. Read `code_size`
         // from durable storage — the invariant under test is exactly
         // `used == code_size + storage_size`.
-        let code_size = destination.code_size(rk.host()).unwrap();
+        let code_size = destination.code_size(rk.tez_accounts()).unwrap();
         let expected_used = Zarith(code_size.0 + new_storage_size);
 
-        assert_eq!(destination.used_bytes(rk.host()).unwrap(), expected_used);
-        assert_eq!(destination.paid_bytes(rk.host()).unwrap(), expected_used);
+        assert_eq!(
+            destination.used_bytes(rk.tez_accounts()).unwrap(),
+            expected_used
+        );
+        assert_eq!(
+            destination.paid_bytes(rk.tez_accounts()).unwrap(),
+            expected_used
+        );
     }
 
     #[test]
@@ -5641,7 +5661,7 @@ mod tests {
             (48_u64 - 15).into()
         );
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            destination.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -5972,7 +5992,7 @@ mod tests {
         );
 
         assert_eq!(
-            destination.storage(rk.host()).unwrap(),
+            destination.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -6520,7 +6540,7 @@ mod tests {
 
         // Storage must have reverted
         assert!(
-            succ_account.storage(rk.host()).unwrap()
+            succ_account.storage(rk.tez_accounts()).unwrap()
                 == Micheline::from("initial")
                     .encode(&mut Gas::default())
                     .unwrap()
@@ -6722,7 +6742,7 @@ mod tests {
 
         // Verify code and storage
         let smart_contract_code = smart_contract_account
-            .code(rk.host())
+            .code(rk.tez_accounts())
             .expect("Should have found a code for the KT1");
         assert_eq!(
             smart_contract_code,
@@ -6730,7 +6750,7 @@ mod tests {
             "Current code for smart contract is not the same as the one originated"
         );
         let smart_contract_storage = smart_contract_account
-            .storage(rk.host())
+            .storage(rk.tez_accounts())
             .expect("Should have found a code for the KT1");
         assert_eq!(
             smart_contract_storage, storage,
@@ -6881,7 +6901,7 @@ mod tests {
         // The state effect the `Applied` status used to commit: the callee's
         // storage write is rolled back with the rest of the operation.
         assert_eq!(
-            raising_account.storage(rk.host()).unwrap(),
+            raising_account.storage(rk.tez_accounts()).unwrap(),
             initial_storage
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8224,7 +8244,7 @@ mod tests {
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             Micheline::from(i128::from(transfer_amount))
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8299,7 +8319,7 @@ mod tests {
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             Micheline::from(i128::from(initial_balance + transfer_amount))
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8376,7 +8396,7 @@ mod tests {
         );
 
         assert_eq!(
-            src_contract.storage(rk.host()).unwrap(),
+            src_contract.storage(rk.tez_accounts()).unwrap(),
             micheline_address
                 .encode(&mut Gas::default())
                 .unwrap()
@@ -8529,7 +8549,7 @@ mod tests {
         let originated_account = context::originated_from_kt1(&expected_kt1)
             .expect("originated account handle");
         assert!(
-            !originated_account.exists(rk.host()).unwrap(),
+            !originated_account.exists(rk.tez_accounts()).unwrap(),
             "originated contract must be rolled back"
         );
 
@@ -8946,7 +8966,7 @@ mod tests {
         let originated_account = context::originated_from_kt1(&l1_canonical)
             .expect("originated account handle");
         assert!(
-            originated_account.exists(rk.host()).unwrap(),
+            originated_account.exists(rk.tez_accounts()).unwrap(),
             "Contract must be stored at the L1-canonical KT1"
         );
     }
@@ -9536,7 +9556,7 @@ mod tests {
             ))
             .unwrap();
             assert!(
-                account.code(rk.host()).is_err(),
+                account.code(rk.tez_accounts()).is_err(),
                 "Account {i} for KT1{expected_kt1} should not exist"
             );
         }
@@ -10332,7 +10352,7 @@ mod tests {
         let receiver_contract = result.receiver;
 
         if let Some(expected_sender_big_map) = expected_sender_big_map {
-            let storage = sender_contract.storage(ctx.rk.host()).unwrap();
+            let storage = sender_contract.storage(ctx.rk.tez_accounts()).unwrap();
             let mich_storage =
                 Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
                     .unwrap()
@@ -10358,7 +10378,7 @@ mod tests {
         }
 
         if let Some(expected_receiver_big_map) = expected_receiver_big_map {
-            let storage = receiver_contract.storage(ctx.rk.host()).unwrap();
+            let storage = receiver_contract.storage(ctx.rk.tez_accounts()).unwrap();
             let mich_storage =
                 Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
                     .unwrap()
@@ -10652,7 +10672,7 @@ mod tests {
             .expect("Failed to retrieve generated account");
 
         let storage_originator = originator_contract
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for originator");
         let mich_storage_originator = Micheline::decode_raw(
             &parser.arena,
@@ -10686,7 +10706,7 @@ mod tests {
         println!("Originator OK");
 
         let storage_0 = created_acount_0
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #0");
         let mich_storage_0 =
             Micheline::decode_raw(&parser.arena, &storage_0, &mut Gas::default())
@@ -10717,7 +10737,7 @@ mod tests {
         println!("Created_0 OK");
 
         let storage_1 = created_acount_1
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #1");
         let mich_storage_1 =
             Micheline::decode_raw(&parser.arena, &storage_1, &mut Gas::default())
@@ -10748,7 +10768,7 @@ mod tests {
         println!("Created_1 OK");
 
         let storage_2 = created_acount_2
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Failed to fetch storage for created account #2");
         let mich_storage_2 =
             Micheline::decode_raw(&parser.arena, &storage_2, &mut Gas::default())
@@ -11048,7 +11068,7 @@ mod tests {
 
         // Checks that the storage of the receiver is true
         let storage = receiver
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Get storage should succeed");
         let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
             .unwrap()
@@ -11119,7 +11139,7 @@ mod tests {
 
         // Checks that the storage of the receiver contract is 'False'
         let storage = receiver
-            .storage(ctx.rk.host())
+            .storage(ctx.rk.tez_accounts())
             .expect("Get storage should succeed");
         let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
             .unwrap()
@@ -12928,7 +12948,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(
-            account.storage(rk.host()).unwrap(),
+            account.storage(rk.tez_accounts()).unwrap(),
             first_storage,
             "contract storage must record the registered address index"
         );
