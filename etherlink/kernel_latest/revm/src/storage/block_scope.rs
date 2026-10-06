@@ -43,6 +43,30 @@ where
     }
 }
 
+impl<Host> BlockScope<'_, '_, Host>
+where
+    Host: TransactionalHost + KeySpaceLoader,
+{
+    /// Fails unless the DA-fee container is empty.
+    ///
+    /// The container lives for one transaction: the pre-charge fills it
+    /// and the settlement drains it, so anything left after the
+    /// settlement is a mis-split. If its lifetime changes, this check
+    /// moves with it.
+    pub fn ensure_da_fees_drained(&self) -> Result<(), TokenError<Wei>> {
+        let balance = read_da_fees_pot(self.0.eth_accounts())
+            .map_err(|e| as_token_error(&EvmHolder::DaFees, e))?;
+        if balance.is_zero() {
+            Ok(())
+        } else {
+            Err(TokenError::NotDrained {
+                holder: AccountRef::Evm(EvmHolder::DaFees),
+                balance: wei(balance),
+            })
+        }
+    }
+}
+
 /// Add `amount` to the DA-fee pot.
 ///
 /// Module-private, like the account writers it sits beside: moving
@@ -268,6 +292,68 @@ mod tests {
 
         assert_eq!(balance_of(&mut rk, &alice), U256::from(60));
         assert_eq!(read_da_fees_pot(rk.eth_accounts()).unwrap(), U256::from(40));
+    }
+
+    #[test]
+    fn a_drained_pot_passes_the_drain_check() {
+        let mut host = MockKernelHost::default();
+        let mut safe_host = block_mirror(&mut host);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
+        let alice = holder(1);
+        let bob = holder(2);
+        fund(&mut rk, &alice, 100);
+
+        let mut ledger = BlockScope::new(&mut rk);
+        Token::transfer_wei(
+            &mut ledger,
+            Giver::Holder(alice),
+            Receiver::Holder(EvmHolder::DaFees),
+            amount(40),
+        )
+        .unwrap();
+        Token::transfer_wei(
+            &mut ledger,
+            Giver::Holder(EvmHolder::DaFees),
+            Receiver::Holder(bob),
+            amount(40),
+        )
+        .unwrap();
+
+        assert_eq!(ledger.ensure_da_fees_drained(), Ok(()));
+    }
+
+    #[test]
+    fn a_pot_left_with_a_residue_fails_the_drain_check() {
+        let mut host = MockKernelHost::default();
+        let mut safe_host = block_mirror(&mut host);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
+        let alice = holder(1);
+        let bob = holder(2);
+        fund(&mut rk, &alice, 100);
+
+        let mut ledger = BlockScope::new(&mut rk);
+        Token::transfer_wei(
+            &mut ledger,
+            Giver::Holder(alice),
+            Receiver::Holder(EvmHolder::DaFees),
+            amount(40),
+        )
+        .unwrap();
+        Token::transfer_wei(
+            &mut ledger,
+            Giver::Holder(EvmHolder::DaFees),
+            Receiver::Holder(bob),
+            amount(39),
+        )
+        .unwrap();
+
+        assert_eq!(
+            ledger.ensure_da_fees_drained(),
+            Err(TokenError::NotDrained {
+                holder: AccountRef::Evm(EvmHolder::DaFees),
+                balance: amount(1),
+            })
+        );
     }
 
     #[test]
