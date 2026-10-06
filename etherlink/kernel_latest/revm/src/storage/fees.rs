@@ -66,6 +66,8 @@ pub fn read_da_fees_pot(eth_accounts: &impl KeySpace) -> Result<U256, EvmDbError
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::disallowed_methods)]
+
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
 

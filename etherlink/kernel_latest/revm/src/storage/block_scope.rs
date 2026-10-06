@@ -176,6 +176,9 @@ where
         match *source {}
     }
 
+    // Sanctioned write of the burned-fees record: the burns made through
+    // Token are recorded here.
+    #[allow(clippy::disallowed_methods)]
     fn record_burn(&mut self, sink: &Sink, amount: Wei) -> Result<(), TokenError<Wei>> {
         match sink {
             Sink::UnclaimedDaFee => {
