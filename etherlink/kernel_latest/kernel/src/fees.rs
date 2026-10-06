@@ -195,6 +195,7 @@ impl FeeUpdates {
         // wrote that debit out, so there is no balance left for this to
         // move: recording the term on the burned total is a metric, not a
         // transfer, which is why it does not go through Token.
+        #[allow(clippy::disallowed_methods)]
         update_burned_fees(rk.host_mut(), u256_to_alloy(&self.execution_gas_fees))?;
 
         // The pool if there is one, the burn sink otherwise.
