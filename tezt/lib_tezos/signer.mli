@@ -33,8 +33,14 @@ type t
     This is useful for running one-shot signer CLI commands (e.g.
     [gen keys], [create bls proof]) without launching a listening daemon.
 
-    The signer is configured to use its private base directory. *)
+    The signer is configured to use its private base directory.
+
+    If [binary_source] is given, the executable is taken from it (see
+    {!Binary_source.resolve}). Passing both [path] and [binary_source]
+    raises [Invalid_argument]. *)
 val create :
+  ?binary_source:Binary_source.t ->
+  ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
   ?event_pipe:string ->
@@ -73,8 +79,14 @@ val create :
     If [runner] is specified, the signer will be spawned on this
     runner using SSH.
 
-    The allowed magic byte value for the signer can be specified with [magic_byte]. *)
+    The allowed magic byte value for the signer can be specified with [magic_byte].
+
+    If [binary_source] is given, the executable is taken from it (see
+    {!Binary_source.resolve}). Passing both [path] and [binary_source]
+    raises [Invalid_argument]. *)
 val init :
+  ?binary_source:Binary_source.t ->
+  ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
   ?event_pipe:string ->

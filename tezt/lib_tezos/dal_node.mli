@@ -50,9 +50,14 @@ type publish_slots_regularly = {
   secret_key : Account.secret_key;
 }
 
-(** Creates a DAL node *)
+(** Creates a DAL node
+
+    If [binary_source] is given, the executable is taken from it (see
+    {!Binary_source.resolve}). Passing both [path] and [binary_source]
+    raises [Invalid_argument]. *)
 val create :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -71,8 +76,10 @@ val create :
   unit ->
   t
 
+(** Same as {!create}, but connects the DAL node to [l1_node_endpoint]. *)
 val create_from_endpoint :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->

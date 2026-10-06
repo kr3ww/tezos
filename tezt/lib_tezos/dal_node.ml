@@ -373,9 +373,9 @@ let wait_for_disconnection node ~peer_id =
 let handle_event dal_node {name; value = _; timestamp = _} =
   match name with "dal_is_ready.v0" -> set_ready dal_node | _ -> ()
 
-let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
-    ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
-    ?metrics_addr ?(disable_shard_validation = false)
+let create_from_endpoint ?runner ?binary_source ?path ?name ?color ?data_dir
+    ?event_pipe ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr
+    ?public_addr ?metrics_addr ?(disable_shard_validation = false)
     ?(disable_amplification = false) ?ignore_pkhs ?publish_slots_regularly
     ~l1_node_endpoint () =
   let name = match name with None -> fresh_name () | Some name -> name in
@@ -396,12 +396,11 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     | Some addr -> addr
   in
   let path =
-    Option.value
-      path
-      ~default:
-        (if use_baker_to_start_dal_node then
-           Uses.path Constant.octez_agnostic_baker
-         else Uses.path Constant.octez_dal_node)
+    Binary_source.resolve
+      ?path
+      ?binary_source
+      (if use_baker_to_start_dal_node then Constant.octez_agnostic_baker
+       else Constant.octez_dal_node)
   in
   let dal_node =
     create
@@ -430,7 +429,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
   dal_node
 
 (* TODO: have rpc_addr here, like for others. *)
-let create ?runner ?path ?name ?color ?data_dir ?event_pipe
+let create ?runner ?binary_source ?path ?name ?color ?data_dir ?event_pipe
     ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
     ?metrics_addr ?disable_shard_validation ?disable_amplification ?ignore_pkhs
     ?publish_slots_regularly ~node () =
@@ -439,6 +438,7 @@ let create ?runner ?path ?name ?color ?data_dir ?event_pipe
   in
   create_from_endpoint
     ?runner
+    ?binary_source
     ?path
     ?name
     ?color
@@ -656,11 +656,7 @@ let spawn_snapshot_aux cmd dal_node ?(extra = []) ?endpoint ?min_published_level
     @ ["snapshot"; cmd] @ ["--data-dir"; data_dir] @ endpoint_args
     @ min_level_args @ max_level_args @ slot_args @ extra @ [output_file]
   in
-  let path =
-    if use_baker_to_start_dal_node then Uses.path Constant.octez_agnostic_baker
-    else Uses.path Constant.octez_dal_node
-  in
-  Process.spawn path args
+  Process.spawn dal_node.path args
 
 let snapshot_aux cmd dal_node ?extra ?endpoint ?min_published_level
     ?max_published_level ?slots output_file =
