@@ -127,6 +127,16 @@ module Event = struct
       ("version", Tezos_version.Octez_node_version.version_encoding)
       ("git_info", Data_encoding.string)
 
+  let xmss_verifier_setup_failed =
+    declare_1
+      ~section
+      ~name:"xmss_verifier_setup_failed"
+      ~msg:
+        "could not set up the XMSS aggregate verifier ({error}); it will be \
+         set up when the first XMSS aggregate is decoded"
+      ~level:Warning
+      ("error", Data_encoding.string)
+
   let node_is_ready =
     declare_0
       ~section
@@ -674,6 +684,20 @@ let init_zcash () =
          "Failed to initialize Zcash parameters: %s"
          (Printexc.to_string exn))
 
+(* Like [init_zcash], set up the XMSS aggregate verifier now rather than when
+   the first XMSS aggregate is decoded, so the first block carrying one does
+   not pay for it (about 0.4 s). It runs on the main thread, before the node
+   starts, rather than on a worker thread, whose stack is small in static
+   builds and has not been checked against this setup. Unlike Zcash, a
+   failure is not fatal: the setup is retried on first use, which reports any
+   error that persists. The validation process does the same in
+   [External_validator]. *)
+let init_xmss_verifier () =
+  try
+    Tezos_crypto.Signature.Xmss.setup_verifier () ;
+    Lwt.return_unit
+  with Failure msg -> Event.(emit xmss_verifier_setup_failed) msg
+
 let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
   let open Lwt_result_syntax in
   (* Start local RPC server (handled by the node main process) only
@@ -781,6 +805,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
         Tezos_version_value.Current_git_info.abbreviated_commit_hash )
   in
   let*! () = init_zcash () in
+  let*! () = init_xmss_verifier () in
   let*! node =
     init_node
       ?sandbox

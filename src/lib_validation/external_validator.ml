@@ -95,6 +95,12 @@ module Processing = struct
     let sandbox_parameters =
       Option.map (fun p -> ("sandbox_parameter", p)) sandbox_parameters
     in
+    (* Set up the XMSS aggregate verifier before reporting ready, as the node
+       does in [Node_run_command.init_xmss_verifier], so the first block
+       carrying an XMSS aggregate does not pay for it. Events are not set up
+       yet, so a failure is ignored here: the setup is retried on first use,
+       which reports any error that persists. *)
+    (try Tezos_crypto.Signature.Xmss.setup_verifier () with Failure _ -> ()) ;
     let* context_index =
       Context_ops.init
         ~kind:`Disk
