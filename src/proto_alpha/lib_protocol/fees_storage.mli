@@ -31,8 +31,6 @@ type error += Operation_quota_exceeded (* `Temporary *)
 
 type error += Storage_limit_too_high (* `Permanent *)
 
-type error += Storage_increase_amount_overflow of Z.t (* `Permanent *)
-
 (** [record_global_constant_storage_space ctxt size] records
     paid storage space for registering a new global constant.
     Cost is <size> in bytes + 65 additional bytes for the key
