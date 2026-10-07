@@ -170,10 +170,11 @@ where
         source: &Source,
         _amount: Wei,
     ) -> Result<(), TokenError<Wei>> {
-        // Nothing enters this ledger from outside the two-runtime system
-        // yet, which is why `Source` has no variants; the first one added
-        // turns this into a compile error.
-        match *source {}
+        match source {
+            Source::L1Deposit => Err(TokenError::Backend(format!(
+                "{source:?} is not minted in the block's scope"
+            ))),
+        }
     }
 
     // Sanctioned write of the burned-fees record: the burns made through
@@ -185,6 +186,9 @@ where
                 update_burned_fees(self.0.host_mut(), evm_u256(amount))
                     .map_err(|e| TokenError::Backend(e.to_string()))
             }
+            Sink::FailedDeposit => Err(TokenError::Backend(format!(
+                "{sink:?} is not recorded in the block's scope"
+            ))),
         }
     }
 }
@@ -275,6 +279,40 @@ mod tests {
 
         assert_eq!(balance_of(&mut rk, &alice), U256::from(70));
         assert_eq!(balance_of(&mut rk, &bob), U256::from(30));
+    }
+
+    #[test]
+    fn the_l1_deposit_is_minted_in_no_block_scope() {
+        let mut host = MockKernelHost::default();
+        let mut safe_host = block_mirror(&mut host);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
+        let alice = holder(1);
+
+        assert!(Token::transfer_wei(
+            &mut BlockScope::new(&mut rk),
+            Giver::Mint(Source::L1Deposit),
+            Receiver::Holder(alice),
+            amount(30),
+        )
+        .is_err());
+        assert_eq!(balance_of(&mut rk, &alice), U256::ZERO);
+    }
+
+    #[test]
+    fn a_failed_deposit_is_burned_in_no_block_scope() {
+        let mut host = MockKernelHost::default();
+        let mut safe_host = block_mirror(&mut host);
+        let mut rk = RuntimeKeyspaces::init(&mut safe_host).unwrap();
+        let alice = holder(1);
+        fund(&mut rk, &alice, 100);
+
+        assert!(Token::transfer_wei(
+            &mut BlockScope::new(&mut rk),
+            Giver::Holder(alice),
+            Receiver::Burn(Sink::FailedDeposit),
+            amount(30),
+        )
+        .is_err());
     }
 
     #[test]
