@@ -98,6 +98,8 @@ pub enum EvmKernelError {
     TxEnvBuild(#[from] TxEnvBuildError),
     #[error("Indexable storage push failed: {0}")]
     IndexableStorage(#[from] IndexableStorageError),
+    #[error("Native-token move failed: {0}")]
+    Token(String),
 }
 
 /// Top-level error from an EVM transaction run
