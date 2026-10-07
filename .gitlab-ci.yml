@@ -176,10 +176,6 @@ workflow:
     variables:
       PIPELINE_TYPE: rpm.daily
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "homebrew.daily"
-    variables:
-      PIPELINE_TYPE: homebrew.daily
-    when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "base_images.daily"
     variables:
       PIPELINE_TYPE: base_images.daily
@@ -427,10 +423,6 @@ include:
 - local: .gitlab/ci/pipelines/rpm.daily.yml
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "rpm.daily"
-    when: always
-- local: .gitlab/ci/pipelines/homebrew.daily.yml
-  rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "homebrew.daily"
     when: always
 - local: .gitlab/ci/pipelines/base_images.daily.yml
   rules:

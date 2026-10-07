@@ -384,12 +384,6 @@ let () =
     ~description:
       "Daily pipeline containing all RPM jobs (build and extended tests)." ;
   register
-    "homebrew.daily"
-    homebrew_daily
-    ~jobs:(Homebrew.(jobs Full) |> List.map (with_interruptible false))
-    ~description:
-      "Daily pipeline containing all Homebrew jobs (build and extended tests)." ;
-  register
     "base_images.daily"
     base_images_daily
     ~jobs:

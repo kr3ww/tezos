@@ -120,14 +120,6 @@ let job_docker_promote_to_latest =
         "./scripts/ci/docker_promote_to_latest.sh";
       ]
 
-let job_build_homebrew_release =
-  add_artifacts
-    ~name:"build-$CI_COMMIT_REF_SLUG"
-    ~expire_in:(Duration (Days 1))
-    ~when_:On_success
-    ["public/homebrew/*"]
-    Homebrew.job_create_homebrew_formula
-
 let job_gitlab_release =
   Cacio.parameterize @@ fun mode ->
   CI.job
@@ -144,7 +136,6 @@ let job_gitlab_release =
           Build.job_build_static_linux_released_binaries Arm64 `release );
         (Job, job_docker_merge_manifests mode);
       ]
-    ~needs_legacy:[(Artifacts, job_build_homebrew_release)]
     ~id_tokens:Tezos_ci.id_tokens
     ~script:
       [
@@ -167,7 +158,6 @@ let job_gitlab_publish =
         ( Artifacts,
           Build.job_build_static_linux_released_binaries Arm64 `release );
       ]
-    ~needs_legacy:[(Artifacts, job_build_homebrew_release)]
     ?variables:
       (match mode with
       | `scheduled_test -> Some [("CI_COMMIT_TAG", "octez-v0.0")]
@@ -268,8 +258,6 @@ let () =
       (Auto, job_gitlab_release `real);
       (Manual, job_release_page `real `wait_for_build);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Major_release_tag_test
@@ -279,8 +267,6 @@ let () =
       (Auto, job_gitlab_release `test);
       (Manual, job_release_page `test `wait_for_build);
       (Auto, job_docker_promote_to_latest `test_wait);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Minor *)
   Cacio.register_jobs
@@ -290,8 +276,6 @@ let () =
       (Auto, job_gitlab_release `real);
       (Manual, job_release_page `real `wait_for_build);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Minor_release_tag_test
@@ -301,8 +285,6 @@ let () =
       (Auto, job_gitlab_release `test);
       (Manual, job_release_page `test `wait_for_build);
       (Auto, job_docker_promote_to_latest `test_wait);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Beta *)
   Cacio.register_jobs
@@ -312,8 +294,6 @@ let () =
       (Auto, job_gitlab_release `real);
       (Manual, job_release_page `real `wait_for_build);
       (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Beta_release_tag_test
@@ -322,8 +302,6 @@ let () =
       (Auto, job_docker_container_scanning `test);
       (Auto, job_gitlab_release `test);
       (Manual, job_release_page `test `wait_for_build);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Non-release *)
   Cacio.register_jobs
@@ -331,8 +309,6 @@ let () =
     [
       (Auto, job_docker_merge_manifests `real);
       (Auto, job_gitlab_publish `non_release_tag);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Non_release_tag_test
@@ -340,8 +316,6 @@ let () =
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
       (Auto, job_gitlab_publish `non_release_tag);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Scheduled *)
   Cacio.register_jobs
@@ -350,8 +324,6 @@ let () =
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_container_scanning `test);
       (Auto, job_gitlab_publish `scheduled_test);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Release page *)
   Cacio.register_jobs
@@ -372,13 +344,7 @@ let () =
 (** Create an Octez release tag pipeline of type {!pipeline_type},
     which is expected to be a release pipeline type. *)
 let octez_jobs (pipeline_type : Cacio.global_pipeline) =
-  [
-    (* Stage: start *)
-    job_datadog_pipeline_trace;
-    (* Stage: build *)
-    job_build_homebrew_release;
-  ]
-  @ Cacio.get_jobs pipeline_type
+  [(* Stage: start *) job_datadog_pipeline_trace] @ Cacio.get_jobs pipeline_type
 
 let job_docker_promote_to_version =
   Cacio.parameterize @@ fun mode ->
@@ -490,11 +456,6 @@ let () =
       (Auto, job_docker_merge_manifests `real);
       (Manual, job_docker_promote_to_version `real);
       (Manual, job_release_page_packaging_revision `real);
-      (Manual, Debian_repository.job_build_data_packages);
-      (Manual, Debian_repository.job_build_debian Release);
-      (Manual, Debian_repository.job_build_ubuntu Release);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   Cacio.register_jobs
     Packaging_revision_test
@@ -506,11 +467,6 @@ let () =
       (Auto, job_docker_merge_manifests `test);
       (Manual, job_docker_promote_to_version `test);
       (Manual, job_release_page_packaging_revision `test);
-      (Manual, Debian_repository.job_build_data_packages);
-      (Manual, Debian_repository.job_build_debian Release);
-      (Manual, Debian_repository.job_build_ubuntu Release);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   ()
 

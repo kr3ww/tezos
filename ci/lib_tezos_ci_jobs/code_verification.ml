@@ -34,7 +34,6 @@
 open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
-open Changesets
 
 (** Variants of the code verification pipeline.
 
@@ -168,44 +167,6 @@ let jobs pipeline_type =
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
   in
-  let dependencies_needs_start = dependencies_needs_start pipeline_type in
-
-  (* Test jobs*)
-  let test =
-    (* This job triggers the debian child pipeline automatically if any
-       files in the changeset is modified. It's the same as
-       job_debian_repository_trigger that can be run manually.
-        We want both:
-       - to trigger the debian repository test automatically when relevant
-          files change, if the whole pipeline was triggered;
-       - and to be able to trigger the debian repository test manually,
-          whether relevant files changed or not, without having to trigger the
-          whole pipeline.
-         To achieve that we need to duplicate the job, because
-         it needs two different sets of dependencies. *)
-    let job_debian_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Debian_repository.child_pipeline_partial_auto
-    in
-
-    let job_homebrew_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Homebrew.child_pipeline_full_auto
-    in
-
-    match pipeline_type with
-    | Before_merging | Merge_train ->
-        [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
-    | Schedule_extended_test -> []
-  in
 
   (* Manual jobs *)
   let manual =
@@ -214,28 +175,6 @@ let jobs pipeline_type =
        and tested. There is a similar job job_debian_repository_trigger_auto
        in the test stage that is started automatically if any files related to
        packaging is changed. *)
-    let job_debian_repository_trigger_partial : tezos_job =
-      (* Same as [job_debian_repository_trigger_auto] but manual,
-         so that one can trigger it without triggering the whole main pipeline.
-         See comment near the definition of [job_debian_repository_trigger_auto]. *)
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        Debian_repository.child_pipeline_partial
-    in
-
-    let job_homebrew_repository_trigger : tezos_job =
-      (* We leave the possibility to run this pipeline manually, in particular
-         to generate the formula on scheduled pipelines *)
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        Homebrew.child_pipeline_full
-    in
     let job_base_images_trigger =
       trigger_job
         ~__POS__
@@ -264,17 +203,13 @@ let jobs pipeline_type =
              already manual, and what's more, puts the pipeline in a
              confusing "pending state" with a yellow "pause" icon on the
              [manual] stage. *)
-        [
-          job_homebrew_repository_trigger;
-          job_debian_repository_trigger_partial;
-          job_base_images_trigger;
-        ]
+        [job_base_images_trigger]
         @
         if Tezos_ci.container_scanning_flag then [security_scan_trigger] else []
     (* No manual jobs on the scheduled pipeline *)
     | Merge_train | Schedule_extended_test -> []
   in
-  start_stage @ test @ manual
+  start_stage @ manual
   @
   (* base image build jobs. *)
   match pipeline_type with

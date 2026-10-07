@@ -139,49 +139,6 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-trigger:debian_repository_partial_auto:
-  stage: test
-  variables:
-    PIPELINE_TYPE: merge_train-debian_repository_partial_auto
-    DOCKER_FORCE_BUILD: $DOCKER_FORCE_BUILD
-  rules:
-  - changes:
-    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
-    - docs/introduction/install-bin-deb.sh
-    - scripts/ci/build-debian-packages.sh
-    - scripts/ci/build-debian-packages_current.sh
-    - scripts/ci/create_debian_repo.sh
-    - scripts/ci/prepare-apt-repo.sh
-    - scripts/packaging/Release.conf
-    - scripts/packaging/build-deb-local.sh
-    - scripts/packaging/octez/debian/*
-    - scripts/version.sh
-    when: on_success
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/debian_repository_partial_auto.yml
-    strategy: depend
-
-trigger:homebrew_auto:
-  stage: test
-  variables:
-    PIPELINE_TYPE: merge_train-homebrew_auto
-    DOCKER_FORCE_BUILD: $DOCKER_FORCE_BUILD
-  rules:
-  - changes:
-    - .gitlab/ci/pipelines/homebrew_auto.yml
-    - images/scripts/install-gcloud.sh
-    - scripts/packaging/homebrew_install.sh
-    - scripts/packaging/homebrew_release.sh
-    - scripts/packaging/octez/homebrew/Formula/*
-    - scripts/packaging/test_homebrew_install.sh
-    - scripts/version.sh
-    when: on_success
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/homebrew_auto.yml
-    strategy: depend
-
 images.debian:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: build
