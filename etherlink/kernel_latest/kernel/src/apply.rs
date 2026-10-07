@@ -795,18 +795,9 @@ where
     };
 
     let caller = alloy_to_h160(&FEED_DEPOSIT_ADDR);
-    let mut caller_account = StorageAccount::from_address(&FEED_DEPOSIT_ADDR)?;
     let to = Some(alloy_to_h160(&XTZ_BRIDGE_SOL_ADDR));
     let gas_limit = XTZ_DEPOSIT_EXECUTION_COST;
     let value = deposit.amount;
-    // Prefund the feeder address, refunded on every !is_success() exit
-    // below. `TransactionOrigin::CrossRuntime { credit }` would revert
-    // the credit automatically, but it also skips the journal commit
-    // this top-level transaction needs.
-    // TODO: https://linear.app/tezos/issue/ENG-6
-    //   Mint the deposit through the token module.
-    #[allow(clippy::disallowed_methods)]
-    caller_account.add_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
     let call_data = handle_xtz_depositCall {
         deposit: SolXTZDeposit::from(deposit),
     }
@@ -842,22 +833,9 @@ where
         maximum_gas_limit,
         None,
         false,
-        TransactionOrigin::UserInput {
-            access_list: revm::context::transaction::AccessList::default(),
-        },
+        TransactionOrigin::L1Deposit,
     ) {
         Ok(execution_outcome) => {
-            // An EVM-internal revert returns `Ok` with a non-success result,
-            // so we must also refund the prefund here, otherwise the deposit
-            // value is stranded on FEED_DEPOSIT_ADDR while the receiver is
-            // uncredited.
-            if !execution_outcome.result.is_success() {
-                // TODO: https://linear.app/tezos/issue/ENG-6
-                //   Take the deposit back through the token module.
-                #[allow(clippy::disallowed_methods)]
-                caller_account
-                    .sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
-            }
             close_tezosx_journal(
                 rk.host_mut(),
                 journal,
@@ -868,11 +846,6 @@ where
         }
         Err(err) => {
             close_tezosx_journal(rk.host_mut(), journal, None)?;
-            // Something went wrong, we remove the added balance for the xtz deposit.
-            // TODO: https://linear.app/tezos/issue/ENG-6
-            //   Take the deposit back through the token module.
-            #[allow(clippy::disallowed_methods)]
-            caller_account.sub_balance(rk.eth_accounts_mut(), u256_to_alloy(&value))?;
             Err(err)
         }
     }
