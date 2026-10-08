@@ -145,6 +145,36 @@ end
 module External = External_process_main.Make (Parameters) (Processing)
 module Hypervisor = Hypervisor_process_main.Make (Parameters)
 module Process = External_process.Make (Parameters)
+module Hypervisor_parameters =
+  Hypervisor_process_main.Make_process_parameters (Parameters)
+
+let () =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:"External process: hypervisor request JSON encoding"
+    ~tags:["external_process"; "hypervisor"; "encoding"]
+  @@ fun () ->
+  let open Hypervisor_parameters.Params in
+  let check request check_decoded =
+    let packed = Erequest request in
+    let json = Data_encoding.Json.construct request_encoding packed in
+    check_decoded (Data_encoding.Json.destruct request_encoding json)
+  in
+  check Start_hypervisee (function
+    | Erequest Start_hypervisee -> ()
+    | _ -> Test.fail "unexpected request") ;
+  check Stop_hypervisee (function
+    | Erequest Stop_hypervisee -> ()
+    | _ -> Test.fail "unexpected request") ;
+  check Stop (function
+    | Erequest Stop -> ()
+    | _ -> Test.fail "unexpected request") ;
+  check (Reconfigure_event_logging Internal_event_config.empty) (function
+    | Erequest (Reconfigure_event_logging config)
+      when Internal_event_config.is_empty config ->
+        ()
+    | _ -> Test.fail "unexpected request") ;
+  unit
 
 module Command_line = struct
   let parse_args name =

@@ -45,30 +45,38 @@ module Make_process_parameters (Params : External_process_parameters.S) = struct
 
     let request_encoding =
       let open Data_encoding in
+      let json_request kind encoding =
+        conv
+          (fun value -> ((), value))
+          (fun ((), value) -> value)
+          (merge_objs (obj1 (req "request" (constant kind))) encoding)
+      in
       union
         [
           case
             ~title:"start_hypervisee"
             (Tag 0)
-            unit
+            (obj1 (req "request" (constant "start_hypervisee")))
             (function Erequest Start_hypervisee -> Some () | _ -> None)
             (fun () -> Erequest Start_hypervisee);
           case
             ~title:"stop_hypervisee"
             (Tag 1)
-            unit
+            (obj1 (req "request" (constant "stop_hypervisee")))
             (function Erequest Stop_hypervisee -> Some () | _ -> None)
             (fun () -> Erequest Stop_hypervisee);
           case
             ~title:"stop"
             (Tag 2)
-            unit
+            (obj1 (req "request" (constant "stop")))
             (function Erequest Stop -> Some () | _ -> None)
             (fun () -> Erequest Stop);
           case
             (Tag 3)
             ~title:"reconfigure_event_logging"
-            Internal_event_config.encoding
+            (json_request
+               "reconfigure_event_logging"
+               Internal_event_config.encoding)
             (function
               | Erequest (Reconfigure_event_logging c) -> Some c | _ -> None)
             (fun c -> Erequest (Reconfigure_event_logging c));
