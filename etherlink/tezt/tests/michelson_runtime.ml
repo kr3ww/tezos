@@ -730,6 +730,54 @@ let test_balance_too_low_error =
         "Expected the transfer of the balance minus the fee to be %R, got %L") ;
   unit
 
+(* Simulating an operation from an account that was never funded fails with
+   the error of L1. *)
+let test_empty_implicit_contract_error =
+  register_tezosx_test
+    ~title:"Michelson runtime reports empty_implicit_contract as L1 does"
+    ~tags:["rpc"; "simulate"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let tezlink_endpoint = tezlink_foreign_endpoint sequencer in
+  let source = Constant.bootstrap2 in
+  let* branch = RPC_core.call tezlink_endpoint @@ RPC.get_chain_block_hash () in
+  let* op =
+    Operation.Manager.(
+      operation
+        ~branch
+        ~signer:source
+        [
+          make
+            ~source
+            ~counter:1
+            ~fee:1000
+            ~gas_limit:3000
+            ~storage_limit:0
+            (transfer ~dest:Constant.bootstrap1 ~amount:1 ());
+        ]
+        client)
+  in
+  let* data = Operation.make_run_operation_input op client in
+  let* response =
+    RPC_core.call_raw tezlink_endpoint
+    @@ RPC.post_chain_block_helpers_scripts_simulate_operation
+         ~data:(RPC_core.Data data)
+         ()
+  in
+  let err = JSON.parse ~origin:"simulation" response.body |> JSON.geti 0 in
+  let field name = JSON.(err |-> name |> as_string) in
+  Check.(
+    (field "id"
+    = Michelson_contracts.error_id "implicit.empty_implicit_contract")
+      string
+      ~error_msg:"Expected id %R, got %L") ;
+  Check.((field "kind" = "branch") string ~error_msg:"Expected kind %R, got %L") ;
+  Check.(
+    (field "implicit" = source.public_key_hash)
+      string
+      ~error_msg:"Expected implicit %R, got %L") ;
+  unit
+
 let test_version =
   register_tezosx_test ~title:"Test of the version rpc" ~tags:["rpc"; "version"]
   @@ fun {sequencer; _} _protocol ->
@@ -7254,6 +7302,7 @@ let () =
   test_counter [Alpha] ;
   test_submitted_counter [Alpha] ;
   test_balance_too_low_error [Alpha] ;
+  test_empty_implicit_contract_error [Alpha] ;
   test_protocols [Alpha] ;
   test_genesis_block_arg [Alpha] ;
   test_expected_issuance [Alpha] ;
