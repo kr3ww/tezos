@@ -99,6 +99,8 @@ module type S = sig
 
   val pp_instruction : Format.formatter -> instruction -> unit
 
+  val instruction_encoding : instruction Data_encoding.t
+
   val get_parsing_result : state -> bool option Lwt.t
 
   val get_code : state -> instruction list Lwt.t
@@ -160,6 +162,36 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
     | IPush x -> Format.fprintf fmt "push(%d)" x
     | IAdd -> Format.fprintf fmt "add"
     | IStore x -> Format.fprintf fmt "store(%s)" x
+
+  let instruction_encoding =
+    let open Data_encoding in
+    let argument_encoding kind encoding =
+      conv
+        (fun value -> ((), value))
+        (fun ((), value) -> value)
+        (obj2 (req "kind" (constant kind)) (req "value" encoding))
+    in
+    union
+      [
+        case
+          ~title:"push"
+          (Tag 0)
+          (argument_encoding "push" int31)
+          (function IPush x -> Some x | _ -> None)
+          (fun x -> IPush x);
+        case
+          ~title:"add"
+          (Tag 1)
+          (obj1 (req "kind" (constant "add")))
+          (function IAdd -> Some () | _ -> None)
+          (fun () -> IAdd);
+        case
+          ~title:"store"
+          (Tag 2)
+          (argument_encoding "store" (string Plain))
+          (function IStore x -> Some x | _ -> None)
+          (fun x -> IStore x);
+      ]
 
   let check_dissection ~default_number_of_sections ~start_chunk ~stop_chunk =
     let open Sc_rollup_dissection_chunk_repr in
@@ -489,29 +521,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
 
       let name = "code"
 
-      let encoding =
-        Data_encoding.(
-          union
-            [
-              case
-                ~title:"push"
-                (Tag 0)
-                Data_encoding.int31
-                (function IPush x -> Some x | _ -> None)
-                (fun x -> IPush x);
-              case
-                ~title:"add"
-                (Tag 1)
-                Data_encoding.unit
-                (function IAdd -> Some () | _ -> None)
-                (fun () -> IAdd);
-              case
-                ~title:"store"
-                (Tag 2)
-                Data_encoding.(string Plain)
-                (function IStore x -> Some x | _ -> None)
-                (fun x -> IStore x);
-            ])
+      let encoding = instruction_encoding
     end)
 
     module Boot_sector = Make_var (struct

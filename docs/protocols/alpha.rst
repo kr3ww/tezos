@@ -72,6 +72,8 @@ Protocol parameters
 Bug Fixes
 ---------
 
+- Fixed the JSON encoding of arithmetic PVM instructions.
+
 - Included the block round in the protocol cache nonce computed by
   ``cache_nonce_from_block_header``, so that two blocks sharing the same
   payload but baked at different rounds obtain distinct nonces. (MR
