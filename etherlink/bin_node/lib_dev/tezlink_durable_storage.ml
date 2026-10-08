@@ -21,6 +21,8 @@ let balance_z state c =
   let* b = balance state c in
   return @@ Tez.to_mutez_z b
 
+let allocated state pkh = Durable_storage.exists (Tezos_account_info pkh) state
+
 let manager state pkh =
   Durable_storage.read_or_default ~default:None (Tezlink_manager pkh) state
 

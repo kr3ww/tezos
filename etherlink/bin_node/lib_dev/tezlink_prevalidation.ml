@@ -188,12 +188,19 @@ let () =
     (fun (current, required) -> Insufficient_fees (current, required))
 
 (** Search for the manager info (public key, counter), and checks that it is
-    valid: the public key must be already revealed, or be the reveal must be
-    the first operation of the batch. *)
+    valid: the source must be allocated, and the public key must be already
+    revealed, or be the reveal must be the first operation of the batch. *)
 let validate_manager_info ~state ~error_clue (Contents op : packed_contents) =
   let open Lwt_result_syntax in
   match op with
   | Manager_operation {source; operation; counter; _} -> (
+      let* allocated = Tezlink_durable_storage.allocated state source in
+      let* () =
+        if allocated then return_unit
+        else
+          tzfail_p
+          @@ Imported_protocol.Contract_storage.Empty_implicit_contract source
+      in
       let* manager = Tezlink_durable_storage.manager state source in
       match (manager, operation) with
       | Some (Public_key _), Reveal _ ->
