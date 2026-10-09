@@ -13,6 +13,7 @@ use crate::{
     consume_storage_read_milligas, consume_storage_write_milligas, contract_from_address,
     COUNTER_SIZE,
 };
+use mir::ast::big_map::TotalBytesDelta;
 use mir::parser::Parser;
 use mir::typechecker::{
     type_props::TypeProperty, typecheck_value, AllowForgedLazyStorageId,
@@ -27,7 +28,6 @@ use mir::{
     gas::{interpret_cost, Gas, OutOfGas},
 };
 use num_bigint::{BigInt, BigUint};
-use num_traits::Zero;
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, OperationHash, ScriptExprHash};
 use tezos_data_encoding::types::{Narith, Zarith};
@@ -1398,7 +1398,7 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<Zarith, LazyStorageError> {
+    ) -> Result<TotalBytesDelta, LazyStorageError> {
         let parser = Parser::new();
         let micheline_expr = key.clone_into_micheline_optimized_legacy(
             &parser.arena,
@@ -1429,7 +1429,7 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
 
                 // Write the update in the big_map_diff
                 self.big_map_diff_update(&id.value, key_hashed, key_encoded, None);
-                Ok(lazy_storage_size_diff)
+                Ok(TotalBytesDelta(lazy_storage_size_diff))
             }
             Some(v) => {
                 let arena = Arena::new();
@@ -1470,7 +1470,7 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
                     key_encoded,
                     Some(encoded),
                 );
-                Ok(lazy_storage_size_diff)
+                Ok(TotalBytesDelta(lazy_storage_size_diff))
             }
         }
     }
@@ -1481,13 +1481,13 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
     fn big_map_add_total_bytes(
         &mut self,
         id: &BigMapId,
-        delta: &Zarith,
+        delta: &TotalBytesDelta,
     ) -> Result<(), LazyStorageError> {
-        if delta.0.is_zero() {
+        if delta.is_zero() {
             return Ok(());
         }
         let current = total_bytes(self.rk.host_mut(), id)?;
-        set_total_bytes(self.rk.host_mut(), id, &Zarith(current.0 + &delta.0))
+        set_total_bytes(self.rk.host_mut(), id, &Zarith(current.0 + &delta.0 .0))
     }
 
     fn big_map_new(
