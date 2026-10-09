@@ -1118,7 +1118,7 @@ let octez_bls12_381_polynomial =
        Octez"
     ~c_library_flags:["-Wall"; "-Wextra"; ":standard"]
     ~preprocess:(pps ppx_repr)
-    ~deps:[bls12_381; ppx_repr; bigstringaf]
+    ~deps:[bls12_381; bigstringaf]
     ~foreign_stubs:
       {
         language = C;
