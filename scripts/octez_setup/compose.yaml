@@ -1,0 +1,41 @@
+services:
+  debian:
+    build:
+      context: .
+      dockerfile: Dockerfile.debian-systemd
+    privileged: true
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    tty: true
+
+  rocky:
+    build:
+      context: .
+      dockerfile: Dockerfile.rocky-systemd
+    privileged: true
+    cgroup: host
+    environment:
+      - container=docker
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    stop_signal: SIGRTMIN+3
+    command: ["/sbin/init"]
+    tty: true
+
+  static:
+    build:
+      context: .
+      dockerfile: Dockerfile.static-systemd
+      args:
+        OCTEZ_STATIC_URL: ""
+        OCTEZ_STATIC_SIG_URL: ""
+    privileged: true
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    tty: true

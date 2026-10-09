@@ -1,0 +1,19 @@
+FROM ubuntu:24.04
+ENV container docker
+ENV DEBIAN_FRONTEND=noninteractive
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends     systemd systemd-sysv dbus sudo ca-certificates     curl jq dialog whiptail procps tini gpg  && rm -rf /var/lib/apt/lists/*
+RUN systemctl mask getty@.service console-getty.service || true
+ARG OCTEZ_STATIC_URL
+ARG OCTEZ_STATIC_SIG_URL
+ENV OCTEZ_STATIC_URL=${OCTEZ_STATIC_URL}
+ENV OCTEZ_STATIC_SIG_URL=${OCTEZ_STATIC_SIG_URL}
+RUN bash -lc 'set -e; : "${OCTEZ_STATIC_URL:?Set build arg OCTEZ_STATIC_URL}";   cd /tmp; curl -L --fail -o octez.tar.gz "$OCTEZ_STATIC_URL";   mkdir -p /tmp/octez && (tar -xzf octez.tar.gz -C /tmp/octez || tar -xzf octez.tar.gz --strip-components=1 -C /tmp/octez || true);   dest=/usr/local/bin; mkdir -p "$dest";   find /tmp/octez -maxdepth 2 -type f -name "octez-*" -exec install -m 0755 {} "$dest/" \; ;   ls -1 "$dest"/octez-* || true; rm -rf /tmp/octez /tmp/octez.tar.gz'
+WORKDIR /opt
+COPY octez-setup /opt/octez-setup
+RUN chmod +x /opt/octez-setup
+COPY run-tests.sh /opt/run-tests.sh
+COPY run-weekly-snapshot.sh /opt/run-weekly-snapshot.sh
+RUN chmod +x /opt/run-tests.sh /opt/run-weekly-snapshot.sh
+VOLUME ["/sys/fs/cgroup"]
+CMD ["/sbin/init"]

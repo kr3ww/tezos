@@ -1,0 +1,39 @@
+FROM debian:12
+
+ENV container=docker DEBIAN_FRONTEND=noninteractive
+
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    systemd systemd-sysv dbus sudo ca-certificates \
+    curl jq dialog whiptail procps tini gpg \
+ && rm -rf /var/lib/apt/lists/*
+
+# Keep systemd quiet in container
+RUN systemctl mask getty@.service console-getty.service || true
+
+
+# Octez repo for Debian/bookworm
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN install -d -m 0755 /etc/apt/keyrings && \
+    curl -fsSL "https://packages.nomadic-labs.com/debian/octez.asc" \
+      | gpg --dearmor -o /etc/apt/keyrings/octez.gpg && \
+    chmod 0644 /etc/apt/keyrings/octez.gpg && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/octez.gpg] https://packages.nomadic-labs.com/debian bookworm main" \
+      > /etc/apt/sources.list.d/octez.list && \
+    apt-get update && rm -rf /var/lib/apt/lists/*
+
+# Install Octez packages
+# hadolint ignore=DL3008
+RUN apt-get install -y --no-install-recommends octez-node octez-client octez-baker \
+ && rm -rf /var/lib/apt/lists/*
+
+# Your test runner + setup script
+WORKDIR /opt
+COPY octez-setup /opt/octez-setup
+RUN chmod +x /opt/octez-setup
+COPY run-tests.sh /opt/run-tests.sh
+COPY run-weekly-snapshot.sh /opt/run-weekly-snapshot.sh
+RUN chmod +x /opt/run-tests.sh /opt/run-weekly-snapshot.sh
+
+VOLUME ["/sys/fs/cgroup"]
+CMD ["/sbin/init"]
