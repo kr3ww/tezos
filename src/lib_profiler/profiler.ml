@@ -128,18 +128,42 @@ let aggregated_encoding =
         IdMap.bindings
         (fun l -> IdMap.of_seq (List.to_seq l))
         (list
-           (merge_objs
-              (obj1 (req "name" id_encoding))
-              (conv
-                 (fun {count; total; children; node_verbosity} ->
-                   (count, total, children, node_verbosity))
-                 (fun (count, total, children, node_verbosity) ->
-                   {count; total; children; node_verbosity})
-                 (obj4
-                    (req "count" int31)
-                    (req "total" span_encoding)
-                    (dft "children" aggregated_encoding IdMap.empty)
-                    (req "verbosity" verbosity_encoding))))))
+           (splitted
+              ~binary:
+                (merge_objs
+                   (obj1 (req "name" id_encoding))
+                   (conv
+                      (fun {count; total; children; node_verbosity} ->
+                        (count, total, children, node_verbosity))
+                      (fun (count, total, children, node_verbosity) ->
+                        {count; total; children; node_verbosity})
+                      (obj4
+                         (req "count" int31)
+                         (req "total" span_encoding)
+                         (dft "children" aggregated_encoding IdMap.empty)
+                         (req "verbosity" verbosity_encoding))))
+              ~json:
+                (merge_objs
+                   (obj1 (req "name" id_encoding))
+                   (conv
+                      (fun {count; total; children; node_verbosity} ->
+                        ( count,
+                          total,
+                          (if IdMap.is_empty children then None
+                           else Some children),
+                          node_verbosity ))
+                      (fun (count, total, children, node_verbosity) ->
+                        {
+                          count;
+                          total;
+                          children = Option.value ~default:IdMap.empty children;
+                          node_verbosity;
+                        })
+                      (obj4
+                         (req "count" int31)
+                         (req "total" span_encoding)
+                         (opt "children" aggregated_encoding)
+                         (req "verbosity" verbosity_encoding)))))))
 
 let recorded_encoding report_encoding =
   let open Data_encoding in
