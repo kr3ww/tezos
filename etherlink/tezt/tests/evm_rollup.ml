@@ -4132,7 +4132,7 @@ let test_latest_kernel_migration protocols =
     let from_tag, from_use = Kernel.to_uses_and_tags from in
     Protocol.register_test
       ~__FILE__
-      ~tags:["evm"; "migration"; "upgrade"; from_tag]
+      ~tags:["evm"; "migration"; "upgrade"; from_tag; Tag.slow]
       ~uses:(fun _protocol ->
         [
           Constant.octez_smart_rollup_node;
