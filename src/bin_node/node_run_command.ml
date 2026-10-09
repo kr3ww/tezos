@@ -285,6 +285,7 @@ let init_node ?sandbox ?target ~identity ~singleprocess ~internal_events
             private_mode = config.p2p.private_mode;
             reconnection_config = config.p2p.reconnection_config;
             identity;
+            allow_legacy_crypto = config.p2p.allow_legacy_crypto;
             proof_of_work_target =
               Tezos_crypto.Crypto_box.make_pow_target config.p2p.expected_pow;
             trust_discovered_peers = sandbox <> None;
@@ -771,7 +772,9 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   [@profiler.overwrite
     {driver_ids = [Opentelemetry]}
       (Opentelemetry_profiler.initialize
-         ~unique_identifier:(P2p_peer.Id.to_b58check identity.peer_id)
+         ~unique_identifier:
+           (P2p_peer.Id.to_b58check
+              (P2p_identity.authenticated_peer_id identity))
          "octez-node")] ;
   Updater.init (Data_version.protocol_dir config.data_dir) ;
   let*! () =

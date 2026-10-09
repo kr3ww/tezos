@@ -80,6 +80,7 @@ type config = {
   binary_chunks_size : int option;
       (** Size (in bytes) of binary blocks that are sent to other
       peers. Default value is 64 kB. *)
+  allow_legacy_crypto : bool;
   identity : P2p_identity.t;  (** Our identity. *)
   connection_timeout : Time.System.Span.t;
       (** Maximum time allowed to the establishment of a connection. *)
@@ -174,6 +175,12 @@ val destroy : ('msg, 'peer, 'conn) t -> unit Lwt.t
 (**/**)
 
 module Internal_for_tests : sig
+  val check_expected_peer_id :
+    ?legacy_peer_id:P2p_peer.Id.t ->
+    'a P2p_point_state.Info.t option ->
+    'b P2p_connection.Info.t ->
+    unit tzresult Lwt.t
+
   (** Replace dependencies like [P2p_socket.accept]. *)
   type ('msg, 'peer, 'conn) dependencies = {
     pool_greylist_peer :
@@ -194,6 +201,7 @@ module Internal_for_tests : sig
       proof_of_work_target:Tezos_crypto.Crypto_box.pow_target ->
       incoming:bool ->
       P2p_io_scheduler.connection ->
+      ?allow_legacy_crypto:bool ->
       P2p_point.Id.t ->
       ?advertised_port:int ->
       P2p_identity.t ->

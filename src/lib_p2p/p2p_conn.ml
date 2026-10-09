@@ -258,7 +258,8 @@ end
 
 let shutdown t = Worker.shutdown t.worker
 
-let create (type msg peer conn) ~(conn : (msg P2p_message.t, conn) P2p_socket.t)
+let create (type msg peer conn) ?(trusted = false)
+    ~(conn : (msg P2p_message.t, conn) P2p_socket.t)
     ~(point_info : (msg, peer, conn) t P2p_point_state.Info.t option) ~peer_info
     ~messages ~canceler ~greylister ~callback ~disable_peer_discovery
     negotiated_version : (msg, peer, conn) t tzresult Lwt.t =
@@ -268,7 +269,8 @@ let create (type msg peer conn) ~(conn : (msg P2p_message.t, conn) P2p_socket.t)
   in
   let private_node = P2p_socket.private_node conn in
   let trusted_node =
-    P2p_peer_state.Info.trusted peer_info
+    trusted
+    || P2p_peer_state.Info.trusted peer_info
     || Option.fold ~none:false ~some:P2p_point_state.Info.trusted point_info
   in
   let peer_id = peer_info |> P2p_peer_state.Info.peer_id in
@@ -389,6 +391,10 @@ let write_bootstrap t =
 let stat t = P2p_socket.stat t.conn
 
 let info t = P2p_socket.info t.conn
+
+let local_peer_id t = P2p_socket.local_peer_id t.conn
+
+let legacy_peer_id t = P2p_socket.legacy_peer_id t.conn
 
 let local_metadata t = P2p_socket.local_metadata t.conn
 

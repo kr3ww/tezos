@@ -35,6 +35,7 @@ type config = {
   trusted_points : (P2p_point.Id.t * P2p_peer.Id.t option) list;
   peers_file : string;
   private_mode : bool;
+  allow_legacy_crypto : bool;
   identity : P2p_identity.t;
   proof_of_work_target : Tezos_crypto.Crypto_box.pow_target;
   trust_discovered_peers : bool;
@@ -59,6 +60,7 @@ let create_connection_pool ?fd_pool config limits meta_cfg log triggers =
   let pool_cfg =
     {
       P2p_pool.identity = config.identity;
+      allow_legacy_crypto = config.allow_legacy_crypto;
       trusted_points = config.trusted_points;
       peers_file = config.peers_file;
       private_mode = config.private_mode;
@@ -78,6 +80,7 @@ let create_connect_handler config limits
   let connect_handler_cfg =
     {
       P2p_connect_handler.identity = config.identity;
+      allow_legacy_crypto = config.allow_legacy_crypto;
       proof_of_work_target = config.proof_of_work_target;
       listening_port = config.listening_port;
       advertised_port = config.advertised_port;
@@ -272,7 +275,7 @@ module Real = struct
             broadcasted_msg_hook;
       }
 
-  let peer_id {config; _} = config.identity.peer_id
+  let peer_id {config; _} = P2p_identity.authenticated_peer_id config.identity
 
   let maintain {maintenance; _} () =
     let open Lwt_result_syntax in
@@ -283,8 +286,7 @@ module Real = struct
     | None -> tzfail P2p_errors.Maintenance_disabled
 
   let activate t () =
-    Events.(emit__dont_wait__use_with_care activate_network)
-      t.config.identity.peer_id ;
+    Events.(emit__dont_wait__use_with_care activate_network) (peer_id t) ;
     (match t.welcome with None -> () | Some w -> P2p_welcome.activate w) ;
     match t.maintenance with
     | Some maintenance -> P2p_maintenance.activate maintenance
@@ -722,6 +724,10 @@ let faked_network (msg_cfg : 'msg P2p_params.message_config) peer_cfg
   }
 
 let peer_id net = net.peer_id
+
+let local_peer_id conn = P2p_conn.local_peer_id conn
+
+let connection_trusted conn = P2p_conn.trusted_node conn
 
 let maintain net = net.maintain ()
 

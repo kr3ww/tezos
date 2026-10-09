@@ -267,7 +267,9 @@ let fetch_step pipeline (step : Block_locator.step) =
 let headers_fetch_worker_loop pipeline =
   let open Lwt_result_syntax in
   let*! r =
-    let sender_id = Distributed_db.my_peer_id pipeline.chain_db in
+    let sender_id =
+      Distributed_db.my_peer_id pipeline.chain_db ~peer_id:pipeline.peer_id
+    in
     (* sender and receiver are inverted here because they are from the
        point of view of the node sending the locator *)
     let seed =

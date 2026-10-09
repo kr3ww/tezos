@@ -348,7 +348,7 @@ let activate state chain_id chain_db =
       P2p_peer.Table.add chain_db.active_connections state.gid state.conn ;
       Chain_id.Table.add state.peer_active_chains chain_id chain_db
 
-let my_peer_id (state : t) = P2p.peer_id state.p2p
+let my_peer_id (state : t) = P2p.local_peer_id state.conn
 
 let handle_msg (state : t) msg =
   let open Lwt_syntax in

@@ -82,7 +82,10 @@ let write_identity ~path id =
   let identity = get_hardcoded_identity id in
   match Data_encoding.Json.from_string identity with
   | Error e -> Test.fail "Cannot convert to JSON: %s" e
-  | Ok json -> write_file (Filename.concat path "identity.json") json
+  | Ok json ->
+      let sidecar = Filename.concat path "identity.json.pq" in
+      if Sys.file_exists sidecar then Sys.remove sidecar ;
+      write_file (Filename.concat path "identity.json") json
 
 let reference_dir () =
   match Sys.getenv_opt "REF_DIR" with

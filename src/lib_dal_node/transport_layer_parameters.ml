@@ -68,6 +68,7 @@ let p2p_config configuration =
       peers_file = Configuration_file.peers_file configuration;
       private_mode;
       identity;
+      allow_legacy_crypto = configuration.allow_legacy_crypto;
       proof_of_work_target = proof_of_work_target';
       trust_discovered_peers;
       reconnection_config;

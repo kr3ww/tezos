@@ -44,6 +44,8 @@ type ('msg, 'peer, 'conn) t
 
 type config = {
   identity : P2p_identity.t;  (** Our identity. *)
+  allow_legacy_crypto : bool;
+      (** Accept legacy aliases when setting peer-ID pins on live connections. *)
   trusted_points : (P2p_point.Id.t * P2p_peer.Id.t option) list;
       (** List of hard-coded known peers to bootstrap the network from. *)
   peers_file : string;

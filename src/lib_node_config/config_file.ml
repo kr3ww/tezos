@@ -419,6 +419,7 @@ and p2p = {
   enable_testchain : bool;
   reconnection_config : Tezos_p2p_services.Point_reconnection_config.t;
   disable_peer_discovery : bool;
+  allow_legacy_crypto : bool;
 }
 
 and rpc = {
@@ -448,6 +449,7 @@ let default_p2p =
     enable_testchain = false;
     reconnection_config = Tezos_p2p_services.Point_reconnection_config.default;
     disable_peer_discovery = false;
+    allow_legacy_crypto = true;
   }
 
 let default_rpc =
@@ -494,6 +496,7 @@ let p2p =
            enable_testchain;
            reconnection_config;
            disable_peer_discovery;
+           allow_legacy_crypto;
          }
        ->
       ( ( expected_pow,
@@ -506,7 +509,8 @@ let p2p =
           disable_mempool,
           enable_testchain,
           reconnection_config,
-          disable_peer_discovery ) ))
+          disable_peer_discovery,
+          allow_legacy_crypto ) ))
     (fun ( ( expected_pow,
              bootstrap_peers,
              listen_addr,
@@ -517,7 +521,8 @@ let p2p =
              disable_mempool,
              enable_testchain,
              reconnection_config,
-             disable_peer_discovery ) )
+             disable_peer_discovery,
+             allow_legacy_crypto ) )
        ->
       {
         expected_pow;
@@ -531,6 +536,7 @@ let p2p =
         enable_testchain;
         reconnection_config;
         disable_peer_discovery;
+        allow_legacy_crypto;
       })
     (merge_objs
        (obj5
@@ -569,7 +575,7 @@ let p2p =
                 the default port 10732 will be assumed."
              (option string)
              default_p2p.discovery_addr))
-       (obj6
+       (obj7
           (dft
              "private-mode"
              ~description:
@@ -621,7 +627,14 @@ let p2p =
                 mechanism. The node will not be able to find new peers to \
                 connect with."
              bool
-             default_p2p.disable_peer_discovery)))
+             default_p2p.disable_peer_discovery)
+          (dft
+             "allow-legacy-crypto"
+             ~description:
+               "Allow ECDH-only key exchange and authentication. When false, \
+                require both hybrid key exchange and hybrid authentication."
+             bool
+             default_p2p.allow_legacy_crypto)))
 
 let rpc : rpc Data_encoding.t =
   let open Data_encoding in
@@ -1052,6 +1065,7 @@ let update ?(disable_config_validation = false) ?data_dir ?min_connections
       enable_testchain = cfg.p2p.enable_testchain || enable_testchain;
       reconnection_config = cfg.p2p.reconnection_config;
       disable_peer_discovery = cfg.p2p.disable_peer_discovery;
+      allow_legacy_crypto = cfg.p2p.allow_legacy_crypto;
     }
   and rpc : rpc =
     {

@@ -100,6 +100,8 @@ type config = {
       to/from peers whose addresses are in [trusted_peers], and inform
       these peers that the identity of this node should not be revealed to
       the rest of the network. *)
+  allow_legacy_crypto : bool;
+      (** Allow legacy key exchange, authentication and peer-ID aliases. *)
   identity : P2p_identity.t;  (** Cryptographic identity of the peer. *)
   proof_of_work_target : Tezos_crypto.Crypto_box.pow_target;
       (** Expected level of proof of work of peers' identity. *)
@@ -170,6 +172,12 @@ val activate : ('msg, 'peer_meta, 'conn_meta) net -> unit
 
 (** Return one's peer_id *)
 val peer_id : ('msg, 'peer_meta, 'conn_meta) net -> P2p_peer.Id.t
+
+(** Our identity on this connection, matching the identity seen by its peer. *)
+val local_peer_id : ('msg, 'peer_meta, 'conn_meta) connection -> P2p_peer.Id.t
+
+(** Whether the connection was authenticated as a trusted point or peer. *)
+val connection_trusted : ('msg, 'peer_meta, 'conn_meta) connection -> bool
 
 (** A maintenance operation : try and reach the ideal number of peers *)
 val maintain : ('msg, 'peer_meta, 'conn_meta) net -> unit tzresult Lwt.t

@@ -98,7 +98,9 @@ let get_last_advertised_head w =
 let bootstrap_new_branch w unknown_prefix =
   let open Lwt_result_syntax in
   let pv = Worker.state w in
-  let sender_id = Distributed_db.my_peer_id pv.parameters.chain_db in
+  let sender_id =
+    Distributed_db.my_peer_id pv.parameters.chain_db ~peer_id:pv.peer_id
+  in
   (* sender and receiver are inverted here because they are from
      the point of view of the node sending the locator *)
   let seed = {Block_locator.sender_id = pv.peer_id; receiver_id = sender_id} in
@@ -644,7 +646,9 @@ let create ?(notify_new_block = fun _ -> ()) ?(notify_termination = fun _ -> ())
 
 let notify_branch w locator =
   let pv = Worker.state w in
-  let sender_id = Distributed_db.my_peer_id pv.parameters.chain_db in
+  let sender_id =
+    Distributed_db.my_peer_id pv.parameters.chain_db ~peer_id:pv.peer_id
+  in
   (* sender and receiver are inverted here because they are from
      the point of view of the node sending the locator *)
   let seed = {Block_locator.sender_id = pv.peer_id; receiver_id = sender_id} in

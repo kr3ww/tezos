@@ -618,9 +618,14 @@ let test_import_snapshot_force =
     Process.check_error ~msg:(rex "Please provide a clean directory") process
   in
   (* Force the import, works fine as it cleans the directory before importing. *)
+  let identity_sidecar = Node.identity_file node ^ ".pq" in
+  let authentication = read_file identity_sidecar in
   let* () =
     Node.snapshot_import ~no_check:true ~force:true node snapshot_file
   in
+  Check.(read_file identity_sidecar = authentication)
+    string
+    ~error_msg:"Forced snapshot import changed the hybrid identity: %L <> %R" ;
   unit
 
 let test_import_snapshot_with_nonempty_dir () =
@@ -638,12 +643,18 @@ let test_import_snapshot_with_nonempty_dir () =
   (* Create a 2nd node, we will extract a snapshot in its directory. *)
   let node_ok = Node.create [] in
   let* () = Node.config_init node_ok [] in
+  let* () = Node.identity_generate ~expected_pow:0 node_ok in
+  let identity_sidecar = Node.identity_file node_ok ^ ".pq" in
+  let authentication = read_file identity_sidecar in
   let snapshot_file = Node.data_dir node_ok // "snapshot.rolling" in
   let* () =
     Node.snapshot_export ~history_mode:Node.Rolling_history node snapshot_file
   in
   (* Import the snapshot inside the directory. *)
   let* () = Node.snapshot_import ~no_check:true node_ok snapshot_file in
+  Check.(read_file identity_sidecar = authentication)
+    string
+    ~error_msg:"Snapshot import changed the hybrid identity: %L <> %R" ;
   (* Now do the same but an invalid name, it gets rejected. *)
   let node_ko = Node.create [] in
   let* () = Node.config_init node_ko [] in

@@ -87,7 +87,7 @@ let build_rpc_directory net =
     Tezos_rpc.Directory.register0 dir P2p_services.S.self (fun () () ->
         match P2p.pool net with
         | None -> tzfail P2p_errors.P2p_layer_disabled
-        | Some pool -> return (P2p_pool.config pool).identity.peer_id)
+        | Some _ -> return (P2p.peer_id net))
   in
   let dir = Tezos_rpc.Directory.register0 dir P2p_services.S.stat get_stat in
   let dir =

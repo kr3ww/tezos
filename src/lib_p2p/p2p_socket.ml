@@ -132,8 +132,8 @@ module Crypto = struct
     | true -> return msg
 end
 
-(* Version 2 authenticates the ephemeral hybrid shares with the existing
-   identity keys, then replaces the traffic key before exchanging metadata.
+(* Version 2 binds the ephemeral hybrid shares to both persistent identity
+   keys before exchanging metadata.
    The cleartext connection messages (including the advertised versions) are
    authenticated through the initial nonces and bound into the new key.
    There is deliberately no fallback after a hybrid handshake has started. *)
@@ -150,13 +150,17 @@ module Hybrid = struct
       let initiator_msg, responder_msg =
         if incoming then (recv_msg, sent_msg) else (sent_msg, recv_msg)
       in
-      check
-        (Kem.derive_channel_key
-           secret
-           ~transcript:
-             [initiator_msg; responder_msg; initiator_share; responder_share])
+      let transcript =
+        [initiator_msg; responder_msg; initiator_share; responder_share]
+      in
+      let open Result_syntax in
+      let* key = check (Kem.derive_channel_key secret ~transcript) in
+      Ok
+        ( key,
+          Tezos_crypto.Hacl.Hash.SHA256.digest
+            (Bytes.concat Bytes.empty transcript) )
     in
-    let* channel_key =
+    let* channel_key, transcript =
       if incoming then
         let* initiator_share =
           Crypto.read_chunk
@@ -166,11 +170,13 @@ module Hybrid = struct
             cryptobox_data
         in
         let*? responder_share, secret = check (Kem.respond initiator_share) in
-        let*? channel_key = derive secret initiator_share responder_share in
+        let*? key_and_transcript =
+          derive secret initiator_share responder_share
+        in
         let* () =
           Crypto.write_chunk ~canceler fd cryptobox_data responder_share
         in
-        return channel_key
+        return key_and_transcript
       else
         let*? state, initiator_share = check (Kem.initiate ()) in
         Lwt.finalize
@@ -197,7 +203,93 @@ module Hybrid = struct
             Kem.destroy state ;
             Lwt.return_unit)
     in
-    return {cryptobox_data with Crypto.channel_key}
+    return ({cryptobox_data with Crypto.channel_key}, transcript)
+end
+
+module Authentication = struct
+  module Crypto_box = Tezos_crypto.Crypto_box
+  module Identity = P2p_identity.Authentication
+  module Signature = Identity.Signature
+
+  let encoding =
+    Data_encoding.(tup2 Signature.Public_key.encoding Crypto_box.nonce_encoding)
+
+  let watermark incoming =
+    Bytes.of_string
+      (if incoming then "octez-p2p-auth-v2/responder"
+       else "octez-p2p-auth-v2/initiator")
+
+  let authenticate ~canceler ~incoming ~proof_of_work_target ~transcript fd
+      cryptobox_data identity remote_key =
+    let open Lwt_result_syntax in
+    let*? authentication =
+      Option.to_result
+        ~none:[P2p_errors.Invalid_auth]
+        identity.P2p_identity.authentication
+    in
+    let local =
+      Data_encoding.Binary.to_bytes_exn
+        encoding
+        (authentication.public_key, authentication.proof_of_work_stamp)
+    in
+    let readable = P2p_io_scheduler.to_readable fd in
+    let* () =
+      Crypto.write_chunk ~canceler fd cryptobox_data (Bytes.copy local)
+    in
+    let* remote =
+      Crypto.read_chunk
+        ~canceler
+        ~expected_size:(Bytes.length local)
+        readable
+        cryptobox_data
+    in
+    let*? remote_public_key, stamp =
+      Option.to_result
+        ~none:[P2p_errors.Invalid_auth]
+        (Data_encoding.Binary.of_bytes_opt encoding remote)
+    in
+    let peer_id = Identity.peer_id remote_key remote_public_key in
+    let* () =
+      fail_unless
+        (Crypto_box.check_proof_of_work
+           ~context:(Identity.context remote_public_key)
+           remote_key
+           stamp
+           proof_of_work_target)
+        (P2p_errors.Not_enough_proof_of_work peer_id)
+    in
+    let initiator, responder =
+      if incoming then (remote, local) else (local, remote)
+    in
+    let signed = Bytes.concat Bytes.empty [transcript; initiator; responder] in
+    let signature =
+      Signature.sign
+        ~watermark:(watermark incoming)
+        authentication.secret_key
+        signed
+      |> Signature.to_bytes
+    in
+    let* () = Crypto.write_chunk ~canceler fd cryptobox_data signature in
+    let* signature =
+      Crypto.read_chunk
+        ~canceler
+        ~expected_size:Signature.size
+        readable
+        cryptobox_data
+    in
+    let* () =
+      fail_unless
+        (match Signature.of_bytes_opt signature with
+        | None -> false
+        | Some signature ->
+            Signature.check
+              ~watermark:(watermark (not incoming))
+              remote_public_key
+              signature
+              signed)
+        P2p_errors.Invalid_auth
+    in
+    return peer_id
 end
 
 (* Note: there is an inconsistency here, since we display an error in
@@ -451,9 +543,13 @@ type 'meta authenticated_connection = {
   scheduled_conn : P2p_io_scheduler.connection;
   info : 'meta P2p_connection.Info.t;
   cryptobox_data : Crypto.data;
+  local_peer_id : P2p_peer.Id.t;
+  legacy_peer_id : P2p_peer.Id.t;
 }
 
-let nack {scheduled_conn; cryptobox_data; info} motive
+let authenticated_legacy_peer_id conn = conn.legacy_peer_id
+
+let nack {scheduled_conn; cryptobox_data; info; _} motive
     potential_peers_to_connect =
   let open Lwt_syntax in
   let* nack =
@@ -478,8 +574,8 @@ let nack {scheduled_conn; cryptobox_data; info} motive
    whether we're trying to connect to a peer or checking an incoming
    connection, both parties must first introduce themselves. *)
 let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
-    ((remote_addr, remote_socket_port) as point) ?advertised_port identity
-    announced_version metadata_config =
+    ?(allow_legacy_crypto = true) ((remote_addr, remote_socket_port) as point)
+    ?advertised_port identity announced_version metadata_config =
   let open Lwt_result_syntax in
   let*! () = Events.(emit sending_authentication) point in
   let msg_to_send =
@@ -514,7 +610,8 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
       ~sk:identity.P2p_identity.secret_key
       ~pk:msg.public_key
   in
-  let* cryptobox_data =
+  let legacy_peer_id = remote_peer_id in
+  let* cryptobox_data, local_peer_id, remote_peer_id =
     if
       P2p_version.feature_available
         P2p_version.X25519_mlkem768
@@ -523,14 +620,32 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
            P2p_version.X25519_mlkem768
            msg.version.p2p_version
     then
-      Hybrid.upgrade
-        ~canceler
-        ~incoming
-        ~sent_msg
-        ~recv_msg
-        scheduled_conn
-        cryptobox_data
-    else return cryptobox_data
+      let* cryptobox_data, transcript =
+        Hybrid.upgrade
+          ~canceler
+          ~incoming
+          ~sent_msg
+          ~recv_msg
+          scheduled_conn
+          cryptobox_data
+      in
+      let* peer_id =
+        Authentication.authenticate
+          ~canceler
+          ~incoming
+          ~proof_of_work_target
+          ~transcript
+          scheduled_conn
+          cryptobox_data
+          identity
+          msg.public_key
+      in
+      return
+        (cryptobox_data, P2p_identity.authenticated_peer_id identity, peer_id)
+    else if allow_legacy_crypto then
+      return (cryptobox_data, identity.P2p_identity.peer_id, remote_peer_id)
+    else
+      Lwt.return (P2p_rejection.rejecting P2p_rejection.Deprecated_p2p_version)
   in
   let local_metadata = metadata_config.P2p_params.conn_meta_value () in
   let* () =
@@ -552,7 +667,7 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
      first encrypted message. *)
   let* () =
     fail_unless
-      (remote_peer_id <> identity.P2p_identity.peer_id)
+      (legacy_peer_id <> identity.P2p_identity.peer_id)
       (P2p_errors.Myself id_point)
   in
   let info =
@@ -567,7 +682,8 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
       remote_metadata;
     }
   in
-  return (info, {scheduled_conn; info; cryptobox_data})
+  return
+    (info, {scheduled_conn; info; cryptobox_data; local_peer_id; legacy_peer_id})
 
 module Reader = struct
   type ('msg, 'meta) inner_state = {
@@ -955,6 +1071,10 @@ let pp ppf {conn; _} = P2p_connection.Info.pp (fun _ _ -> ()) ppf conn.info
 
 let info {conn; _} = conn.info
 
+let local_peer_id {conn; _} = conn.local_peer_id
+
+let legacy_peer_id {conn; _} = conn.legacy_peer_id
+
 let local_metadata {conn; _} = conn.info.local_metadata
 
 let remote_metadata {conn; _} = conn.info.remote_metadata
@@ -1117,6 +1237,8 @@ let wait_reader_closed t = Reader.wait_for_completion t.reader
 let wait_writer_closed t = Writer.wait_for_completion t.writer
 
 module Internal_for_tests = struct
+  module Hybrid = Hybrid
+
   module Connection_message = struct
     type t = Connection_message.t
 
@@ -1135,7 +1257,7 @@ module Internal_for_tests = struct
 
   let raw_write_sync = raw_write_sync
 
-  let mock_authenticated_connection default_metadata =
+  let mock_authenticated_connection ?legacy_peer_id default_metadata =
     let open Lwt_result_syntax in
     let secret_key, public_key, _pkh =
       Tezos_crypto.Crypto_box.random_keypair ()
@@ -1162,7 +1284,14 @@ module Internal_for_tests = struct
       return (P2p_io_scheduler.register sched f2d_t)
     in
     let info = P2p_connection.Internal_for_tests.Info.mock default_metadata in
-    return {scheduled_conn; info; cryptobox_data}
+    return
+      {
+        scheduled_conn;
+        info;
+        cryptobox_data;
+        local_peer_id = info.peer_id;
+        legacy_peer_id = Option.value ~default:info.peer_id legacy_peer_id;
+      }
 
   module Crypto = struct
     type data = Crypto.data

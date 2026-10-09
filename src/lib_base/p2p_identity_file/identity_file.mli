@@ -38,14 +38,18 @@ type error += Existent_identity_file of string
     - {!Identity_mismatch} if the given identity is ill-formed (the id is not the hash of the public key);
     - {!Identity_keys_mismatch} if the the public and secret keys do not match;
     - {!Insufficient_proof_of_work} if the read identity doesn't have the
-      expected PoW. *)
+      expected PoW.
+    Post-quantum keys are loaded from [filename ^ ".pq"], if present. A corrupt
+    or mismatched sidecar is rejected, never silently regenerated. *)
 val read : ?expected_pow:float -> string -> P2p_identity.t tzresult Lwt.t
 
 (** [write ~check_data_dir filename identity] writes [identity] into file
     [filename]. The function fails with {!Existent_identity_file} if the file
     already exists.
 
-    See {!init} for [check_data_dir]. *)
+    Post-quantum keys are written to [filename ^ ".pq"] with mode [0600]
+    and atomic publication without replacement. See {!init} for
+    [check_data_dir]. *)
 val write :
   check_data_dir:(data_dir:string -> unit tzresult Lwt.t) ->
   string ->
@@ -64,7 +68,10 @@ val generate :
 (** [init ~check_data_dir ~identity_file ~expected_pow] returns the
     {!P2p_identity.t} read from [identity_file], if any. Otherwise, it generates
     a fresh one with the given [expected_pow], saves it into [identity_file] and
-    returns it. In this latter case, the function [check_data_dir] can be used
+    returns it. Legacy identities acquire an independently generated
+    post-quantum key in [identity_file ^ ".pq"], preserving the original file.
+    Back up both files to preserve both identities.
+    In this latter case, the function [check_data_dir] can be used
     to enforce invariants on the "data dir" (the directory containing the
     identity file). *)
 val init :

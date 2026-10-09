@@ -67,16 +67,41 @@ traffic keys using hybrid X25519MLKEM768 key agreement, combining ephemeral
 X25519 with ML-KEM-768. This protects recorded traffic against future
 decryption if either key agreement component remains secure.
 
-The existing node identity keys authenticate the exchange, and the
-negotiated versions and both key shares are bound into the traffic key.
-Peer authentication therefore still relies on classical cryptography.
-Node identities and their proof-of-work stamps do not need to be regenerated.
+Authentication combines the existing X25519 identity key with an independent
+persistent ML-DSA-44 signing key. Both peers sign the greetings, ephemeral
+key shares, and both authentication keys, with separate domains for the
+initiator and responder. The version 2 peer ID commits to both identity
+keys, retaining the existing peer-ID format. Impersonating that ID requires
+breaking both authentication components (or the peer-ID hash).
+
+On first startup, a legacy identity acquires a new signing key and a proof
+of work binding both keys. The original ``identity.json`` remains unchanged
+and usable by older software. The additional secret is stored with owner-only
+permissions in ``identity.json.pq``. Back up both files: losing the second
+file changes the hybrid peer ID. Node identity commands and startup events
+report the hybrid ID; old connections still see the legacy ID.
 
 During migration, connections to peers advertising P2P version 0 or 1 use
 the previous ECDH-only handshake. Those connections do not have hybrid
 protection. A failed hybrid handshake closes the connection; it never
 triggers a retry using ECDH. Support for the ECDH-only handshake is deprecated
 and is intended to be removed in a future release.
+
+The ``p2p`` configuration field ``"allow-legacy-crypto"`` defaults to ``true``.
+Set it to ``false`` to reject older peers and require hybrid protection for
+both key exchange and authentication. This also stops accepting legacy IDs
+in pinned peer addresses and legacy peer-ID trust entries; update these to
+the corresponding hybrid IDs before enabling the setting. Legacy bans remain
+effective for either identity.
+
+During migration, a pin to a legacy ID authenticates only its X25519 key.
+An attacker who breaks classical cryptography can force legacy connections
+while fallback is enabled. Pinning a hybrid ID prevents that connection from
+falling back to the legacy identity. Disabling legacy crypto prevents such
+downgrades for all connections.
+
+DAL nodes use the same handshake and policy; their ``allow-legacy-crypto``
+setting is at the top level of the DAL node configuration file.
 
 Pool of connections
 ~~~~~~~~~~~~~~~~~~~

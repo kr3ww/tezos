@@ -301,7 +301,8 @@ module Config_file : sig
   val update : t -> (JSON.t -> JSON.t) -> unit
 end
 
-(** Read the peer id from the node's identity file. *)
+(** Read the hybrid peer ID from the authentication sidecar, or the legacy ID
+    when the node has not yet upgraded its identity. *)
 val read_identity : t -> string Lwt.t
 
 (** Expose the RPC server address of this node as a foreign endpoint. *)

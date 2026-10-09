@@ -110,8 +110,8 @@ val db : chain_db -> db
 val information :
   chain_db -> Chain_validator_worker_state.Distributed_db_state.view
 
-(** Return the peer id of the node *)
-val my_peer_id : chain_db -> P2p_peer.Id.t
+(** Our identity on the active connection to [peer_id]. *)
+val my_peer_id : chain_db -> peer_id:P2p_peer.Id.t -> P2p_peer.Id.t
 
 val get_peer_metadata : chain_db -> P2p_peer.Id.t -> Peer_metadata.t
 

@@ -689,13 +689,18 @@ let run ?(disable_shard_validation = false) ?(ignore_l1_history_check = false)
     [@profiler.overwrite
       {driver_ids = [Opentelemetry]}
         (Opentelemetry_profiler.initialize
-           ~unique_identifier:(P2p_peer.Id.to_b58check identity.peer_id)
+           ~unique_identifier:
+             (P2p_peer.Id.to_b58check
+                (P2p_identity.authenticated_peer_id identity))
            ?env:config.telemetry_env
            config.service_name)] ;
     let self =
       (* What matters is the identity, the reachable point is more like a placeholder here. *)
       Types.Peer.
-        {peer_id = identity.peer_id; maybe_reachable_point = public_addr}
+        {
+          peer_id = P2p_identity.authenticated_peer_id identity;
+          maybe_reachable_point = public_addr;
+        }
     in
     let gs_worker =
       let batching_interval =

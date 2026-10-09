@@ -115,9 +115,10 @@ val fast_box_noalloc : channel_key -> nonce -> Bytes.t -> Bytes.t -> unit
     returns true if successful. *)
 val fast_box_open_noalloc : channel_key -> nonce -> Bytes.t -> Bytes.t -> bool
 
-(** [check_proof_of_work pk pow target] returns true if [pow] is proof of work
-    following [target] for the public key [pk].*)
-val check_proof_of_work : public_key -> nonce -> pow_target -> bool
+(** [check_proof_of_work pk pow target] checks the proof of work for [pk].
+    [context], when supplied, additionally binds the proof to that data. *)
+val check_proof_of_work :
+  ?context:bytes -> public_key -> nonce -> pow_target -> bool
 
 (** [generate_proof_of_work pk pow_target] generates a proof of work for the public
     key [pk] following the [pow_target].
@@ -132,7 +133,12 @@ val check_proof_of_work : public_key -> nonce -> pow_target -> bool
     and no pow has been found, the exception [Not_found] is raised.
   *)
 val generate_proof_of_work :
-  ?yield_every:int -> ?max:int -> public_key -> pow_target -> nonce Lwt.t
+  ?context:bytes ->
+  ?yield_every:int ->
+  ?max:int ->
+  public_key ->
+  pow_target ->
+  nonce Lwt.t
 
 val generate_proof_of_work_with_target_0 : public_key -> nonce
 
@@ -162,5 +168,5 @@ val pp_pk : Format.formatter -> public_key -> unit
 
 module For_testing_only : sig
   val generate_proof_of_work_n_attempts :
-    max:int -> public_key -> pow_target -> nonce
+    ?context:bytes -> max:int -> public_key -> pow_target -> nonce
 end

@@ -388,6 +388,7 @@ let ensure_data_dir ~mode data_dir =
             (fun s ->
               s <> "." && s <> ".." && s <> version_file_name
               && s <> default_identity_file_name
+              && s <> default_identity_file_name ^ ".pq"
               && s <> default_config_file_name
               && s <> default_peers_file_name
               && (not (Filename.check_suffix s "rolling"))

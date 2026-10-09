@@ -73,6 +73,7 @@ and p2p = {
   enable_testchain : bool;
   reconnection_config : Tezos_p2p_services.Point_reconnection_config.t;
   disable_peer_discovery : bool;
+  allow_legacy_crypto : bool;
 }
 
 and rpc = {
