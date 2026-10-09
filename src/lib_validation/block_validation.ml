@@ -264,18 +264,30 @@ let result_encoding =
         case
           ~title:"no metadata hash"
           (Tag 0)
-          (list (list operation_metadata_encoding))
+          (conv
+             (fun metadata -> ((), metadata))
+             (fun ((), metadata) -> metadata)
+             (obj2
+                (req "kind" (constant "without_hashes"))
+                (req "metadata" (list (list operation_metadata_encoding)))))
           (function
             | No_metadata_hash ops_metadata -> Some ops_metadata | _ -> None)
           (fun ops_metadata -> No_metadata_hash ops_metadata);
         case
           ~title:"metadata hash"
           (Tag 1)
-          (list
-             (list
-                (tup2
-                   operation_metadata_encoding
-                   Operation_metadata_hash.encoding)))
+          (conv
+             (fun metadata -> ((), metadata))
+             (fun ((), metadata) -> metadata)
+             (obj2
+                (req "kind" (constant "with_hashes"))
+                (req
+                   "metadata"
+                   (list
+                      (list
+                         (tup2
+                            operation_metadata_encoding
+                            Operation_metadata_hash.encoding))))))
           (function
             | Metadata_hash ops_metadata -> Some ops_metadata | _ -> None)
           (fun ops_metadata -> Metadata_hash ops_metadata);
