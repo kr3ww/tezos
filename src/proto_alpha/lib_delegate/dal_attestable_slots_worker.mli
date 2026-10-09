@@ -14,9 +14,8 @@
     Incoming events are folded into two caches:
     - [slots_cache] : keyed by published level and delegate id that maintains for
                       the given keys a bitset of currently known attestable slots;
-    - [committee_cache] : keyed by delegate id that maintains the current set of
-                          known committee levels where the delegate is not in the
-                          committee.
+    - [committee_cache] : keyed by committee level that maintains the set of
+                          delegates known not to be in the committee at that level.
     These cache are filled continuously and independently of the baker's main loop
     so that consensus code never waits on the network. There can be a little
     overhead for the backfill of the cache, which is done at stream subscription

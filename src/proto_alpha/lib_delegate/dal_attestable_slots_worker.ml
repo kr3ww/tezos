@@ -107,9 +107,6 @@ module Level_map =
       let hash = Hashtbl.hash
     end)
 
-(** Set of levels for committee tracking. *)
-module LevelSet = Set.Make (Int32)
-
 type t = {
   automaton_name : string;
   attestation_lag : int;
@@ -122,8 +119,9 @@ type t = {
           Attestable slots are represented by a list of booleans, with
           slots_cache[published_level][delegate][slot_index] = whether slot at
           [slot_index] is attestable by [delegate] for [published_level]. *)
-  committee_cache : LevelSet.t Delegate_id.Table.t;
-      (** Cache of committee_level where delegates are NOT in the committee. *)
+  committee_cache : DelegateSet.t Level_map.t;
+      (** Bounded FIFO cache of delegates NOT in committee, keyed by
+          committee_level. *)
   subscriptions_lock : Lwt_mutex.t;  (** Lock for streams subscriptions. *)
 }
 
@@ -161,13 +159,13 @@ let update_slots_cache state ~delegate_id ~slot_id ~is_trap =
 (** [update_committee_cache state ~delegate_id ~committee_level] records that
     the [~delegate_id] is NOT in the committee at the given [~committee_level]. *)
 let update_committee_cache state ~delegate_id ~committee_level =
-  let level_set =
-    match Delegate_id.Table.find_opt state.committee_cache delegate_id with
+  let delegate_set =
+    match Level_map.find_opt state.committee_cache committee_level with
     | Some set -> set
-    | None -> LevelSet.empty
+    | None -> DelegateSet.empty
   in
-  let level_set = LevelSet.add committee_level level_set in
-  Delegate_id.Table.replace state.committee_cache delegate_id level_set
+  let delegate_set = DelegateSet.add delegate_id delegate_set in
+  Level_map.replace state.committee_cache committee_level delegate_set
 
 (** [update_cache_backfill_payload state ~delegate_id ~backfill_payload]
     merges a DAL [Backfill] event for [~delegate_id] into the in-memory cache. *)
@@ -403,9 +401,9 @@ let get_dal_attestable_slots state ~delegate_id ~published_level =
       | Some slots -> return_some @@ Array.to_list slots)
 
 let is_not_in_committee state ~delegate_id ~committee_level =
-  match Delegate_id.Table.find_opt state.committee_cache delegate_id with
+  match Level_map.find_opt state.committee_cache committee_level with
   | None -> false
-  | Some level_set -> LevelSet.mem committee_level level_set
+  | Some delegate_set -> DelegateSet.mem delegate_id delegate_set
 
 let create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots =
   {
@@ -417,7 +415,10 @@ let create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots =
     slots_cache =
       (* a [2 * lag] size should be enough; we use more for safety *)
       Level_map.create (3 * attestation_lag);
-    committee_cache = create_delegate_table ();
+    committee_cache =
+      (* Keep the same bounded horizon as [slots_cache] to avoid unbounded
+         growth from DAL stream events. *)
+      Level_map.create (3 * attestation_lag);
     subscriptions_lock = Lwt_mutex.create ();
   }
 
@@ -431,7 +432,7 @@ let shutdown_worker state =
     in
     Delegate_id.Table.clear state.streams ;
     Level_map.clear state.slots_cache ;
-    Delegate_id.Table.clear state.committee_cache ;
+    Level_map.clear state.committee_cache ;
     return stoppers
   in
   List.iter (fun stopper -> stopper ()) stoppers ;
