@@ -1247,6 +1247,7 @@ type corruption_kind =
 
 let corruption_kind_encoding =
   let open Data_encoding in
+  let empty_kind_encoding kind = obj1 (req "kind" (constant kind)) in
   union
     [
       case
@@ -1259,31 +1260,31 @@ let corruption_kind_encoding =
       case
         (Tag 1)
         ~title:"Cannot_find_floating_savepoint"
-        empty
+        (empty_kind_encoding "cannot_find_floating_savepoint")
         (function Cannot_find_floating_savepoint -> Some () | _ -> None)
         (fun () -> Cannot_find_floating_savepoint);
       case
         (Tag 2)
         ~title:"Cannot_find_savepoint_candidate"
-        empty
+        (empty_kind_encoding "cannot_find_savepoint_candidate")
         (function Cannot_find_savepoint_candidate -> Some () | _ -> None)
         (fun () -> Cannot_find_savepoint_candidate);
       case
         (Tag 3)
         ~title:"Cannot_find_floating_caboose"
-        empty
+        (empty_kind_encoding "cannot_find_floating_caboose")
         (function Cannot_find_floating_caboose -> Some () | _ -> None)
         (fun () -> Cannot_find_floating_caboose);
       case
         (Tag 4)
         ~title:"Cannot_find_caboose_candidate"
-        empty
+        (empty_kind_encoding "cannot_find_caboose_candidate")
         (function Cannot_find_caboose_candidate -> Some () | _ -> None)
         (fun () -> Cannot_find_caboose_candidate);
       case
         (Tag 5)
         ~title:"Cannot_find_block_with_metadata"
-        empty
+        (empty_kind_encoding "cannot_find_block_with_metadata")
         (function Cannot_find_block_with_metadata -> Some () | _ -> None)
         (fun () -> Cannot_find_block_with_metadata);
       case
@@ -1297,7 +1298,7 @@ let corruption_kind_encoding =
       case
         (Tag 7)
         ~title:"Missing_genesis"
-        empty
+        (empty_kind_encoding "missing_genesis")
         (function Missing_genesis -> Some () | _ -> None)
         (fun () -> Missing_genesis);
     ]

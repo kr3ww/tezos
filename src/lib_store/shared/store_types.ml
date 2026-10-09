@@ -65,19 +65,25 @@ module Block_store_status = struct
 
   let encoding =
     let open Data_encoding in
+    let status_encoding status =
+      conv
+        (fun value -> ((), value))
+        (fun ((), value) -> value)
+        (obj2 (req "status" (constant status)) (req "value" int31))
+    in
     union
       ~tag_size:`Uint8
       [
         case
           (Tag 0)
           ~title:"idle"
-          int31
+          (status_encoding "idle")
           (function Idle c -> Some c | _ -> None)
           (fun c -> Idle c);
         case
           (Tag 1)
           ~title:"merging"
-          int31
+          (status_encoding "merging")
           (function Merging c -> Some c | _ -> None)
           (fun c -> Merging c);
       ]
