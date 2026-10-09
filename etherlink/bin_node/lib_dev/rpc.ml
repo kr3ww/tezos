@@ -39,9 +39,11 @@ let spawn_main ~exposed_port ~protected_endpoint ?private_endpoint ~data_dir ()
 let install_finalizer_rpc server_public_finalizer telemetry_cleanup =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
-  let* () = telemetry_cleanup () in
   let* () = Events.shutdown_node ~exit_status in
-  server_public_finalizer ()
+  let* () = server_public_finalizer () in
+  (* Telemetry cleanup must run last to ensure all services have stopped
+     before flushing pending data to the collector. *)
+  telemetry_cleanup ()
 
 let set_metrics_level (ctxt : Evm_ro_context.t) =
   let open Lwt_result_syntax in

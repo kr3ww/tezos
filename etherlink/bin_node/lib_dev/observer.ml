@@ -137,7 +137,6 @@ let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
     finalizer_private_server finalizer_rpc_process telemetry_cleanup =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
-  let* () = telemetry_cleanup () in
   let* () = Events.shutdown_node ~exit_status in
   let* () = finalizer_public_server () in
   let* () = finalizer_private_server () in
@@ -146,7 +145,13 @@ let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
   let open Lwt_result_syntax in
   let* () = Tx_queue.shutdown () in
   let* () = Evm_context.shutdown () in
-  when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
+  let* () =
+    when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
+  in
+  (* Telemetry cleanup must run last to ensure all services have stopped
+     before flushing pending data to the collector. *)
+  let*! () = telemetry_cleanup () in
+  return_unit
 
 let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
     ~init_from_snapshot ~sandbox () =

@@ -25,7 +25,6 @@ let install_finalizer_seq server_public_finalizer server_private_finalizer
     finalizer_rpc_process telemetry_cleanup =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
-  let* () = telemetry_cleanup () in
   let* () = Events.shutdown_node ~exit_status in
   let* () = server_public_finalizer () in
   let* () = server_private_finalizer () in
@@ -36,6 +35,9 @@ let install_finalizer_seq server_public_finalizer server_private_finalizer
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
   let* () = Signals_publisher.shutdown () in
+  (* Telemetry cleanup must run last to ensure all services have stopped
+     before flushing pending data to the collector. *)
+  let*! () = telemetry_cleanup () in
   return_unit
 
 let validate_and_add_etherlink_tx raw_tx =
