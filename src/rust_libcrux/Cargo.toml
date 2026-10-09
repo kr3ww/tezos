@@ -24,7 +24,7 @@ features = ["mldsa44"]
 
 [dependencies.libcrux-ml-kem]
 # Match the libcrux support crates already used by ML-DSA.
-version = "=0.0.5"
+version = "0.0.5"
 default-features = false
 features = ["mlkem768"]
 

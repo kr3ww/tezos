@@ -3,15 +3,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! This module defines OCaml bindings for the ML-DSA-44 signature scheme from
-//! the libcrux-ml-dsa crate and serves as a basis for building
-//! the octez-libcrux-ml-dsa OCaml library.
-//! The same foreign archive also provides ML-KEM-768 for P2P key agreement.
+//! OCaml bindings for the ML-DSA-44 signature scheme and the ML-KEM-768 key
+//! encapsulation mechanism from libcrux, built into a single foreign archive.
 
 use ocaml::Pointer;
 use zeroize::Zeroize;
 
 use libcrux_ml_kem::mlkem768::{self, MlKem768Ciphertext, MlKem768PrivateKey, MlKem768PublicKey};
+use libcrux_ml_kem::{ENCAPS_SEED_SIZE, KEY_GENERATION_SEED_SIZE, SHARED_SECRET_SIZE};
 
 use libcrux_ml_dsa::ml_dsa_44::{
     MLDSA44KeyPair, MLDSA44Signature, MLDSA44SigningKey, MLDSA44VerificationKey,
@@ -33,6 +32,12 @@ const SIGNATURE_SIZE: usize = MLDSA44Signature::len();
 const MAX_CONTEXT_SIZE: usize = 255;
 
 const EMPTY_CONTEXT: &[u8] = b"";
+
+/// Encapsulation key size for ML-KEM-768
+const ML_KEM_768_PUBLIC_KEY_SIZE: usize = MlKem768PublicKey::len();
+
+/// Ciphertext size for ML-KEM-768
+const ML_KEM_768_CIPHERTEXT_SIZE: usize = MlKem768Ciphertext::len();
 
 /// Try to convert a byte slice to a fixed-size array.
 ///
@@ -117,32 +122,38 @@ impl Drop for MlKem768SecretKey {
 
 ocaml::custom!(MlKem768SecretKey);
 
-/// Generate an ephemeral ML-KEM-768 key from 64 cryptographically random bytes.
+/// Generate an ephemeral ML-KEM-768 key from [`KEY_GENERATION_SEED_SIZE`]
+/// cryptographically random bytes.
 #[ocaml::func]
 #[ocaml::sig("bytes -> (ml_kem768_secret_key * bytes, string) result")]
 pub fn octez_libcrux_ml_kem_768_generate(
     randomness: &[u8],
-) -> Result<(Pointer<MlKem768SecretKey>, [u8; 1184]), String> {
-    let mut seed = array_from_slice::<64>(randomness, "ML-KEM key generation randomness")?;
+) -> Result<(Pointer<MlKem768SecretKey>, [u8; ML_KEM_768_PUBLIC_KEY_SIZE]), String> {
+    let mut seed = array_from_slice::<KEY_GENERATION_SEED_SIZE>(
+        randomness,
+        "ML-KEM key generation randomness",
+    )?;
     let (sk, pk) = mlkem768::generate_key_pair(seed).into_parts();
     seed.zeroize();
     Ok((MlKem768SecretKey(Some(sk)).into(), pk.into()))
 }
 
 /// Validate the peer's encapsulation key before encapsulating, as required by
-/// FIPS 203. Randomness must contain 32 cryptographically random bytes.
+/// FIPS 203. Randomness must contain [`ENCAPS_SEED_SIZE`] cryptographically
+/// random bytes.
 #[ocaml::func]
 #[ocaml::sig("bytes -> bytes -> (bytes * bytes, string) result")]
 pub fn octez_libcrux_ml_kem_768_encapsulate(
     public_key: &[u8],
     randomness: &[u8],
-) -> Result<([u8; 1088], [u8; 32]), String> {
+) -> Result<([u8; ML_KEM_768_CIPHERTEXT_SIZE], [u8; SHARED_SECRET_SIZE]), String> {
     let pk = MlKem768PublicKey::try_from(public_key)
         .map_err(|_| "Invalid ML-KEM-768 encapsulation key length".to_string())?;
     if !mlkem768::validate_public_key(&pk) {
         return Err("Invalid ML-KEM-768 encapsulation key".to_string());
     }
-    let mut seed = array_from_slice::<32>(randomness, "ML-KEM encapsulation randomness")?;
+    let mut seed =
+        array_from_slice::<ENCAPS_SEED_SIZE>(randomness, "ML-KEM encapsulation randomness")?;
     let (ciphertext, shared_secret) = mlkem768::encapsulate(&pk, seed);
     seed.zeroize();
     Ok((ciphertext.into(), shared_secret))
@@ -155,7 +166,7 @@ pub fn octez_libcrux_ml_kem_768_encapsulate(
 pub fn octez_libcrux_ml_kem_768_decapsulate(
     mut secret_key: Pointer<MlKem768SecretKey>,
     ciphertext: &[u8],
-) -> Result<[u8; 32], String> {
+) -> Result<[u8; SHARED_SECRET_SIZE], String> {
     let state = secret_key.as_mut();
     let key = state
         .0

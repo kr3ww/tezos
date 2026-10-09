@@ -20,7 +20,7 @@ the archive contains both sets of bindings.
 only the 768 parameter set, with default features disabled. X25519, random
 generation, SHA-256, and HKDF remain in the existing HACL* implementation.
 
-`libcrux-ml-kem` is pinned to 0.0.5 to share the existing ML-DSA dependency
+`libcrux-ml-kem` uses 0.0.5 to share the existing ML-DSA dependency
 versions. It adds one Cargo package and no new external opam dependency.
 `Cargo.lock` records its registry checksum and all transitive dependencies.
 
