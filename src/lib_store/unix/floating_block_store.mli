@@ -193,7 +193,11 @@ val delete_files : t -> unit Lwt.t
 (** [swap ~src ~dst] closes [src] and [dst] then overwrites [dst]
     files with [src]'s ones.
 
-    {b Warning} Non-atomic swap. *)
+    Uses a rename-to-tmp approach to avoid data loss on crash: [dst]
+    is first renamed to a [.tmp] directory, then [src] is renamed
+    into [dst]'s place, and finally the tmp is removed. If a crash
+    occurs at any point, at least one valid copy of the data remains
+    on disk. *)
 val swap : src:t -> dst:t -> unit Lwt.t
 
 (** [append_floating_store ~from ~into] takes two opened floating block stores

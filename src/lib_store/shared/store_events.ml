@@ -419,6 +419,14 @@ let fix_floating_stores =
     ~msg:"the consistency of the floating stores was restored"
     ()
 
+let clean_swap_tmp =
+  declare_1
+    ~section
+    ~level:Notice
+    ~name:"clean_swap_tmp"
+    ~msg:"cleaned up leftover swap tmp directory: {path}"
+    ("path", Data_encoding.string)
+
 let fix_head =
   declare_2
     ~section
