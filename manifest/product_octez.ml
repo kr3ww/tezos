@@ -881,7 +881,7 @@ let octez_libcrux_ml_dsa =
               S "action";
               [
                 S "progn";
-                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [S "run"; S "sh"; S "-c"; S "cargo build --release --locked"];
                 [
                   S "run";
                   S "sh";
@@ -924,6 +924,8 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
+        octez_libcrux_ml_dsa;
+        hacl_star;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
@@ -944,6 +946,7 @@ let _octez_crypto_tests =
       "test_base58";
       "test_blake2b";
       "test_crypto_box";
+      "test_x25519_mlkem768";
       "test_deterministic_nonce";
       "test_merkle";
       "test_signature";
@@ -959,6 +962,8 @@ let _octez_crypto_tests =
       [
         octez_stdlib |> open_;
         octez_crypto |> open_;
+        octez_libcrux_ml_dsa;
+        hacl_star;
         octez_error_monad |> open_ ~m:"TzLwtreslib";
         zarith;
         octez_hacl;

@@ -89,6 +89,12 @@ val random_keypair : unit -> secret_key * public_key * Public_key_hash.t
     recipient's [pk]. *)
 val precompute : secret_key -> public_key -> channel_key
 
+(** [channel_key_of_bytes bytes] copies a 32-byte symmetric key for use with
+    the [fast_box] functions. Returns [None] for any other length.
+    The input must be a uniformly distributed key, for example the output
+    of a key derivation function, rather than a raw ECDH shared secret. *)
+val channel_key_of_bytes : bytes -> channel_key option
+
 (** [fast_box k nonce msg] authenticates and encrypts [msg] and returns both
     the message authentication tag and the ciphertext. For this reason, the
     returned buffer will be [tagbytes] longer than [msg]. *)

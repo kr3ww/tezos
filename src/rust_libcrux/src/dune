@@ -20,7 +20,7 @@
   (source_tree ../.cargo))
  (action
   (progn
-   (run sh -c "cargo build --release")
+   (run sh -c "cargo build --release --locked")
    (run
     sh
     -c

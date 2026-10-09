@@ -1,0 +1,45 @@
+# Libcrux bindings
+
+Rust bindings for ML-DSA-44 signatures and ML-KEM-768 key agreement.
+
+## API Documentation
+
+The public OCaml wrappers are `Octez_ml_dsa` and
+`Tezos_crypto.X25519_mlkem768`. The raw bindings are internal implementation
+details.
+
+## Installation
+
+Dune builds the foreign archive with the repository's pinned Rust toolchain.
+The existing `octez-libcrux-ml-dsa` package name is retained for compatibility;
+the archive contains both sets of bindings.
+
+## Overview
+
+`src/lib.rs` exposes libcrux primitives through `ocaml-rs`. ML-KEM enables
+only the 768 parameter set, with default features disabled. X25519, random
+generation, SHA-256, and HKDF remain in the existing HACL* implementation.
+
+`libcrux-ml-kem` is pinned to 0.0.5 to share the existing ML-DSA dependency
+versions. It adds one Cargo package and no new external opam dependency.
+`Cargo.lock` records its registry checksum and all transitive dependencies.
+
+## Implementation Details
+
+ML-KEM decapsulation keys live in Rust custom blocks. Explicit destruction
+and the finalizer erase key storage with `zeroize`. Decapsulation consumes
+the key. The OCaml handshake destroys abandoned state on cancellation.
+Public keys are length-checked and validated before encapsulation; invalid
+ciphertexts retain ML-KEM's implicit-rejection behavior.
+
+To regenerate the OCaml signatures after changing Rust functions annotated
+with `ocaml::sig`, build outside Dune:
+
+```sh
+cargo build --manifest-path src/rust_libcrux/Cargo.toml --release --locked
+```
+
+Build declarations live in `manifest/product_octez.ml`. Regenerate them with
+`make -C manifest` rather than editing generated Dune or opam files.
+Hybrid tests in `src/lib_crypto/test/test_x25519_mlkem768.ml` include NIST
+ACVP known answers and malformed-input checks across the FFI boundary.
