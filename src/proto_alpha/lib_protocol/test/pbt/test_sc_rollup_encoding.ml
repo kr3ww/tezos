@@ -371,6 +371,72 @@ let test_inbox_message =
     ~eq:( = )
     Sc_rollup_inbox_message_repr.encoding
 
+let internal_smart_rollup_result () =
+  let open Alpha_context in
+  let open Apply_operation_result in
+  let open Apply_internal_results in
+  let sender =
+    Destination.Contract (Contract.Implicit Implicit_account_repr.zero)
+  in
+  let destination = Destination.Sc_rollup Sc_rollup_repr.Address.zero in
+  let operation =
+    {
+      sender;
+      operation =
+        Transaction
+          {
+            amount = Tez.zero;
+            parameters = Script.unit_parameter;
+            entrypoint = Entrypoint.default;
+            destination;
+          };
+      nonce = 0;
+    }
+  in
+  let result =
+    Applied
+      (ITransaction_result
+         (Transaction_to_sc_rollup_result
+            {consumed_gas = Gas.Arith.zero; ticket_receipt = []}))
+  in
+  Internal_operation_result (operation, result)
+
+let test_internal_smart_rollup_result_json () =
+  let open Apply_internal_results in
+  let value = internal_smart_rollup_result () in
+  let json =
+    Data_encoding.Json.construct internal_operation_result_encoding value
+  in
+  match Data_encoding.Json.destruct internal_operation_result_encoding json with
+  | Internal_operation_result
+      (_, Applied (ITransaction_result (Transaction_to_sc_rollup_result _))) ->
+      ()
+  | _ -> Alcotest.fail "smart rollup result decoded as another destination kind"
+
+(* JSON written before [destination_kind] was added still decodes. *)
+let test_internal_result_legacy_json () =
+  let rec strip = function
+    | `O fields ->
+        `O
+          (List.filter_map
+             (fun (key, value) ->
+               if key = "destination_kind" then None else Some (key, strip value))
+             fields)
+    | `A values -> `A (List.map strip values)
+    | json -> json
+  in
+  let json =
+    Data_encoding.Json.construct
+      Apply_internal_results.internal_operation_result_encoding
+      (internal_smart_rollup_result ())
+  in
+  let (_ : Apply_internal_results.packed_internal_operation_result) =
+    Data_encoding.Json.destruct
+      Apply_internal_results.internal_operation_result_encoding
+      (strip json)
+  in
+  ()
+
 let tests =
   [
     test_commitment;
@@ -384,4 +450,17 @@ let () =
   Alcotest.run
     ~__FILE__
     (Protocol.name ^ ": SC rollup encoding")
-    [(": roundtrip", qcheck_wrap tests)]
+    [
+      (": roundtrip", qcheck_wrap tests);
+      ( ": regression",
+        [
+          Alcotest.test_case
+            "internal smart rollup result JSON"
+            `Quick
+            test_internal_smart_rollup_result_json;
+          Alcotest.test_case
+            "internal result legacy JSON"
+            `Quick
+            test_internal_result_legacy_json;
+        ] );
+    ]

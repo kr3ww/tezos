@@ -235,78 +235,96 @@ module Internal_operation = struct
           case (Tag tag)
       | _ as c -> case c
     in
+    let result_encoding destination_kind encoding =
+      conv
+        (fun result -> ((), result))
+        (fun ((), result) -> result)
+        (merge_objs
+           (obj1 (req "destination_kind" (constant destination_kind)))
+           encoding)
+    in
+    let to_contract_encoding =
+      obj10
+        (opt "storage" Script.expr_encoding)
+        (dft "balance_updates" Receipt.balance_updates_encoding [])
+        (dft "ticket_receipt" Ticket_receipt.encoding [])
+        (dft "originated_contracts" (list Contract.originated_encoding) [])
+        (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+        (dft "storage_size" z Z.zero)
+        (dft "paid_storage_size_diff" z Z.zero)
+        (dft "allocated_destination_contract" bool false)
+        (opt "lazy_storage_diff" Lazy_storage.encoding)
+        (dft "address_registry_diff" (list Address_registry.encoding) [])
+    in
+    let to_contract_proj = function
+      | Transaction_to_contract_result
+          {
+            storage;
+            lazy_storage_diff;
+            balance_updates;
+            ticket_receipt;
+            originated_contracts;
+            consumed_gas;
+            storage_size;
+            paid_storage_size_diff;
+            allocated_destination_contract;
+            address_registry_diff;
+          } ->
+          Some
+            ( storage,
+              balance_updates,
+              ticket_receipt,
+              originated_contracts,
+              consumed_gas,
+              storage_size,
+              paid_storage_size_diff,
+              allocated_destination_contract,
+              lazy_storage_diff,
+              address_registry_diff )
+      | _ -> None
+    in
+    let to_contract_inj =
+     fun ( storage,
+           balance_updates,
+           ticket_receipt,
+           originated_contracts,
+           consumed_gas,
+           storage_size,
+           paid_storage_size_diff,
+           allocated_destination_contract,
+           lazy_storage_diff,
+           address_registry_diff )
+       ->
+      Transaction_to_contract_result
+        {
+          storage;
+          lazy_storage_diff;
+          balance_updates;
+          ticket_receipt;
+          originated_contracts;
+          consumed_gas;
+          storage_size;
+          paid_storage_size_diff;
+          allocated_destination_contract;
+          address_registry_diff;
+        }
+    in
     union
       [
         case
           ~title:"To_contract"
           (Tag 0)
-          (obj10
-             (opt "storage" Script.expr_encoding)
-             (dft "balance_updates" Receipt.balance_updates_encoding [])
-             (dft "ticket_receipt" Ticket_receipt.encoding [])
-             (dft "originated_contracts" (list Contract.originated_encoding) [])
-             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
-             (dft "storage_size" z Z.zero)
-             (dft "paid_storage_size_diff" z Z.zero)
-             (dft "allocated_destination_contract" bool false)
-             (opt "lazy_storage_diff" Lazy_storage.encoding)
-             (dft "address_registry_diff" (list Address_registry.encoding) []))
-          (function
-            | Transaction_to_contract_result
-                {
-                  storage;
-                  lazy_storage_diff;
-                  balance_updates;
-                  ticket_receipt;
-                  originated_contracts;
-                  consumed_gas;
-                  storage_size;
-                  paid_storage_size_diff;
-                  allocated_destination_contract;
-                  address_registry_diff;
-                } ->
-                Some
-                  ( storage,
-                    balance_updates,
-                    ticket_receipt,
-                    originated_contracts,
-                    consumed_gas,
-                    storage_size,
-                    paid_storage_size_diff,
-                    allocated_destination_contract,
-                    lazy_storage_diff,
-                    address_registry_diff )
-            | _ -> None)
-          (fun ( storage,
-                 balance_updates,
-                 ticket_receipt,
-                 originated_contracts,
-                 consumed_gas,
-                 storage_size,
-                 paid_storage_size_diff,
-                 allocated_destination_contract,
-                 lazy_storage_diff,
-                 address_registry_diff )
-             ->
-            Transaction_to_contract_result
-              {
-                storage;
-                lazy_storage_diff;
-                balance_updates;
-                ticket_receipt;
-                originated_contracts;
-                consumed_gas;
-                storage_size;
-                paid_storage_size_diff;
-                allocated_destination_contract;
-                address_registry_diff;
-              });
+          (result_encoding "contract" to_contract_encoding)
+          to_contract_proj
+          to_contract_inj;
         case
           ~title:"To_smart_rollup"
           (Tag 2)
-          (obj2
-             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
-             (req "ticket_receipt" Ticket_receipt.encoding))
+          (result_encoding
+             "smart_rollup"
+             (obj2
+                (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+                (req "ticket_receipt" Ticket_receipt.encoding)))
           (function
             | Transaction_to_sc_rollup_result {consumed_gas; ticket_receipt} ->
                 Some (consumed_gas, ticket_receipt)
@@ -314,6 +332,14 @@ module Internal_operation = struct
           (function
             | consumed_gas, ticket_receipt ->
             Transaction_to_sc_rollup_result {consumed_gas; ticket_receipt});
+        (* JSON written before [destination_kind] was added: decoded as
+           [To_contract], as it was then. *)
+        case
+          ~title:"To_contract_legacy"
+          Json_only
+          to_contract_encoding
+          (fun _ -> None)
+          to_contract_inj;
       ]
 
   let transaction_case =
