@@ -10,22 +10,15 @@
   -w -9-27-66)
  (foreign_archives octez_libcrux_ml_dsa))
 
+(dirs :standard (not target))
+
 (rule
  (targets liboctez_libcrux_ml_dsa.a dlloctez_libcrux_ml_dsa.so)
  (deps
+  (file build.sh)
   (glob_files *.rs)
   (file ../Cargo.toml)
   (file ../Cargo.lock)
   (file ../../../rust-toolchain)
   (source_tree ../.cargo))
- (action
-  (progn
-   (run sh -c "cargo build --release")
-   (run
-    sh
-    -c
-    "mv ../target/release/liboctez_libcrux_ml_dsa.so ./dlloctez_libcrux_ml_dsa.so 2> /dev/null || mv ../target/release/liboctez_libcrux_ml_dsa.dylib ./dlloctez_libcrux_ml_dsa.so")
-   (run
-    mv
-    ../target/release/liboctez_libcrux_ml_dsa.a
-    liboctez_libcrux_ml_dsa.a))))
+ (action (no-infer (system ./build.sh))))

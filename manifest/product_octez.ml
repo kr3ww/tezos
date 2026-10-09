@@ -863,6 +863,12 @@ let octez_libcrux_ml_dsa =
       Dune.
         [
           [
+            S "dirs";
+            S ":standard";
+            (* Do not track Cargo output directory. *)
+            [S "not"; S "target"];
+          ];
+          [
             S "rule";
             [
               S "targets";
@@ -871,35 +877,14 @@ let octez_libcrux_ml_dsa =
             ];
             [
               S "deps";
+              [S "file"; S "build.sh"];
               [S "glob_files"; S "*.rs"];
               [S "file"; S "../Cargo.toml"];
               [S "file"; S "../Cargo.lock"];
               [S "file"; S "../../../rust-toolchain"];
               [S "source_tree"; S "../.cargo"];
             ];
-            [
-              S "action";
-              [
-                S "progn";
-                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
-                [
-                  S "run";
-                  S "sh";
-                  S "-c";
-                  S
-                    "mv ../target/release/liboctez_libcrux_ml_dsa.so \
-                     ./dlloctez_libcrux_ml_dsa.so 2> /dev/null || mv \
-                     ../target/release/liboctez_libcrux_ml_dsa.dylib \
-                     ./dlloctez_libcrux_ml_dsa.so";
-                ];
-                [
-                  S "run";
-                  S "mv";
-                  S "../target/release/liboctez_libcrux_ml_dsa.a";
-                  S "liboctez_libcrux_ml_dsa.a";
-                ];
-              ];
-            ];
+            [S "action"; [S "no-infer"; [S "system"; S "./build.sh"]]];
           ];
         ]
 
