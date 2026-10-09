@@ -344,4 +344,13 @@ module type EXPORTED = sig
   val wrap_context : t -> Tezos_protocol_environment.Context.t
 
   val unwrap_context : Tezos_protocol_environment.Context.t -> t
+
+  val integrity_check :
+    ?ppf:Format.formatter ->
+    root:string ->
+    auto_repair:bool ->
+    always:bool ->
+    heads:string trace option ->
+    index ->
+    unit Lwt.t
 end

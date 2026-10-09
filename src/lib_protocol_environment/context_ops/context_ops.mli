@@ -17,31 +17,28 @@ type index
 (** [do_not_use__is_duo index] returns [true] if the index is in duo mode
 
     This function should not be used in "normal" code as it is used when the duo mode
-    is enabled. The duo mode is a debug mode used to compare Irmin and Brassaia.
+    is enabled. The duo mode is a debug mode used to compare different backends.
 
-    Making any assumption about the internals of context_ops is a unforgivable mistake *)
+    Making any assumption about the internals of context_ops is an unforgivable mistake *)
 val do_not_use__is_duo : unit -> bool
+
+(** [do_not_use__duo_context_dir] returns the path of the second context when in duo_context mode *)
+val do_not_use__duo_context_dir : string -> string
 
 (** Environment variable allowing to chose the
     context provider (Irmin/Brassaia/Duo) *)
 val backend_variable : string
 
-(** [context_dir ?envvar root] returns the context's directory concatenated to [root]
-    depending on the backend that was chosen with TEZOS_CONTEXT_BACKEND
+(** [context_dir ?envvar root] returns the context's directory concatenated
+    to [root] depending on the backend that was chosen with TEZOS_CONTEXT_BACKEND
 
     Example:
     - [context_dir "/tmp/"] returns ["/tmp/context"] if Irmin or Duo was chosen
-    - [context_dir "/tmp/"] returns ["/tmp/brassaia_context"] if Brassaia was chosen
+    - [context_dir "/tmp/"] returns ["/tmp/context"] if Brassaia was chosen
 
     This function should always be used when doing operations
     on the context directory. *)
 val context_dir : string -> string
-
-(** [do_not_use__brassaia_dir root] will return "<root>/brassaia_context"
-
-    This function should not be used in "normal" code as it is used when importing
-    to copy the imported "context" to "brassaia_context" in duo mode *)
-val do_not_use__brassaia_dir : string -> string
 
 (** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND') to select the
     `Disk backend between `Shell and `Brassaia. [data_dir] stands for the root

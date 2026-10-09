@@ -3587,7 +3587,7 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
           Lwt_utils_unix.copy_dir
             (* Copy the context directory in the brassaia_context directory *)
             (Tezos_context_ops.Context_ops.context_dir dst_data_dir)
-            (Tezos_context_ops.Context_ops.do_not_use__brassaia_dir
+            (Tezos_context_ops.Context_ops.do_not_use__duo_context_dir
                dst_data_dir)
         else Lwt.return_unit
       in

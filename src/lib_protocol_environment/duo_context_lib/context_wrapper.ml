@@ -107,6 +107,15 @@ module MakeContext (P : Duo_context_sig.CONTEXT_PARAM) : sig
   type index_2 = P.index_2
 
   val make_index : index_1 -> index_2 -> index
+
+  val integrity_check :
+    ?ppf:Format.formatter ->
+    root:string ->
+    auto_repair:bool ->
+    always:bool ->
+    heads:string trace option ->
+    index ->
+    unit Lwt.t
 end = struct
   include Internal
 
@@ -1980,4 +1989,37 @@ end = struct
 
   (* Have the interface compatible with Register *)
   let set_protocol = add_protocol
+
+  let integrity_check ?ppf ~root ~auto_repair ~always ~heads index =
+    let integrity_check = function
+      | Irmin_disk_index _i ->
+          Irmin_disk.Checks.Pack.Integrity_check.run
+            ?ppf
+            ~root
+            ~auto_repair
+            ~always
+            ~heads
+            ()
+      | Irmin_mem_index _i ->
+          Fmt.failwith
+            "An in memory context doesn't need to be checked for integrity"
+      | Brassaia_disk_index _i ->
+          Brassaia_disk.Checks.Pack.Integrity_check.run
+            ?ppf
+            ~root
+            ~auto_repair
+            ~always
+            ~heads
+            ()
+      | Brassaia_mem_index _i ->
+          Fmt.failwith
+            "An in memory context doesn't need to be checked for integrity"
+      | Tezedge_index _i -> Lwt.return_unit
+    in
+    let integrity_check _name t =
+      (integrity_check
+         t [@profiler.span_f {verbosity = Notice} [_name; "integrity_check"]])
+    in
+    let* () = integrity_check backend_1_name index.index_1 in
+    integrity_check backend_2_name index.index_2
 end
