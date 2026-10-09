@@ -399,7 +399,7 @@ block:
    minimal threshold (two thirds of total slots).
 -  A *collective* **attestation** reward, for attesting block proposals,
    distributed at the end of the cycle to the delegates selected in the
-   consensus committees for that cycle, proportionnaly to their expected
+   consensus committees for that cycle, proportionally to their expected
    participation.
 
 We refer to :doc:`the consensus page <consensus>` for
