@@ -43,13 +43,16 @@ val zero : t
 
 val one : t
 
+(** Hybrid X25519MLKEM768 key agreement. *)
+val two : t
+
 (** Features *)
 
 (** Any new network-protocol feature should be declared here, and the
     [feature_available] function should be updated accordingly. This
     avoid to clutter the code base with hardcoded version
     comparisons.*)
-type feature = Nack_with_list
+type feature = Nack_with_list | X25519_mlkem768
 
 (** [feature_available feature version] returns true if the
     [feature] is known to be available for the given p2p protocol

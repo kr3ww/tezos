@@ -3005,6 +3005,7 @@ let _octez_p2p_tezt =
     [
       "test_p2p_fd";
       "test_p2p_socket";
+      "test_p2p_hybrid";
       "test_p2p_conn";
       "test_p2p_node";
       "test_p2p_pool";

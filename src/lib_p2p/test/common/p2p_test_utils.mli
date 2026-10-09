@@ -113,6 +113,11 @@ val raw_accept :
   Lwt_unix.file_descr ->
   (P2p_io_scheduler.connection * (P2p_addr.t * int)) tzresult Lwt.t
 
+(** Create a listening socket and return its bound port. Without [port],
+    the operating system chooses an available port. *)
+val listen :
+  ?port:int -> P2p_addr.t -> (Lwt_unix.file_descr * int) tzresult Lwt.t
+
 val accept :
   ?id:P2p_identity.t Lwt.t ->
   ?proof_of_work_target:Tezos_crypto.Crypto_box.pow_target ->

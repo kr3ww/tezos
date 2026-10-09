@@ -42,9 +42,13 @@ let zero = 0
 
 let one = 1
 
-let supported = [zero; one]
+let two = 2
 
-type feature = Nack_with_list
+let supported = [zero; one; two]
+
+type feature = Nack_with_list | X25519_mlkem768
 
 let feature_available feature p2p_version =
-  match feature with Nack_with_list -> p2p_version > 0
+  match feature with
+  | Nack_with_list -> p2p_version > 0
+  | X25519_mlkem768 -> p2p_version >= two
