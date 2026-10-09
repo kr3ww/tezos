@@ -269,3 +269,67 @@ end) : HISTOGRAM
 
 (** A histogram configured with reasonable defaults for measuring network request times in seconds. *)
 module DefaultHistogram : HISTOGRAM
+
+module MonitoringHelper : sig
+  (** MonitoredP{Map,Set} is a wrapper around {Map,Set}.S that tracks the number of elements
+      using Prometheus metrics.
+
+      Important: The underlying map data structure is immutable, meaning operations
+      like [add], [remove], etc. return a new map instance while leaving the original
+      unchanged. Both the original and modified maps can be used independently.
+
+      However, the Prometheus metric is SHARED between the original value and all
+      derived values. This means that when you perform an operation like
+      [let m2 = add key value m1], both [m1] and [m2] will share the same metric
+      gauge. The metric reflects the size of the most recently modified value.
+
+      Example:
+      {[
+        let m1 = empty "my_map"        (* metric = 0 *)
+        let m2 = add "k1" "v1" m1      (* metric = 1 *)
+        (* At this point, both m1 and m2 share the metric showing 1 *)
+        let m3 = add "k2" "v2" m2      (* metric = 2 *)
+        (* Now m1, m2, and m3 all share the metric showing 2 *)
+      ]}
+
+      Use this wrapper when you want to monitor the size of a structure that follows
+      a linear evolution (e.g., a value that is consistently updated rather than
+      branched into multiple independent copies). *)
+
+  module type MONITORED_MAP = sig
+    include Stdlib.Map.S
+
+    include Stdlib.Map.S
+
+    val empty : namespace:string -> subsystem:string -> string -> 'a t
+
+    val singleton :
+      key -> 'a -> namespace:string -> subsystem:string -> string -> 'a t
+
+    val of_seq :
+      (key * 'a) Seq.t -> namespace:string -> subsystem:string -> string -> 'a t
+
+    val of_list :
+      (key * 'a) list -> namespace:string -> subsystem:string -> string -> 'a t
+  end
+
+  module MonitoredMap (M : Map.S) : MONITORED_MAP with type key = M.key
+
+  module type MONITORED_SET = sig
+    include Stdlib.Set.S
+
+    include Stdlib.Set.S
+
+    val empty : namespace:string -> subsystem:string -> string -> t
+
+    val singleton : elt -> namespace:string -> subsystem:string -> string -> t
+
+    val of_seq :
+      elt Seq.t -> namespace:string -> subsystem:string -> string -> t
+
+    val of_list :
+      elt list -> namespace:string -> subsystem:string -> string -> t
+  end
+
+  module MonitoredSet (S : Set.S) : MONITORED_SET with type elt = S.elt
+end

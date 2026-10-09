@@ -483,3 +483,375 @@ module DefaultHistogram = Histogram (struct
         10.;
       ]
 end)
+
+module MonitoringHelper = struct
+  module type MONITORED_MAP = sig
+    include Stdlib.Map.S
+
+    include Stdlib.Map.S
+
+    val empty : namespace:string -> subsystem:string -> string -> 'a t
+
+    val singleton :
+      key -> 'a -> namespace:string -> subsystem:string -> string -> 'a t
+
+    val of_seq :
+      (key * 'a) Seq.t -> namespace:string -> subsystem:string -> string -> 'a t
+
+    val of_list :
+      (key * 'a) list -> namespace:string -> subsystem:string -> string -> 'a t
+  end
+
+  module MonitoredMap (M : Stdlib.Map.S) : MONITORED_MAP with type key = M.key =
+  struct
+    type key = M.key
+
+    type 'a t = {map : 'a M.t; metric : Gauge.t}
+
+    let update_metric t = Gauge.set t.metric (float_of_int (M.cardinal t.map))
+
+    let metric ~namespace ~subsystem metric_name =
+      Gauge.v
+        ~help:"Number of elements in the map"
+        ~namespace
+        ~subsystem
+        metric_name
+
+    let empty ~namespace ~subsystem metric_name =
+      let t =
+        {map = M.empty; metric = metric ~namespace ~subsystem metric_name}
+      in
+      update_metric t ;
+      t
+
+    let is_empty t = M.is_empty t.map
+
+    let mem key t = M.mem key t.map
+
+    let add key value t =
+      let map = M.add key value t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let update key f t =
+      let map = M.update key f t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let singleton key value ~namespace ~subsystem metric_name =
+      let t =
+        {
+          map = M.singleton key value;
+          metric = metric ~namespace ~subsystem metric_name;
+        }
+      in
+      update_metric t ;
+      t
+
+    let remove key t =
+      let map = M.remove key t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let merge f t1 t2 =
+      let map = M.merge f t1.map t2.map in
+      let t' = {t1 with map} in
+      update_metric t' ;
+      t'
+
+    let union f t1 t2 =
+      let map = M.union f t1.map t2.map in
+      let t' = {t1 with map} in
+      update_metric t' ;
+      t'
+
+    let compare cmp t1 t2 = M.compare cmp t1.map t2.map
+
+    let equal eq t1 t2 = M.equal eq t1.map t2.map
+
+    let iter f t = M.iter f t.map
+
+    let fold f t acc = M.fold f t.map acc
+
+    let for_all p t = M.for_all p t.map
+
+    let exists p t = M.exists p t.map
+
+    let filter f t =
+      let map = M.filter f t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let filter_map f t =
+      let map = M.filter_map f t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let partition f t =
+      let map1, map2 = M.partition f t.map in
+      let t1 = {t with map = map1} in
+      let t2 = {t with map = map2} in
+      update_metric t1 ;
+      update_metric t2 ;
+      (t1, t2)
+
+    let cardinal t = M.cardinal t.map
+
+    let bindings t = M.bindings t.map
+
+    let min_binding t = M.min_binding t.map
+
+    let min_binding_opt t = M.min_binding_opt t.map
+
+    let max_binding t = M.max_binding t.map
+
+    let max_binding_opt t = M.max_binding_opt t.map
+
+    let choose t = M.choose t.map
+
+    let choose_opt t = M.choose_opt t.map
+
+    let split key t =
+      let l, data, r = M.split key t.map in
+      let tl = {t with map = l} in
+      let tr = {t with map = r} in
+      update_metric tl ;
+      update_metric tr ;
+      (tl, data, tr)
+
+    let find key t = M.find key t.map
+
+    let find_opt key t = M.find_opt key t.map
+
+    let find_first f t = M.find_first f t.map
+
+    let find_first_opt f t = M.find_first_opt f t.map
+
+    let find_last f t = M.find_last f t.map
+
+    let find_last_opt f t = M.find_last_opt f t.map
+
+    let map f t =
+      let map = M.map f t.map in
+      {t with map}
+
+    let mapi f t =
+      let map = M.mapi f t.map in
+      {t with map}
+
+    let to_seq t = M.to_seq t.map
+
+    let to_rev_seq t = M.to_rev_seq t.map
+
+    let to_seq_from key t = M.to_seq_from key t.map
+
+    let add_seq seq t =
+      let map = M.add_seq seq t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let of_seq seq ~namespace ~subsystem metric_name =
+      let map = M.of_seq seq in
+      let t = {map; metric = metric ~namespace ~subsystem metric_name} in
+      update_metric t ;
+      t
+
+    let add_to_list key value t =
+      let map = M.add_to_list key value t.map in
+      let t' = {t with map} in
+      update_metric t' ;
+      t'
+
+    let to_list t = M.to_list t.map
+
+    let of_list lst ~namespace ~subsystem metric_name =
+      let map = M.of_list lst in
+      let t = {map; metric = metric ~namespace ~subsystem metric_name} in
+      update_metric t ;
+      t
+  end
+
+  module type MONITORED_SET = sig
+    include Stdlib.Set.S
+
+    include Stdlib.Set.S
+
+    val empty : namespace:string -> subsystem:string -> string -> t
+
+    val singleton : elt -> namespace:string -> subsystem:string -> string -> t
+
+    val of_seq :
+      elt Seq.t -> namespace:string -> subsystem:string -> string -> t
+
+    val of_list :
+      elt list -> namespace:string -> subsystem:string -> string -> t
+  end
+
+  module MonitoredSet (S : Stdlib.Set.S) : MONITORED_SET with type elt = S.elt =
+  struct
+    type elt = S.elt
+
+    type t = {set : S.t; metric : Gauge.t}
+
+    let update_metric t = Gauge.set t.metric (float_of_int (S.cardinal t.set))
+
+    let metric ~namespace ~subsystem metric_name =
+      Gauge.v
+        ~help:"Number of elements in the set"
+        ~namespace
+        ~subsystem
+        metric_name
+
+    let empty ~namespace ~subsystem metric_name =
+      let t =
+        {set = S.empty; metric = metric ~namespace ~subsystem metric_name}
+      in
+      update_metric t ;
+      t
+
+    let is_empty t = S.is_empty t.set
+
+    let mem x t = S.mem x t.set
+
+    let add x t =
+      let set = S.add x t.set in
+      let t' = {t with set} in
+      update_metric t' ;
+      t'
+
+    let singleton x ~namespace ~subsystem metric_name =
+      let t =
+        {set = S.singleton x; metric = metric ~namespace ~subsystem metric_name}
+      in
+      update_metric t ;
+      t
+
+    let remove x t =
+      let set = S.remove x t.set in
+      let t' = {t with set} in
+      update_metric t' ;
+      t'
+
+    let union t1 t2 =
+      let set = S.union t1.set t2.set in
+      let t' = {t1 with set} in
+      update_metric t' ;
+      t'
+
+    let inter t1 t2 =
+      let set = S.inter t1.set t2.set in
+      let t' = {t1 with set} in
+      update_metric t' ;
+      t'
+
+    let disjoint t1 t2 = S.disjoint t1.set t2.set
+
+    let diff t1 t2 =
+      let set = S.diff t1.set t2.set in
+      let t' = {t1 with set} in
+      update_metric t' ;
+      t'
+
+    let compare t1 t2 = S.compare t1.set t2.set
+
+    let equal t1 t2 = S.equal t1.set t2.set
+
+    let subset t1 t2 = S.subset t1.set t2.set
+
+    let iter f t = S.iter f t.set
+
+    let map f t =
+      let set = S.map f t.set in
+      {t with set}
+
+    let fold f t acc = S.fold f t.set acc
+
+    let for_all p t = S.for_all p t.set
+
+    let exists p t = S.exists p t.set
+
+    let filter p t =
+      let set = S.filter p t.set in
+      let t' = {t with set} in
+      update_metric t' ;
+      t'
+
+    let filter_map f t =
+      let set = S.filter_map f t.set in
+      let t' = {t with set} in
+      update_metric t' ;
+      t'
+
+    let partition p t =
+      let s1, s2 = S.partition p t.set in
+      let t1 = {t with set = s1} in
+      let t2 = {t with set = s2} in
+      update_metric t1 ;
+      update_metric t2 ;
+      (t1, t2)
+
+    let cardinal t = S.cardinal t.set
+
+    let elements t = S.elements t.set
+
+    let min_elt t = S.min_elt t.set
+
+    let min_elt_opt t = S.min_elt_opt t.set
+
+    let max_elt t = S.max_elt t.set
+
+    let max_elt_opt t = S.max_elt_opt t.set
+
+    let choose t = S.choose t.set
+
+    let choose_opt t = S.choose_opt t.set
+
+    let split x t =
+      let l, present, r = S.split x t.set in
+      ({t with set = l}, present, {t with set = r})
+
+    let find x t = S.find x t.set
+
+    let find_opt x t = S.find_opt x t.set
+
+    let find_first p t = S.find_first p t.set
+
+    let find_first_opt p t = S.find_first_opt p t.set
+
+    let find_last p t = S.find_last p t.set
+
+    let find_last_opt p t = S.find_last_opt p t.set
+
+    let of_list lst ~namespace ~subsystem metric_name =
+      let set = S.of_list lst in
+      let t = {set; metric = metric ~namespace ~subsystem metric_name} in
+      update_metric t ;
+      t
+
+    let to_list t = S.to_list t.set
+
+    let to_seq_from x t = S.to_seq_from x t.set
+
+    let to_seq t = S.to_seq t.set
+
+    let to_rev_seq t = S.to_rev_seq t.set
+
+    let add_seq seq t =
+      let set = S.add_seq seq t.set in
+      let t' = {t with set} in
+      update_metric t' ;
+      t'
+
+    let of_seq seq ~namespace ~subsystem metric_name =
+      let set = S.of_seq seq in
+      let t = {set; metric = metric ~namespace ~subsystem metric_name} in
+      update_metric t ;
+      t
+  end
+end
