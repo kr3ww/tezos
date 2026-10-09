@@ -431,10 +431,7 @@ let test_cli =
       "--base-dir";
       Client.base_dir client;
       "run";
-      "with";
-      "local";
-      "node";
-      Node.data_dir node;
+      "remotely";
     ]
   in
   let p = Agnostic_baker.spawn_raw ~arguments baker in
@@ -454,9 +451,15 @@ let test_cli =
     check_process_error "only http and https endpoints are supported" p
   in
 
-  let arguments = arguments @ ["--without-dal"] in
-  let* () = Agnostic_baker.wait_for_ready baker
-  and* () = Agnostic_baker.raw ~arguments baker in
+  (* Test: --keep-alive and --extra-node together should fail *)
+  let arguments_with_both_flags =
+    arguments
+    @ ["--without-dal"; "--keep-alive"; "--extra-node"; Node.rpc_endpoint node]
+  in
+  let p = Agnostic_baker.spawn_raw ~arguments:arguments_with_both_flags baker in
+  let* () =
+    check_process_error ".*keep-alive.*extra-node.*are incompatible.*" p
+  in
   unit
 
 let test_operation_worker_crash_shuts_down_baker_single_node =

@@ -170,6 +170,11 @@ let run_baker (module Plugin : Protocol_plugin_sig.S)
     ~allow:allow_signing_delay ;
   may_lock_pidfile pidfile @@ fun () ->
   let* () =
+    fail_when
+      (keep_alive && not (List.is_empty extra_nodes))
+      Incompatible_keep_alive_and_extra_nodes
+  in
+  let* () =
     check_node_version cctxt node_version_check_bypass node_version_allowed
   in
   let*! per_block_vote_file =
