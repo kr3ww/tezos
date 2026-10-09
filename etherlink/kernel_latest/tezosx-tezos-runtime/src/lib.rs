@@ -1480,7 +1480,6 @@ impl RuntimeInterface for TezosRuntime {
     where
         Host: StorageV1,
     {
-        let host = host;
         let contract = Contract::from_b58check(address)
             .map_err(|_| CheckNativeAddressError::MalformedAddress)?;
         let kt1 = match contract {
