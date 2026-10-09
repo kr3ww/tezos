@@ -931,8 +931,7 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
-        octez_libcrux_ml_dsa;
-        hacl_star;
+        octez_ml_kem;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;

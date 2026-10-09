@@ -5,7 +5,8 @@ Rust bindings for ML-DSA-44 signatures and ML-KEM-768 key agreement.
 ## API Documentation
 
 The public OCaml wrappers are `Octez_ml_dsa.Ml_dsa_44` and
-`Octez_ml_kem.Ml_kem_768`. The raw bindings are internal implementation
+`Octez_ml_kem.Ml_kem_768`. `Tezos_crypto.X25519_mlkem768` builds the hybrid
+key agreement on the latter. The raw bindings are internal implementation
 details.
 
 ## Installation

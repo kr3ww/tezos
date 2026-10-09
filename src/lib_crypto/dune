@@ -12,8 +12,7 @@
   lwt
   octez-libs.hacl
   octez-ml-dsa
-  octez-libcrux-ml-dsa
-  hacl-star
+  octez-ml-kem
   secp256k1-internal
   octez-libs.error-monad
   octez-libs.rpc
