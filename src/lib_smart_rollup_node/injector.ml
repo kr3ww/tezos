@@ -175,10 +175,30 @@ end
 
 include Injector_functor.Make (Parameters)
 
+module L = struct
+  include Internal_event.Simple
+
+  let section = ["smart_rollup_node"; "injector"]
+
+  let cannot_inject_mode =
+    declare_2
+      ~section
+      ~name:"smart_rollup_node_injector_inject"
+      ~msg:"Cannot inject operation {operation} with the following mode {mode}"
+      ~level:Notice
+      ("operation", L1_operation.encoding)
+      ("mode", Data_encoding.string)
+end
+
 let check_and_add_pending_operation (mode : Configuration.mode) ?order
     (operation : L1_operation.t) =
   let open Lwt_result_syntax in
   if Configuration.(can_inject mode (Parameters.operation_tag operation)) then
     let* hash = add_pending_operation ?order operation in
     return (Some hash)
-  else return None
+  else
+    let*! () =
+      Internal_event.Simple.(emit L.cannot_inject_mode)
+        (operation, Configuration.string_of_mode mode)
+    in
+    return None
