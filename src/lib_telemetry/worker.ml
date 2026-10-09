@@ -81,10 +81,15 @@ struct
         ~scope:(Request_with_hook.parent_scope request)
         ~service_name
         ~attrs:
-          [
-            ( "worker.request_name",
-              `String (Request.name (Request_with_hook.request request)) );
-          ]
+          ([
+             ( "worker.request_name",
+               `String (Request.name (Request_with_hook.request request)) );
+           ]
+          @ Value.encode_key_values
+              ~string_max_length:128
+              ~prefix:"worker.request_arg"
+              Request.encoding
+              (Request.view (Request_with_hook.request request)))
         Format.(
           sprintf
             "%s/handler"
