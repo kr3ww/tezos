@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* SPDX-FileCopyrightText: 2026 Arthur Breitman                               *)
+(* SPDX-FileCopyrightText: 2026 Arthur Breitman                              *)
 (*                                                                           *)
 (*****************************************************************************)
 

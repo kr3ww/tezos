@@ -15,6 +15,7 @@ depends: [
   "octez-libs" {with-test}
   "octez-alcotezt" {with-test}
   "octez-ml-dsa" {with-test}
+  "octez-ml-kem" {with-test}
 ]
 build: [
   ["rm" "-rf" "vendors" "contrib"]

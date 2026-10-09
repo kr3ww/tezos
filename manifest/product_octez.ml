@@ -910,6 +910,13 @@ let octez_ml_dsa =
     ~synopsis:"ML-DSA-44 signature scheme"
     ~deps:[octez_libcrux_ml_dsa]
 
+let octez_ml_kem =
+  public_lib
+    "octez-ml-kem"
+    ~path:"src/lib_ml_kem"
+    ~synopsis:"ML-KEM-768 key encapsulation mechanism"
+    ~deps:[octez_libcrux_ml_dsa]
+
 let octez_crypto =
   octez_lib
     "crypto"
@@ -962,8 +969,6 @@ let _octez_crypto_tests =
       [
         octez_stdlib |> open_;
         octez_crypto |> open_;
-        octez_libcrux_ml_dsa;
-        hacl_star;
         octez_error_monad |> open_ ~m:"TzLwtreslib";
         zarith;
         octez_hacl;
@@ -5646,7 +5651,7 @@ let _octez_riscv_pvm_test =
 
 let _octez_libcrux_ml_dsa_tests =
   tezt
-    ["test_main"; "test_bindings"]
+    ["test_main"; "test_bindings"; "test_ml_kem"]
     ~path:"src/rust_libcrux/test"
     ~opam:"octez-libcrux-ml-dsa-test"
     ~synopsis:"Tests for the libcrux ML-DSA bindings"
@@ -5655,7 +5660,9 @@ let _octez_libcrux_ml_dsa_tests =
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib_unix |> open_;
         alcotezt;
+        octez_hacl;
         octez_ml_dsa;
+        octez_ml_kem;
       ]
 
 let octez_layer2_store =

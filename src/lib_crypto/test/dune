@@ -9,8 +9,6 @@
   bls12-381.archive
   octez-libs.stdlib
   octez-libs.crypto
-  octez-libcrux-ml-dsa
-  hacl-star
   octez-libs.error-monad
   zarith
   octez-libs.hacl

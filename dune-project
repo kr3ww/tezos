@@ -49,6 +49,7 @@
 (package (name octez-libs))
 (package (name octez-lwt-domain))
 (package (name octez-ml-dsa))
+(package (name octez-ml-kem))
 (package (name octez-node))
 (package (name octez-node-config))
 (package (name octez-performance-metrics))

@@ -4,8 +4,8 @@ Rust bindings for ML-DSA-44 signatures and ML-KEM-768 key agreement.
 
 ## API Documentation
 
-The public OCaml wrappers are `Octez_ml_dsa` and
-`Tezos_crypto.X25519_mlkem768`. The raw bindings are internal implementation
+The public OCaml wrappers are `Octez_ml_dsa.Ml_dsa_44` and
+`Octez_ml_kem.Ml_kem_768`. The raw bindings are internal implementation
 details.
 
 ## Installation
@@ -41,5 +41,6 @@ cargo build --manifest-path src/rust_libcrux/Cargo.toml --release --locked
 
 Build declarations live in `manifest/product_octez.ml`. Regenerate them with
 `make -C manifest` rather than editing generated Dune or opam files.
-Hybrid tests in `src/lib_crypto/test/test_x25519_mlkem768.ml` include NIST
-ACVP known answers and malformed-input checks across the FFI boundary.
+Binding tests, including NIST ACVP known answers for ML-KEM-768, live in
+`test/`. Hybrid key agreement tests live in
+`src/lib_crypto/test/test_x25519_mlkem768.ml`.

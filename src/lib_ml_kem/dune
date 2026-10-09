@@ -1,0 +1,9 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_ml_kem)
+ (public_name octez-ml-kem)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libcrux-ml-dsa))
