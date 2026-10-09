@@ -27,7 +27,12 @@ versions. It adds one Cargo package and no new external opam dependency.
 
 ML-KEM decapsulation keys live in Rust custom blocks. Explicit destruction
 and the finalizer erase key storage with `zeroize`. Decapsulation consumes
-the key. The OCaml handshake destroys abandoned state on cancellation.
+the key. Seeds and shared secrets are erased on the Rust side once copied.
+
+Erasure is best effort. libcrux takes seeds by value and Rust moves values by
+copying, so stale copies may remain on the stack. A Rust panic unwinds into
+OCaml without running destructors. No panic path is reachable in these
+bindings. The OCaml handshake destroys abandoned state on cancellation.
 Public keys are length-checked and validated before encapsulation; invalid
 ciphertexts retain ML-KEM's implicit-rejection behavior.
 

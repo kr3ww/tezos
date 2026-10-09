@@ -122,6 +122,21 @@ impl Drop for MlKem768SecretKey {
 
 ocaml::custom!(MlKem768SecretKey);
 
+/// An ML-KEM-768 shared secret, erased once copied into an OCaml value.
+struct SharedSecret([u8; SHARED_SECRET_SIZE]);
+
+impl Drop for SharedSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+unsafe impl ocaml::ToValue for SharedSecret {
+    fn to_value(&self, rt: &ocaml::Runtime) -> ocaml::Value {
+        self.0.to_value(rt)
+    }
+}
+
 /// Generate an ephemeral ML-KEM-768 key from [`KEY_GENERATION_SEED_SIZE`]
 /// cryptographically random bytes.
 #[ocaml::func]
@@ -146,7 +161,7 @@ pub fn octez_libcrux_ml_kem_768_generate(
 pub fn octez_libcrux_ml_kem_768_encapsulate(
     public_key: &[u8],
     randomness: &[u8],
-) -> Result<([u8; ML_KEM_768_CIPHERTEXT_SIZE], [u8; SHARED_SECRET_SIZE]), String> {
+) -> Result<([u8; ML_KEM_768_CIPHERTEXT_SIZE], SharedSecret), String> {
     let pk = MlKem768PublicKey::try_from(public_key)
         .map_err(|_| "Invalid ML-KEM-768 encapsulation key length".to_string())?;
     if !mlkem768::validate_public_key(&pk) {
@@ -156,7 +171,7 @@ pub fn octez_libcrux_ml_kem_768_encapsulate(
         array_from_slice::<ENCAPS_SEED_SIZE>(randomness, "ML-KEM encapsulation randomness")?;
     let (ciphertext, shared_secret) = mlkem768::encapsulate(&pk, seed);
     seed.zeroize();
-    Ok((ciphertext.into(), shared_secret))
+    Ok((ciphertext.into(), SharedSecret(shared_secret)))
 }
 
 /// Decapsulate once, preserving ML-KEM's implicit rejection for invalid
@@ -166,7 +181,7 @@ pub fn octez_libcrux_ml_kem_768_encapsulate(
 pub fn octez_libcrux_ml_kem_768_decapsulate(
     mut secret_key: Pointer<MlKem768SecretKey>,
     ciphertext: &[u8],
-) -> Result<[u8; SHARED_SECRET_SIZE], String> {
+) -> Result<SharedSecret, String> {
     let state = secret_key.as_mut();
     let key = state
         .0
@@ -174,7 +189,7 @@ pub fn octez_libcrux_ml_kem_768_decapsulate(
         .ok_or_else(|| "ML-KEM-768 key has already been destroyed".to_string())?;
     let result = MlKem768Ciphertext::try_from(ciphertext)
         .map_err(|_| "Invalid ML-KEM-768 ciphertext length".to_string())
-        .map(|ct| mlkem768::decapsulate(key, &ct));
+        .map(|ct| SharedSecret(mlkem768::decapsulate(key, &ct)));
     state.clear();
     result
 }
