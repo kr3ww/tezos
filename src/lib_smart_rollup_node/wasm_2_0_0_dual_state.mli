@@ -82,6 +82,10 @@ module Wrapper :
 val make_empty_nds :
   _ Dual_context.index -> unit -> Octez_riscv_nds_common.Nds.t
 
+val irmin_context :
+  ([`Read | `Write], repo) Context_sigs.raw_index ->
+  Wasm_2_0_0_irmin_state.context
+
 (** The fast dual-state machine. Proofs are [Irmin_only] until NDS starts. *)
 module Make_machine (P : Tezos_scoru_wasm_fast.Pvm.Params) :
   Tezos_scoru_wasm.Wasm_pvm_sig.S

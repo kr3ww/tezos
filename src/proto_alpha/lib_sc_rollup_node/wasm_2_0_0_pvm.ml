@@ -240,6 +240,22 @@ module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
   end)
 
   include Wasm_dual_pvm
+
+  (* Layer 1 reads output proofs with no NDS signal: Irmin format only. *)
+  let produce_output_proof context (state : Dual_state.state) output =
+    let open Lwt_result_syntax in
+    let+ proof =
+      Wasm_pvm_on_disk.produce_output_proof
+        (Wasm_2_0_0_dual_state.irmin_context context)
+        state.Dual_state.irmin
+        output
+    in
+    Data_encoding.Binary.of_bytes_exn
+      output_proof_encoding
+      (Data_encoding.Binary.to_bytes_exn
+         Wasm_pvm_on_disk.output_proof_encoding
+         proof)
+
   module Ctxt_wrapper = Wasm_2_0_0_dual_state.Wrapper
 
   (* Reused verbatim from {!Impl}: backend-independent. *)
