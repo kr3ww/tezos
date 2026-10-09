@@ -366,6 +366,30 @@ let overwrite_syslog_tag sys_logger section =
       tag = Format.asprintf "%a" Internal_event.Section.pp section;
     }
 
+let update_latest_symlink ~base_path ~path =
+  let open Lwt_result_syntax in
+  let dirname = Filename.dirname base_path in
+  let latest_path = Filename.concat dirname "latest.log" in
+  let target_basename = Filename.basename path in
+  Lwt.catch
+    (fun () ->
+      (* Remove existing symlink if it exists *)
+      let*! exists =
+        Lwt.catch
+          (fun () ->
+            let*! _stat = Lwt_unix.lstat latest_path in
+            Lwt.return_true)
+          (fun _ -> Lwt.return_false)
+      in
+      let*! () =
+        if exists then Lwt_unix.unlink latest_path else Lwt.return_unit
+      in
+      (* Create new symlink pointing to the current log file *)
+      Lwt_unix.symlink target_basename latest_path)
+    (fun _exn ->
+      (* Silently ignore symlink errors to avoid breaking logging *)
+      Lwt.return_unit)
+
 module Make_sink (K : sig
   val kind : [`Path | `Stdout | `Stderr | `Syslog]
 end) : Internal_event.SINK with type t = t = struct
@@ -540,6 +564,9 @@ end) : Internal_event.SINK with type t = t = struct
                    let*! fd = openfile fixed_path flags rights in
                    match rotation with
                    | Some (days_kept, cur_day) ->
+                       let*! () =
+                         update_latest_symlink ~base_path ~path:fixed_path
+                       in
                        Lwt.return
                          (Rotating
                             {
@@ -601,6 +628,7 @@ end) : Internal_event.SINK with type t = t = struct
                          openfile path flags rights))
               in
               current := {fd; day = today} ;
+              let*! () = update_latest_symlink ~base_path ~path in
               return fd
           in
           let*! () = Lwt_utils_unix.write_string output to_write in

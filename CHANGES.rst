@@ -55,6 +55,12 @@ General
   your system package manager: ``libclang-dev`` on Debian and Ubuntu.
   (MR :gl:`!22818`, MR :gl:`!22827`)
 
+- Logging: When using daily log rotation, a ``latest.log`` symbolic
+  link is now automatically created and maintained in the log
+  directory. This symlink always points to the current day's log file
+  and is updated automatically when rotation occurs, making it easier
+  to monitor logs without tracking date-stamped filenames.
+
 Node
 ----
 
