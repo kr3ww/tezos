@@ -55,7 +55,12 @@ let pubkey_case tag =
   case
     tag
     ~title:"Public_key"
-    Signature.Public_key.encoding
+    (conv
+       (fun key -> ((), key))
+       (fun ((), key) -> key)
+       (obj2
+          (req "kind" (constant "public_key_before_s"))
+          (req "key" Signature.Public_key.encoding)))
     (function Public_key_before_S pk -> Some pk | _ -> None)
     (fun pk -> Public_key_before_S pk)
 
