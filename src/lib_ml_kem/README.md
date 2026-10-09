@@ -8,7 +8,7 @@ See `ml_kem_768.mli`.
 
 ## Overview
 
-The implementation is libcrux, linked through the `octez-libcrux-ml-dsa`
+The implementation is libcrux, linked through the `octez-libcrux`
 foreign archive in `src/rust_libcrux`. Decapsulation keys are ephemeral and
 cannot be serialised. Randomness is supplied by the caller.
 

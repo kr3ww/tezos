@@ -1,5 +1,5 @@
 [package]
-name = "octez-libcrux-ml-dsa"
+name = "octez-libcrux"
 version = "0.0.0"
 edition = "2024"
 

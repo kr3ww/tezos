@@ -33,7 +33,7 @@
 
 (rule
  (alias runtest)
- (package octez-libcrux-ml-dsa-test)
+ (package octez-libcrux-test)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 

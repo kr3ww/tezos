@@ -6,4 +6,4 @@
  (public_name octez-ml-kem)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-libcrux-ml-dsa))
+  octez-libcrux))

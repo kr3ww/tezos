@@ -12,8 +12,6 @@ details.
 ## Installation
 
 Dune builds the foreign archive with the repository's pinned Rust toolchain.
-The existing `octez-libcrux-ml-dsa` package name is retained for compatibility;
-the archive contains both sets of bindings.
 
 ## Overview
 

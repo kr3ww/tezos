@@ -298,7 +298,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "octez-libcrux-ml-dsa"
+name = "octez-libcrux"
 version = "0.0.0"
 dependencies = [
  "libcrux-ml-dsa",

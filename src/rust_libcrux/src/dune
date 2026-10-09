@@ -2,16 +2,16 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name octez_libcrux_ml_dsa)
- (public_name octez-libcrux-ml-dsa)
+ (name octez_libcrux)
+ (public_name octez-libcrux)
  (instrumentation (backend bisect_ppx))
  (flags
   (:standard)
   -w -9-27-66)
- (foreign_archives octez_libcrux_ml_dsa))
+ (foreign_archives octez_libcrux))
 
 (rule
- (targets liboctez_libcrux_ml_dsa.a dlloctez_libcrux_ml_dsa.so)
+ (targets liboctez_libcrux.a dlloctez_libcrux.so)
  (deps
   (glob_files *.rs)
   (file ../Cargo.toml)
@@ -24,8 +24,5 @@
    (run
     sh
     -c
-    "mv ../target/release/liboctez_libcrux_ml_dsa.so ./dlloctez_libcrux_ml_dsa.so 2> /dev/null || mv ../target/release/liboctez_libcrux_ml_dsa.dylib ./dlloctez_libcrux_ml_dsa.so")
-   (run
-    mv
-    ../target/release/liboctez_libcrux_ml_dsa.a
-    liboctez_libcrux_ml_dsa.a))))
+    "mv ../target/release/liboctez_libcrux.so ./dlloctez_libcrux.so 2> /dev/null || mv ../target/release/liboctez_libcrux.dylib ./dlloctez_libcrux.so")
+   (run mv ../target/release/liboctez_libcrux.a liboctez_libcrux.a))))

@@ -31,6 +31,6 @@ octez-l2-libs: src/rust_deps/wasmer-7.2.1/lib/c-api/wasm.h
 
 # The dune file in src/rust_libcrux/src references ../Cargo.toml, ../Cargo.lock
 # and ../.cargo which are in the parent directory.
-octez-libcrux-ml-dsa: src/rust_libcrux
+octez-libcrux: src/rust_libcrux
 
 ### END OF tobi/config-manual

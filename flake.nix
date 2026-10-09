@@ -192,7 +192,7 @@
 
           # TODO: https://linear.app/tezos/issue/TZX-127/upgrade-rust-to-194
           # Allow duplicate symbols when linking multiple Rust static
-          # libraries (liboctez_rust_deps + liboctez_libcrux_ml_dsa) that
+          # libraries (liboctez_rust_deps + liboctez_libcrux) that
           # each embed the Rust standard library's rust_eh_personality.
           NIX_LDFLAGS = pkgs.lib.optionalString pkgs.stdenv.isLinux "-z muldefs";
 

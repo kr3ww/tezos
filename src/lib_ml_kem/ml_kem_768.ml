@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Octez_libcrux_ml_dsa
+open Octez_libcrux
 
 type secret_key = ml_kem768_secret_key
 

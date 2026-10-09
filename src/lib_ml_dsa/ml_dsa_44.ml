@@ -5,13 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type signing_key = Octez_libcrux_ml_dsa.signing_key
+type signing_key = Octez_libcrux.signing_key
 
-type verification_key = Octez_libcrux_ml_dsa.verification_key
+type verification_key = Octez_libcrux.verification_key
 
-type signature = Octez_libcrux_ml_dsa.signature
+type signature = Octez_libcrux.signature
 
-open Octez_libcrux_ml_dsa
+open Octez_libcrux
 
 let signing_key_size = 2560
 
