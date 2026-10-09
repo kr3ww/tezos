@@ -43,7 +43,7 @@ val zero : t
 
 val one : t
 
-(** Hybrid X25519MLKEM768 key agreement. *)
+(** Hybrid X25519MLKEM768 key agreement and X25519/ML-DSA-44 authentication. *)
 val two : t
 
 (** Features *)

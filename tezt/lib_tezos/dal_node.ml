@@ -305,6 +305,14 @@ let identity_file dal_node = Filename.concat (data_dir dal_node) "identity.json"
 
 let read_identity dal_node =
   let filename = identity_file dal_node in
+  let filename =
+    if
+      Runner.Sys.file_exists
+        ?runner:dal_node.persistent_state.runner
+        (filename ^ ".pq")
+    then filename ^ ".pq"
+    else filename
+  in
   match dal_node.persistent_state.runner with
   | None -> Lwt.return JSON.(parse_file filename |-> "peer_id" |> as_string)
   | Some runner ->

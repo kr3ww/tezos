@@ -133,6 +133,7 @@ type t = {
   public_addr : P2p_point.Id.t;
   peers : string list;
   expected_pow : float;
+  allow_legacy_crypto : bool;
   endpoint : Uri.t;
   slots_backup_uris : Uri.t list;
   trust_slots_backup_uris : bool;
@@ -215,6 +216,7 @@ let default =
     public_addr = default_public_addr;
     peers = default_peers;
     expected_pow = default_expected_pow;
+    allow_legacy_crypto = true;
     endpoint = default_endpoint;
     slots_backup_uris = [];
     trust_slots_backup_uris = false;
@@ -284,6 +286,7 @@ let encoding : t Data_encoding.t =
            publish_slots_regularly;
            profiling;
            rpc_acl_policy;
+           allow_legacy_crypto;
          }
        ->
       ( ( ( data_dir,
@@ -309,7 +312,8 @@ let encoding : t Data_encoding.t =
           batching_configuration,
           publish_slots_regularly,
           profiling,
-          rpc_acl_policy ) ))
+          rpc_acl_policy,
+          allow_legacy_crypto ) ))
     (fun ( ( ( data_dir,
                rpc_addr,
                listen_addr,
@@ -333,7 +337,8 @@ let encoding : t Data_encoding.t =
              batching_configuration,
              publish_slots_regularly,
              profiling,
-             rpc_acl_policy ) )
+             rpc_acl_policy,
+             allow_legacy_crypto ) )
        ->
       {
         data_dir;
@@ -362,6 +367,7 @@ let encoding : t Data_encoding.t =
         publish_slots_regularly;
         profiling;
         rpc_acl_policy;
+        allow_legacy_crypto;
       })
     (merge_objs
        (merge_objs
@@ -475,7 +481,7 @@ let encoding : t Data_encoding.t =
                    ~description:"Disable amplification"
                    bool
                    default.disable_amplification))))
-       (obj5
+       (obj6
           (dft
              "banned_addrs"
              ~description:
@@ -505,7 +511,12 @@ let encoding : t Data_encoding.t =
                 matches the configured rpc-addr, its ACL replaces the default \
                 dal_secure (public) / allow_all (loopback) policy."
              Tezos_rpc_http_server.RPC_server.Acl.policy_encoding
-             default.rpc_acl_policy)))
+             default.rpc_acl_policy)
+          (dft
+             "allow-legacy-crypto"
+             ~description:"Allow ECDH-only key exchange and authentication."
+             bool
+             default.allow_legacy_crypto)))
 
 type error += DAL_node_unable_to_write_configuration_file of string
 

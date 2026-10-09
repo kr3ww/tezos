@@ -61,7 +61,11 @@ Node
 - **Deprecation** P2P connections prefer hybrid X25519MLKEM768 key agreement
   when both peers support P2P version 2. The ECDH-only handshake remains
   available for older peers during migration, but is deprecated. Existing
-  node identities remain valid.
+  node identities are upgraded with an independent ML-DSA-44 authentication
+  key in ``identity.json.pq``; back up this file alongside ``identity.json``.
+  Hybrid connections use a peer ID committing to both identity keys.
+  The ``p2p`` setting ``"allow-legacy-crypto": false`` disables legacy
+  key exchange and authentication together.
 
 - **Breaking change** The node ``/metrics`` endpoint is no longer served
   on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener; querying

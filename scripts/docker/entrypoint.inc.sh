@@ -71,17 +71,21 @@ check_image_version() {
   fi
   if [ "$_local_data_version" != "$_image_version" ]; then
     echo "Removing outdated chain data..."
-    if [ -f "$node_data_dir/identity.json" ]; then
-      mv "$node_data_dir/identity.json" /tmp
-    fi
+    for identity_file in identity.json identity.json.pq; do
+      if [ -f "$node_data_dir/$identity_file" ]; then
+        mv "$node_data_dir/$identity_file" /tmp
+      fi
+    done
     rm -rf "$node_data_dir"
     rm -rf "$client_dir/"*nonces
     rm -rf "$client_dir/"*endorsements
     rm -rf "$client_dir/"*blocks
-    if [ -f "/tmp/identity.json" ]; then
-      mkdir -p "$node_data_dir"
-      mv /tmp/identity.json "$node_data_dir/"
-    fi
+    for identity_file in identity.json identity.json.pq; do
+      if [ -f "/tmp/$identity_file" ]; then
+        mkdir -p "$node_data_dir"
+        mv "/tmp/$identity_file" "$node_data_dir/"
+      fi
+    done
     cp "/usr/local/share/tezos/alphanet_version" \
       "$node_dir/alphanet_version"
   fi

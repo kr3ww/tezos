@@ -428,7 +428,15 @@ Nodes now prefer hybrid X25519MLKEM768 key agreement when connecting to
 other nodes supporting P2P version 2. Connections to older nodes continue
 to use the previous ECDH-only handshake during migration. Support for that
 handshake is deprecated and is intended to be removed in a future release.
-No identity regeneration or configuration change is required.
+Version 2 also authenticates peers using X25519 and an independent ML-DSA-44
+key. The node automatically upgrades existing identities, preserving
+``identity.json`` and storing the additional secret in ``identity.json.pq``.
+Back up both files. Upgraded connections use a new peer ID committing to
+both keys, while legacy connections retain the previous ID.
+
+The new ``p2p`` setting ``"allow-legacy-crypto"`` defaults to ``true``.
+Setting it to ``false`` requires hybrid key exchange and authentication;
+legacy peer-ID pins and trust entries must then be updated to hybrid IDs.
 See :doc:`../shell/p2p` for the encryption and authentication guarantees.
 
 Node metrics no longer served on the RPC listener

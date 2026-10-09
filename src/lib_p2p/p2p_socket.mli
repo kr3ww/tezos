@@ -61,6 +61,16 @@ val pp : Format.formatter -> ('msg, 'meta) t -> unit
 
 val info : ('msg, 'meta) t -> 'meta P2p_connection.Info.t
 
+(** Our identity as used on this connection (hybrid or legacy). *)
+val local_peer_id : ('msg, 'meta) t -> P2p_peer.Id.t
+
+(** The remote peer's X25519 identity, also on a hybrid connection. *)
+val legacy_peer_id : ('msg, 'meta) t -> P2p_peer.Id.t
+
+(** Legacy alias, authenticated by the initial ECDH exchange. *)
+val authenticated_legacy_peer_id :
+  'meta authenticated_connection -> P2p_peer.Id.t
+
 (** [local_metadata t] returns the metadata provided when calling
     [authenticate]. *)
 val local_metadata : ('msg, 'meta) t -> 'meta
@@ -102,6 +112,9 @@ val private_node : ('msg, 'meta) t -> bool
     returns a couple [(info, auth_conn)] tries to set up a session with
     the host connected via [conn].
 
+    Version 2 requires hybrid key exchange and authentication before metadata.
+    [allow_legacy_crypto] defaults to [true]; [false] rejects older versions.
+
     Can fail with
     - [P2p_errors.Not_enough_proof_of_work] if PoW target isn't reached
     - [P2p_errors.Myself] if both hosts are the same peer
@@ -111,6 +124,7 @@ val authenticate :
   proof_of_work_target:Tezos_crypto.Crypto_box.pow_target ->
   incoming:bool ->
   P2p_io_scheduler.connection ->
+  ?allow_legacy_crypto:bool ->
   P2p_point.Id.t ->
   ?advertised_port:int ->
   P2p_identity.t ->
@@ -272,6 +286,17 @@ module Internal_for_tests : sig
       bytes tzresult Lwt.t
   end
 
+  module Hybrid : sig
+    val upgrade :
+      canceler:Lwt_canceler.t ->
+      incoming:bool ->
+      sent_msg:bytes ->
+      recv_msg:bytes ->
+      P2p_io_scheduler.connection ->
+      Crypto.data ->
+      (Crypto.data * bytes) tzresult Lwt.t
+  end
+
   (** [Connection_message] module permits to send or receive the first message
       exchanged after the TCP connection has been established. This message is
       sent and received by the both nodes of the connection and are not
@@ -326,7 +351,9 @@ module Internal_for_tests : sig
   val raw_write_sync : ('msg, 'meta) t -> Bytes.t -> unit tzresult Lwt.t
 
   val mock_authenticated_connection :
-    'meta -> 'meta authenticated_connection tzresult Lwt.t
+    ?legacy_peer_id:P2p_peer.Id.t ->
+    'meta ->
+    'meta authenticated_connection tzresult Lwt.t
 
   val mock :
     ?reader:(int * 'msg) tzresult Lwt_pipe.Maybe_bounded.t ->

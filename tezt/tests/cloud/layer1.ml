@@ -134,12 +134,15 @@ module Node = struct
           else toplog (sf "%s Not found" peers_file)
         in
         let () =
-          let identity_file = sf "%s/identity.json" (Node.data_dir node) in
           let runner = Node.runner node in
-          if Runner.Sys.file_exists ?runner identity_file then (
-            toplog (sf "Removing %s" identity_file) ;
-            Runner.Sys.remove ?runner identity_file)
-          else toplog (sf "%s Not found" identity_file)
+          List.iter
+            (fun name ->
+              let identity_file = Filename.concat (Node.data_dir node) name in
+              if Runner.Sys.file_exists ?runner identity_file then (
+                toplog (sf "Removing %s" identity_file) ;
+                Runner.Sys.remove ?runner identity_file)
+              else toplog (sf "%s Not found" identity_file))
+            ["identity.json"; "identity.json.pq"]
         in
         Lwt.return_unit
     in

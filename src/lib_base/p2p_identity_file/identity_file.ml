@@ -128,7 +128,7 @@ let () =
     (fun (filename, expected_key) ->
       Identity_keys_mismatch {filename; expected_key})
 
-let read ?expected_pow filename =
+let read_legacy ?expected_pow filename =
   let open Lwt_result_syntax in
   let*! file_exists = Lwt_unix.file_exists filename in
   if not file_exists then tzfail (No_identity_file filename)
@@ -160,6 +160,100 @@ let read ?expected_pow filename =
           then tzfail (Insufficient_proof_of_work {expected})
           else return id
 
+let authentication_file filename = filename ^ ".pq"
+
+let authentication_encoding =
+  Data_encoding.(
+    obj3
+      (req "legacy_peer_id" P2p_peer.Id.encoding)
+      (req "peer_id" P2p_peer.Id.encoding)
+      (req "authentication" P2p_identity.Authentication.encoding))
+
+let read ?expected_pow filename =
+  let open Lwt_result_syntax in
+  let* identity = read_legacy ?expected_pow filename in
+  let file = authentication_file filename in
+  let*! exists = Lwt_unix.file_exists file in
+  if not exists then return identity
+  else
+    protect (fun () ->
+        let* json = Lwt_utils_unix.Json.read_file file in
+        let legacy_peer_id, peer_id, authentication =
+          Data_encoding.Json.destruct authentication_encoding json
+        in
+        let* () =
+          fail_unless
+            (P2p_peer.Id.equal legacy_peer_id identity.peer_id)
+            (Identity_mismatch {filename = file; peer_id = identity.peer_id})
+        in
+        let expected =
+          P2p_identity.Authentication.peer_id
+            identity.public_key
+            authentication.public_key
+        in
+        let* () =
+          fail_unless
+            (P2p_peer.Id.equal peer_id expected)
+            (Identity_mismatch {filename = file; peer_id = expected})
+        in
+        let* () =
+          match expected_pow with
+          | None -> return_unit
+          | Some expected ->
+              fail_unless
+                (Tezos_crypto.Crypto_box.check_proof_of_work
+                   ~context:
+                     (P2p_identity.Authentication.context
+                        authentication.public_key)
+                   identity.public_key
+                   authentication.proof_of_work_stamp
+                   (Tezos_crypto.Crypto_box.make_pow_target expected))
+                (Insufficient_proof_of_work {expected})
+        in
+        return {identity with authentication = Some authentication})
+
+let write_authentication filename (identity : P2p_identity.t) =
+  let open Lwt_result_syntax in
+  match identity.authentication with
+  | None -> return_unit
+  | Some authentication ->
+      let contents =
+        Data_encoding.Json.construct
+          authentication_encoding
+          ( identity.peer_id,
+            P2p_identity.authenticated_peer_id identity,
+            authentication )
+        |> Data_encoding.Json.to_string
+      in
+      protect (fun () ->
+          let file = authentication_file filename in
+          let temporary =
+            Filename.temp_file
+              ~temp_dir:(Filename.dirname file)
+              (Filename.basename file)
+              ".tmp"
+          in
+          Lwt.finalize
+            (fun () ->
+              let*! result =
+                Lwt_utils_unix.with_open_file
+                  ~flags:Unix.[O_WRONLY; O_CLOEXEC]
+                  temporary
+                  (fun fd ->
+                    let open Lwt_syntax in
+                    let* () = Lwt_utils_unix.write_string fd contents in
+                    Lwt_unix.fsync fd)
+              in
+              let* () =
+                Lwt.return
+                  (Result.bind_error result Lwt_utils_unix.tzfail_of_io_error)
+              in
+              (* Publish a complete file atomically without replacing a key
+                 written by another process. *)
+              let*! () = Lwt_unix.link temporary file in
+              return_unit)
+            (fun () -> Lwt_unix.unlink temporary))
+
 type error += Existent_identity_file of string
 
 let () =
@@ -184,30 +278,39 @@ let write ~check_data_dir file identity =
   if Sys.file_exists file then tzfail (Existent_identity_file file)
   else
     let* () = check_data_dir ~data_dir:(Filename.dirname file) in
-    Lwt_utils_unix.Json.write_file
-      file
-      (Data_encoding.Json.construct P2p_identity.encoding identity)
+    let* () =
+      Lwt_utils_unix.Json.write_file
+        file
+        (Data_encoding.Json.construct P2p_identity.encoding identity)
+    in
+    write_authentication file identity
 
 let generate_with_animation ppf target =
   let open Lwt_syntax in
   let duration = 1200 / Animation.number_of_frames in
-  Animation.make_with_animation
-    ppf
-    ~make:(fun count ->
-      Lwt.catch
-        (fun () ->
-          let+ id = P2p_identity.generate_with_bound ~max:count target in
-          Ok id)
-        (function
-          | Not_found -> Lwt.return @@ Error count | exc -> Lwt.reraise exc))
-    ~on_retry:(fun time count ->
-      let ms = Time.Monotonic.Span.to_ms time in
-      let count =
-        if ms <= 1 then max 10 (count * 10) else count * duration / ms
-      in
-      let* () = Lwt.pause () in
-      Lwt.return count)
-    10000
+  let animate make =
+    Animation.make_with_animation
+      ppf
+      ~make:(fun count ->
+        Lwt.catch
+          (fun () ->
+            let+ id = make count in
+            Ok id)
+          (function
+            | Not_found -> Lwt.return @@ Error count | exc -> Lwt.reraise exc))
+      ~on_retry:(fun time count ->
+        let ms = Time.Monotonic.Span.to_ms time in
+        let count =
+          if ms <= 1 then max 10 (count * 10) else count * duration / ms
+        in
+        let* () = Lwt.pause () in
+        Lwt.return count)
+      10000
+  in
+  let* identity =
+    animate (fun max -> P2p_identity.generate_with_bound ~max target)
+  in
+  animate (fun max -> P2p_identity.upgrade ~max identity target)
 
 let generate ~check_data_dir identity_file expected_pow =
   let open Lwt_result_syntax in
@@ -221,7 +324,7 @@ let generate ~check_data_dir identity_file expected_pow =
     Format.eprintf
       "Stored the new identity (%a) into '%s'.@."
       P2p_peer.Id.pp
-      id.peer_id
+      (P2p_identity.authenticated_peer_id id)
       identity_file ;
     return id
 
@@ -259,10 +362,27 @@ let init ~check_data_dir ~identity_file ~expected_pow =
   let open Lwt_result_syntax in
   if Sys.file_exists identity_file then
     let* identity = read identity_file in
-    let*! () = Event.(emit read_identity) identity.peer_id in
+    let* identity =
+      match identity.authentication with
+      | Some _ -> return identity
+      | None ->
+          let*! identity =
+            P2p_identity.upgrade
+              identity
+              (Tezos_crypto.Crypto_box.make_pow_target expected_pow)
+          in
+          let* () = write_authentication identity_file identity in
+          return identity
+    in
+    let*! () =
+      Event.(emit read_identity) (P2p_identity.authenticated_peer_id identity)
+    in
     return identity
   else
     let*! () = Event.(emit generating_identity) () in
     let* identity = generate ~check_data_dir identity_file expected_pow in
-    let*! () = Event.(emit identity_generated) identity.peer_id in
+    let*! () =
+      Event.(emit identity_generated)
+        (P2p_identity.authenticated_peer_id identity)
+    in
     return identity

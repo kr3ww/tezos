@@ -2044,6 +2044,7 @@ let _octez_base_tests =
       "test_time";
       "test_protocol";
       "test_p2p_addr";
+      "test_p2p_identity";
       "test_sized";
       "test_skip_list";
       "test_bitset";
@@ -2052,7 +2053,9 @@ let _octez_base_tests =
     ~opam:"octez-libs"
     ~deps:
       [
+        tezt_lib;
         octez_base |> open_;
+        octez_base_p2p_identity_file;
         octez_error_monad |> open_;
         data_encoding;
         octez_test_helpers |> open_;

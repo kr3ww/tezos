@@ -42,6 +42,7 @@ module Event = P2p_events.P2p_pool
 
 type config = {
   identity : P2p_identity.t;
+  allow_legacy_crypto : bool;
   trusted_points : (P2p_point.Id.t * P2p_peer.Id.t option) list;
   peers_file : string;
   private_mode : bool;
@@ -129,15 +130,18 @@ let set_expected_peer_id :
          for the current connection, we greylist and disconnect if
          possible. *)
       | Running {current_peer_id; data} ->
-          if not (P2p_peer.Id.equal peer_id current_peer_id) then (
+          if
+            not
+              (P2p_peer.Id.equal peer_id current_peer_id
+              || pool.config.allow_legacy_crypto
+                 && P2p_peer.Id.equal peer_id (P2p_conn.legacy_peer_id data))
+          then (
             greylist_addr pool (fst point) ;
             P2p_conn.disconnect ~reason:Unexpected_peer_id data)
           else Lwt.return_unit
-      | Accepted {current_peer_id; _} ->
-          if not (P2p_peer.Id.equal peer_id current_peer_id) then (
-            greylist_addr pool (fst point) ;
-            Lwt.return_unit)
-          else Lwt.return_unit)
+      (* The handler rechecks the pin after accepting the socket, when both
+         authenticated identities are available. *)
+      | Accepted _ -> Lwt.return_unit)
 
 let register_point ?trusted ?expected_peer_id pool ((addr, port) as point) =
   match P2p_point.Table.find pool.known_points point with
@@ -394,10 +398,16 @@ module Peers = struct
 
   let ban pool peer =
     P2p_acl.PeerBlacklist.add pool.acl peer ;
-    (* Kick [peer] if it is in `Running` state. *)
-    match connection_of_peer_id pool peer with
-    | Some conn -> P2p_conn.disconnect ~reason:Peer_id_manually_banned conn
-    | None -> Lwt.return_unit
+    (* A legacy ban also applies to running hybrid connections. *)
+    P2p_peer.Table.to_seq pool.connected_peer_ids
+    |> Seq.filter_map (fun (_, info) ->
+           match P2p_peer_state.get info with
+           | Running {data; _}
+             when P2p_peer.Id.equal peer (P2p_conn.peer_id data)
+                  || P2p_peer.Id.equal peer (P2p_conn.legacy_peer_id data) ->
+               Some data
+           | _ -> None)
+    |> Seq.iter_p (P2p_conn.disconnect ~reason:Peer_id_manually_banned)
 
   let unban pool peer = P2p_acl.unban_peer pool.acl peer
 
@@ -737,6 +747,7 @@ module Internal_for_tests = struct
     let ip_greylist_cleanup_delay = Time.System.Span.of_seconds_exn 60. in
     {
       identity;
+      allow_legacy_crypto = true;
       trusted_points;
       peers_file;
       private_mode;

@@ -60,7 +60,10 @@ let show data_dir config_file expected_pow =
        get_config data_dir config_file expected_pow
      in
      let* id = Identity_file.read (identity_file data_dir) in
-     Format.printf "Peer_id: %a.@." P2p_peer.Id.pp id.peer_id ;
+     Format.printf
+       "Peer_id: %a.@."
+       P2p_peer.Id.pp
+       (P2p_identity.authenticated_peer_id id) ;
      return_unit)
 
 let check data_dir config_file expected_pow =
@@ -73,7 +76,7 @@ let check data_dir config_file expected_pow =
      Format.printf
        "Peer_id: %a. Proof of work is higher than %.2f.@."
        P2p_peer.Id.pp
-       id.peer_id
+       (P2p_identity.authenticated_peer_id id)
        expected_pow ;
      return_unit)
 

@@ -90,7 +90,11 @@ let information {global_db; reader_chain_db} =
     active_peers_length = P2p_peer.Set.cardinal !(reader_chain_db.active_peers);
   }
 
-let my_peer_id chain_db = P2p.peer_id chain_db.global_db.p2p
+let my_peer_id chain_db ~peer_id =
+  let p2p = chain_db.global_db.p2p in
+  match P2p.find_connection_by_peer_id p2p peer_id with
+  | Some conn -> P2p.local_peer_id conn
+  | None -> P2p.peer_id p2p
 
 let get_peer_metadata chain_db = P2p.get_peer_metadata chain_db.global_db.p2p
 
@@ -506,10 +510,10 @@ module Advertise = struct
     let open Lwt_syntax in
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
     let chain_store = chain_store chain_db in
-    let sender_id = my_peer_id chain_db in
     let* current_head = Store.Chain.current_head chain_store in
     P2p_peer.Table.iter_p
       (fun receiver_id conn ->
+        let sender_id = P2p.local_peer_id conn in
         let seed = {Block_locator.receiver_id; sender_id} in
         let* locator =
           Store.Chain.compute_locator chain_store current_head seed

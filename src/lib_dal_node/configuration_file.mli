@@ -68,6 +68,7 @@ type t = {
           list given by L1 node's configuration parameter
           dal_config.bootstrap_peers. *)
   expected_pow : float;
+  allow_legacy_crypto : bool;
       (** The expected PoW difficulty level for the peers' identity. *)
   endpoint : Uri.t;  (** The endpoint of a Tezos L1 node. *)
   slots_backup_uris : Uri.t list;

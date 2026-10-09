@@ -43,11 +43,13 @@ type ('msg, 'peer, 'conn) t
    [greylist] is a callback to greylist the peer id of the connection.
    [callback] is a record that contains the functions to call to handle each
               kind of received messages.
+   [trusted] can carry trust established through a legacy identity alias.
    If [disable_peer_discovery] is true, then the received [Advertise] and
    [Bootstrap] messages are ignored. Requests to send a [Bootstrap] message are
    ignored and requests to send an [Advertise] message fail.
 *)
 val create :
+  ?trusted:bool ->
   conn:('msg P2p_message.t, 'conn) P2p_socket.t ->
   point_info:('msg, 'peer, 'conn) t P2p_point_state.Info.t option ->
   peer_info:(('msg, 'peer, 'conn) t, 'peer, 'conn) P2p_peer_state.Info.t ->
@@ -68,6 +70,12 @@ val disconnect :
   reason:P2p_disconnection_reason.t ->
   ('msg, 'peer, 'conn) t ->
   unit Lwt.t
+
+(** Our identity as used on this connection. *)
+val local_peer_id : ('msg, 'peer, 'conn) t -> P2p_peer.Id.t
+
+(** The remote peer's legacy identity. *)
+val legacy_peer_id : ('msg, 'peer, 'conn) t -> P2p_peer.Id.t
 
 val peer_id : ('msg, 'peer, 'conn) t -> P2p_peer.Id.t
 

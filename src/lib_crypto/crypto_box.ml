@@ -152,18 +152,23 @@ let default_pow_target = make_pow_target 24.
 
 let target_0 = make_pow_target 0.
 
-let check_proof_of_work pk nonce pow_target =
-  let hash = Blake2B.hash_bytes [Box.unsafe_to_bytes pk; nonce] in
+let check_proof_of_work ?context pk nonce pow_target =
+  let inputs =
+    match context with
+    | None -> [Box.unsafe_to_bytes pk; nonce]
+    | Some context -> [Box.unsafe_to_bytes pk; context; nonce]
+  in
+  let hash = Blake2B.hash_bytes inputs in
   compare_pow_target hash pow_target
 
 (* This is the non-yielding function to generate an identity. It performs a
    bounded number of attempts ([n]). This function is not exported. Instead, the
    wrapper below, [generate_proof_of_work], uses this function repeatedly but it
    intersperses calls to [Lwt.pause] to yield explicitly. *)
-let generate_proof_of_work_n_attempts ~max:n pk pow_target =
+let generate_proof_of_work_n_attempts ?context ~max:n pk pow_target =
   let rec loop nonce attempts =
     if attempts > n then raise Not_found
-    else if check_proof_of_work pk nonce pow_target then nonce
+    else if check_proof_of_work ?context pk nonce pow_target then nonce
     else loop (Nonce.increment nonce) (attempts + 1)
   in
   loop (random_nonce ()) 0
@@ -171,31 +176,40 @@ let generate_proof_of_work_n_attempts ~max:n pk pow_target =
 let generate_proof_of_work_with_target_0 pk =
   generate_proof_of_work_n_attempts ~max:1 pk target_0
 
-let rec generate_proof_of_work ?(yield_every = 10000) ?max pk pow_target =
+let rec generate_proof_of_work ?context ?(yield_every = 10000) ?max pk
+    pow_target =
   let open Lwt.Syntax in
   match max with
   | None -> (
       try
         let pow =
-          generate_proof_of_work_n_attempts ~max:yield_every pk pow_target
+          generate_proof_of_work_n_attempts
+            ?context
+            ~max:yield_every
+            pk
+            pow_target
         in
         Lwt.return pow
       with Not_found ->
         let* () = Lwt.pause () in
-        generate_proof_of_work ~yield_every pk pow_target)
+        generate_proof_of_work ?context ~yield_every pk pow_target)
   | Some max -> (
       if max <= 0 then Lwt.apply raise Not_found
       else
         let attempts = min max yield_every in
         try
           let pow =
-            generate_proof_of_work_n_attempts ~max:attempts pk pow_target
+            generate_proof_of_work_n_attempts
+              ?context
+              ~max:attempts
+              pk
+              pow_target
           in
           Lwt.return pow
         with Not_found ->
           let* () = Lwt.pause () in
           let max = max - attempts in
-          generate_proof_of_work ~yield_every ~max pk pow_target)
+          generate_proof_of_work ?context ~yield_every ~max pk pow_target)
 
 let public_key_to_bytes pk = Bytes.copy (Box.unsafe_to_bytes pk)
 

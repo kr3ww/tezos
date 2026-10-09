@@ -58,12 +58,14 @@ let with_connections test =
       let*! () = Lwt_unix.close listener in
       P2p_io_scheduler.shutdown sched)
 
-let authenticate ~canceler ~incoming fd identity p2p_version =
+let authenticate ?(allow_legacy_crypto = true) ~canceler ~incoming fd identity
+    p2p_version =
   P2p_socket.authenticate
     ~canceler
     ~proof_of_work_target:pow
     ~incoming
     fd
+    ~allow_legacy_crypto
     (address, 9732)
     identity
     (version p2p_version)
@@ -81,24 +83,41 @@ let register title test =
       | Ok () -> Lwt.return_unit
       | Error trace -> Test.fail "%a" pp_print_trace trace)
 
-let test_versions client_version server_version =
+let test_versions ?(allow_legacy_crypto = true) client_version server_version =
   register
     (Format.asprintf
-       "traffic with versions %a/%a"
+       "traffic with versions %a/%a (legacy allowed: %b)"
        P2p_version.pp
        client_version
        P2p_version.pp
-       server_version)
+       server_version
+       allow_legacy_crypto)
     (fun ~canceler outgoing incoming client_id server_id ->
       let open Lwt_result_syntax in
       let peer ~incoming fd identity expected_id version text expected =
         let* info, auth =
-          authenticate ~canceler ~incoming fd identity version
+          authenticate
+            ~allow_legacy_crypto
+            ~canceler
+            ~incoming
+            fd
+            identity
+            version
+        in
+        let id identity =
+          if
+            client_version >= P2p_version.two
+            && server_version >= P2p_version.two
+          then P2p_identity.authenticated_peer_id identity
+          else identity.P2p_identity.peer_id
         in
         Check.is_true
-          (P2p_peer.Id.equal info.peer_id expected_id.P2p_identity.peer_id)
+          (P2p_peer.Id.equal info.peer_id (id expected_id))
           ~error_msg:"Peer identity changed" ;
         let* conn = P2p_socket.accept ~canceler auth Data_encoding.string in
+        Check.is_true
+          (P2p_peer.Id.equal (P2p_socket.local_peer_id conn) (id identity))
+          ~error_msg:"Local identity disagrees with remote locator seed" ;
         let* () = P2p_socket.write_sync conn text in
         let* _, received = P2p_socket.read conn in
         Check.(received = expected)
@@ -131,8 +150,8 @@ let test_versions client_version server_version =
       let*! () = P2p_socket.close ~reason:(User "test complete") server in
       return_unit)
 
-let raw_greeting ~canceler ?(incoming = false) ?(change_transcript = Fun.id) fd
-    identity p2p_version =
+let raw_greeting_data ~canceler ?(incoming = false)
+    ?(change_transcript = Fun.id) fd identity p2p_version =
   let open Lwt_result_syntax in
   let greeting =
     Wire.Connection_message.create identity None (version p2p_version)
@@ -142,12 +161,35 @@ let raw_greeting ~canceler ?(incoming = false) ?(change_transcript = Fun.id) fd
     Wire.Connection_message.read ~canceler (P2p_io_scheduler.to_readable fd)
   in
   return
-    (Wire.Crypto.create_data
-       ~incoming
-       ~sent_msg:(change_transcript (Bytes.copy sent_msg))
-       ~recv_msg
-       ~sk:identity.P2p_identity.secret_key
-       ~pk:(Wire.Connection_message.get_public_key remote))
+    ( Wire.Crypto.create_data
+        ~incoming
+        ~sent_msg:(change_transcript (Bytes.copy sent_msg))
+        ~recv_msg
+        ~sk:identity.P2p_identity.secret_key
+        ~pk:(Wire.Connection_message.get_public_key remote),
+      sent_msg,
+      recv_msg )
+
+let raw_greeting ~canceler ?incoming ?change_transcript fd identity p2p_version
+    =
+  let open Lwt_result_syntax in
+  let+ crypto, _, _ =
+    raw_greeting_data
+      ~canceler
+      ?incoming
+      ?change_transcript
+      fd
+      identity
+      p2p_version
+  in
+  crypto
+
+let raw_hybrid ~canceler ~incoming fd identity =
+  let open Lwt_result_syntax in
+  let* crypto, sent_msg, recv_msg =
+    raw_greeting_data ~canceler ~incoming fd identity P2p_version.two
+  in
+  Wire.Hybrid.upgrade ~canceler ~incoming ~sent_msg ~recv_msg fd crypto
 
 let test_rejection title ?(client_version = P2p_version.two) ?change_transcript
     send expected_error =
@@ -222,10 +264,175 @@ let test_initiator_rejection title send expected_error =
       | Ok _ -> Test.fail "Invalid responder was accepted") ;
       return_unit)
 
+let expect_rejection result expected_error =
+  match result with
+  | Error trace when List.exists expected_error trace -> ()
+  | Error trace -> Test.fail "Unexpected rejection: %a" pp_print_trace trace
+  | Ok _ -> Test.fail "Invalid handshake was accepted"
+
+let test_strict_policy incoming legacy_version =
+  register
+    (Format.asprintf
+       "strict policy rejects version %a (incoming: %b)"
+       P2p_version.pp
+       legacy_version
+       incoming)
+    (fun ~canceler outgoing accepted client_id server_id ->
+      let open Lwt_result_syntax in
+      let local, remote, identity, remote_identity =
+        if incoming then (accepted, outgoing, server_id, client_id)
+        else (outgoing, accepted, client_id, server_id)
+      in
+      let*! result, greeting =
+        Lwt.both
+          (authenticate
+             ~allow_legacy_crypto:false
+             ~canceler
+             ~incoming
+             local
+             identity
+             P2p_version.two)
+          (raw_greeting
+             ~canceler
+             ~incoming:(not incoming)
+             remote
+             remote_identity
+             legacy_version)
+      in
+      let*? _ = greeting in
+      expect_rejection result (function
+        | P2p_rejection.Rejecting {motive = Deprecated_p2p_version} -> true
+        | _ -> false) ;
+      return_unit)
+
+module Signature = P2p_identity.Authentication.Signature
+
+let auth_encoding =
+  Data_encoding.(
+    tup2 Signature.Public_key.encoding Tezos_crypto.Crypto_box.nonce_encoding)
+
+let auth_payload (identity : P2p_identity.t) =
+  match identity.authentication with
+  | None -> Test.fail "Missing test authentication key"
+  | Some auth ->
+      ( auth,
+        Data_encoding.Binary.to_bytes_exn
+          auth_encoding
+          (auth.public_key, auth.proof_of_work_stamp) )
+
+let test_auth_rejection title ~incoming send expected_error =
+  register
+    (Format.asprintf "%s (incoming: %b)" title incoming)
+    (fun ~canceler outgoing accepted client_id server_id ->
+      let open Lwt_result_syntax in
+      let local, remote, identity, remote_identity =
+        if incoming then (accepted, outgoing, server_id, client_id)
+        else (outgoing, accepted, client_id, server_id)
+      in
+      let honest =
+        authenticate ~canceler ~incoming local identity P2p_version.two
+      in
+      let attacker =
+        let* crypto, transcript =
+          raw_hybrid ~canceler ~incoming:(not incoming) remote remote_identity
+        in
+        send
+          ~canceler
+          ~incoming:(not incoming)
+          remote
+          crypto
+          transcript
+          remote_identity
+          identity
+      in
+      let*! honest, attacker = Lwt.both honest attacker in
+      let*? () = attacker in
+      expect_rejection honest expected_error ;
+      return_unit)
+
+let exchange_auth ~canceler fd crypto payload =
+  let open Lwt_result_syntax in
+  let* () = Wire.Crypto.write_chunk ~canceler fd crypto (Bytes.copy payload) in
+  Wire.Crypto.read_chunk ~canceler (P2p_io_scheduler.to_readable fd) crypto
+
+let bad_signature kind ~canceler ~incoming fd crypto transcript identity victim
+    =
+  let open Lwt_result_syntax in
+  let auth, payload = auth_payload identity in
+  let payload =
+    if kind = `Substitution then snd (auth_payload victim) else payload
+  in
+  let* remote = exchange_auth ~canceler fd crypto payload in
+  let initiator, responder =
+    if incoming then (remote, payload) else (payload, remote)
+  in
+  let transcript =
+    if kind = `Replay then Bytes.make 32 '\000' else transcript
+  in
+  let signed = Bytes.concat Bytes.empty [transcript; initiator; responder] in
+  let responder_role = if kind = `Reflection then not incoming else incoming in
+  let watermark =
+    Bytes.of_string
+      (if responder_role then "octez-p2p-auth-v2/responder"
+       else "octez-p2p-auth-v2/initiator")
+  in
+  let signature =
+    Signature.sign ~watermark auth.secret_key signed |> Signature.to_bytes
+  in
+  if kind = `Forgery then Bytes.fill signature 0 (Bytes.length signature) '\000' ;
+  Wire.Crypto.write_chunk ~canceler fd crypto signature
+
 let () =
   List.iter
     (fun (client, server) -> test_versions client server)
     P2p_version.[(two, two); (two, one); (one, two); (two, zero); (zero, two)] ;
+  test_versions ~allow_legacy_crypto:false P2p_version.two P2p_version.two ;
+  List.iter
+    (fun incoming ->
+      List.iter (test_strict_policy incoming) P2p_version.[zero; one] ;
+      List.iter
+        (fun (title, kind) ->
+          test_auth_rejection title ~incoming (bad_signature kind) (function
+            | P2p_errors.Invalid_auth -> true
+            | _ -> false))
+        [
+          ("reject forged signature with classical keys known", `Forgery);
+          ("reject signature from opposite role", `Reflection);
+          ("reject signature from another transcript", `Replay);
+          ("reject substituted authentication public key", `Substitution);
+        ] ;
+      test_auth_rejection
+        "reject oversized authentication key"
+        ~incoming
+        (fun ~canceler ~incoming:_ fd _ _ _ _ ->
+          P2p_io_scheduler.write ~canceler fd (Bytes.make 2 '\255'))
+        (function
+          | P2p_errors.Invalid_incoming_ciphertext_size -> true | _ -> false) ;
+      test_auth_rejection
+        "reject oversized authentication signature"
+        ~incoming
+        (fun ~canceler ~incoming:_ fd crypto _ identity _ ->
+          let open Lwt_result_syntax in
+          let* _ =
+            exchange_auth ~canceler fd crypto (snd (auth_payload identity))
+          in
+          P2p_io_scheduler.write ~canceler fd (Bytes.make 2 '\255'))
+        (function
+          | P2p_errors.Invalid_incoming_ciphertext_size -> true | _ -> false) ;
+      test_auth_rejection
+        "cancel while waiting for authentication signature"
+        ~incoming
+        (fun ~canceler ~incoming:_ fd crypto _ identity _ ->
+          let open Lwt_result_syntax in
+          let* _ =
+            exchange_auth ~canceler fd crypto (snd (auth_payload identity))
+          in
+          let*! () = Error_monad.cancel_with_exceptions canceler in
+          return_unit)
+        (function
+          | Error_monad.Canceled | P2p_errors.Connection_closed -> true
+          | _ -> false))
+    [false; true] ;
   test_initiator_rejection
     "initiator rejects low-order responder key"
     (fun ~canceler fd crypto ->

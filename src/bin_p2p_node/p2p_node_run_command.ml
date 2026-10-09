@@ -100,6 +100,7 @@ let init_p2p_node ~listen_addr ?peers ?discovery_addr ~ping_interval () =
         private_mode = false;
         reconnection_config = Point_reconnection_config.default;
         identity = P2p_identity.generate_with_pow_target_0 ();
+        allow_legacy_crypto = true;
         proof_of_work_target = Tezos_crypto.Crypto_box.make_pow_target 0.;
         trust_discovered_peers = true;
         disable_peer_discovery = Option.is_none discovery_addr;

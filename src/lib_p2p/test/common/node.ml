@@ -167,6 +167,7 @@ let detach_node ?(prefix = "") ?timeout ?(min_connections : int option)
     P2p_connect_handler.
       {
         identity;
+        allow_legacy_crypto = true;
         proof_of_work_target;
         listening_port = Some port;
         advertised_port = Some port;
@@ -188,6 +189,7 @@ let detach_node ?(prefix = "") ?timeout ?(min_connections : int option)
     P2p_pool.
       {
         identity;
+        allow_legacy_crypto = true;
         trusted_points = List.map (fun p -> (p, None)) trusted_points;
         peers_file = "/dev/null";
         private_mode;

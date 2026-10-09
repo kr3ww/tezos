@@ -53,6 +53,7 @@ type config = {
   incoming_message_queue_size : int option;
   outgoing_message_queue_size : int option;
   binary_chunks_size : int option;
+  allow_legacy_crypto : bool;
   identity : P2p_identity.t;
   connection_timeout : Time.System.Span.t;
   authentication_timeout : Time.System.Span.t;
@@ -85,6 +86,7 @@ type ('msg, 'peer_meta, 'conn_meta) dependencies = {
     proof_of_work_target:Tezos_crypto.Crypto_box.pow_target ->
     incoming:bool ->
     P2p_io_scheduler.connection ->
+    ?allow_legacy_crypto:bool ->
     P2p_point.Id.t ->
     ?advertised_port:int ->
     P2p_identity.t ->
@@ -208,6 +210,12 @@ let create_connection t p2p_conn id_point point_info peer_info
   in
   let* conn =
     P2p_conn.create
+      ~trusted:
+        (t.config.allow_legacy_crypto
+        && Option.fold
+             ~none:false
+             ~some:t.dependencies.peer_state_info_trusted
+             (P2p_pool.Peers.info t.pool (P2p_socket.legacy_peer_id p2p_conn)))
       ~conn:p2p_conn
       ~point_info
       ~peer_info
@@ -277,7 +285,8 @@ let create_connection t p2p_conn id_point point_info peer_info
   in
   return conn
 
-let is_acceptable t connection_point_info peer_info incoming version =
+let is_acceptable t connection_point_info peer_info legacy_peer_id incoming
+    version =
   let open Result_syntax in
   (* Private mode only accept trusted *)
   let unexpected =
@@ -287,7 +296,13 @@ let is_acceptable t connection_point_info peer_info incoming version =
              ~none:false
              ~some:t.dependencies.point_state_info_trusted
              connection_point_info))
-    && not (t.dependencies.peer_state_info_trusted peer_info)
+    && (not (t.dependencies.peer_state_info_trusted peer_info))
+    && not
+         (t.config.allow_legacy_crypto
+         && Option.fold
+              ~none:false
+              ~some:t.dependencies.peer_state_info_trusted
+              (P2p_pool.Peers.info t.pool legacy_peer_id))
   in
   if unexpected then (
     Events.(emit__dont_wait__use_with_care peer_rejected) () ;
@@ -325,7 +340,8 @@ let may_register_my_id_point pool = function
      -  if the announced identity is not the expected one, issue a warn event and fail.
      -  if the announced identity is correct issue a notice
    *)
-let check_expected_peer_id (point_info : 'a P2p_point_state.Info.t option)
+let check_expected_peer_id ?legacy_peer_id
+    (point_info : 'a P2p_point_state.Info.t option)
     (conn_info : 'b P2p_connection.Info.t) =
   let open Lwt_result_syntax in
   match point_info with
@@ -338,7 +354,14 @@ let check_expected_peer_id (point_info : 'a P2p_point_state.Info.t option)
       match P2p_point_state.Info.get_expected_peer_id point_info with
       | None -> return_unit
       | Some expected_peer_id ->
-          if P2p_peer.Id.(expected_peer_id <> conn_info.peer_id) then
+          if
+            P2p_peer.Id.(expected_peer_id <> conn_info.peer_id)
+            && not
+                 (Option.fold
+                    ~none:false
+                    ~some:(P2p_peer.Id.equal expected_peer_id)
+                    legacy_peer_id)
+          then
             let*! () =
               Events.(emit authenticate_status_peer_id_incorrect)
                 ("peer_id", point, expected_peer_id, conn_info.peer_id)
@@ -409,6 +432,7 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
         t.dependencies.socket_authenticate
           ~canceler
           ~proof_of_work_target:t.config.proof_of_work_target
+          ~allow_legacy_crypto:t.config.allow_legacy_crypto
           ~incoming
           scheduled_conn
           point
@@ -456,7 +480,10 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
   P2p_io_scheduler.set_peer_id ~peer_id:info.peer_id scheduled_conn ;
   let* () =
     fail_when
-      (P2p_pool.Peers.banned t.pool info.peer_id)
+      (P2p_pool.Peers.banned t.pool info.peer_id
+      || P2p_pool.Peers.banned
+           t.pool
+           (P2p_socket.authenticated_legacy_peer_id auth_conn))
       (P2p_errors.Peer_banned info.peer_id)
   in
   let remote_point_info =
@@ -466,7 +493,14 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
   in
   let connection_point_info = Option.either point_info remote_point_info in
   (* Check if there is an expected peer id for this point. *)
-  let* () = check_expected_peer_id connection_point_info info in
+  let legacy_peer_id = P2p_socket.authenticated_legacy_peer_id auth_conn in
+  let* () =
+    check_expected_peer_id
+      ?legacy_peer_id:
+        (if t.config.allow_legacy_crypto then Some legacy_peer_id else None)
+      connection_point_info
+      info
+  in
   let peer_info = P2p_pool.register_peer t.pool info.peer_id in
   (* [acceptable] is either Ok with a network version, or a Rejecting
      error with a motive *)
@@ -486,7 +520,13 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
       else return_unit
     in
     (* we have a slot, checking if point and peer are acceptable *)
-    is_acceptable t connection_point_info peer_info incoming version
+    is_acceptable
+      t
+      connection_point_info
+      peer_info
+      legacy_peer_id
+      incoming
+      version
   in
   Option.iter
     (fun point_info ->
@@ -579,6 +619,21 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
                 ~canceler
                 auth_conn
                 t.encoding
+            in
+            let*! checked =
+              check_expected_peer_id
+                ?legacy_peer_id:
+                  (if t.config.allow_legacy_crypto then Some legacy_peer_id
+                   else None)
+                connection_point_info
+                info
+            in
+            let* () =
+              match checked with
+              | Ok () -> return_unit
+              | Error trace ->
+                  let*! () = P2p_socket.close ~reason:Unexpected_peer_id conn in
+                  Lwt.return_error trace
             in
             let*! () =
               Events.(emit authenticate_status)
@@ -828,6 +883,8 @@ let destroy t =
     t.incoming
 
 module Internal_for_tests = struct
+  let check_expected_peer_id = check_expected_peer_id
+
   type nonrec ('msg, 'peer_meta, 'conn_meta) dependencies =
         ('msg, 'peer_meta, 'conn_meta) dependencies = {
     pool_greylist_peer :
@@ -847,6 +904,7 @@ module Internal_for_tests = struct
       proof_of_work_target:Tezos_crypto.Crypto_box.pow_target ->
       incoming:bool ->
       P2p_io_scheduler.connection ->
+      ?allow_legacy_crypto:bool ->
       P2p_point.Id.t ->
       ?advertised_port:int ->
       P2p_identity.t ->
@@ -878,6 +936,7 @@ module Internal_for_tests = struct
              ~proof_of_work_target:_
              ~incoming:_
              _
+             ?allow_legacy_crypto:_
              _
              ?advertised_port:_
              _
@@ -921,6 +980,7 @@ module Internal_for_tests = struct
     let disable_peer_discovery = false in
     {
       incoming_app_message_queue_size;
+      allow_legacy_crypto = true;
       private_mode;
       min_connections;
       max_connections;
