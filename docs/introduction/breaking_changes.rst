@@ -421,6 +421,16 @@ Upcoming Octez Release
      "N/A" (unless there are already changes planned for the version
      after the newly released one, of course)
 
+Deprecation of ECDH-only P2P connections
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Nodes now prefer hybrid X25519MLKEM768 key agreement when connecting to
+other nodes supporting P2P version 2. Connections to older nodes continue
+to use the previous ECDH-only handshake during migration. Support for that
+handshake is deprecated and is intended to be removed in a future release.
+No identity regeneration or configuration change is required.
+See :doc:`../shell/p2p` for the encryption and authentication guarantees.
+
 Node metrics no longer served on the RPC listener
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

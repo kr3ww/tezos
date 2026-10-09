@@ -93,7 +93,7 @@ module Crypto = struct
 
       Returned buffer's size is lesser than [bufsize] - [tag_length].
   *)
-  let read_chunk ?canceler fd cryptobox_data =
+  let read_chunk ?canceler ?expected_size fd cryptobox_data =
     let open Lwt_result_syntax in
     let open P2p_buffer_reader in
     let header_buf = Bytes.create header_length in
@@ -103,6 +103,14 @@ module Crypto = struct
       fail_unless
         (encrypted_length >= tag_length)
         P2p_errors.Invalid_incoming_ciphertext_size
+    in
+    let* () =
+      match expected_size with
+      | None -> return_unit
+      | Some size ->
+          fail_unless
+            (encrypted_length = size + tag_length)
+            P2p_errors.Invalid_incoming_ciphertext_size
     in
     let tag = Bytes.create tag_length in
     let* () = read_full ?canceler fd @@ mk_buffer_safe tag in
@@ -122,6 +130,74 @@ module Crypto = struct
     with
     | false -> tzfail P2p_errors.Decipher_error
     | true -> return msg
+end
+
+(* Version 2 authenticates the ephemeral hybrid shares with the existing
+   identity keys, then replaces the traffic key before exchanging metadata.
+   The cleartext connection messages (including the advertised versions) are
+   authenticated through the initial nonces and bound into the new key.
+   There is deliberately no fallback after a hybrid handshake has started. *)
+module Hybrid = struct
+  module Kem = Tezos_crypto.X25519_mlkem768
+
+  let check result =
+    Result.map_error (fun _ -> [P2p_errors.Invalid_auth]) result
+
+  let upgrade ~canceler ~incoming ~sent_msg ~recv_msg fd cryptobox_data =
+    let open Lwt_result_syntax in
+    let readable = P2p_io_scheduler.to_readable fd in
+    let derive secret initiator_share responder_share =
+      let initiator_msg, responder_msg =
+        if incoming then (recv_msg, sent_msg) else (sent_msg, recv_msg)
+      in
+      check
+        (Kem.derive_channel_key
+           secret
+           ~transcript:
+             [initiator_msg; responder_msg; initiator_share; responder_share])
+    in
+    let* channel_key =
+      if incoming then
+        let* initiator_share =
+          Crypto.read_chunk
+            ~canceler
+            ~expected_size:Kem.initiator_share_size
+            readable
+            cryptobox_data
+        in
+        let*? responder_share, secret = check (Kem.respond initiator_share) in
+        let*? channel_key = derive secret initiator_share responder_share in
+        let* () =
+          Crypto.write_chunk ~canceler fd cryptobox_data responder_share
+        in
+        return channel_key
+      else
+        let*? state, initiator_share = check (Kem.initiate ()) in
+        Lwt.finalize
+          (fun () ->
+            (* [write_chunk] encrypts its argument in place; retain the public
+               share for the transcript. *)
+            let* () =
+              Crypto.write_chunk
+                ~canceler
+                fd
+                cryptobox_data
+                (Bytes.copy initiator_share)
+            in
+            let* responder_share =
+              Crypto.read_chunk
+                ~canceler
+                ~expected_size:Kem.responder_share_size
+                readable
+                cryptobox_data
+            in
+            let*? secret = check (Kem.complete state responder_share) in
+            Lwt.return (derive secret initiator_share responder_share))
+          (fun () ->
+            Kem.destroy state ;
+            Lwt.return_unit)
+    in
+    return {cryptobox_data with Crypto.channel_key}
 end
 
 (* Note: there is an inconsistency here, since we display an error in
@@ -437,6 +513,24 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
       ~sent_msg
       ~sk:identity.P2p_identity.secret_key
       ~pk:msg.public_key
+  in
+  let* cryptobox_data =
+    if
+      P2p_version.feature_available
+        P2p_version.X25519_mlkem768
+        announced_version.p2p_version
+      && P2p_version.feature_available
+           P2p_version.X25519_mlkem768
+           msg.version.p2p_version
+    then
+      Hybrid.upgrade
+        ~canceler
+        ~incoming
+        ~sent_msg
+        ~recv_msg
+        scheduled_conn
+        cryptobox_data
+    else return cryptobox_data
   in
   let local_metadata = metadata_config.P2p_params.conn_meta_value () in
   let* () =
@@ -1028,6 +1122,8 @@ module Internal_for_tests = struct
 
     let get_public_key t = t.Connection_message.public_key
 
+    let create = Connection_message.create
+
     let write = Connection_message.write
 
     let read = Connection_message.read
@@ -1072,6 +1168,10 @@ module Internal_for_tests = struct
     type data = Crypto.data
 
     let create_data = Crypto.create_data
+
+    let write_chunk = Crypto.write_chunk
+
+    let read_chunk = Crypto.read_chunk
   end
 
   let make_crashing_encoding () : 'a Data_encoding.t =

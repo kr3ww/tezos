@@ -253,6 +253,23 @@ module Internal_for_tests : sig
       sk:Tezos_crypto.Crypto_box.secret_key ->
       pk:Tezos_crypto.Crypto_box.public_key ->
       data
+
+    (** Encrypt and send a chunk, overwriting its payload. *)
+    val write_chunk :
+      ?canceler:Lwt_canceler.t ->
+      P2p_io_scheduler.connection ->
+      data ->
+      bytes ->
+      unit tzresult Lwt.t
+
+    (** Read a chunk, optionally checking its exact plaintext size before
+        allocating or reading its payload. *)
+    val read_chunk :
+      ?canceler:Lwt_canceler.t ->
+      ?expected_size:int ->
+      P2p_buffer_reader.readable ->
+      data ->
+      bytes tzresult Lwt.t
   end
 
   (** [Connection_message] module permits to send or receive the first message
@@ -268,6 +285,9 @@ module Internal_for_tests : sig
     (** [get_public_key conn_msg] returns the public key contained in
         [conn_msg]. *)
     val get_public_key : t -> Tezos_crypto.Crypto_box.public_key
+
+    (** Construct a greeting with a fresh nonce. *)
+    val create : P2p_identity.t -> int option -> Network_version.t -> t
 
     (** [write ~canceler scheduled_conn conn_msg] encodes then sends [conn_msg]
         on [scheduled_conn] and returns the bytes of this message to initiate

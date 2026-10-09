@@ -60,10 +60,23 @@ possible with a peer; when a queue is full, it is not possible to read
 Encryption
 ~~~~~~~~~~
 
-The connection between each peer is encrypted using ``NaCl``
-authenticated-encryption `API <http://nacl.cr.yp.to/box.html>`__. This
-is done to provide an additional level of security and tamper-proof
-guarantees in the communication between peers.
+Connections use XSalsa20-Poly1305 authenticated encryption through the
+``NaCl`` `API <https://nacl.cr.yp.to/box.html>`__.
+When both peers advertise P2P version 2 or later, they establish fresh
+traffic keys using hybrid X25519MLKEM768 key agreement, combining ephemeral
+X25519 with ML-KEM-768. This protects recorded traffic against future
+decryption if either key agreement component remains secure.
+
+The existing node identity keys authenticate the exchange, and the
+negotiated versions and both key shares are bound into the traffic key.
+Peer authentication therefore still relies on classical cryptography.
+Node identities and their proof-of-work stamps do not need to be regenerated.
+
+During migration, connections to peers advertising P2P version 0 or 1 use
+the previous ECDH-only handshake. Those connections do not have hybrid
+protection. A failed hybrid handshake closes the connection; it never
+triggers a retry using ECDH. Support for the ECDH-only handshake is deprecated
+and is intended to be removed in a future release.
 
 Pool of connections
 ~~~~~~~~~~~~~~~~~~~
