@@ -39,3 +39,16 @@ if [ "${CI_DOCKER_HUB:-}" = 'true' ] && [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] 
   # Publishing to Docker Hub, as done on protected refs, has higher priority.
   echo "{\"auths\":{\"https://index.docker.io/v1/\":{\"auth\":\"${CI_DOCKER_AUTH}\"}}}" > ~/.docker/config.json
 fi
+
+# Optionally also publish to this repository's own GitLab container registry.
+# Driven by the DOCKER_PUSH_TO_GITLAB_REGISTRY CI/CD variable; this is an
+# *additional* destination, the Docker Hub / GCP one above is unaffected.
+#
+# This login must stay last: the Docker Hub branch above rewrites
+# ~/.docker/config.json wholesale and would drop these credentials, whereas
+# [docker login] merges a new entry into whatever config is already there.
+if [ "${DOCKER_PUSH_TO_GITLAB_REGISTRY:-}" = 'true' ]; then
+  echo "### Logging into the GitLab container registry ${CI_REGISTRY}"
+  echo "${CI_REGISTRY_PASSWORD}" |
+    docker login -u "${CI_REGISTRY_USER}" --password-stdin "${CI_REGISTRY}"
+fi
