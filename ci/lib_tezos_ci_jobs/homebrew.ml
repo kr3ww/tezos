@@ -23,6 +23,10 @@ let job_create_homebrew_formula : tezos_job =
     ~arch:Amd64
     ~image
     ~stage
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ~expire_in:(Duration (Days 1))
+         ["public/homebrew/*"])
     ["./scripts/packaging/homebrew_release.sh"]
 
 (* this job tests if the formula created by job_create_homebrew_formula
@@ -36,7 +40,10 @@ let job_build_homebrew_formula : tezos_job =
     ~allow_failure:No
     ~image
     ~stage
-    ~dependencies:(Dependent [Job job_create_homebrew_formula])
+      (* [Artifacts]: the job installs the formula from public/homebrew/*,
+         the artifact of the creation job, instead of reading it back from
+         the packages bucket, which is private for unprotected refs. *)
+    ~dependencies:(Dependent [Artifacts job_create_homebrew_formula])
     ~variables:
       [
         ("DUNE_BUILD_JOBS", "-j 12");
@@ -59,7 +66,7 @@ let job_build_homebrew_formula_macosx : tezos_job =
     ~variables:[("TAGS", "saas-macos-large-m2pro")]
     ~parallel:
       (Matrix [[("MACOS_IMAGE", ["macos-15-xcode-16"; "macos-26-xcode-26"])]])
-    ~dependencies:(Dependent [Job job_create_homebrew_formula])
+    ~dependencies:(Dependent [Artifacts job_create_homebrew_formula])
     ~stage
     ~description:"Run the homebrew installation on MacOSX"
     ~allow_failure:Yes

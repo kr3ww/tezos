@@ -107,7 +107,6 @@ oc.create-homebrew-formula:
     expire_in: 1 day
     paths:
     - public/homebrew/*
-    when: on_success
 
 oc.build-data_packages:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-e92d4ade

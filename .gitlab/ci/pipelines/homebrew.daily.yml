@@ -34,7 +34,8 @@ oc.build-homebrew-formula:
   - gcp_very_high_cpu
   needs:
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: false
   timeout: 60 minutes
   interruptible: false
@@ -72,6 +73,10 @@ oc.create-homebrew-formula:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    expire_in: 1 day
+    paths:
+    - public/homebrew/*
 
 oc.build-homebrew-formula-macosx:
   image: $MACOS_IMAGE
@@ -80,7 +85,8 @@ oc.build-homebrew-formula-macosx:
   - $TAGS
   needs:
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
