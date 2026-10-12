@@ -2,21 +2,8 @@
 
 set -eu
 
-# The runner-provided DOCKER_AUTH_CONFIG carries its own, read-only,
-# registry.gitlab.com credential, and that credential takes precedence at push
-# time over the job token docker_registry_auth.sh logged in with -- so pushing
-# to the project's registry is denied even though the login succeeded and the
-# job token does hold push scope. Drop it here: after the runner has pulled
-# the job image and after both logins, before anything invokes docker, so auth
-# comes from ~/.docker/config.json, which holds a push-capable credential for
-# both registries.
-#
-# Confined to the opt-in case on purpose. Without it the usual single-registry
-# path keeps authenticating exactly as it does today, rather than silently
-# switching the GCP push over to the (shorter-lived) gcloud access token.
-if [ "${DOCKER_PUSH_TO_GITLAB_REGISTRY:-}" = 'true' ]; then
-  unset DOCKER_AUTH_CONFIG
-fi
+# shellcheck source=scripts/ci/docker_auth_config.inc.sh
+. ./scripts/ci/docker_auth_config.inc.sh
 
 # Read environment variables written by 'docker_image_names.sh'
 # (via docker_initialize.sh --image-names) in 'before_script'.

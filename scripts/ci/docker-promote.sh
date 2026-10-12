@@ -12,6 +12,9 @@ set -eu
 
 current_dir=$(cd "$(dirname "${0}")" && pwd)
 
+# shellcheck source=scripts/ci/docker_auth_config.inc.sh
+. ./scripts/ci/docker_auth_config.inc.sh
+
 . scripts/ci/docker.env
 
 # shellcheck source=./scripts/ci/docker.sh
