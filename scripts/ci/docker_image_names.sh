@@ -24,6 +24,7 @@ echo "CI_DOCKER_HUB=${CI_DOCKER_HUB:-}"
 echo "CI_PROJECT_NAME=${CI_PROJECT_NAME}"
 echo "CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE}"
 echo "IMAGE_ARCH_PREFIX=${IMAGE_ARCH_PREFIX:-}"
+echo "DOCKER_PUSH_TO_GITLAB_REGISTRY=${DOCKER_PUSH_TO_GITLAB_REGISTRY:-}"
 echo "CI_COMMIT_REF_PROTECTED=${CI_COMMIT_REF_PROTECTED:-}"
 
 if [ "${CI_DOCKER_HUB:-}" = 'true' ] && [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ -n "${CI_DOCKER_AUTH:-}" ]; then
@@ -34,6 +35,19 @@ else
   # The GCP_RELEASE_REGISTRY has a different value for protected and not
   # protected branches and it's configured in the gitlab CI
   docker_image_name="${GCP_RELEASE_REGISTRY}/${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}/"
+fi
+
+# Optional *additional* destination: this repository's own GitLab container
+# registry, selected by the DOCKER_PUSH_TO_GITLAB_REGISTRY CI/CD variable. The
+# primary destination computed above is unaffected; every image is pushed to
+# both. CI_REGISTRY_IMAGE is the project's registry root
+# (e.g. registry.gitlab.com/tezos/tezos), so the variants become sub-
+# repositories of it -- the Docker Hub "tezos/tezos-debug" dash form cannot be
+# used here, as it would name a different project.
+if [ "${DOCKER_PUSH_TO_GITLAB_REGISTRY:-}" = 'true' ]; then
+  docker_extra_image_name="${CI_REGISTRY_IMAGE}/"
+else
+  docker_extra_image_name=""
 fi
 
 image_tag=""
@@ -59,6 +73,7 @@ fi
 
 echo "export DOCKER_IMAGE_NAME=${docker_image_name}" > "${current_dir}/docker.env"
 echo "export DOCKER_IMAGE_TAG=${docker_image_tag}" >> "${current_dir}/docker.env"
+echo "export DOCKER_EXTRA_IMAGE_NAME=${docker_extra_image_name}" >> "${current_dir}/docker.env"
 
 # Print out the results to verify everything is ok:
 

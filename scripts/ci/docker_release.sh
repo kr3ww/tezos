@@ -72,6 +72,7 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
 ./scripts/create_docker_image.sh \
   --push \
   --image-name "${DOCKER_IMAGE_NAME}" \
+  --extra-image-name "${DOCKER_EXTRA_IMAGE_NAME:-}" \
   --image-version "${DOCKER_IMAGE_TAG}" \
   --runtime-image "${runtime_image}" \
   --build-deps-image "${build_deps_image}" \

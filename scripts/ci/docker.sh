@@ -18,8 +18,17 @@
 docker_build_image="${DOCKER_IMAGE_NAME}build"
 
 # Shell parameter expansion: %? trims the last character of variable DOCKER_IMAGE_NAME
-# shellcheck disable=SC2034
 docker_images="${DOCKER_IMAGE_NAME}debug ${DOCKER_IMAGE_NAME}bare ${DOCKER_IMAGE_NAME%?}"
+
+# DOCKER_EXTRA_IMAGE_NAME is set by docker_image_names.sh when
+# DOCKER_PUSH_TO_GITLAB_REGISTRY is true, and empty otherwise. Appending its
+# variants here is what makes every consumer of $docker_images -- the manifest
+# merge, the signing, the signature and attestation verification, the promotion
+# -- cover the additional registry without further changes.
+# shellcheck disable=SC2034
+if [ -n "${DOCKER_EXTRA_IMAGE_NAME:-}" ]; then
+  docker_images="${docker_images} ${DOCKER_EXTRA_IMAGE_NAME}debug ${DOCKER_EXTRA_IMAGE_NAME}bare ${DOCKER_EXTRA_IMAGE_NAME%?}"
+fi
 
 ## Multi-stage docker images: target for each image (match docker_images order)
 
