@@ -11,6 +11,7 @@ cd "$src_dir"
 
 # defaults
 image_name="tezos-"
+extra_image_name=""
 image_version="latest"
 # shellcheck disable=SC2154
 arch=${ARCH:-amd64}
@@ -38,6 +39,7 @@ usage() {
   cat << EOF
 Usage:  $(basename "$0") [-h|--help]
   [--image-name <IMAGE_NAME> ]
+  [--extra-image-name <IMAGE_NAME> ]
   [--image-version <IMAGE_TAG> ]
   [--runtime-image <IMAGE> ]
   [--build-deps-image <IMAGE> ]
@@ -80,6 +82,12 @@ OPTIONS
     Image naming
         --image-name IMAGE_NAME
             Base for the name of the built images.
+
+        --extra-image-name IMAGE_NAME
+            Second base name, under which every variant is tagged and pushed
+            in addition to IMAGE_NAME. Used by the CI to publish to the
+            repository's GitLab container registry alongside the usual
+            destination. Empty (the default) tags each variant once.
 
         --image-version IMAGE_TAG
             Tag of built images.
@@ -136,6 +144,7 @@ OPTIONS
 
 CURRENT VALUES
     IMAGE_NAME: $image_name
+    EXTRA_IMAGE_NAME: $extra_image_name
     IMAGE_VERSION: $image_version
     RUNTIME_IMAGE (default): $ci_image_name/runtime:$ci_image_version
     BUILD_DEPS_IMAGE (default): $ci_image_name/build:$ci_image_version
@@ -155,7 +164,7 @@ EOF
 }
 
 options=$(getopt -o h \
-  -l help,image-name:,image-version:,runtime-image:,build-deps-image:,executables:,commit-short-sha:,variants:,commit-datetime:,commit-tag:,sccache-bucket:,cargo-mirror,push -- "$@")
+  -l help,image-name:,extra-image-name:,image-version:,runtime-image:,build-deps-image:,executables:,commit-short-sha:,variants:,commit-datetime:,commit-tag:,sccache-bucket:,cargo-mirror,push -- "$@")
 eval set - "$options"
 # parse options and flags
 while true; do
@@ -163,6 +172,10 @@ while true; do
   --image-name)
     shift
     image_name="$1"
+    ;;
+  --extra-image-name)
+    shift
+    extra_image_name="$1"
     ;;
   --image-version)
     shift
@@ -304,6 +317,8 @@ fi
 # shellcheck disable=SC2086
 IMAGE_NAME="$image_name" \
   MINIMAL_IMAGE_NAME="${image_name%?}" \
+  EXTRA_IMAGE_NAME="$extra_image_name" \
+  MINIMAL_EXTRA_IMAGE_NAME="${extra_image_name%?}" \
   IMAGE_VERSION="$image_version" \
   RUNTIME_IMAGE="$runtime_image" \
   BUILD_DEPS_IMAGE="$build_deps_image" \

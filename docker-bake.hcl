@@ -22,6 +22,12 @@
 
 variable "IMAGE_NAME" { default = "tezos-" } # base name; the minimal variant uses MINIMAL_IMAGE_NAME
 variable "MINIMAL_IMAGE_NAME" { default = "tezos" }
+# Second base name. When non-empty, every variant carries a second tag under it
+# and is pushed to both destinations in one build. The CI sets it to publish to
+# the repository's GitLab container registry alongside the usual registry; it is
+# empty for local builds and for CI jobs that do not opt in.
+variable "EXTRA_IMAGE_NAME" { default = "" }
+variable "MINIMAL_EXTRA_IMAGE_NAME" { default = "" }
 variable "IMAGE_VERSION" { default = "latest" }
 # Full image references (name:tag) for the images the distribution builds FROM.
 # Set by scripts/create_docker_image.sh.
@@ -123,19 +129,28 @@ target "_variant" {
 target "debug" {
   inherits = ["_variant"]
   target   = "debug"
-  tags     = ["${IMAGE_NAME}debug:${IMAGE_VERSION}"]
+  tags = EXTRA_IMAGE_NAME != "" ? [
+    "${IMAGE_NAME}debug:${IMAGE_VERSION}",
+    "${EXTRA_IMAGE_NAME}debug:${IMAGE_VERSION}",
+  ] : ["${IMAGE_NAME}debug:${IMAGE_VERSION}"]
 }
 
 target "bare" {
   inherits = ["_variant"]
   target   = "bare"
-  tags     = ["${IMAGE_NAME}bare:${IMAGE_VERSION}"]
+  tags = EXTRA_IMAGE_NAME != "" ? [
+    "${IMAGE_NAME}bare:${IMAGE_VERSION}",
+    "${EXTRA_IMAGE_NAME}bare:${IMAGE_VERSION}",
+  ] : ["${IMAGE_NAME}bare:${IMAGE_VERSION}"]
 }
 
 target "minimal" {
   inherits = ["_variant"]
   target   = "minimal"
-  tags     = ["${MINIMAL_IMAGE_NAME}:${IMAGE_VERSION}"]
+  tags = MINIMAL_EXTRA_IMAGE_NAME != "" ? [
+    "${MINIMAL_IMAGE_NAME}:${IMAGE_VERSION}",
+    "${MINIMAL_EXTRA_IMAGE_NAME}:${IMAGE_VERSION}",
+  ] : ["${MINIMAL_IMAGE_NAME}:${IMAGE_VERSION}"]
 }
 
 group "default" {
