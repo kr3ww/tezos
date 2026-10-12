@@ -401,9 +401,7 @@ where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS>,
     KS: KeySpace,
 {
-    let parsed = url::parse_ethereum_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
-    let call_data = Bytes::from(request.into_body());
 
     // Verify CRAC-ID from incoming header (debug/consistency check).
     if let Some(crac_id) = hdrs.crac_id {
@@ -419,6 +417,10 @@ where
     journal
         .evm
         .record_crac_crossing(hdrs.source.unwrap_or_default());
+
+    let parsed = url::parse_ethereum_url(request.uri())?;
+    let call_data = Bytes::from(request.into_body());
+
     // `crac_chain_depth` is per-call: save the outer frame's value, set
     // this call's inbound depth for the duration of the inner EVM
     // execution, and restore it on return (below). Otherwise a
@@ -440,6 +442,7 @@ where
         0,
         hdrs.gas_limit.as_runtime(RuntimeId::Ethereum),
     );
+
     let crac_log = Log {
         address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
         data: CrossRuntimeCallReceived {
@@ -579,15 +582,7 @@ where
     Host: StorageV1 + KeySpaceLoader<KeySpace = KS>,
     KS: KeySpace,
 {
-    let parsed = url::parse_ethereum_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
-    let call_data = Bytes::from(request.into_body());
-
-    if !hdrs.amount.is_zero() {
-        return Err(TezosXRuntimeError::BadRequest(
-            "static calls (GET) cannot carry value (X-Tezos-Amount must be 0)".into(),
-        ));
-    }
 
     // Verify CRAC-ID from incoming header (debug/consistency check).
     if let Some(crac_id) = hdrs.crac_id {
@@ -600,6 +595,16 @@ where
     journal
         .evm
         .record_crac_crossing(hdrs.source.unwrap_or_default());
+
+    let parsed = url::parse_ethereum_url(request.uri())?;
+    let call_data = Bytes::from(request.into_body());
+
+    if !hdrs.amount.is_zero() {
+        return Err(TezosXRuntimeError::BadRequest(
+            "static calls (GET) cannot carry value (X-Tezos-Amount must be 0)".into(),
+        ));
+    }
+
     // Per-call `crac_chain_depth`: save / set / restore around the inner
     // execution, same as the POST path. See `execute_call`.
     let saved_crac_chain_depth = journal.evm.crac_chain_depth();
