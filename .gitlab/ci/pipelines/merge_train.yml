@@ -2483,7 +2483,8 @@ oc.build-homebrew-formula:
     when: on_success
   needs:
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
@@ -2519,7 +2520,8 @@ oc.build-homebrew-formula-macosx:
     when: on_success
   needs:
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: true
   timeout: 60 minutes
   interruptible: true

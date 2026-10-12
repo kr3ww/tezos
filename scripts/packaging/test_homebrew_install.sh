@@ -5,50 +5,29 @@ set -ue
 
 # This script assumes that homebrew is correctly installed
 # using the script ./scripts/packaging/homebrew_install.sh
-# and creates a formula scripts/packaging/Formula/octez.rb
-# that is ready to be installed with brew.
+# and installs the formula created by ./scripts/packaging/homebrew_release.sh
+# in the job oc.create-homebrew-formula.
 
-. scripts/ci/packages_bucket.inc.sh
-BUCKET="$PACKAGES_BUCKET"
-
-. scripts/ci/octez-packages-version.sh
-case "$RELEASETYPE" in
-ReleaseCandidate | TestReleaseCandidate)
-  TARGETDIR="homebrew/RC/Formula"
+# The formula is the artifact of oc.create-homebrew-formula
+# (public/homebrew/*), fetched through the needs: of the jobs running this
+# script. It is not read back from the bucket: the bucket of an unprotected
+# ref is private, and some clones of this project keep the protected one
+# private too.
+formula=$(find public/homebrew -type f -name octez.rb 2> /dev/null || true)
+case "$(printf '%s\n' "$formula" | grep -c .)" in
+0)
+  echo "error: no formula in public/homebrew: is the artifact of oc.create-homebrew-formula present?" >&2
+  exit 1
   ;;
-Release | TestRelease)
-  TARGETDIR="homebrew/Formula"
-  ;;
-Master)
-  TARGETDIR="homebrew/master/Formula"
-  ;;
-SoftRelease)
-  TARGETDIR="homebrew/${CI_COMMIT_TAG}/Formula"
-  ;;
-TestBranch | TestProtectedBranch)
-  TARGETDIR="homebrew/$CI_COMMIT_REF_NAME/Formula"
-  ;;
+1) ;;
 *)
-  echo "Cannot create a repository for this branch"
+  echo "error: several formulae in public/homebrew:" "$formula" >&2
   exit 1
   ;;
 esac
+echo "installing formula from artifact $formula"
+cp "$formula" ./octez.rb
 
-# brew cannot install a formula directly from a URL, so fetch it first.
-case "$RELEASETYPE" in
-TestBranch)
-  # Formulae of unprotected refs live in a bucket that require GCP
-  # authentication.
-  echo "installing formula from gs://$BUCKET/$TARGETDIR/octez.rb"
-  . scripts/ci/gcp_auth.sh
-  gsutil -q cp "gs://$BUCKET/$TARGETDIR/octez.rb" .
-  ;;
-*)
-  # Protected refs publish to a bucket used over https.
-  echo "installing formula from https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb"
-  curl -q "https://$BUCKET.storage.googleapis.com/$TARGETDIR/octez.rb" -O
-  ;;
-esac
 # Create pre-compiled bottle from local octez formula
 # with verbose output and developer checks enabled
 export HOMEBREW_DEVELOPER=1

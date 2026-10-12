@@ -3023,7 +3023,8 @@ oc.build-homebrew-formula:
   needs:
   - trigger
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
@@ -3060,7 +3061,8 @@ oc.build-homebrew-formula-macosx:
   needs:
   - trigger
   - oc.create-homebrew-formula
-  dependencies: []
+  dependencies:
+  - oc.create-homebrew-formula
   allow_failure: true
   timeout: 60 minutes
   interruptible: true

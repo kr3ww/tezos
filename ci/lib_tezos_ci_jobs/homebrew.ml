@@ -49,7 +49,10 @@ let job_build_homebrew_formula =
     ~cpu:Very_high
     ~allow_failure:No
     ~image
-    ~needs:[(Job, job_create_homebrew_formula)]
+      (* [Artifacts]: the job installs the formula from public/homebrew/*,
+         the artifact of the creation job, instead of reading it back from
+         the packages bucket, which is private for unprotected refs. *)
+    ~needs:[(Artifacts, job_create_homebrew_formula)]
     ~only_if_changed
     ~variables:
       [
@@ -72,7 +75,7 @@ let job_build_homebrew_formula_macosx =
     ~description:"Run the homebrew installation on MacOSX"
     ~image:(Image.mk_external ~image_path:"$MACOS_IMAGE")
     ~allow_failure:Yes
-    ~needs:[(Job, job_create_homebrew_formula)]
+    ~needs:[(Artifacts, job_create_homebrew_formula)]
     ~only_if_changed
     ~parallel:
       (Matrix [[("MACOS_IMAGE", ["macos-15-xcode-16"; "macos-26-xcode-26"])]])
