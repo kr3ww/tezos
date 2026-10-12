@@ -165,6 +165,38 @@ For more info on how to configure:
 
 see `./scripts/create_docker_image.sh --help`.
 
+## Where the CI publishes the distribution
+
+The destination is chosen by `scripts/ci/docker_image_names.sh`, not by the
+job: Docker Hub (`docker.io/tezos/tezos{,-bare,-debug}`) on protected refs of
+`tezos/tezos` when Docker Hub credentials are available, the GCP registry
+(`$GCP_RELEASE_REGISTRY`) otherwise.
+
+Setting the `DOCKER_PUSH_TO_GITLAB_REGISTRY` CI/CD variable to `true` adds
+this repository's own GitLab container registry as a *second* destination.
+The destination above is unaffected: each variant is tagged twice in the same
+bake build and pushed to both. The variants land in sub-repositories of the
+project:
+
+```
+$CI_REGISTRY_IMAGE/debug:<tag>
+$CI_REGISTRY_IMAGE/bare:<tag>
+$CI_REGISTRY_IMAGE:<tag>          # the minimal variant
+```
+
+(not the `<project>-debug` dash form used on Docker Hub, which would name a
+different GitLab project). Authentication uses the predefined `CI_REGISTRY_*`
+job-token credentials, so nothing needs configuring beyond the variable.
+
+The additional images go through the same manifest merge, signing, signature
+and attestation verification as the primary ones -- they are appended to
+`$docker_images` in `scripts/ci/docker.sh`, which every one of those steps
+iterates. Expect the publish steps to take roughly twice as long while the
+variable is set.
+
+Locally the same mechanism is available through
+`./scripts/create_docker_image.sh --extra-image-name`.
+
 ## Using the CI images from tezos/tezos CI
 
 Like the Octez Docker distribution, the CI images are also built in
