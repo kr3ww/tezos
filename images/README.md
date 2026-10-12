@@ -188,6 +188,13 @@ $CI_REGISTRY_IMAGE:<tag>          # the minimal variant
 different GitLab project). Authentication uses the predefined `CI_REGISTRY_*`
 job-token credentials, so nothing needs configuring beyond the variable.
 
+One wrinkle: the runner-provided `DOCKER_AUTH_CONFIG` holds its own, read-only,
+`registry.gitlab.com` credential, and it wins over the job token at push time.
+`scripts/ci/docker_release.sh` therefore unsets it before the build when this
+variable is set, so the push authenticates from `~/.docker/config.json`. The
+unset is confined to that case, leaving the usual single-registry path
+untouched.
+
 The additional images go through the same manifest merge, signing, signature
 and attestation verification as the primary ones -- they are appended to
 `$docker_images` in `scripts/ci/docker.sh`, which every one of those steps
