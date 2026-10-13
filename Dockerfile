@@ -59,7 +59,9 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # hadolint ignore=DL3006
 FROM ${BUILD_DEPS_IMAGE} AS stripper
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
-RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
+# TEMPORARY -- DO NOT MERGE: the stubbed build emits shell scripts, which
+# [strip] cannot process. Tolerate that so the stripper stage still runs.
+RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && (strip /home/tezos/bin/* || true)
 # hadolint ignore=DL3003,DL4006,SC2046
 RUN cd /home/tezos/bin && for b in $(ls octez*); do ln -s "$b" $(echo "$b" | sed 's/^octez/tezos/'); done
 
