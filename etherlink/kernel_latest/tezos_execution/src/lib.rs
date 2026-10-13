@@ -2715,6 +2715,7 @@ where
 
     // `apply_balance_changes` writes and reads the giver and receiver balances,
     // two reads and writes each for an amount, so 4 reads and 4 writes in total.
+    // They are charged even for a zero amount, which touches neither balance.
     consume_storage_write_milligas(ctx.operation_gas, 4, COUNTER_SIZE)
         .map_err(OriginationError::OutOfGas)?;
     consume_storage_read_milligas(ctx.operation_gas, 4, COUNTER_SIZE)
@@ -2772,6 +2773,9 @@ fn apply_balance_changes(
     receiver_account: &impl TezosAccount,
     amount: Mutez,
 ) -> Result<(), TransferError> {
+    if amount == Mutez::ZERO {
+        return Ok(());
+    }
     let giver_balance = giver_account
         .balance(tez_accounts)
         .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
@@ -7199,6 +7203,113 @@ mod tests {
                 .unwrap(),
             "The callee's storage write must be rolled back, not committed under \
              a failed receipt"
+        );
+    }
+
+    #[test]
+    fn zero_tez_origination_and_transfer_write_no_contract_balance() {
+        let mut host = test_host();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let src = bootstrap1();
+        init_account(rk.tez_accounts_mut(), &src.pkh, 1000000_u64);
+        reveal_account(rk.tez_accounts_mut(), &src);
+        let src_account = context::implicit_from_public_key_hash(&src.pkh).unwrap();
+
+        let code =
+            hex::decode("02000000170500036805010368050202000000080316053d036d0342")
+                .unwrap();
+        let storage = hex::decode("010000000568656c6c6f").unwrap();
+        let origination = make_origination_operation(
+            15,
+            1,
+            5000,
+            500,
+            src.clone(),
+            0,
+            Script { code, storage },
+        );
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut rk,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                origination,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .unwrap(),
+        );
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Origination(OperationResult {
+                    result: ContentResult::Applied(OriginationSuccess { balance_updates, .. }),
+                    ..
+                }) if balance_updates.len() == 4
+            ),
+            "Expected an applied origination with storage burns only, got {:?}",
+            receipts[0].receipt
+        );
+
+        let kt1 = OriginationNonce::default().generate_kt1();
+        let contract = context::originated_from_kt1(&kt1).unwrap();
+        let balance_key = context::contracts::balance_key(&contract).unwrap();
+        assert!(!rk.tez_accounts().contains(&balance_key));
+        assert_eq!(contract.balance(rk.tez_accounts()).unwrap(), Mutez::ZERO);
+
+        let source_balance = src_account.balance(rk.tez_accounts()).unwrap();
+        let transfer = make_transfer_operation(
+            15,
+            2,
+            22080,
+            5,
+            src.clone(),
+            0.into(),
+            Contract::Originated(kt1.clone()),
+            Parameters {
+                entrypoint: Entrypoint::default(),
+                value: Micheline::from("world")
+                    .encode(&mut Gas::default())
+                    .unwrap()
+                    .unwrap(),
+            },
+        );
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut rk,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                transfer,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .unwrap(),
+        );
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(TransferTarget::ToContract(
+                        TransferSuccess { balance_updates, .. }
+                    )),
+                    ..
+                }) if balance_updates.is_empty()
+            ),
+            "Expected an applied transfer with no balance update, got {:?}",
+            receipts[0].receipt
+        );
+
+        assert!(!rk.tez_accounts().contains(&balance_key));
+        assert_eq!(contract.balance(rk.tez_accounts()).unwrap(), Mutez::ZERO);
+        assert_eq!(
+            src_account.balance(rk.tez_accounts()).unwrap().as_u64(),
+            source_balance.as_u64() - 15
         );
     }
 
