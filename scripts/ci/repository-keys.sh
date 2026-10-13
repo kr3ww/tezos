@@ -16,6 +16,11 @@
 # On non-protected branches:
 #   Embedded test keys from ./scripts/packaging/ are used.
 #
+# With GPG_TEST_KEYS=true, the embedded test keys are used on any branch,
+# protected ones included. The installation tests sign the repository they
+# install from with them (scripts/ci/test_apt_repo.sh): the production keys
+# only reach the jobs that publish.
+#
 # Expected GitLab CI/CD variables:
 #
 # - These variables must be protected, but can be unmasked:
@@ -426,7 +431,7 @@ export GPG_DUAL_SIGNING="false"
 # Protected branch: full key retrieval       #
 ##############################################
 
-if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
+if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ] && [ "${GPG_TEST_KEYS:-false}" != "true" ]; then
 
   echo "Protected branch - fetching GPG keys from GCP..." >&2
 
@@ -490,7 +495,11 @@ if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
 ##############################################
 
 else
-  echo "Non-protected branch - using embedded test keys." >&2
+  if [ "${GPG_TEST_KEYS:-false}" = "true" ]; then
+    echo "GPG_TEST_KEYS is true - using embedded test keys." >&2
+  else
+    echo "Non-protected branch - using embedded test keys." >&2
+  fi
 
   export GPG_TTY=/dev/console
 

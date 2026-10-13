@@ -140,50 +140,11 @@ let job_build_ubuntu =
     ~sccache:(Cacio.sccache ())
     ~target:"binaries"
 
-let make_apt_repo_job ~pipeline_type ~build_job ~distribution ~releases =
-  CI.job
-    ~description:
-      (sf "Create the apt repository for %s packages and sign it." distribution)
-    ~stage:Publish
-    ~needs:
-      [
-        (Artifacts, job_build_data_packages);
-        (Artifacts, build_job pipeline_type);
-      ]
-    ~variables:
-      (Common.Packaging.archs_variables pipeline_type
-      @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg"); ("PREFIX", "")])
-    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-    ~id_tokens:Tezos_ci.id_tokens
-    ~script:
-      [
-        ". ./scripts/version.sh";
-        "apt-get install -y --update apt-utils debsigs";
-        "./scripts/ci/create_debian_repo.sh "
-        ^ String.concat " " (distribution :: releases);
-      ]
-
-let job_apt_repo_debian =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_apt_repo_job
-    "apt_repo_debian"
-    ~__POS__
-    ~pipeline_type
-    ~build_job:job_build_debian
-    ~image:Images.Base_images.debian_trixie
-    ~distribution:"debian"
-    ~releases:["bookworm"; "trixie"]
-
-let job_apt_repo_ubuntu =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_apt_repo_job
-    "apt_repo_ubuntu"
-    ~__POS__
-    ~pipeline_type
-    ~build_job:job_build_ubuntu
-    ~image:Images.Base_images.ubuntu_24_04
-    ~distribution:"ubuntu"
-    ~releases:["22.04"; "24.04"; "26.04"]
+(* What a job installing the packages built by [build_job] needs: the
+   packages, as artifacts, for scripts/ci/test_apt_repo.sh to build the
+   repository it installs from. The tests do not read the bucket. *)
+let install_test_needs build_job pipeline_type : (Cacio.need * Cacio.job) list =
+  [(Artifacts, build_job pipeline_type); (Artifacts, job_build_data_packages)]
 
 let make_lintian_job ~distribution ~releases =
   CI.job
@@ -232,7 +193,7 @@ let job_install_bin_ubuntu_22_04 =
   make_install_bin_job
     "oc.install_bin_ubuntu_22_04"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~image:Images.Base_images.ubuntu_22_04
     ~distribution:"ubuntu"
     ~release:"22.04"
@@ -242,7 +203,7 @@ let job_install_bin_ubuntu_24_04 =
   make_install_bin_job
     "oc.install_bin_ubuntu_24_04"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~image:Images.Base_images.ubuntu_24_04
     ~distribution:"ubuntu"
     ~release:"24.04"
@@ -252,7 +213,7 @@ let job_install_bin_ubuntu_26_04 =
   make_install_bin_job
     "oc.install_bin_ubuntu_26_04"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~image:Images.Base_images.ubuntu_26_04
     ~distribution:"ubuntu"
     ~release:"26.04"
@@ -262,7 +223,7 @@ let job_install_bin_debian_bookworm =
   make_install_bin_job
     "oc.install_bin_debian_bookworm"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~needs:(install_test_needs job_build_debian pipeline_type)
     ~image:Images.Base_images.debian_bookworm
     ~distribution:"debian"
     ~release:"bookworm"
@@ -301,7 +262,7 @@ let job_install_bin_ubuntu_24_04_systemd =
   make_systemd_install_job
     "oc.install_bin_ubuntu_24_04_systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~distribution:"ubuntu"
     ~release:"24.04"
 
@@ -310,7 +271,7 @@ let job_install_bin_ubuntu_26_04_systemd =
   make_systemd_install_job
     "oc.install_bin_ubuntu_26_04_systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~distribution:"ubuntu"
     ~release:"26.04"
 
@@ -319,7 +280,7 @@ let job_upgrade_bin_ubuntu_22_04_systemd =
   make_systemd_upgrade_job
     "oc.upgrade_bin_ubuntu_22_04_systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~distribution:"ubuntu"
     ~release:"22.04"
 
@@ -328,7 +289,7 @@ let job_upgrade_bin_ubuntu_24_04_systemd =
   make_systemd_upgrade_job
     "oc.upgrade_bin_ubuntu_24_04_systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~needs:(install_test_needs job_build_ubuntu pipeline_type)
     ~distribution:"ubuntu"
     ~release:"24.04"
 
@@ -337,20 +298,16 @@ let job_install_bin_debian_bookworm_systemd =
   make_systemd_install_job
     "oc.install_bin_debian_bookworm_systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~needs:(install_test_needs job_build_debian pipeline_type)
     ~distribution:"debian"
     ~release:"bookworm"
 
-(* Note: this job is in the publish stage because it depends on a job
-   that is in the publish stage, but it is a test.
-   Ideally we would build the images in the build stage, test them in the test stage,
-   and only then publish them in the publish stage. *)
 let job_upgrade_bin_debian_bookworm_systemd =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_upgrade_job
     "oc.upgrade_bin_debian_bookworm-systemd"
     ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~needs:(install_test_needs job_build_debian pipeline_type)
     ~distribution:"debian"
     ~release:"bookworm"
 
@@ -360,7 +317,6 @@ let () =
   Cacio.register_jobs
     Debian_partial
     [
-      (Auto, job_apt_repo_debian Partial);
       (Auto, job_lintian_debian Partial);
       (Auto, job_install_bin_debian_bookworm Partial);
       (Auto, job_install_bin_debian_bookworm_systemd Partial);
@@ -369,8 +325,6 @@ let () =
   Cacio.register_jobs
     Debian_daily
     [
-      (Auto, job_apt_repo_debian Full);
-      (Auto, job_apt_repo_ubuntu Full);
       (Auto, job_lintian_ubuntu Full);
       (Auto, job_lintian_debian Full);
       (Auto, job_install_bin_ubuntu_22_04 Full);

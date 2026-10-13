@@ -16,7 +16,9 @@ CI_COMMIT_REF_PROTECTED=${CI_COMMIT_REF_PROTECTED:-"false"}
 
 PREFIX=${PREFIX:-""}
 CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE:-tezos}
-# Resolved here, on the host, and handed to the container as PACKAGES_BUCKET.
+# Resolved here, on the host, and handed to the container as PACKAGES_BUCKET:
+# the rpm test (scripts/packaging/tests/rpm/rpm-install.sh) still installs
+# from the bucket.
 . scripts/ci/packages_bucket.inc.sh
 
 #shellcheck disable=SC2236
@@ -39,18 +41,30 @@ fi
 trap 'echo "Stopping and removing container systemd" && \
   (docker rm -f systemd || true) && (docker rmi systemd || true)' INT TERM EXIT
 
-# Run the container in the background and capture the PID of the background process
-# Unprotected refs publish to a bucket used with GCP identity.
-# Protected refs publish to a bucket used over https.
+# The apt repository a Debian or Ubuntu test installs from, mounted in the
+# container as OCTEZ_REPO_DIR. In the CI it is built from the packages of the
+# pipeline and signed with the test keys by scripts/ci/test_apt_repo.sh, not
+# read back from the bucket (private on unprotected refs and in some clones
+# of this project). The build runs in a container of the test image: the
+# host (Alpine in the CI) has no apt-ftparchive. Locally, OCTEZ_REPO_SRC can
+# point at any directory holding such a repository (octez.asc and dists/ at
+# its root). The rpm test still installs from the bucket: nothing is mounted.
 REPO_MOUNT=""
 OCTEZ_REPO_DIR=""
-if [ "$CI_COMMIT_REF_PROTECTED" != "true" ]; then
-  . scripts/packaging/tests/tests-common.inc.sh
-  gcs_mirror "gs://$PACKAGES_BUCKET/$CI_COMMIT_REF_NAME/$DISTRIBUTION" "$PWD/octez-repo"
+case "$DISTRIBUTION" in
+debian | ubuntu)
   OCTEZ_REPO_DIR=/octez-repo
-  REPO_MOUNT="-v $PWD/octez-repo:$OCTEZ_REPO_DIR"
-fi
+  if [ -z "${OCTEZ_REPO_SRC:-}" ]; then
+    OCTEZ_REPO_SRC="$PWD/octez-repo"
+    docker run --rm --entrypoint /bin/sh -v "$PWD:$PWD" -w "$PWD" \
+      -e "ARCHITECTURES=${ARCHITECTURES:-}" "$IMAGE" -c \
+      "apt-get update && apt-get install -y --no-install-recommends apt-utils gpg gpg-agent && ./scripts/ci/test_apt_repo.sh '$DISTRIBUTION' '$RELEASE' '$OCTEZ_REPO_SRC'"
+  fi
+  REPO_MOUNT="-v $OCTEZ_REPO_SRC:$OCTEZ_REPO_DIR"
+  ;;
+esac
 
+# Run the container in the background and capture the PID of the background process
 screen -d -m /bin/sh -c "docker run -i --rm --privileged --name systemd -v $PWD/$TESTFILE:/$TESTFILE -v $PWD/scripts/packaging/tests/tests-common.inc.sh:/scripts/packaging/tests/tests-common.inc.sh $REPO_MOUNT $IMAGE"
 
 timeout=30
