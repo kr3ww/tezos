@@ -115,16 +115,8 @@ let register () =
   Cacio.register_jobs
     Tezos_ci_pipelines.non_release_tag_test
     [(Auto, job_build `release Amd64); (Auto, job_build `release Arm64)] ;
-  Cacio.register_jobs
-    Tezos_ci_pipelines.schedule_test_release
-    [
-      (* The build jobs run to exercise them during the scheduled test release.
-         No manual job is registered here: it is not relevant to have manual
-         jobs in a pipeline that is triggered automatically on a schedule. The
-         release page is tested using test release tags instead. *)
-      (Auto, job_build `release Amd64);
-      (Auto, job_build `release Arm64);
-    ] ;
+  (* TEMP -- DO NOT MERGE: not needed by the
+     docker:mirror_to_gitlab_registry loop. *)
   CI.register_dedicated_release_pipeline
     [
       (Auto, job_gitlab_release);

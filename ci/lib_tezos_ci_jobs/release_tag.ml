@@ -144,7 +144,9 @@ let job_gitlab_release =
       ]
 
 let job_gitlab_publish =
-  Cacio.parameterize @@ fun mode ->
+  (* TEMP -- DO NOT MERGE: annotated because dropping the
+     schedule_test_release registration leaves only one variant in use. *)
+  Cacio.parameterize @@ fun (mode : [`non_release_tag | `scheduled_test]) ->
   CI.job
     "gitlab:publish"
     ~__POS__
@@ -384,15 +386,14 @@ let () =
       (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Scheduled *)
+  (* TEMP -- DO NOT MERGE: schedule_test_release is the loop used to iterate on
+     docker:mirror_to_gitlab_registry, so it is cut down to the chain that
+     feeds that job. *)
   Cacio.register_jobs
     Tezos_ci_pipelines.schedule_test_release
     [
       (Auto, job_docker_merge_manifests `test);
       (Auto, job_docker_mirror_to_gitlab_registry `test);
-      (Auto, job_docker_container_scanning `test);
-      (Auto, job_gitlab_publish `scheduled_test);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Octez Latest Release *)
   Cacio.register_jobs
