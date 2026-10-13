@@ -3126,6 +3126,7 @@ oc.build-keyring_package:
   artifacts:
     paths:
     - packages/$DISTRIBUTION/$RELEASE
+    - packages/test-keyring
   id_tokens:
     GCP_ID_TOKEN:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
