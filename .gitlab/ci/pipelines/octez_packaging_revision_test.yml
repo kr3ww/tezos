@@ -131,9 +131,6 @@ docker:mirror_to_gitlab_registry:
   stage: publish
   tags:
   - gcp
-  rules:
-  - when: manual
-    allow_failure: true
   needs:
   - docker:merge_manifests
   dependencies: []
