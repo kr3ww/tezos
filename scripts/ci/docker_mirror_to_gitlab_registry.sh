@@ -70,8 +70,69 @@ else
 fi
 
 ##############################################################################
+# Verification setup                                                         #
+##############################################################################
+
+# Each mirrored tag is checked once copied, see verify_mirrored_tag. cosign and
+# the public key are prepared once here rather than inside the per-variant
+# subshells.
+: "${GCP_SIGN_KEY_URL:?GCP_SIGN_KEY_URL is required}"
+apk add --update cosign > /dev/null
+cosign version
+wget -q -O publickey.pem "${GCP_SIGN_KEY_URL}"
+public_key="$(pwd)/publickey.pem"
+
+# Platforms the distribution is published for, from $docker_architectures.
+docker_platforms=""
+for docker_architecture in ${docker_architectures}; do
+  docker_platforms="${docker_platforms} linux/${docker_architecture}"
+done
+
+##############################################################################
 # Mirroring                                                                  #
 ##############################################################################
+
+# Check that a mirrored tag really is the image that was published.
+#
+# The digest comparison is the decisive one: a digest is a content address, so
+# equal index digests mean every per-platform manifest, config, layer and
+# attestation blob underneath is identical too. Resolving each platform then
+# guards against a destination that accepted the index without everything it
+# references, and the caller additionally re-verifies the cosign signature
+# against the mirrored copy -- what a consumer of this registry would do.
+# Args: $1=source image (no tag), $2=destination image (no tag), $3=tag,
+#       $4="platforms" to also resolve each platform (only meaningful for the
+#       image tags: a cosign signature is a single manifest, not an index, so
+#       asking for a platform there fails).
+verify_mirrored_tag() {
+  _src="${1}"
+  _dst="${2}"
+  _tag="${3}"
+  _check_platforms="${4:-}"
+
+  _src_digest=$(regctl manifest digest "${_src}:${_tag}")
+  _dst_digest=$(regctl manifest digest "${_dst}:${_tag}")
+  if [ "${_src_digest}" != "${_dst_digest}" ]; then
+    echo "### MISMATCH for ${_tag}:" >&2
+    echo "###   source      ${_src}:${_tag} -> ${_src_digest}" >&2
+    echo "###   destination ${_dst}:${_tag} -> ${_dst_digest}" >&2
+    return 1
+  fi
+  echo "### Verified digest ${_dst}:${_tag} = ${_dst_digest}"
+
+  if [ "${_check_platforms}" = "platforms" ]; then
+    for _platform in ${docker_platforms}; do
+      if ! regctl manifest get --platform "${_platform}" "${_dst}@${_dst_digest}" \
+        > /dev/null; then
+        echo "### ${_dst}@${_dst_digest} does not resolve for ${_platform}" >&2
+        return 1
+      fi
+    done
+    echo "### Verified that${docker_platforms} resolve at the destination"
+  fi
+
+  return 0
+}
 
 # The two tags docker_merge_manifests.sh creates, recomputed identically.
 short_tag="${DOCKER_IMAGE_TAG}"
@@ -100,8 +161,24 @@ mirror_image() {
     if regctl manifest digest "${src_image}:${sig_tag}" > /dev/null 2>&1; then
       echo "### Mirroring ${src_image}:${sig_tag} -> ${dst_image}:${sig_tag}"
       regctl image copy "${src_image}:${sig_tag}" "${dst_image}:${sig_tag}"
+      signed=true
     else
       echo "### No cosign signature for ${src_image}:${docker_tag}, skipping"
+      signed=false
+    fi
+
+    verify_mirrored_tag "${src_image}" "${dst_image}" "${docker_tag}" platforms ||
+      return 1
+    if [ "${signed}" = "true" ]; then
+      verify_mirrored_tag "${src_image}" "${dst_image}" "${sig_tag}" || return 1
+      # And the signature must still verify against the mirrored image, which
+      # is the property a consumer of this registry actually depends on.
+      if ! cosign verify --key "${public_key}" "${dst_image}@${digest}" \
+        > /dev/null; then
+        echo "### cosign could not verify ${dst_image}@${digest}" >&2
+        return 1
+      fi
+      echo "### Verified cosign signature of ${dst_image}@${digest}"
     fi
   done
 }
