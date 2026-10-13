@@ -283,16 +283,18 @@ let () =
       (Auto, Debian_repository.job_apt_repo_ubuntu Release);
     ] ;
   (* Minor *)
+  (* TEMP -- DO NOT MERGE: made safe for a test release tag on tezos/tezos.
+     The docker chain runs in [`test] mode, so CI_DOCKER_HUB is false and
+     nothing reaches Docker Hub. [gitlab:release] is NOT neutered: its mode
+     selects only which docker chain it waits for -- the script it runs,
+     scripts/releases/gitlab-release.sh, is the same either way -- so [`test]
+     here still creates a real GitLab release. The APT repositories, the
+     release page and [dispatch-call] (which triggers a pipeline in
+     tez-capital/tezos-macos-pipeline) are removed outright: their parameters
+     select scope, not a test destination. *)
   Cacio.register_jobs
     Minor_release_tag
-    [
-      (Auto, job_docker_merge_manifests `real);
-      (Auto, job_gitlab_release `real);
-      (Manual, job_release_page `real `wait_for_build);
-      (Auto, job_dispatch_call);
-      (Auto, Debian_repository.job_apt_repo_debian Release);
-      (Auto, Debian_repository.job_apt_repo_ubuntu Release);
-    ] ;
+    [(Auto, job_docker_merge_manifests `test); (Auto, job_gitlab_release `test)] ;
   Cacio.register_jobs
     Minor_release_tag_test
     [
