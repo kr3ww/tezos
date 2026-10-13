@@ -254,7 +254,12 @@ fn generate_struct_multi_fields_nom_read(encoding: &StructEncoding) -> TokenStre
 fn generate_struct_field_nom_read(field: &FieldEncoding) -> TokenStreamWithConstraints {
     match field.kind {
         FieldKind::Encoded(ref field_enc) => {
-            generate_nom_read(&field_enc.encoding).map_stream(|encoding| {
+            let base = if let Some(ref nom_read) = field_enc.nom_read_with {
+                TokenStreamWithConstraints::from(quote!(#nom_read))
+            } else {
+                generate_nom_read(&field_enc.encoding)
+            };
+            base.map_stream(|encoding| {
                 if let Some(ref reserve) = field_enc.reserve {
                     quote! {
                         tezos_data_encoding::nom::reserve(

@@ -196,3 +196,47 @@ mod struct_bytes_twice {
         )
     }
 }
+
+mod custom_serde {
+    use super::*;
+    use tezos_data_encoding::{enc::BinResult, nom::NomResult};
+
+    fn write_plus_one(value: &u32, out: &mut Vec<u8>) -> BinResult {
+        let transformed = value.wrapping_add(1);
+        out.extend_from_slice(&transformed.to_be_bytes());
+        Ok(())
+    }
+
+    fn read_minus_one(input: &[u8]) -> NomResult<u32> {
+        use nom::number::{complete::u32, Endianness};
+        let (rest, raw) = u32(Endianness::Big)(input)?;
+        Ok((rest, raw.wrapping_sub(1)))
+    }
+
+    #[derive(Debug, PartialEq, BinWriter, NomReader)]
+    struct S {
+        #[encoding(bin_write_with = "write_plus_one", nom_read_with = "read_minus_one")]
+        value: u32,
+        other: u8,
+    }
+
+    #[test]
+    fn test_roundtrip() {
+        check_roundtrip(S {
+            value: 42,
+            other: 7,
+        });
+    }
+
+    #[test]
+    fn test_serialization() {
+        // value=42 should be serialized as 43 (42+1) big-endian
+        check_serialization(
+            S {
+                value: 42,
+                other: 7,
+            },
+            &[0, 0, 0, 43, 7],
+        );
+    }
+}

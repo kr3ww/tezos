@@ -31,19 +31,12 @@ pub struct FieldEncoding<'a> {
     pub kind: FieldKind<'a>,
 }
 
-impl<'a> FieldEncoding<'a> {
-    pub fn encoding(&'a self) -> Option<&'a Encoding<'a>> {
-        match &self.kind {
-            FieldKind::Encoded(encoded_field) => Some(&encoded_field.encoding),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Debug)]
 pub struct EncodedField<'a> {
     pub encoding: Encoding<'a>,
     pub reserve: Option<syn::Expr>,
+    pub bin_write_with: Option<syn::Path>,
+    pub nom_read_with: Option<syn::Path>,
 }
 
 #[derive(Debug)]

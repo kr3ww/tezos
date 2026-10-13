@@ -98,10 +98,17 @@ fn generate_struct_encoding(encoding: &StructEncoding) -> TokenStreamWithConstra
 fn generate_field_encoding(field: &FieldEncoding) -> Option<TokenStreamWithConstraints> {
     if let FieldKind::Encoded(encoding) = &field.kind {
         let name = field.name.to_string();
-        Some(
-            generate_encoding(&encoding.encoding).map_stream(|encoding|
-            quote_spanned!(field.name.span()=> tezos_data_encoding::encoding::Field::new(#name, #encoding))),
-        )
+        let encoding_stream =
+            if encoding.bin_write_with.is_some() || encoding.nom_read_with.is_some() {
+                TokenStreamWithConstraints::from(quote_spanned!(
+                    field.name.span()=> tezos_data_encoding::encoding::Encoding::Custom
+                ))
+            } else {
+                generate_encoding(&encoding.encoding)
+            };
+        Some(encoding_stream.map_stream(|encoding| {
+            quote_spanned!(field.name.span()=> tezos_data_encoding::encoding::Field::new(#name, #encoding))
+        }))
     } else {
         None
     }

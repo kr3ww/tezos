@@ -98,17 +98,28 @@ fn generate_number_bin_write(num: &str, span: Span) -> TokenStream {
 }
 
 fn generate_struct_bin_write(encoding: &StructEncoding) -> TokenStreamWithConstraints {
-    let fields_with_encoding = encoding.fields.iter().filter(|f| f.encoding().is_some());
+    let fields_with_encoding = encoding
+        .fields
+        .iter()
+        .filter(|f| matches!(f.kind, FieldKind::Encoded(_)));
     let field = fields_with_encoding.clone().map(|f| f.name);
     let field_name = fields_with_encoding
         .clone()
         .map(|f| format!("{}::{}", encoding.name, f.name));
     let mut constraints = Punctuated::new();
     let field_bin_write = fields_with_encoding.map(|f| {
+        let field_enc = match &f.kind {
+            FieldKind::Encoded(enc) => enc,
+            _ => unreachable!("fields_with_encoding all have Encoded kind"),
+        };
         let TokenStreamWithConstraints {
             stream,
             constraints: field_constraints,
-        } = generate_struct_field_bin_write(f.encoding().unwrap());
+        } = if let Some(ref bin_write) = field_enc.bin_write_with {
+            TokenStreamWithConstraints::from(quote_spanned!(f.name.span()=> #bin_write))
+        } else {
+            generate_struct_field_bin_write(&field_enc.encoding)
+        };
         constraints.extend(field_constraints);
         stream
     });

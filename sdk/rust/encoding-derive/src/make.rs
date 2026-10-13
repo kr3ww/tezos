@@ -74,6 +74,10 @@ fn make_field(field: &syn::Field) -> Result<FieldEncoding<'_>> {
     let kind = match kind {
         Some(kind) => kind,
         None => {
+            let bin_write_with =
+                find_attribute_with_param::<syn::Path>(meta, &symbol::BIN_WRITE_WITH)?;
+            let nom_read_with =
+                find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?;
             let encoding = make_type_encoding(&field.ty, meta)?;
             let encoding = make_bounded_encoding(meta, encoding)?;
             let reserve = get_attribute_with_param(meta, &symbol::RESERVE, true)?;
@@ -81,6 +85,8 @@ fn make_field(field: &syn::Field) -> Result<FieldEncoding<'_>> {
             FieldKind::Encoded(Box::new(EncodedField {
                 encoding,
                 reserve: reserve.map(|r| r.param),
+                bin_write_with: bin_write_with.map(|a| a.param),
+                nom_read_with: nom_read_with.map(|a| a.param),
             }))
         }
     };
@@ -391,6 +397,31 @@ fn get_attribute_with_param<T: syn::parse::Parse>(
             }
         })
         .transpose()
+}
+
+/// Like `get_attribute_with_param`, but searches the entire meta vector
+/// instead of only checking the last element. Used for attributes that
+/// can appear at any position within `#[encoding(...)]`.
+fn find_attribute_with_param<T: syn::parse::Parse>(
+    meta: &mut Vec<syn::Meta>,
+    name: &symbol::Symbol,
+) -> Result<Option<AttrWithParam<T>>> {
+    let pos = meta.iter().position(|m| match m {
+        syn::Meta::NameValue(nv) => nv.path == *name,
+        _ => false,
+    });
+    match pos {
+        None => Ok(None),
+        Some(pos) => {
+            let meta_item = meta.remove(pos);
+            let span = meta_item.span();
+            if let Some(param) = get_value_parsed(&meta_item, true)? {
+                Ok(Some(AttrWithParam { param, span }))
+            } else {
+                Err(error_spanned(meta_item, "Parameter is required"))
+            }
+        }
+    }
 }
 
 /// Gets attribute named `name` checking that it does not have any parameters.
