@@ -20,6 +20,8 @@ let only_if_changed =
     "scripts/ci/build-debian-packages.sh";
     "scripts/ci/prepare-apt-repo.sh";
     "scripts/ci/create_debian_repo.sh";
+    "scripts/ci/build_apt_repo.sh";
+    "scripts/ci/test_apt_repo.sh";
     "scripts/packaging/octez-archive-keyring/**/*";
     "scripts/ci/build-keyring-deb.sh";
     "scripts/packaging/tests/deb/test-keyring*";
@@ -31,7 +33,7 @@ open Tezos_ci
 module CI = Cacio.Shared
 
 (* Types for the repository pipelines.
-   - Release: we run all the release jobs, but no tests
+   - Release: we build the release packages, but no tests
    - Partial: we run only a subset of the tests jobs
    - Full: we run the complete test matrix *)
 type repository_pipeline = Full | Partial | Release
@@ -39,17 +41,6 @@ type repository_pipeline = Full | Partial | Release
 let supported_releases (distro : Distro.name) = function
   | Full | Release -> Distro.supported_releases distro
   | Partial -> ( match distro with Debian -> ["trixie"] | Ubuntu -> ["22.04"])
-
-(** Return a tuple (ARCHITECTURES, <archs>) based on the type
-    of repository pipeline. *)
-let archs_variables pipeline =
-  let archs : Runner.Arch.t list =
-    match pipeline with Partial -> [Amd64] | Full | Release -> [Amd64; Arm64]
-  in
-  [
-    ( "ARCHITECTURES",
-      String.concat " " (List.map Runner.Arch.show_uniform archs) );
-  ]
 
 let tag_amd64 = Runner.Tag.show Gcp_very_high_cpu
 
@@ -174,41 +165,6 @@ let job_build =
     ~target:"binaries"
     ~tag:Dynamic
 
-let job_apt_repo =
-  Cacio.parameterize @@ fun (distro : Distro.name) ->
-  Cacio.parameterize @@ fun pipeline_type ->
-  CI.job
-    ("apt_repo_" ^ Distro.name_for_scripts distro)
-    ~__POS__
-    ~only_if_changed
-    ~description:
-      (sf
-         "Create the apt repository for %s packages and sign it."
-         (Distro.name_for_humans distro))
-    ~stage:Publish
-    ~needs:
-      [
-        (Artifacts, job_build_data_packages);
-        (Artifacts, job_build_keyring_package);
-        (Artifacts, job_build distro pipeline_type);
-      ]
-    ~image:(Distro.main_image distro)
-    ~variables:
-      (archs_variables pipeline_type
-      @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg"); ("PREFIX", "")])
-    ~retry:Tezos_ci.no_retry
-    ~id_tokens:Tezos_ci.id_tokens
-    ~script:
-      [
-        ". ./scripts/version.sh";
-        "apt-get install -y --update apt-utils debsigs";
-        String.concat
-          " "
-          ("./scripts/ci/create_debian_repo.sh"
-          :: Distro.name_for_scripts distro
-          :: supported_releases distro pipeline_type);
-      ]
-
 let job_lintian =
   Cacio.parameterize @@ fun distro ->
   Cacio.parameterize @@ fun pipeline_type ->
@@ -279,6 +235,17 @@ let job_reproducibility_debian =
     ~sccache:(Cacio.sccache ())
     ~script:[cargo_network_hack; "./scripts/ci/test-debian-reproducibility.sh"]
 
+(* What a job installing the packages of [distro] needs: the packages, as
+   artifacts, for scripts/ci/test_apt_repo.sh to build the repository it
+   installs from. The tests do not read the bucket. *)
+let install_test_needs (distro : Distro.name) pipeline_type :
+    (Cacio.need * Cacio.job) list =
+  [
+    (Artifacts, job_build distro pipeline_type);
+    (Artifacts, job_build_data_packages);
+    (Artifacts, job_build_keyring_package);
+  ]
+
 let job_install_bin =
   Cacio.parameterize @@ fun (name : Distro.name) ->
   Cacio.parameterize @@ fun pipeline_type ->
@@ -291,7 +258,7 @@ let job_install_bin =
       (sf
          "Check that %s packages can be installed."
          (Distro.name_for_humans name))
-    ~needs:[(Job, job_apt_repo name pipeline_type)]
+    ~needs:(install_test_needs name pipeline_type)
     ~image:base_distro_image
     ~variables:[("PREFIX", ""); ("DISTRIBUTION", Distro.name_for_scripts name)]
     ~parallel:(Matrix [[("RELEASE", supported_releases name pipeline_type)]])
@@ -301,7 +268,7 @@ let make_systemd_test_job ~script ~(name : Distro.name) ~pipeline_type =
   CI.job
     ~only_if_changed
     ~stage:Test_publication
-    ~needs:[(Job, job_apt_repo name pipeline_type)]
+    ~needs:(install_test_needs name pipeline_type)
     ~image:Images.Base_images.alpine_docker_ci
     ~services:[{name = Images.Base_images.dind_service}]
     ~retry:Tezos_ci.dind_retry
@@ -361,8 +328,9 @@ let job_test_keyring =
    distribution rather than one per distribution/release pair. *)
 let jobs_for (name : Distro.name) pipeline_type :
     (Cacio.trigger * Cacio.job) list =
+  (* No job publishes a repository: the tests install from the packages
+     they built. *)
   [
-    (Auto, job_apt_repo name pipeline_type);
     (Auto, job_lintian name pipeline_type);
     (Auto, job_install_bin name pipeline_type);
     (Auto, job_install_bin_systemd name pipeline_type);
@@ -398,7 +366,3 @@ let () =
 let job_build_debian = job_build Debian
 
 let job_build_ubuntu = job_build Ubuntu
-
-let job_apt_repo_debian = job_apt_repo Debian
-
-let job_apt_repo_ubuntu = job_apt_repo Ubuntu

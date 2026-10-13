@@ -6,58 +6,7 @@ stages:
 - sanity
 - build
 - test
-- publish
 - publishing_tests
-
-apt_repo_debian:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-18884dda
-  stage: publish
-  tags:
-  - gcp_not_interruptible
-  rules:
-  - changes:
-    - docs/introduction/install-bin-deb.sh
-    - scripts/ci/build-debian-packages.sh
-    - scripts/ci/build-debian-packages_current.sh
-    - scripts/ci/build-keyring-deb.sh
-    - scripts/ci/create_debian_repo.sh
-    - scripts/ci/prepare-apt-repo.sh
-    - scripts/packaging/Release.conf
-    - scripts/packaging/build-deb-local.sh
-    - scripts/packaging/octez-archive-keyring/**/*
-    - scripts/packaging/octez/debian/*
-    - scripts/packaging/tests/deb/test-keyring*
-    - scripts/version.sh
-    when: on_success
-  needs:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-debian
-  dependencies:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-debian
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - . ./scripts/version.sh
-  - apt-get install -y --update apt-utils debsigs
-  - ./scripts/ci/create_debian_repo.sh debian trixie
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  variables:
-    ARCHITECTURES: amd64
-    GNUPGHOME: $CI_PROJECT_DIR/.gnupg
-    PREFIX: ""
-  id_tokens:
-    GCP_ID_TOKEN:
-      aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
-  retry: 0
 
 audit_riscv_deps:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-18884dda
@@ -2382,8 +2331,10 @@ oc.build-data_packages:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -2423,8 +2374,10 @@ oc.build-debian:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -2555,8 +2508,10 @@ oc.build-keyring_package:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -3286,8 +3241,10 @@ oc.install_bin_debian:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -3296,8 +3253,13 @@ oc.install_bin_debian:
     - scripts/version.sh
     when: on_success
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3328,8 +3290,10 @@ oc.install_bin_debian_systemd:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -3338,8 +3302,13 @@ oc.install_bin_debian_systemd:
     - scripts/version.sh
     when: on_success
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3443,8 +3412,10 @@ oc.lintian_debian:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -3805,8 +3776,10 @@ oc.test_keyring_debian:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -3815,8 +3788,13 @@ oc.test_keyring_debian:
     - scripts/version.sh
     when: on_success
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -4295,8 +4273,10 @@ oc.upgrade_bin_debian_systemd:
     - scripts/ci/build-debian-packages.sh
     - scripts/ci/build-debian-packages_current.sh
     - scripts/ci/build-keyring-deb.sh
+    - scripts/ci/build_apt_repo.sh
     - scripts/ci/create_debian_repo.sh
     - scripts/ci/prepare-apt-repo.sh
+    - scripts/ci/test_apt_repo.sh
     - scripts/packaging/Release.conf
     - scripts/packaging/build-deb-local.sh
     - scripts/packaging/octez-archive-keyring/**/*
@@ -4305,8 +4285,13 @@ oc.upgrade_bin_debian_systemd:
     - scripts/version.sh
     when: on_success
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:

@@ -4,78 +4,7 @@
 stages:
 - start
 - build
-- publish
 - publishing_tests
-
-apt_repo_debian:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-18884dda
-  stage: publish
-  tags:
-  - gcp_not_interruptible
-  needs:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-debian
-  dependencies:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-debian
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - . ./scripts/version.sh
-  - apt-get install -y --update apt-utils debsigs
-  - ./scripts/ci/create_debian_repo.sh debian trixie
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  variables:
-    ARCHITECTURES: amd64 arm64
-    GNUPGHOME: $CI_PROJECT_DIR/.gnupg
-    PREFIX: ""
-  id_tokens:
-    GCP_ID_TOKEN:
-      aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
-  retry: 0
-
-apt_repo_ubuntu:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:24.04-master-18884dda
-  stage: publish
-  tags:
-  - gcp_not_interruptible
-  needs:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-ubuntu
-  dependencies:
-  - oc.build-data_packages
-  - oc.build-keyring_package
-  - oc.build-ubuntu
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - . ./scripts/version.sh
-  - apt-get install -y --update apt-utils debsigs
-  - ./scripts/ci/create_debian_repo.sh ubuntu 22.04 24.04 26.04
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  variables:
-    ARCHITECTURES: amd64 arm64
-    GNUPGHOME: $CI_PROJECT_DIR/.gnupg
-    PREFIX: ""
-  id_tokens:
-    GCP_ID_TOKEN:
-      aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
-  retry: 0
 
 datadog_pipeline_trace:
   image: datadog/ci:v5.18.0@sha256:07475bc65fc5efec461feeaca7a16cc32c13742393db6cce5352fc5f7e1bd5a2
@@ -245,8 +174,13 @@ oc.install_bin_debian:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -272,8 +206,13 @@ oc.install_bin_debian_systemd:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -310,8 +249,13 @@ oc.install_bin_ubuntu:
   tags:
   - gcp
   needs:
-  - apt_repo_ubuntu
-  dependencies: []
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -339,8 +283,13 @@ oc.install_bin_ubuntu_systemd:
   tags:
   - gcp
   needs:
-  - apt_repo_ubuntu
-  dependencies: []
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -470,8 +419,13 @@ oc.test_keyring_debian:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -508,8 +462,13 @@ oc.test_keyring_ubuntu:
   tags:
   - gcp
   needs:
-  - apt_repo_ubuntu
-  dependencies: []
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -548,8 +507,13 @@ oc.upgrade_bin_debian_systemd:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -586,8 +550,13 @@ oc.upgrade_bin_ubuntu_systemd:
   tags:
   - gcp
   needs:
-  - apt_repo_ubuntu
-  dependencies: []
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
+  - oc.build-keyring_package
   timeout: 60 minutes
   interruptible: false
   before_script:

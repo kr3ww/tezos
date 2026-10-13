@@ -33,7 +33,7 @@ let image distro =
   | {name = Ubuntu; release = "26.04"} -> ubuntu_26_04
   | _ -> failwith ("no base image for " ^ full_name_for_humans distro)
 
-(* Image for jobs that just need one version that works, such as [apt_repo_*]. *)
+(* Image for jobs that just need one version that works, such as [oc.lintian_*]. *)
 let main_image = function
   | Debian -> image (debian "trixie")
   | Ubuntu -> image (ubuntu 24 04)

@@ -13,20 +13,20 @@
 #
 # Local execution:
 #   The test runs inside a systemd-enabled Docker container against the APT
-#   repository published for the current branch, so it requires that the
-#   apt-repo build job has already populated the bucket for your branch
-#   (CI_COMMIT_REF_NAME). From the repository root, run it via the systemd
-#   Docker harness:
+#   repository of your branch, which the CI builds from the packages of the
+#   pipeline, signed with the test keys (see scripts/ci/test_apt_repo.sh).
+#   Either download the artifacts of the build jobs into the repository root
+#   (packages/), or point OCTEZ_REPO_SRC at a directory holding such a
+#   repository (octez.asc and dists/ at its root). From the repository root,
+#   run it via the systemd Docker harness:
 #
 #     DISTRIBUTION=debian RELEASE=trixie \
 #       scripts/packaging/tests/systemd-docker-test.sh \
 #       scripts/packaging/tests/deb/test-keyring-user-journey.sh \
 #       images/packages/debian-systemd-tests.Dockerfile
 #
-#   systemd-docker-test.sh defaults CI_COMMIT_REF_NAME to the current branch;
-#   GCP_LINUX_PACKAGES_BUCKET_UNPROTECTED must be set (no default, see
-#   scripts/ci/packages_bucket.inc.sh). Pass test-keyring.sh instead of this
-#   file to run the user journey and CI verification suites together.
+#   Pass test-keyring.sh instead of this file to run the user journey and CI
+#   verification suites together.
 
 set -eu
 

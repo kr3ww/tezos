@@ -50,7 +50,7 @@ set -e
 set -x
 
 case "$RELEASETYPE" in
-Master | Release | ReleaseCandidate)
+Release | ReleaseCandidate)
   # Production publications, served as packages.nomadic-labs.com and installed
   # exactly as howtoget.rst documents.
   apt_get update
@@ -70,29 +70,17 @@ Master | Release | ReleaseCandidate)
   # [end add repository]
   ;;
 *)
-  # Test publications live in the bucket of the ref: see
-  # scripts/ci/packages_bucket.inc.sh.
-  . scripts/ci/packages_bucket.inc.sh
-  bucket="$PACKAGES_BUCKET"
+  # Everything else, master included: install from the repository built
+  # from the packages of the pipeline and signed with the test keys
+  # (scripts/ci/test_apt_repo.sh), not from the bucket, which is private on
+  # unprotected refs and in some clones of this project. Nothing publishes
+  # to the bucket outside the release pipelines any more.
   apt_get update
-  apt_get install -y sudo gpg curl
-  case "$RELEASETYPE" in
-  TestBranch)
-    # Assets for unprotected refs require authentication
-    . scripts/ci/gcp_auth.sh
-    repo_dir=/tmp/octez-repo
-    gcs_mirror "gs://$bucket/$distribution" "$repo_dir"
-    sudo gpg --dearmor -o /etc/apt/keyrings/octez.gpg "$repo_dir/octez.asc"
-    REPO="deb [signed-by=/etc/apt/keyrings/octez.gpg] file:$repo_dir $release main"
-    ;;
-  *)
-    # Protected refs assets require no authentication
-    curl -s "https://$bucket.storage.googleapis.com/$distribution/octez.asc" |
-      sudo gpg --dearmor -o /etc/apt/keyrings/octez.gpg
-    REPO="deb [signed-by=/etc/apt/keyrings/octez.gpg] https://$bucket.storage.googleapis.com/$distribution $release main"
-    ;;
-  esac
-  echo "$REPO" | sudo tee /etc/apt/sources.list.d/octez.list
+  apt_get install -y sudo gpg gpg-agent apt-utils
+  repo_dir=$(./scripts/ci/test_apt_repo.sh "$1" "$release")
+  sudo gpg --dearmor -o /etc/apt/keyrings/octez.gpg "$repo_dir/octez.asc"
+  echo "deb [signed-by=/etc/apt/keyrings/octez.gpg] file:$repo_dir $release main" |
+    sudo tee /etc/apt/sources.list.d/octez.list
   apt_get update
   ;;
 esac

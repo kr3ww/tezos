@@ -16,8 +16,6 @@ CI_COMMIT_REF_PROTECTED=${CI_COMMIT_REF_PROTECTED:-"false"}
 
 PREFIX=${PREFIX:-""}
 CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE:-tezos}
-# Resolved here, on the host, and handed to the container as PACKAGES_BUCKET.
-. scripts/ci/packages_bucket.inc.sh
 
 #shellcheck disable=SC2236
 if [ ! -z ${DEP_IMAGE+x} ]; then
@@ -42,22 +40,28 @@ trap 'echo "Stopping and removing container systemd"
   docker rm -f systemd || true
   if [ -z "${DEP_IMAGE+x}" ]; then docker rmi systemd || true; fi' INT TERM EXIT
 
+# The apt repository the test installs from, mounted in the container as
+# OCTEZ_REPO_DIR. In the CI it is built from the packages of the pipeline
+# and signed with the test keys by scripts/ci/test_apt_repo.sh, not read
+# back from the bucket (private on unprotected refs and in some clones of
+# this project). The build runs in a container of the test image: the host
+# (Alpine in the CI) has no apt-ftparchive. Locally, OCTEZ_REPO_SRC can point
+# at any directory holding such a repository (octez.asc and dists/ at its
+# root).
+OCTEZ_REPO_DIR=/octez-repo
+if [ -z "${OCTEZ_REPO_SRC:-}" ]; then
+  OCTEZ_REPO_SRC="$PWD/octez-repo"
+  docker run --rm --entrypoint /bin/sh -v "$PWD:$PWD" -w "$PWD" \
+    -e "ARCHITECTURES=${ARCHITECTURES:-}" "$IMAGE" -c \
+    "apt-get update && apt-get install -y --no-install-recommends apt-utils gpg gpg-agent && ./scripts/ci/test_apt_repo.sh '$DISTRIBUTION' '$RELEASE' '$OCTEZ_REPO_SRC'"
+fi
+
 # Run the container in the background and capture the PID of the background process
 # Mount the test file and its parent directory so sub-scripts are available,
 # plus the shared tests-common.inc.sh helper.
 TESTDIR=$(dirname "$TESTFILE")
-# Unprotected refs publish to a bucket used with GCP identity.
-# Protected refs publish to a bucket used over https.
-REPO_MOUNT=""
-OCTEZ_REPO_DIR=""
-if [ "$CI_COMMIT_REF_PROTECTED" != "true" ]; then
-  . scripts/packaging/tests/tests-common.inc.sh
-  gcs_mirror "gs://$PACKAGES_BUCKET/$CI_COMMIT_REF_NAME/$DISTRIBUTION" "$PWD/octez-repo"
-  OCTEZ_REPO_DIR=/octez-repo
-  REPO_MOUNT="-v $PWD/octez-repo:$OCTEZ_REPO_DIR"
-fi
 
-screen -d -m /bin/sh -c "docker run -i --rm --privileged --name systemd -v $PWD/$TESTDIR:/$TESTDIR -v $PWD/$TESTFILE:/$TESTFILE -v $PWD/scripts/packaging/tests/tests-common.inc.sh:/scripts/packaging/tests/tests-common.inc.sh $REPO_MOUNT $IMAGE"
+screen -d -m /bin/sh -c "docker run -i --rm --privileged --name systemd -v $PWD/$TESTDIR:/$TESTDIR -v $PWD/$TESTFILE:/$TESTFILE -v $PWD/scripts/packaging/tests/tests-common.inc.sh:/scripts/packaging/tests/tests-common.inc.sh -v $OCTEZ_REPO_SRC:$OCTEZ_REPO_DIR $IMAGE"
 
 timeout=30
 elapsed=0
@@ -88,7 +92,6 @@ docker exec \
   -e "CI_COMMIT_REF_PROTECTED=$CI_COMMIT_REF_PROTECTED" \
   -e "CI_PROJECT_NAMESPACE=$CI_PROJECT_NAMESPACE" \
   -e "CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA" \
-  -e "PACKAGES_BUCKET=$PACKAGES_BUCKET" \
   -e "OCTEZ_REPO_DIR=$OCTEZ_REPO_DIR" \
   -i systemd \
   /bin/sh -c "$TESTFILE $DISTRIBUTION $RELEASE $ARGS"
