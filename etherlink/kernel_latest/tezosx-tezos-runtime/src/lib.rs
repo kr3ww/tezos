@@ -1272,6 +1272,13 @@ impl RuntimeInterface for TezosRuntime {
                 )
             })?
         };
+        source_account
+            .allocate(rk.tez_accounts_mut())
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "Failed to allocate null source account: {e:?}"
+                ))
+            })?;
         let consumed: u64 = (&receipt.consumed_milligas.0).try_into().map_err(|_| {
             TezosXRuntimeError::Custom(
                 "consumed_milligas does not fit in u64".to_string(),
@@ -2109,6 +2116,44 @@ mod tests {
             TezosRuntime::get_originated_account_balance(rk.tez_accounts(), &kt1)
                 .expect("should read balance");
         assert_eq!(balance, Mutez::ZERO);
+    }
+
+    #[test]
+    fn create_alias_allocates_null_source_account() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let other_pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        context::implicit_from_public_key_hash(&other_pkh)
+            .unwrap()
+            .allocate(rk.tez_accounts_mut())
+            .unwrap();
+        let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
+        let null_account = context::implicit_from_public_key_hash(&null_pkh).unwrap();
+        assert!(!null_account.allocated(rk.tez_accounts()).unwrap());
+
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        let runtime = test_runtime();
+        let evm_address = "0x1111111111111111111111111111111111111111";
+        let alias = runtime.compute_alias(evm_address.as_bytes()).unwrap();
+        runtime
+            .create_alias(
+                &NotWiredRegistry,
+                &mut rk,
+                &mut journal,
+                &alias,
+                evm_alias_info(evm_address),
+                None,
+                test_context(),
+                TezosXGas::new(5_000_000, RuntimeId::Tezos),
+            )
+            .expect("create_alias should succeed");
+
+        assert!(null_account.allocated(rk.tez_accounts()).unwrap());
+        assert_eq!(
+            null_account.balance(rk.tez_accounts()).unwrap(),
+            Mutez::ZERO
+        );
     }
 
     #[test]
