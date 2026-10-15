@@ -34,6 +34,7 @@ let job_docker_build =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
+        Tezos_ci.docker_image_name_product "-smart-rollup-node";
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
         ("EXECUTABLE_FILES", "script-inputs/smart-rollup-node-executable");
       ]
@@ -105,6 +106,7 @@ let job_docker_merge_manifests =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        Tezos_ci.docker_image_name_product "-smart-rollup-node";
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)

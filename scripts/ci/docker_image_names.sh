@@ -24,16 +24,35 @@ echo "CI_DOCKER_HUB=${CI_DOCKER_HUB:-}"
 echo "CI_PROJECT_NAME=${CI_PROJECT_NAME}"
 echo "CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE}"
 echo "IMAGE_ARCH_PREFIX=${IMAGE_ARCH_PREFIX:-}"
+echo "DOCKER_IMAGE_NAME_PRODUCT=${DOCKER_IMAGE_NAME_PRODUCT:-}"
 echo "CI_COMMIT_REF_PROTECTED=${CI_COMMIT_REF_PROTECTED:-}"
 
+# Product discriminator. A single git tag can build several products: an
+# [octez_major_release_tag] pipeline runs both the Octez distribution's docker
+# jobs and the smart rollup node's. Both derive their image name from the
+# project and their tag from CI_COMMIT_REF_NAME, so without a discriminator
+# they resolve to the very same references and the job that finishes last
+# silently overwrites the other's images. See #8413.
+#
+# The discriminator goes on the repository rather than the tag, so each
+# product owns its own repositories and a tag keeps meaning only "which
+# release". This extends the naming the variants already use --
+# tezos/tezos-bare, tezos/tezos-debug -- one level up:
+#
+#   tezos/tezos-smart-rollup-node{,-bare,-debug}:octez-v26.0
+#
+# Set per product in the job definitions, leading dash included; empty for the
+# Octez distribution, which keeps the bare repositories.
+docker_image_name_product="${DOCKER_IMAGE_NAME_PRODUCT:-}"
+
 if [ "${CI_DOCKER_HUB:-}" = 'true' ] && [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ -n "${CI_DOCKER_AUTH:-}" ]; then
-  docker_image_name="docker.io/${CI_PROJECT_PATH}-"
+  docker_image_name="docker.io/${CI_PROJECT_PATH}${docker_image_name_product}-"
 else
   # default docker image name prefix. For example it is used to prefix the images
   # tezos/tezos , tezos/tezos-bare, tezos/tezos-debug
   # The GCP_RELEASE_REGISTRY has a different value for protected and not
   # protected branches and it's configured in the gitlab CI
-  docker_image_name="${GCP_RELEASE_REGISTRY}/${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}/"
+  docker_image_name="${GCP_RELEASE_REGISTRY}/${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}${docker_image_name_product}/"
 fi
 
 image_tag=""
