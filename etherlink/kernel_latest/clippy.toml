@@ -14,4 +14,5 @@ disallowed-methods = [
     # sanctioned sites, each saying why, may call them.
     { path = "revm_etherlink::storage::world_state_handler::StorageAccount::set_info", reason = "balance-carrying info write — use the balance-preserving writer" },
     { path = "revm_etherlink::storage::world_state_handler::StorageAccount::set_info_without_code", reason = "balance-carrying info write — use the balance-preserving writer" },
+    { path = "tezos_execution_latest::account_storage::set_tezos_account_info", reason = "balance-carrying info write — use the balance-preserving writer" },
 ]

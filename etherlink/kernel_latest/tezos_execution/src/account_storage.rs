@@ -1134,6 +1134,7 @@ mod tests {
 
 #[cfg(test)]
 mod test {
+    #![allow(clippy::disallowed_methods)]
     use super::*;
     use crate::account_storage::{
         narith_to_u256, set_tezos_account_info, TezosAccountInfo, TezosImplicitAccount,
