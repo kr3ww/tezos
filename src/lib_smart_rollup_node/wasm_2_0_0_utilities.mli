@@ -5,9 +5,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [decode_storage state] decodes the WASM PVM durable storage held in the
-    node PVM [state]. *)
+(** The WASM durable storage of [state]. [plugin] gives its Irmin tree. *)
 val decode_storage :
+  (module Protocol_plugin_sig.S) ->
   _ Context.pvmstate ->
   Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_storage Lwt.t
 
@@ -38,9 +38,9 @@ val hooks :
   fallback_to_slow_vm:bool ->
   Tezos_scoru_wasm.Hooks.t
 
-(** [preload_kernel node_ctxt header] preloads the kernel for the given block
-    header. Returns [true] if the kernel was preloaded, or [false] if the
-    block's context is not available on disk (e.g. with sparse commit
-    strategies). *)
+(** Preloads the kernel of [header]. [false] if its context is not on disk. *)
 val preload_kernel :
-  _ Node_context.t -> Sc_rollup_block.header -> bool tzresult Lwt.t
+  (module Protocol_plugin_sig.S) ->
+  _ Node_context.t ->
+  Sc_rollup_block.header ->
+  bool tzresult Lwt.t

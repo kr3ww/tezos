@@ -44,6 +44,21 @@ let set_initial_state kind ~empty =
   let open (val Pvm.of_kind kind) in
   Mutable_state.set_initial_state ~empty:(Ctxt_wrapper.of_node_pvmstate empty)
 
+module Dual_wrapper = Wasm_2_0_0_dual_state.Wrapper
+
+(* The dual-storage state keeps its durable storage in its Irmin half. *)
+let wasm_durable_tree state =
+  if Context_wrapper.Irmin.handles_pvmstate state then
+    !(Context_wrapper.Irmin.of_node_pvmstate state)
+  else if Dual_wrapper.handles_pvmstate state then
+    (Wasm_2_0_0_dual_state.Dual_state.read
+       (Dual_wrapper.of_node_pvmstate state))
+      .irmin
+  else
+    invalid_arg
+      "Pvm_plugin.wasm_durable_tree: state does not belong to a WASM PVM \
+       backend"
+
 let parse_boot_sector kind =
   let module PVM = (val Pvm.of_kind kind) in
   PVM.parse_boot_sector

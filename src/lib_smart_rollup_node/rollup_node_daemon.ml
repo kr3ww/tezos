@@ -1120,8 +1120,13 @@ module Replay = struct
           "Preloading \
            kernel............................................................. \
            %!" ;
+        let* plugin =
+          Protocol_plugins.proto_plugin_for_level
+            node_ctxt
+            l2_block_header.level
+        in
         let* preloaded =
-          Wasm_2_0_0_utilities.preload_kernel node_ctxt l2_block_header
+          Wasm_2_0_0_utilities.preload_kernel plugin node_ctxt l2_block_header
         in
         if preloaded then Format.eprintf "[\x1B[1;32mOK\x1B[0m]@."
         else Format.eprintf "[\x1B[1;31mKO\x1B[0m]@." ;

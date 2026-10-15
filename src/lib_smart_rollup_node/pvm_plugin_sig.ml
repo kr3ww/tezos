@@ -110,6 +110,9 @@ end
 module type S = sig
   val context : Kind.t -> (module Context_sigs.S)
 
+  (** The durable tree of a WASM [state]. Fails on any other state. *)
+  val wasm_durable_tree : _ Context.pvmstate -> Irmin_context.tree
+
   val get_tick : Kind.t -> _ Context.pvmstate -> Z.t Lwt.t
 
   val state_hash : Kind.t -> _ Context.pvmstate -> State_hash.t Lwt.t

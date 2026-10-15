@@ -44,6 +44,9 @@ let set_initial_state kind ~empty =
   let open (val Pvm.of_kind kind) in
   Mutable_state.set_initial_state ~empty:(Ctxt_wrapper.of_node_pvmstate empty)
 
+(* This protocol has one WASM backend, whose state is the Irmin tree. *)
+let wasm_durable_tree state = !(Context_wrapper.Irmin.of_node_pvmstate state)
+
 let parse_boot_sector kind =
   let module PVM = (val Pvm.of_kind kind) in
   PVM.parse_boot_sector

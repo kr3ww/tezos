@@ -24,7 +24,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Context_wrapper.Irmin
 module Storage = Wasm_2_0_0_irmin_state.Storage
 
 module Block_directory = Rpc_directory.Make_block_directory (struct end)
@@ -35,7 +34,7 @@ let get_state (node_ctxt : _ Node_context.t) block_hash =
   let*! state = Context.PVMState.find ctxt in
   match state with
   | None -> failwith "No state"
-  | Some state -> return !(of_node_pvmstate state)
+  | Some state -> return (Pvm_plugin.wasm_durable_tree state)
 
 let register () =
   let open Protocol.Alpha_context.Sc_rollup in
