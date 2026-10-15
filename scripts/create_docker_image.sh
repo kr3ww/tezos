@@ -159,31 +159,47 @@ SEE ALSO
 EOF
 }
 
-options=$(getopt -o h \
-  -l help,image-name:,image-version:,runtime-image:,build-deps-image:,executables:,commit-short-sha:,variants:,commit-datetime:,commit-tag:,sccache-bucket:,cargo-mirror,push -- "$@")
-eval set - "$options"
+# Options are parsed by hand rather than with getopt(1). BSD/macOS getopt does
+# not support long options: given [-l], it echoes its arguments back instead of
+# parsing them, so every long option -- [--help] included -- fell through to
+# the [*)] branch and the script carried on into the build. The [case] below
+# already dispatches on each option by name, so getopt was only supplying the
+# [--] terminator and the missing-argument check, both of which are cheap to do
+# here.
+
+# Reject a long option given without its argument.
+missing_arg() {
+  echo "Error: $1 requires an argument. See --help." >&2
+  exit 1
+}
+
 # parse options and flags
-while true; do
+while [ "$#" -gt 0 ]; do
   case "$1" in
   --image-name)
-    shift
-    image_name="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    image_name="$2"
+    shift 2
     ;;
   --image-version)
-    shift
-    image_version="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    image_version="$2"
+    shift 2
     ;;
   --executables)
-    shift
-    executables="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    executables="$2"
+    shift 2
     ;;
   --commit-short-sha)
-    shift
-    commit_short_sha="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    commit_short_sha="$2"
+    shift 2
     ;;
   --variants)
-    shift
-    variants="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    variants="$2"
+    shift 2
     for variant in $variants; do
       case "$variant" in
       debug | minimal | bare) ;;
@@ -196,51 +212,52 @@ while true; do
 
     ;;
   --runtime-image)
-    shift
-    runtime_image="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    runtime_image="$2"
+    shift 2
     ;;
   --build-deps-image)
-    shift
-    build_deps_image="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    build_deps_image="$2"
+    shift 2
     ;;
   --commit-datetime)
-    shift
-    commit_datetime="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    commit_datetime="$2"
+    shift 2
     ;;
   --commit-tag)
-    shift
-    commit_tag="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    commit_tag="$2"
+    shift 2
     ;;
   --sccache-bucket)
-    shift
-    sccache_bucket="$1"
+    [ "$#" -ge 2 ] || missing_arg "$1"
+    sccache_bucket="$2"
+    shift 2
     ;;
   --cargo-mirror)
     cargo_mirror="true"
+    shift
     ;;
   --push)
     push="true"
+    shift
     ;;
   -h | --help)
     usage
-    exit 1
+    exit 0
     ;;
-  --)
-    # This artificial option is added by 'getopt' and is required to recognize
-    # the end arguments.
+  --) # End of options.
     shift
     break
     ;;
-  :) # If expected argument omitted:
-    usage
-    exit 1
-    ;;
   *) # If unknown (any other) option:
+    echo "Error: unknown option '$1'." >&2
     usage
     exit 1
     ;;
   esac
-  shift
 done
 
 echo "Executables to include in Docker images:"
