@@ -24,6 +24,7 @@ echo "CI_DOCKER_HUB=${CI_DOCKER_HUB:-}"
 echo "CI_PROJECT_NAME=${CI_PROJECT_NAME}"
 echo "CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE}"
 echo "IMAGE_ARCH_PREFIX=${IMAGE_ARCH_PREFIX:-}"
+echo "DOCKER_IMAGE_TAG_PRODUCT=${DOCKER_IMAGE_TAG_PRODUCT:-}"
 echo "CI_COMMIT_REF_PROTECTED=${CI_COMMIT_REF_PROTECTED:-}"
 
 if [ "${CI_DOCKER_HUB:-}" = 'true' ] && [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ -n "${CI_DOCKER_AUTH:-}" ]; then
@@ -44,11 +45,54 @@ elif [ $# -ne 0 ]; then
   exit 1
 fi
 
+# Product discriminator. A single git tag can build several products: an
+# [octez_major_release_tag] pipeline runs both the Octez distribution's docker
+# jobs and the smart rollup node's. The tag below is derived from
+# CI_COMMIT_REF_NAME and docker_image_name above from CI_PROJECT_PATH, so
+# without a discriminator both products resolve to the very same references
+# and the job that finishes last silently overwrites the other's tags.
+#
+# Set per product in the job definitions to that product's own name, e.g.
+# [octez-smart-rollup-node]; empty for the Octez distribution, which keeps the
+# bare release tag.
+docker_image_tag_product="${DOCKER_IMAGE_TAG_PRODUCT:-}"
+
+# Name a ref after the product it builds, following the convention of the
+# products' own release tags: <product>-v<version>, not <ref>-<product>.
+apply_tag_product() {
+  _ref="${1}"
+
+  if [ -z "${docker_image_tag_product}" ]; then
+    echo "${_ref}"
+    return
+  fi
+
+  case "${_ref}" in
+  "${docker_image_tag_product}"-*)
+    # A dedicated release tag, already named after this product
+    # (octez-smart-rollup-node-v26.0): the git tag alone identifies it, so
+    # there is nothing to disambiguate and nothing to add. Appending here
+    # would rename the images users already pull.
+    echo "${_ref}"
+    ;;
+  octez-*)
+    # A shared Octez release tag (octez-v26.0). Swap the generic [octez] for
+    # the product: octez-smart-rollup-node-v26.0.
+    echo "${docker_image_tag_product}-${_ref#octez-}"
+    ;;
+  *)
+    # Anything else -- a branch name, a non-release tag -- just gets named.
+    echo "${docker_image_tag_product}-${_ref}"
+    ;;
+  esac
+}
+
 if [ -n "${image_tag}" ]; then
-  docker_image_tag=$(echo "${IMAGE_ARCH_PREFIX:-}${image_tag}" | sanitizeTag)
+  docker_image_tag=$(apply_tag_product "${image_tag}")
 else
-  docker_image_tag=$(echo "${IMAGE_ARCH_PREFIX:-}${CI_COMMIT_REF_NAME}" | sanitizeTag)
+  docker_image_tag=$(apply_tag_product "${CI_COMMIT_REF_NAME}")
 fi
+docker_image_tag=$(echo "${IMAGE_ARCH_PREFIX:-}${docker_image_tag}" | sanitizeTag)
 
 # Write computed Docker environment variables to
 # sourceable file for other shell scripts

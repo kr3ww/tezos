@@ -509,6 +509,29 @@ module Images : sig
   end
 end
 
+(** [docker_image_tag_product product] is the job variable binding that names
+    the Docker tag computed by [scripts/ci/docker_image_names.sh] after
+    [product].
+
+    Several products publish to the same repositories —
+    [docker.io/tezos/tezos{,-bare,-debug}] — and all of them derive their image
+    names from CI_PROJECT_PATH and their tag from CI_COMMIT_REF_NAME. A single
+    git tag can build more than one of them: an [octez_major_release_tag]
+    pipeline runs both the Octez distribution's docker jobs and the smart rollup
+    node's. Without a discriminator those jobs resolve to the very same
+    references and the one that finishes last silently overwrites the other's
+    images. See #8413.
+
+    [product] should be the product's own name, as used in its dedicated
+    release tags: a shared [octez-v26.0] tag then yields
+    [octez-smart-rollup-node-v26.0], matching what a dedicated
+    [octez-smart-rollup-node-v26.0] tag already produces — which is left
+    untouched, since the git tag alone identifies it.
+
+    Set it on every docker job of a product; the Octez distribution sets none
+    and keeps the bare release tag. *)
+val docker_image_tag_product : string -> string * string
+
 (** [docker_release.sh] invocation stating the CI images the Docker
     distribution jobs build FROM, passed explicitly as full references: the
     static [Images.Base_images.alpine_runtime] / [Images.Base_images.alpine_build]

@@ -1574,6 +1574,8 @@ module Images = struct
   end
 end
 
+let docker_image_tag_product suffix = ("DOCKER_IMAGE_TAG_PRODUCT", suffix)
+
 let docker_release_script =
   Format.asprintf
     "./scripts/ci/docker_release.sh --runtime-image %a --build-deps-image %a"
