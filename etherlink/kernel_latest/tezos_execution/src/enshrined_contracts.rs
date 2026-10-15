@@ -1640,6 +1640,9 @@ where
             .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
             .map_err(TransferError::OutOfGas)?;
         let (rk, _, _) = ctx.cross_runtime_split();
+        // TODO: https://linear.app/tezos/issue/ENG-25
+        //   Take the call's amount off the gateway through the token module.
+        #[allow(clippy::disallowed_methods)]
         account
             .set_balance(rk.tez_accounts_mut(), &Mutez::ZERO)
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;

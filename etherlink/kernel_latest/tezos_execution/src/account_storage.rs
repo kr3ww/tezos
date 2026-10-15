@@ -117,6 +117,9 @@ pub trait TezosAccount {
         let new_balance = current.checked_add(amount).map_err(|e| {
             tezos_storage::error::Error::BalanceOutOfDomain(e.to_string())
         })?;
+        // `add_balance` is sealed like `set_balance`: this write lets no caller
+        // around the seal.
+        #[allow(clippy::disallowed_methods)]
         self.set_balance(tez_accounts, &new_balance)
     }
 }
@@ -1055,6 +1058,7 @@ mod tests {
 
 #[cfg(test)]
 mod test {
+    #![allow(clippy::disallowed_methods)]
     use super::*;
     use crate::account_storage::{
         set_tezos_account_info, TezosAccountInfo, TezosImplicitAccount,

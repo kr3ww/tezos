@@ -678,6 +678,9 @@ fn credit_destination_without_debiting_sender(
             amount,
         })
     })?;
+    // TODO: https://linear.app/tezos/issue/ENG-24
+    //   Mint the credit of a cross-runtime call through the token module.
+    #[allow(clippy::disallowed_methods)]
     receiver_account
         .set_balance(tez_accounts, &new_receiver_balance)
         .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
@@ -715,6 +718,9 @@ fn burn_tez(
             amount,
         })
     })?;
+    // TODO: https://linear.app/tezos/issue/ENG-18
+    //   Burn the storage fee through the token module.
+    #[allow(clippy::disallowed_methods)]
     account
         .set_balance(tez_accounts, &new_balance)
         .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
@@ -2866,6 +2872,9 @@ fn apply_balance_changes(
             amount,
         })
     })?;
+    // TODO: https://linear.app/tezos/issue/ENG-17
+    //   Fund the originated contract through the token module.
+    #[allow(clippy::disallowed_methods)]
     giver_account
         .set_balance(tez_accounts, &new_giver_balance)
         .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
@@ -2879,6 +2888,9 @@ fn apply_balance_changes(
             amount,
         })
     })?;
+    // TODO: https://linear.app/tezos/issue/ENG-17
+    //   Fund the originated contract through the token module.
+    #[allow(clippy::disallowed_methods)]
     receiver_account
         .set_balance(tez_accounts, &new_receiver_balance)
         .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
@@ -3146,6 +3158,9 @@ fn apply_fee_refund(
     // Credit source account with the refund. Fallible (a checked add), but
     // classified as a block abort by the caller — see the comment there.
     let source_account = context::implicit_from_public_key_hash(&source_pkh)?;
+    // TODO: https://linear.app/tezos/issue/ENG-20
+    //   Refund the fee through the token module.
+    #[allow(clippy::disallowed_methods)]
     source_account.add_balance(tez_accounts, fee_refund)?;
 
     log!(
@@ -3439,6 +3454,7 @@ pub(crate) mod test_utils {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::disallowed_methods)]
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezosx_journal::TezosXHashes;
 
