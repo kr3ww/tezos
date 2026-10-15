@@ -378,6 +378,9 @@ pub fn execute_validation(
         }
     }
 
+    // TODO: https://linear.app/tezos/issue/ENG-20
+    //   Debit the fee through the token module.
+    #[allow(clippy::disallowed_methods)]
     source_account
         .set_balance(tez_accounts, &source_balance)
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
