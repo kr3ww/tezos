@@ -23,3 +23,6 @@ let context : Kind.t -> (module Context_sigs.S) =
   | Example_arith -> (module Irmin_context)
   | Wasm_2_0_0 -> (module Irmin_context)
   | Riscv -> (module Riscv_context)
+
+(* NDS cannot be activated on chain under this protocol. *)
+let nds_context (_ : Kind.t) = None

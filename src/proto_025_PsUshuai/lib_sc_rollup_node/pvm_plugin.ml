@@ -28,20 +28,22 @@ open Alpha_context
 
 let context = Pvm.context
 
+let nds_context = Pvm.nds_context
+
 let get_tick kind state =
   let open Lwt_syntax in
-  let open (val Pvm.of_kind kind) in
+  let open (val Pvm.of_pvmstate kind state) in
   let+ tick = Mutable_state.get_tick (Ctxt_wrapper.of_node_pvmstate state) in
   Sc_rollup.Tick.to_z tick
 
 let state_hash kind state =
   let open Lwt_syntax in
-  let open (val Pvm.of_kind kind) in
+  let open (val Pvm.of_pvmstate kind state) in
   let+ hash = Mutable_state.state_hash (Ctxt_wrapper.of_node_pvmstate state) in
   Sc_rollup_proto_types.State_hash.to_octez hash
 
 let set_initial_state kind ~empty =
-  let open (val Pvm.of_kind kind) in
+  let open (val Pvm.of_pvmstate kind empty) in
   Mutable_state.set_initial_state ~empty:(Ctxt_wrapper.of_node_pvmstate empty)
 
 module Dual_wrapper = Wasm_2_0_0_dual_state.Wrapper
@@ -59,18 +61,19 @@ let wasm_durable_tree state =
       "Pvm_plugin.wasm_durable_tree: state does not belong to a WASM PVM \
        backend"
 
+(* Parsing a boot sector reads no state, so [of_kind] is enough. *)
 let parse_boot_sector kind =
   let module PVM = (val Pvm.of_kind kind) in
   PVM.parse_boot_sector
 
 let install_boot_sector kind state boot_sector =
-  let open (val Pvm.of_kind kind) in
+  let open (val Pvm.of_pvmstate kind state) in
   Mutable_state.install_boot_sector
     (Ctxt_wrapper.of_node_pvmstate state)
     boot_sector
 
 let get_current_level kind state =
-  let open (val Pvm.of_kind kind) in
+  let open (val Pvm.of_pvmstate kind state) in
   Mutable_state.get_current_level (Ctxt_wrapper.of_node_pvmstate state)
 
 let get_status (node_ctxt : _ Node_context.t) ?constants state =
@@ -230,7 +233,7 @@ module Unsafe = struct
   let apply_patch (kind : Octez_smart_rollup.Kind.t) state
       (patch : Pvm_patches.unsafe_patch) =
     let open Lwt_result_syntax in
-    let open (val Pvm.of_kind kind) in
+    let open (val Pvm.of_pvmstate kind state) in
     let*? patch = Unsafe_patches.of_patch patch in
     protect @@ fun () ->
     Unsafe_patches.apply_mutable (Ctxt_wrapper.of_node_pvmstate state) patch

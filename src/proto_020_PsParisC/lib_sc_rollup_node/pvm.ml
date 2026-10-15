@@ -38,3 +38,6 @@ let context : Kind.t -> (module Context_sigs.S) = function
 
         let load ~cache_size path = load ~cache_size path
       end)
+
+(* NDS cannot be activated on chain under this protocol. *)
+let nds_context (_ : Kind.t) = None

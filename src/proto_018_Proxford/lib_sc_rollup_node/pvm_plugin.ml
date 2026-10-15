@@ -29,6 +29,8 @@ open Context_wrapper.Irmin
 
 let context = Pvm.context
 
+let nds_context = Pvm.nds_context
+
 let get_tick kind state =
   let open Lwt_syntax in
   let module PVM = (val Pvm.of_kind kind) in

@@ -28,6 +28,8 @@ open Alpha_context
 
 let context = Pvm.context
 
+let nds_context = Pvm.nds_context
+
 let get_tick kind state =
   let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
