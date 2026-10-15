@@ -1,6 +1,11 @@
 #!/bin/sh
 
-set -ex
+set -e
+
+# Opt-in tracing, as in images/create_ci_images.sh. This used to be an
+# unconditional [set -x], which buried every run -- [--help] included -- under
+# an execution trace.
+if [ "${TRACE:-}" ]; then set -x; fi
 
 script_dir="$(cd "$(dirname "$0")" && echo "$(pwd -P)/")"
 src_dir="$(dirname "$script_dir")"
