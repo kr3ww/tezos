@@ -462,6 +462,10 @@ module Wrapper = struct
     val of_node_pvmstate : _ pvmstate -> mut_state
 
     val to_imm : mut_state -> state
+
+    val handles_pvmstate : _ pvmstate -> bool
+
+    val handles_index : [< `Read | `Write > `Read] index -> bool
   end
 
   (* Context *)
@@ -487,6 +491,18 @@ module Wrapper = struct
     | _, _, Some Refl -> pvmstate
     | _ -> assert false
 
+  let handles_pvmstate : type repo state mut_state.
+      (repo, state, mut_state) equality_witness -> _ pvmstate -> bool =
+   fun eqw (PVMState {equality_witness; _}) ->
+    match equiv equality_witness eqw with _, _, Some Refl -> true | _ -> false
+
+  let handles_index : type repo state mut_state.
+      (repo, state, mut_state) equality_witness ->
+      [< `Read | `Write > `Read] index ->
+      bool =
+   fun eqw (Index {equality_witness; _}) ->
+    match equiv equality_witness eqw with Some Refl, _, _ -> true | _ -> false
+
   module Make (C : Context_sigs.S) :
     S
       with type repo = C.repo
@@ -505,5 +521,11 @@ module Wrapper = struct
      fun c -> of_node_pvmstate C.equality_witness c
 
     let to_imm : mut_state -> state = C.to_imm
+
+    let handles_pvmstate : _ pvmstate -> bool =
+     fun c -> handles_pvmstate C.equality_witness c
+
+    let handles_index : [< `Read | `Write > `Read] index -> bool =
+     fun ctxt -> handles_index C.equality_witness ctxt
   end
 end
