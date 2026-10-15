@@ -166,6 +166,51 @@ let job_docker_merge_manifests =
       ]
     mode
 
+let job_docker_test_binaries =
+  Cacio.parameterize @@ fun contents ->
+  Cacio.parameterize @@ fun mode ->
+  Cacio.parameterize @@ fun arch ->
+  CI.job
+    ("docker:test_binaries:" ^ Tezos_ci.Runner.Arch.show_uniform arch)
+    ~__POS__
+    ~description:
+      "Run every Octez binary of the published Docker images with [--version] \
+       and check it reports this commit. Manual: it pulls the three image \
+       variants, so it is run on demand rather than on every release."
+      (* [Test_publication]: it checks what the publish jobs produced, and
+         unlike [Publish] it allows interruptible runners -- there is no
+         non-interruptible arm64 runner. *)
+    ~stage:Test_publication
+    ~retry:Tezos_ci.dind_retry
+    ~arch
+    ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
+    ~services:[{name = Tezos_ci.Images.Base_images.dind_service}]
+    ~needs:[(Job, job_docker_merge_manifests contents mode)]
+      (* Pulls the multi-architecture tag, so the platform tested is the one
+         the runner provides: hence the [arch] parameter. *)
+    ~variables:
+      [
+        ("DOCKER_VERSION", version);
+        ("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false");
+        (* Same list the image was built with, see [make_job_docker]. *)
+        ( "EXECUTABLE_FILES",
+          match contents with
+          | `experimental ->
+              "script-inputs/released-executables \
+               script-inputs/experimental-executables"
+          | `released -> "script-inputs/released-executables" );
+      ]
+    ?environment:
+      (match mode with
+      | `real ->
+          Some Gitlab_ci.Types.{name = "docker-publish"; action = Some Access}
+      | `test -> None)
+    ~script:
+      [
+        "./scripts/ci/docker_initialize.sh --image-names";
+        "./scripts/ci/docker_test_binaries.sh";
+      ]
+
 let job_docker_mirror_to_gitlab_registry =
   Cacio.parameterize @@ fun contents ->
   Cacio.parameterize @@ fun mode ->

@@ -5,6 +5,7 @@ stages:
 - start
 - build
 - publish
+- publishing_tests
 
 apt_repo_debian:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-18884dda
@@ -158,6 +159,82 @@ docker:mirror_to_gitlab_registry:
     name: docker-publish
     action: access
   retry: 0
+
+docker:test_binaries:amd64:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-18884dda
+  stage: publishing_tests
+  tags:
+  - gcp
+  rules:
+  - when: manual
+    allow_failure: true
+  needs:
+  - docker:merge_manifests
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/docker_initialize.sh --image-names
+  - ./scripts/ci/docker_test_binaries.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
+  variables:
+    CI_DOCKER_HUB: "true"
+    DOCKER_VERSION: 28.5.1
+    EXECUTABLE_FILES: script-inputs/released-executables
+  environment:
+    name: docker-publish
+    action: access
+  retry:
+    max: 2
+    when:
+    - script_failure
+    - runner_system_failure
+
+docker:test_binaries:arm64:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-18884dda
+  stage: publishing_tests
+  tags:
+  - gcp_arm64
+  rules:
+  - when: manual
+    allow_failure: true
+  needs:
+  - docker:merge_manifests
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/docker_initialize.sh --image-names
+  - ./scripts/ci/docker_test_binaries.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
+  variables:
+    CI_DOCKER_HUB: "true"
+    DOCKER_VERSION: 28.5.1
+    EXECUTABLE_FILES: script-inputs/released-executables
+  environment:
+    name: docker-publish
+    action: access
+  retry:
+    max: 2
+    when:
+    - script_failure
+    - runner_system_failure
 
 gitlab:publish:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci-release:trixie-master-18884dda
