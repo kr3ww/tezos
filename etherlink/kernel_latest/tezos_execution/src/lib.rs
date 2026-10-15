@@ -193,6 +193,7 @@ mod address;
 pub mod context;
 pub mod enshrined_contracts;
 mod gas;
+pub mod ledger;
 pub mod mir_ctx;
 pub mod scope;
 pub mod storage_fees;
