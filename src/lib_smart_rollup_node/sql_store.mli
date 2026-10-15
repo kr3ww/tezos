@@ -325,6 +325,31 @@ module L2_levels : sig
     ?conn:Sqlite.conn -> _ t -> int32 -> Block_hash.t option tzresult Lwt.t
 end
 
+(** The Layer 1 blocks in which the node saw the NDS signal. A row is
+    canonical when [L2_levels] holds its block at its level. Rows are never
+    deleted, and GC keeps the [L2_levels] entry of every row's block. *)
+module Nds_signals : sig
+  (** [store s ~block_hash ~block_level ~signal_level] records that the node
+      saw, in block [block_hash] at [block_level], that Layer 1 records the
+      signal at [signal_level]. A block keeps the lowest signal level stored
+      for it. *)
+  val store :
+    ?conn:Sqlite.conn ->
+    rw ->
+    block_hash:Block_hash.t ->
+    block_level:int32 ->
+    signal_level:int32 ->
+    unit tzresult Lwt.t
+
+  (** The canonical row at or below [level] with the lowest signal level, as
+      its block hash and signal level. *)
+  val canonical :
+    ?conn:Sqlite.conn ->
+    _ t ->
+    level:int32 ->
+    (Block_hash.t * int32) option tzresult Lwt.t
+end
+
 (** Storage for L2 blocks contracted by the rollup node. *)
 module L2_blocks : sig
   (** Store an L2 block. *)

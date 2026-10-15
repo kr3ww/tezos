@@ -78,7 +78,7 @@ let get_current_level kind state =
 
 let get_status (node_ctxt : _ Node_context.t) ?constants state =
   let open Lwt_result_syntax in
-  let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+  let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
   let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
   let* constants =
     match constants with
@@ -125,7 +125,7 @@ let info_per_level_serialized ~predecessor ~predecessor_timestamp =
 
 let find_whitelist_update_output_index node_ctxt state ~outbox_level =
   let open Lwt_syntax in
-  let open (val Pvm.of_kind node_ctxt.Node_context.kind) in
+  let open (val Pvm.of_node_ctxt node_ctxt) in
   let* outbox =
     Mutable_state.get_outbox outbox_level (Ctxt_wrapper.of_node_pvmstate state)
   in
@@ -190,7 +190,7 @@ let outbox_message_summary (output : Sc_rollup.output) =
 
 let get_outbox_messages node_ctxt state ~outbox_level =
   let open Lwt_syntax in
-  let open (val Pvm.of_kind node_ctxt.Node_context.kind) in
+  let open (val Pvm.of_node_ctxt node_ctxt) in
   let* outbox =
     Mutable_state.get_outbox outbox_level (Ctxt_wrapper.of_node_pvmstate state)
   in
@@ -199,7 +199,7 @@ let get_outbox_messages node_ctxt state ~outbox_level =
 let produce_serialized_output_proof node_ctxt state ~outbox_level ~message_index
     =
   let open Lwt_result_syntax in
-  let module PVM = (val Pvm.of_kind node_ctxt.Node_context.kind) in
+  let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
   let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
   let*! outbox = PVM.Mutable_state.get_outbox outbox_level state in
   let output = List.nth outbox message_index in

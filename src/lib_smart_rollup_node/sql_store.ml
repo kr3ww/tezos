@@ -306,7 +306,7 @@ end
 module Migration = Sqlite.Migration.Make (struct
   let table_name = "migrations"
 
-  let version = 2
+  let version = 3
 
   let all_migrations = Rollup_node_sqlite_migrations.all
 end)
@@ -976,6 +976,7 @@ module L2_levels = struct
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {sql|
       DELETE FROM l2_levels WHERE level < ?
+        AND level NOT IN (SELECT block_level FROM nds_signals)
       |sql}
 
     let delete_after =
@@ -1000,6 +1001,43 @@ module L2_levels = struct
   let delete_after ?conn store ~level =
     with_connection store conn @@ fun conn ->
     Sqlite.Db.exec conn Q.delete_after level
+end
+
+module Nds_signals = struct
+  module Q = struct
+    open Types
+
+    let table = "nds_signals" (* For opentelemetry *)
+
+    let insert =
+      (t3 block_hash level level ->. unit) ~name:__FUNCTION__ ~table
+      @@ {sql|
+      INSERT INTO nds_signals (block_hash, block_level, signal_level)
+      VALUES (?, ?, ?)
+      ON CONFLICT(block_hash) DO UPDATE SET
+        block_level = excluded.block_level,
+        signal_level = MIN(nds_signals.signal_level, excluded.signal_level)
+      |sql}
+
+    (* GC keeps the [l2_levels] entry of every recorded block. *)
+    let canonical =
+      (level ->? t2 block_hash level) ~name:__FUNCTION__ ~table
+      @@ {sql|
+      SELECT s.block_hash, s.signal_level
+      FROM nds_signals s INNER JOIN l2_levels l
+        ON l.level = s.block_level AND l.block_hash = s.block_hash
+      WHERE s.block_level <= $1
+      ORDER BY s.signal_level ASC LIMIT 1
+      |sql}
+  end
+
+  let store ?conn store ~block_hash ~block_level ~signal_level =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.exec conn Q.insert (block_hash, block_level, signal_level)
+
+  let canonical ?conn store ~level =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.find_opt conn Q.canonical level
 end
 
 module L2_blocks = struct

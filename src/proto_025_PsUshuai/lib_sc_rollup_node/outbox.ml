@@ -46,7 +46,7 @@ let proof_of_output node_ctxt output =
         *)
       failwith "Error producing outbox proof (no cemented state in the node)"
   | Some state -> (
-      let open (val Pvm.of_kind node_ctxt.kind) in
+      let open (val Pvm.of_node_ctxt node_ctxt) in
       let*! proof =
         produce_output_proof
           (Ctxt_wrapper.of_node_context node_ctxt.context)

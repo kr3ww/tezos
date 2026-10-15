@@ -56,6 +56,100 @@ let update_metadata ({Metadata.rollup_address; _} as metadata) ~data_dir =
       Metadata.write_metadata_file ~dir:data_dir metadata
   | None -> Metadata.write_metadata_file ~dir:data_dir metadata
 
+type bootstrap_reader = {
+  protocols :
+    unit ->
+    Tezos_shell_services.Chain_services.protocol_info list tzresult Lwt.t;
+  signals :
+    Tezos_shell_services.Block_services.block -> int32 option tzresult Lwt.t;
+}
+
+let bootstrap_reader_of_rpc cctxt ~chain =
+  {
+    protocols =
+      (fun () ->
+        Tezos_shell_services.Chain_services.Protocols.list cctxt ~chain ());
+    signals = (fun block -> Nds_activation.read_signals cctxt ~chain ~block);
+  }
+
+(* A signal at or below genesis needs signals in the protocol of genesis. *)
+let signals_can_predate_genesis reader ~kind ~genesis_level =
+  let open Lwt_result_syntax in
+  let*! protocols = reader.protocols () in
+  match protocols with
+  | Error _ -> return_true
+  | Ok protocols -> (
+      let at_genesis =
+        List.fold_left
+          (fun acc
+               {
+                 Tezos_shell_services.Chain_services.protocol;
+                 activation_block = _, level;
+                 _;
+               }
+             ->
+            match acc with
+            | Some (_, acc_level) when Compare.Int32.(acc_level >= level) -> acc
+            | Some _ | None ->
+                if Compare.Int32.(level < genesis_level) then
+                  Some (protocol, level)
+                else acc)
+          None
+          protocols
+      in
+      match at_genesis with
+      | None -> return_true
+      | Some (protocol, _) -> (
+          match Protocol_plugins.proto_plugin_for_protocol protocol with
+          (* No plugin: the protocol predates every protocol with signals. *)
+          | Error _ -> return_false
+          | Ok (module P) -> return (Option.is_some (P.Pvm.nds_context kind))))
+
+(* A signal above genesis is in a block that the node processes. *)
+let bootstrap_nds_signal reader ~kind ~genesis_level =
+  let open Lwt_result_syntax in
+  let* possible = signals_can_predate_genesis reader ~kind ~genesis_level in
+  if not possible then return_none
+  else
+    let* activation_level = reader.signals (`Head 0) in
+    match activation_level with
+    | Some level when Compare.Int32.(level <= genesis_level) ->
+        return_some level
+    | Some _ | None -> return_none
+
+(* Blocks at or below the activation level run on the Irmin-only backend. *)
+let select_context_backend (module Plugin : Protocol_plugin_sig.S) cctxt ~chain
+    ~kind ~store ~genesis_info =
+  let open Lwt_result_syntax in
+  match Plugin.Pvm.nds_context kind with
+  | None ->
+      (* A node that can never use NDS must not depend on a Layer 1 read. *)
+      return (Plugin.Pvm.context kind, Nds_activation.No_backend)
+  | Some dual ->
+      let genesis_level = genesis_info.Node_context.level in
+      let* head = Node_context.Node_store.l2_head store in
+      let l2_head_level = Option.map snd head in
+      let* signal =
+        match head with
+        | Some (_, level) ->
+            Node_context.Node_store.canonical_nds_signal store ~level
+        | None ->
+            (* Nothing processed yet: only Layer 1 knows earlier signals. *)
+            bootstrap_nds_signal
+              (bootstrap_reader_of_rpc cctxt ~chain)
+              ~kind
+              ~genesis_level
+      in
+      let status =
+        Nds_activation.select ~signal ~l2_head_level ~genesis_level
+      in
+      let backend =
+        match status with
+        | Active _ -> dual
+        | No_backend | Not_enabled | Pending _ -> Plugin.Pvm.context kind
+      in
+      return (backend, status)
+
 let create_sync_info () =
   {
     on_synchronized = Lwt_condition.create ();
@@ -112,7 +206,15 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
   let*? (module Plugin : Protocol_plugin_sig.S) =
     Protocol_plugins.proto_plugin_for_protocol current_protocol.hash
   in
-  let (module C) = Plugin.Pvm.context kind in
+  let* (module C), nds =
+    select_context_backend
+      (module Plugin)
+      cctxt
+      ~chain:cctxt#chain
+      ~kind
+      ~store
+      ~genesis_info
+  in
   let* context =
     Context.load
       (module C)
@@ -189,6 +291,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       global_block_watcher;
       finalized_block_watcher;
       sync;
+      nds = Reference.new_ nds;
     }
   in
   let* l2_head = Node_context.last_processed_head_opt node_ctxt in
@@ -344,10 +447,22 @@ module For_snapshots = struct
         global_block_watcher;
         finalized_block_watcher;
         sync;
+        (* [Not_enabled] refuses no block. Snapshot export has its own check. *)
+        nds = Reference.new_ Nds_activation.Not_enabled;
       }
 end
 
 module Internal_for_tests = struct
+  type nonrec bootstrap_reader = bootstrap_reader = {
+    protocols :
+      unit ->
+      Tezos_shell_services.Chain_services.protocol_info list tzresult Lwt.t;
+    signals :
+      Tezos_shell_services.Block_services.block -> int32 option tzresult Lwt.t;
+  }
+
+  let bootstrap_nds_signal = bootstrap_nds_signal
+
   let create_node_context cctxt (current_protocol : current_protocol) ~data_dir
       kind =
     let open Lwt_result_syntax in
@@ -471,6 +586,7 @@ module Internal_for_tests = struct
         global_block_watcher;
         finalized_block_watcher;
         sync;
+        nds = Reference.new_ Nds_activation.Not_enabled;
       }
 
   let openapi_context cctxt protocol =

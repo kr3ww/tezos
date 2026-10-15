@@ -93,6 +93,8 @@ type error += Operator_has_no_staked
 
 type error += Exit_bond_recovered_bailout_mode
 
+type error += Nds_signals_unreadable of {path : string; reason : string}
+
 type error +=
   | Access_below_first_available_level of {
       first_available_level : int32;
@@ -685,3 +687,23 @@ let () =
       | _ -> None)
     (fun (outbox_level, lcc_level) ->
       Outbox_level_not_cemented {outbox_level; lcc_level})
+
+let () =
+  register_error_kind
+    ~id:"sc_rollup.node.nds_signals_unreadable"
+    ~title:"Cannot read the NDS signals"
+    ~description:"The Layer 1 endpoint serves no path of the NDS signals."
+    ~pp:(fun ppf (path, reason) ->
+      Format.fprintf
+        ppf
+        "The Layer 1 endpoint does not serve %s (%s). The node reads the NDS \
+         signals at the first start of a rollup, at a block at the genesis \
+         level of the rollup, and in the checks of a snapshot import. Use an \
+         endpoint that serves one of these paths."
+        path
+        reason)
+    `Permanent
+    Data_encoding.(obj2 (req "path" string) (req "reason" string))
+    (function
+      | Nds_signals_unreadable {path; reason} -> Some (path, reason) | _ -> None)
+    (fun (path, reason) -> Nds_signals_unreadable {path; reason})

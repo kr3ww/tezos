@@ -269,7 +269,7 @@ let process_included_l1_operation (type kind) ~catching_up
       | _ -> return_unit)
   | ( Sc_rollup_execute_outbox_message {output_proof; _},
       Sc_rollup_execute_outbox_message_result {whitelist_update; _} ) -> (
-      let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+      let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
       let output_proof =
         Data_encoding.Binary.of_string_exn
           PVM.output_proof_encoding

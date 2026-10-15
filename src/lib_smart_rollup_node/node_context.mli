@@ -74,6 +74,22 @@ module Node_store : sig
     unit tzresult Lwt.t
 
   val of_store : 'a Store.t -> 'a store
+
+  (** The L2 head of [store] and its level. *)
+  val l2_head : _ store -> (Block_hash.t * int32) option tzresult Lwt.t
+
+  (** The lowest signal level that a block at or below [level] on the chain of
+      the node saw (see {!Store.Nds_signals}). *)
+  val canonical_nds_signal :
+    _ store -> level:int32 -> int32 option tzresult Lwt.t
+
+  (** Store the signal [level] seen in block [block_hash] at [block_level]. *)
+  val store_nds_signal :
+    Access_mode.rw store ->
+    block_hash:Block_hash.t ->
+    block_level:int32 ->
+    level:int32 ->
+    unit tzresult Lwt.t
 end
 
 type debug_logger = string -> unit Lwt.t
@@ -149,6 +165,8 @@ type 'a t = {
   finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
       (** Watcher for the finalized L2 blocks. *)
   sync : sync_info;  (** Synchronization status with respect to the L1 node.  *)
+  nds : Nds_activation.status Reference.rw;
+      (** The daemon updates it from Layer 1 while the node runs. *)
 }
   constraint 'a = < store : 'store ; context : 'context >
   constraint 'store = [< `Read | `Write > `Read]

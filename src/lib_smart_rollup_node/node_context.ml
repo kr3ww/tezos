@@ -73,6 +73,16 @@ module Node_store = struct
         failwith "Cannot transform a full rollup node into an archive one."
 
   let of_store store = store
+
+  let l2_head store = Store.State.L2_head.get store
+
+  let canonical_nds_signal store ~level =
+    let open Lwt_result_syntax in
+    let+ row = Store.Nds_signals.canonical store ~level in
+    Option.map snd row
+
+  let store_nds_signal store ~block_hash ~block_level ~level =
+    Store.Nds_signals.store store ~block_hash ~block_level ~signal_level:level
 end
 
 type debug_logger = string -> unit Lwt.t
@@ -120,6 +130,7 @@ type 'a t = {
   global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;
+  nds : Nds_activation.status Reference.rw;
 }
   constraint 'a = < store : 'store ; context : 'context >
   constraint 'store = [< `Read | `Write > `Read]
