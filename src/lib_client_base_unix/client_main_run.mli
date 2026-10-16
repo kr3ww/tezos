@@ -24,6 +24,21 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(** [builtin_commands ?understood_protocols ()] is the list of commands that
+    every client-style binary provides, independently of any protocol.
+
+    [understood_protocols] supplies the protocols reported by the
+    [list understood protocols] command. It defaults to the protocols for which
+    protocol-specific commands have been registered in {!Client_commands}, which
+    is the right answer for binaries whose protocol support is expressed that
+    way. Binaries that keep their own protocol registry instead, such as the
+    agnostic baker, should pass that registry here, otherwise the command
+    reports an empty list. *)
+val builtin_commands :
+  ?understood_protocols:(unit -> Protocol_hash.t list) ->
+  unit ->
+  Tezos_client_base.Client_context.full Tezos_clic.command list
+
 module type M = (* This module type lists the parameters you can give to the
                    function [run] defined below; most calls use and will use the
                    default value for this module type, which is module

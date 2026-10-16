@@ -116,6 +116,12 @@ Baker
   asynchronously, off the consensus path, and is bounded by a timeout.
   (MR :gl:`!22538`)
 
+- Fixed ``octez-baker list understood protocols`` printing nothing. The command
+  reported the protocols registered through the client's protocol-specific
+  command table, which the agnostic baker never populates, instead of the
+  protocols it is actually linked against. It now lists the latter. The same
+  fix applies to ``octez-accuser``.
+
 Accuser
 -------
 
