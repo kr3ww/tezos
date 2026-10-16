@@ -20,6 +20,35 @@
    %{target}
    (run scripts/custom-flags.sh sexp))))
 
+; The identity of the Rust compiler that builds the foreign archives, as
+; `rustc -vV` reports it: version, commit hash, host triple and LLVM version.
+;
+; Every Rust staticlib bundles its own copy of the Rust standard library, so
+; two archives linked into one executable must come from the same compiler or
+; the link fails on duplicate std symbols (`rust_eh_personality` and friends).
+; The archive rules cannot express that by depending on the `rust-toolchain`
+; file: it holds a version string, and the CI base images install rustc from
+; Alpine packages that do not consult it, so the compiler can change under a
+; constant string and leave stale archives cached against fresh ones.
+;
+; Depending on this file instead makes the compiler part of each archive's
+; digest: change rustc and every archive rebuilds together.
+;
+; `(universe)` re-runs the probe on every build, which costs one process; the
+; archives only rebuild when its *contents* change. It depends on
+; rust-toolchain so that rustup, where it is the one installed, resolves the
+; same toolchain here as it does in the archive rules.
+
+(rule
+ (target rust-compiler-id)
+ (deps
+  (universe)
+  rust-toolchain)
+ (action
+  (with-stdout-to
+   %{target}
+   (run rustc -vV))))
+
 ; This file is included in the link_flags stanza of binaries for which
 ; we want a static build.
 ; If the current dune profile is "static", it contains the flag

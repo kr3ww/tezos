@@ -191,6 +191,7 @@ type instruction_name =
   | N_ICheck_signature_p256
   | N_ICheck_signature_bls
   | N_ICheck_signature_mldsa44
+  | N_ICheck_signature_xmss
   | N_IHash_key
   | N_IPack
   | N_IUnpack
@@ -399,6 +400,7 @@ let string_of_instruction_name : instruction_name -> string =
   | N_ICheck_signature_p256 -> "N_ICheck_signature_p256"
   | N_ICheck_signature_bls -> "N_ICheck_signature_bls"
   | N_ICheck_signature_mldsa44 -> "N_ICheck_signature_mldsa44"
+  | N_ICheck_signature_xmss -> "N_ICheck_signature_xmss"
   | N_IHash_key -> "N_IHash_key"
   | N_IPack -> "N_IPack"
   | N_IUnpack -> "N_IUnpack"
@@ -635,6 +637,7 @@ let all_instructions =
     N_ICheck_signature_p256;
     N_ICheck_signature_bls;
     N_ICheck_signature_mldsa44;
+    N_ICheck_signature_xmss;
     N_IHash_key;
     N_IPack;
     N_IUnpack;
@@ -1076,6 +1079,9 @@ module Instructions = struct
   let check_signature_mldsa44 _pk _signature message =
     ir_sized_step N_ICheck_signature_mldsa44 (unary "message" message)
 
+  let check_signature_xmss _pk _signature message =
+    ir_sized_step N_ICheck_signature_xmss (unary "message" message)
+
   let hash_key = ir_sized_step N_IHash_key nullary
 
   let pack (micheline_size : Size.micheline_size) =
@@ -1491,7 +1497,12 @@ let extract_ir_sized_step : type bef_top bef res_top res.
           let pk = Size.of_int (Signature.Mldsa44.Public_key.size pk) in
           let signature = Size.of_int Signature.Mldsa44.size in
           let message = Size.bytes message in
-          Instructions.check_signature_mldsa44 pk signature message)
+          Instructions.check_signature_mldsa44 pk signature message
+      | Signature.Xmss pk ->
+          let pk = Size.of_int (Signature.Xmss.Public_key.size pk) in
+          let signature = Size.of_int Signature.Xmss.size in
+          let message = Size.bytes message in
+          Instructions.check_signature_xmss pk signature message)
   | IHash_key (_, _), _ -> Instructions.hash_key
   | IPack (_, ty, _), (v, _) -> (
       let script_res =

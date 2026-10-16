@@ -48,7 +48,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                  {
                    address =
                      (* FIXME-PA *)
-                     Protocol.Implicit_account_repr.Forbidden.to_pkh delegate;
+                     Tezos_crypto.Signature.Of_V4.public_key_hash
+                       (Protocol.Implicit_account_repr.Forbidden.to_pkh
+                          delegate);
                    first_slot = slot_to_int first_slot;
                    power = attesting_power;
                  })
@@ -163,8 +165,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     in
     return
       ( (* FIXME-PA *)
-        Protocol.Implicit_account_repr.Forbidden.to_pkh
-          metadata.protocol_data.baker.delegate,
+        Tezos_crypto.Signature.Of_V4.public_key_hash
+          (Protocol.Implicit_account_repr.Forbidden.to_pkh
+             metadata.protocol_data.baker.delegate),
         cycle_info )
 
   let baking_rights cctxt level round =
@@ -182,7 +185,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
           {
             Data.delegate =
               (* FIXME-PA *)
-              Protocol.Implicit_account_repr.Forbidden.to_pkh delegate;
+              Tezos_crypto.Signature.Of_V4.public_key_hash
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh delegate);
             round = Protocol.Alpha_context.Round.to_int32 round;
           })
         baking_rights
@@ -204,6 +208,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     return
     @@ List.map
          (fun Plugin.RPC.Dal.S.{delegate; indexes} ->
+           let delegate =
+             Tezos_crypto.Signature.Of_V4.public_key_hash delegate
+           in
            Data.Dal.{delegate; assigned_shard_indices = indexes})
          shard_assignments
 
@@ -230,6 +237,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             (Attestations_aggregate
                {consensus_content = {round; _}; committee = _}) ->
             Protocol.Alpha_context.Round.to_int32 round
+        | Single
+            (Xmss_attestations_aggregate {consensus_content = {round; _}; _}) ->
+            Protocol.Alpha_context.Round.to_int32 round
         | _ -> assert false)
 
   let get_preattestation_round protocol_data =
@@ -241,6 +251,10 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
         | Single
             (Preattestations_aggregate
                {consensus_content = {round; _}; committee = _}) ->
+            Protocol.Alpha_context.Round.to_int32 round
+        | Single
+            (Xmss_preattestations_aggregate {consensus_content = {round; _}; _})
+          ->
             Protocol.Alpha_context.Round.to_int32 round
         | _ -> assert false)
 
@@ -261,7 +275,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
               };
             delegate =
               (* FIXME-PA *)
-              Protocol.Implicit_account_repr.Forbidden.to_pkh ck.delegate;
+              Tezos_crypto.Signature.Of_V4.public_key_hash
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh ck.delegate);
             power =
               Protocol.Alpha_context.Attesting_power.get_slots_from_result power;
             is_aggregated = true;
@@ -300,7 +315,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      };
                    delegate =
                      (* FIXME-PA *)
-                     Protocol.Implicit_account_repr.Forbidden.to_pkh delegate;
+                     Tezos_crypto.Signature.Of_V4.public_key_hash
+                       (Protocol.Implicit_account_repr.Forbidden.to_pkh
+                          delegate);
                    power =
                      Protocol.Alpha_context.Attesting_power
                      .get_slots_from_result
@@ -327,7 +344,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      };
                    delegate =
                      (* FIXME-PA *)
-                     Protocol.Implicit_account_repr.Forbidden.to_pkh delegate;
+                     Tezos_crypto.Signature.Of_V4.public_key_hash
+                       (Protocol.Implicit_account_repr.Forbidden.to_pkh
+                          delegate);
                    power =
                      Protocol.Alpha_context.Attesting_power
                      .get_slots_from_result
@@ -373,6 +392,45 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                  protocol_data
                  committee
                  Consensus_ops.Preattestation
+        | Receipt
+            (Protocol.Apply_results.Operation_metadata
+               {
+                 contents =
+                   Single_result
+                     (Protocol.Apply_results.Xmss_attestations_aggregate_result
+                        {
+                          committee;
+                          total_consensus_power = _;
+                          balance_updates = _;
+                        });
+               }) ->
+            return
+            @@ consensus_ops_from_aggregate
+                 acc
+                 hash
+                 protocol_data
+                 committee
+                 Consensus_ops.Attestation
+        | Receipt
+            (Protocol.Apply_results.Operation_metadata
+               {
+                 contents =
+                   Single_result
+                     (Protocol.Apply_results
+                      .Xmss_preattestations_aggregate_result
+                        {
+                          committee;
+                          total_consensus_power = _;
+                          balance_updates = _;
+                        });
+               }) ->
+            return
+            @@ consensus_ops_from_aggregate
+                 acc
+                 hash
+                 protocol_data
+                 committee
+                 Consensus_ops.Preattestation
         | _ -> return acc)
       []
       ops
@@ -388,8 +446,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     let* cycle_info = cycle_info metadata cctxt (cctxt#chain, `Level level) in
     return
       ( ( (* FIXME-PA *)
-          Protocol.Implicit_account_repr.Forbidden.to_pkh
-            metadata.protocol_data.baker.delegate,
+          Tezos_crypto.Signature.Of_V4.public_key_hash
+            (Protocol.Implicit_account_repr.Forbidden.to_pkh
+               metadata.protocol_data.baker.delegate),
           header.shell.timestamp,
           round,
           header.hash,

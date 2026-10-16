@@ -39,6 +39,8 @@ val zero : t
 
 val is_tz5 : t -> bool
 
+val is_xmss : t -> bool
+
 type error += Invalid_notation of string (* `Permanent *)
 
 module Map : sig

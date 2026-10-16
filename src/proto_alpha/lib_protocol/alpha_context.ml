@@ -657,8 +657,6 @@ module Delegate = struct
 
   let prepare_stake_distribution = Stake_storage.prepare_stake_distribution
 
-  let check_not_tz5 = Delegate_storage.Contract.check_not_tz5
-
   let delegated_contracts = Contract_delegate_storage.delegated_contracts
 
   let deactivated = Delegate_activation_storage.is_inactive

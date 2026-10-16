@@ -107,9 +107,8 @@ and signatures must be produced by using the `ML-DSA-44 signature scheme
 <https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf>`_ . One particularity
 of ML-DSA-44 is that it is secure against classical and quantum computer
 attacks. ``tz5`` accounts are under a feature flag ``tz5_account_enable``, which
-is disabled by default on the mainnet. On testing networks where this feature
-flag is enabled, ``tz5`` accounts cannot be registered as delegates, and ``tz5``
-keys cannot be used as consensus keys.
+is enabled on all networks. ``tz5`` accounts can be registered as delegates, and
+``tz5`` keys can be used as consensus keys.
 
 
 Smart contracts

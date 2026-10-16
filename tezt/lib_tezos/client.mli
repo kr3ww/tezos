@@ -851,6 +851,8 @@ val gen_keys :
   ?force:bool ->
   ?alias:string ->
   ?sig_alg:string ->
+  ?xmss_slot_start:int ->
+  ?xmss_slot_end:int ->
   ?key_encryption:key_encryption ->
   t ->
   string Lwt.t

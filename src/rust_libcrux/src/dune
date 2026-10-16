@@ -17,6 +17,7 @@
   (file ../Cargo.toml)
   (file ../Cargo.lock)
   (file ../../../rust-toolchain)
+  (file ../../../rust-compiler-id)
   (source_tree ../.cargo))
  (action
   (progn

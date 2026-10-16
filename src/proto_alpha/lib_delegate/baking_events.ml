@@ -1155,6 +1155,37 @@ module Actions = struct
       ~msg:
         "Signature call of {kind} for level {level} at round {round} has not \
          resolved in the last {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
+  let stalling_signature_resolved =
+    declare_4
+      ~section
+      ~name:"stalling_signature_resolved"
+      ~level:Notice
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} resolved \
+         after {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
+  let stalling_signature_abandoned =
+    declare_4
+      ~section
+      ~name:"stalling_signature_abandoned"
+      ~level:Warning
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} failed \
+         after {seconds} seconds, with a signer error or a timeout (if this \
+         was a signing timeout, the baker is no longer waiting on it and the \
+         underlying computation may still be running in the background)"
+      ~pp1:Baking_errors.pp_signing_request
       ("kind", Baking_errors.signing_request_encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
@@ -1560,6 +1591,29 @@ module Forge_worker = struct
       ~level:Error
       ~msg:"forge worker unavailable (queue closed or crashed)"
       ()
+
+  let xmss_aggregation_disabled_fetch_failed =
+    declare_1
+      ~section
+      ~name:"xmss_aggregation_disabled_fetch_failed"
+      ~level:Warning
+      ~msg:
+        "could not fetch validators to resolve XMSS consensus keys ({errors}); \
+         the XMSS (pre)attestations of the levels not already cached are left \
+         out of this block rather than failing block production"
+      ("errors", Error_monad.trace_encoding)
+      ~pp1:pp_print_top_error_of_trace
+
+  let xmss_invalid_signatures_dropped =
+    declare_2
+      ~section
+      ~name:"xmss_invalid_signatures_dropped"
+      ~level:Warning
+      ~msg:
+        "dropped {count} XMSS {kind} with an invalid signature from the \
+         aggregate rather than failing block production"
+      ("count", Data_encoding.int31)
+      ("kind", Data_encoding.string)
 end
 
 module Client_daemon = struct

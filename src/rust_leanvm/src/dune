@@ -1,0 +1,30 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_rust_leanvm)
+ (public_name octez-rust-leanvm)
+ (instrumentation (backend bisect_ppx))
+ (flags
+  (:standard)
+  -w -9-27-66)
+ (foreign_archives octez_rust_leanvm))
+
+(rule
+ (targets liboctez_rust_leanvm.a dlloctez_rust_leanvm.so)
+ (deps
+  (glob_files *.rs)
+  (file ../Cargo.toml)
+  (file ../Cargo.lock)
+  (file ../../../rust-toolchain)
+  (file ../../../rust-compiler-id)
+  (source_tree ../.cargo)
+  (source_tree ../../../vendors/leanVM))
+ (action
+  (progn
+   (run sh -c "cargo build --release")
+   (run
+    sh
+    -c
+    "mv ../target/release/liboctez_rust_leanvm.so ./dlloctez_rust_leanvm.so 2> /dev/null || mv ../target/release/liboctez_rust_leanvm.dylib ./dlloctez_rust_leanvm.so")
+   (run mv ../target/release/liboctez_rust_leanvm.a liboctez_rust_leanvm.a))))

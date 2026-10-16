@@ -514,11 +514,21 @@ let test_largest_delayed_transfer_is_included =
     ~title:"Largest possible delayed transaction is included"
     ~time_between_blocks:Nothing
   @@
-  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
-      _protocol
+  fun {
+        node;
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        _;
+      }
+      protocol
     ->
   let _endpoint = Evm_node.endpoint sequencer in
-  (* This is the largest ethereum transaction we transfer via the bridge contract. *)
+  (* This is a large ethereum transaction we transfer via the bridge contract.
+     Its size (~32KB) is below [max_operation_data_length] for every protocol,
+     so it can be passed on [octez-client]'s command line and is included. *)
   let max_data = String.make 64896 '0' in
   let* transfer_that_fits =
     Cast.craft_tx
@@ -533,34 +543,65 @@ let test_largest_delayed_transfer_is_included =
       ()
   in
   let len_transfer_that_fits = String.length transfer_that_fits / 2 in
-  Log.info "Maximum size allowed is %d" len_transfer_that_fits ;
-  (* We assert that this is the largest by sending a transaction that is 1 byte
-     larger, the protocol refuses it. *)
-  let data_too_big = max_data ^ "00" in
-  let* transfer_too_big =
-    Cast.craft_tx
-      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1
-      ~nonce:2323
-      ~gas_price:10_000_000_000
-      ~gas:21_000
-      ~value:(Wei.of_eth_int 1)
-      ~address:Eth_account.bootstrap_accounts.(1).address
-      ~arguments:[data_too_big]
-      ()
+  Log.info "Delayed transaction size is %d" len_transfer_that_fits ;
+  (* We check that the protocol enforces an upper bound on the operation size:
+     a bridge call whose size exceeds [max_operation_data_length] is refused.
+
+     The payload (>512KB on Alpha) exceeds the operating system's
+     per-argument limit, so it cannot be passed on [octez-client]'s command
+     line. Instead we forge and sign the bridge call locally (using the
+     protocol encoding, no RPC) and inject it through the node's HTTP RPC,
+     which carries the body in the request rather than on a command line. The
+     node refuses it while parsing, with an [Oversized_operation] error, before
+     any contract execution. *)
+  let* constants =
+    Client.RPC.call client @@ RPC.get_chain_block_context_constants ()
   in
-  let len_transfer_too_big = String.length transfer_too_big / 2 in
-  assert (len_transfer_that_fits + 1 = len_transfer_too_big) ;
-  let* _hash =
-    send_raw_transaction_to_delayed_inbox
-      ~sc_rollup_node
-      ~client
-      ~l1_contracts
-      ~sc_rollup_address
-      ~expect_failure:true
-      transfer_too_big
+  let max_operation_data_length =
+    JSON.(constants |-> "max_operation_data_length" |> as_int)
   in
-  (* Now we check that the largest possible transaction is included by the sequencer. *)
+  let* () =
+    let oversized_tx =
+      String.make ((max_operation_data_length + 1024) * 2) '0'
+    in
+    let arg =
+      `O
+        [
+          ("prim", `String "Pair");
+          ( "args",
+            `A
+              [
+                `O [("string", `String sc_rollup_address)];
+                `O [("bytes", `String oversized_tx)];
+              ] );
+        ]
+    in
+    let* op =
+      Operation.Manager.(
+        operation
+          ~signer:Constant.bootstrap2
+          [
+            make ~source:Constant.bootstrap2
+            @@ call ~dest:l1_contracts.delayed_transaction_bridge ~arg ();
+          ])
+        client
+    in
+    let* signature = Operation.sign ~protocol op client in
+    let* (`Hex signed_op) = Operation.hex ~protocol ~signature op client in
+    let* response =
+      Node.RPC.call_raw node
+      @@ RPC.post_injection_operation (Data (`String signed_op))
+    in
+    Check.is_true
+      (response.RPC_core.body =~ rex "Oversized operation")
+      ~error_msg:
+        (sf
+           "Expected the injection of an over-sized delayed transaction to \
+            fail with 'Oversized operation', but got: %s"
+           response.RPC_core.body) ;
+    unit
+  in
+  (* Now we check that the large transaction is included by the sequencer. *)
   let* _hash =
     send_raw_transaction_to_delayed_inbox
       ~sc_rollup_node

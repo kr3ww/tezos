@@ -27,7 +27,7 @@
   -open Tezos_client_base
   -open Tezos_signer_backends
   -open Octez_alcotezt)
- (modules test_encrypted))
+ (modules test_encrypted test_xmss_key_cache))
 
 (executable
  (name main)

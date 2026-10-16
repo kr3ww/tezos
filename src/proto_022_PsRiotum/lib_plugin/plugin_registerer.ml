@@ -51,6 +51,7 @@ module Delegators_contribution_plugin = struct
     | Mldsa44 x ->
         Tezos_crypto.Signature.V1.Of_V_latest.get_public_key_hash_exn
           (Mldsa44 x)
+    | Xmss _ -> Stdlib.failwith "XMSS public key hash not supported by V1"
 
   let delegated_breakdown_at_sampling context ~cycle ~delegate_pkh =
     let open Lwt_result_syntax in

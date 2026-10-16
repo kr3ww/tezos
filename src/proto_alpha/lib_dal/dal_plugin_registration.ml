@@ -308,6 +308,17 @@ module Plugin = struct
         ~metadata:`Never
         0
     in
+    let of_aggregate_committee packed_operation committee =
+      List.map
+        (fun (tb_slot, dal_content_opt) ->
+          ( tb_slot,
+            packed_operation,
+            Option.map
+              (fun dal_content ->
+                (dal_content.attestations :> dal_attestations))
+              dal_content_opt ))
+        committee
+    in
     Lwt.return @@ Result.map List.flatten
     @@ List.map_e
          (fun operation ->
@@ -337,21 +348,16 @@ module Plugin = struct
                      protocol_data = operation_data;
                    }
                in
-               let slots_and_dal_attestations =
-                 List.map
-                   (fun (slot, dal_content_opt) ->
-                     ( slot,
-                       Option.map
-                         (fun dal_content ->
-                           (dal_content.attestations :> dal_attestations))
-                         dal_content_opt ))
-                   committee
+               Ok (of_aggregate_committee packed_operation committee)
+           | Single (Xmss_attestations_aggregate {committee; _}) ->
+               let packed_operation =
+                 Op
+                   {
+                     Alpha_context.shell = operation.shell;
+                     protocol_data = operation_data;
+                   }
                in
-               Ok
-                 (List.map
-                    (fun (tb_slot, dal_attestations) ->
-                      (tb_slot, packed_operation, dal_attestations))
-                    slots_and_dal_attestations)
+               Ok (of_aggregate_committee packed_operation committee)
            | _ -> Ok [])
          consensus_ops
 
@@ -402,7 +408,7 @@ module Plugin = struct
                    (Resto.Path.to_string
                       Tezos_rpc.Path.(Plugin.RPC.Dal.path / "shards")))
         in
-        let delegate = Tezos_crypto.Signature.Of_V3.public_key_hash delegate in
+        let delegate = Tezos_crypto.Signature.Of_V4.public_key_hash delegate in
         return
         @@ Tezos_crypto.Signature.Public_key_hash.Map.add
              delegate

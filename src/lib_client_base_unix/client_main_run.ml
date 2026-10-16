@@ -119,8 +119,11 @@ let register_default_signer ?signing_version ?other_registrations ?logger
           | Some Signature.Version_2 ->
               let* sign = Client_keys.V2.sign cctxt sk_uri payload in
               return @@ Signature.V_latest.Of_V2.signature sign
-          | Some Signature.Version_3 -> Client_keys.V3.sign cctxt sk_uri payload
-          | None -> Client_keys.V_latest.sign cctxt sk_uri payload)
+          | Some Signature.Version_3 ->
+              let* sign = Client_keys.V3.sign cctxt sk_uri payload in
+              return @@ Signature.Of_V3.signature sign
+          | Some Signature.Version_4 | None ->
+              Client_keys.V_latest.sign cctxt sk_uri payload)
       | [] ->
           failwith
             "remote signer expects authentication signature, but no authorized \
@@ -148,6 +151,10 @@ let register_default_signer ?signing_version ?other_registrations ?logger
 
       let cctxt = cctxt
     end)) ;
+  (* Reconstructing an XMSS key rebuilds its Merkle tree, seconds over a wide
+     slot range and paid again on every restart. Cache the expansion under the
+     base directory, which already holds the key material it derives from. *)
+  Tezos_signer_backends.Xmss_key_cache.set_directory cctxt#get_base_dir ;
   Client_keys.register_signer (module Tezos_signer_backends.Unencrypted) ;
   Client_keys.register_signer
     (module struct

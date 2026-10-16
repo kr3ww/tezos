@@ -521,6 +521,7 @@ let lib_rustzcash =
                  [S "file"; S "Cargo.toml"];
                  [S "file"; S "Cargo.lock"];
                  [S "file"; S "../../rust-toolchain"];
+                 [S "file"; S "../../rust-compiler-id"];
                  [S "source_tree"; S ".cargo"];
                  [S "source_tree"; S "bin"];
                  [S "source_tree"; S "include"];
@@ -560,6 +561,7 @@ let octez_rust_deps, lib_wasmer_riscv =
                 [S "file"; S "Cargo.toml"];
                 [S "file"; S "Cargo.lock"];
                 [S "file"; S "../../rust-toolchain"];
+                [S "file"; S "../../rust-compiler-id"];
                 [S "source_tree"; S ".cargo"];
                 [S "source_tree"; S "../rustzcash_deps"];
                 [S "source_tree"; S "wasmer-7.2.1"];
@@ -875,6 +877,7 @@ let octez_libcrux_ml_dsa =
               [S "file"; S "../Cargo.toml"];
               [S "file"; S "../Cargo.lock"];
               [S "file"; S "../../../rust-toolchain"];
+              [S "file"; S "../../../rust-compiler-id"];
               [S "source_tree"; S "../.cargo"];
             ];
             [
@@ -903,12 +906,81 @@ let octez_libcrux_ml_dsa =
           ];
         ]
 
+let octez_rust_leanvm =
+  public_lib
+    "octez-rust-leanvm"
+    ~internal_name:"octez_rust_leanvm"
+    ~path:"src/rust_leanvm/src"
+    ~opam:"octez-rust-leanvm"
+    ~synopsis:"Rust foreign archive for leanVM (XMSS + recursive aggregation)"
+    ~foreign_archives:["octez_rust_leanvm"]
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dune:
+      Dune.
+        [
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_rust_leanvm.a";
+              S "dlloctez_rust_leanvm.so";
+            ];
+            [
+              S "deps";
+              [S "glob_files"; S "*.rs"];
+              [S "file"; S "../Cargo.toml"];
+              [S "file"; S "../Cargo.lock"];
+              [S "file"; S "../../../rust-toolchain"];
+              [S "file"; S "../../../rust-compiler-id"];
+              [S "source_tree"; S "../.cargo"];
+              [S "source_tree"; S "../../../vendors/leanVM"];
+            ];
+            [
+              S "action";
+              [
+                S "progn";
+                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [
+                  S "run";
+                  S "sh";
+                  S "-c";
+                  S
+                    "mv ../target/release/liboctez_rust_leanvm.so \
+                     ./dlloctez_rust_leanvm.so 2> /dev/null || mv \
+                     ../target/release/liboctez_rust_leanvm.dylib \
+                     ./dlloctez_rust_leanvm.so";
+                ];
+                [
+                  S "run";
+                  S "mv";
+                  S "../target/release/liboctez_rust_leanvm.a";
+                  S "liboctez_rust_leanvm.a";
+                ];
+              ];
+            ];
+          ];
+        ]
+
 let octez_ml_dsa =
   public_lib
     "octez-ml-dsa"
     ~path:"src/lib_ml_dsa"
     ~synopsis:"ML-DSA-44 signature scheme"
     ~deps:[octez_libcrux_ml_dsa]
+
+let octez_leanvm =
+  public_lib
+    "octez-leanvm"
+    ~path:"src/lib_leanvm"
+    ~synopsis:"Idiomatic OCaml wrapper around the leanVM FFI"
+    ~deps:[octez_rust_leanvm]
+
+let _octez_leanvm_tests =
+  tezt
+    ["test_leanvm"]
+    ~path:"src/lib_leanvm/test"
+    ~opam:"octez-libs"
+    ~deps:[octez_leanvm |> open_; alcotezt]
 
 let octez_crypto =
   octez_lib
@@ -924,6 +996,7 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
+        octez_leanvm;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
@@ -948,6 +1021,7 @@ let _octez_crypto_tests =
       "test_merkle";
       "test_signature";
       "test_signature_encodings";
+      "test_xmss_aggregate";
       "test_timelock_legacy";
       "test_timelock";
       "test_context_hash";
@@ -1612,6 +1686,7 @@ let _octez_stdlib_unix_test =
       "test_key_value_store";
       "test_key_value_store_fuzzy";
       "test_log_config_rules";
+      "test_event_on_stalling_promise";
     ]
     ~path:"src/lib_stdlib_unix/test/"
     ~opam:"octez-libs"
@@ -3957,6 +4032,7 @@ let lib_rollup_node_rust_deps =
                  [S "file"; S "Cargo.toml"];
                  [S "file"; S "Cargo.lock"];
                  [S "file"; S "../../rust-toolchain"];
+                 [S "file"; S "../../rust-compiler-id"];
                  [S "source_tree"; S ".cargo"];
                  [S "source_tree"; S "src"];
                  [S "source_tree"; S "../riscv"];
@@ -5076,12 +5152,13 @@ let octez_signer_backends =
         octez_rpc_http_client |> open_;
         octez_signer_services |> open_;
         octez_shell_services |> open_;
+        lwt_unix;
         uri;
       ]
 
 let _octez_signer_backends_tests =
   tezt
-    ["test_encrypted"]
+    ["test_encrypted"; "test_xmss_key_cache"]
     ~path:"src/lib_signer_backends/test"
     ~opam:"octez-shell-libs"
     ~with_macos_security_framework:true
@@ -5651,6 +5728,20 @@ let _octez_libcrux_ml_dsa_tests =
         octez_stdlib_unix |> open_;
         alcotezt;
         octez_ml_dsa;
+      ]
+
+let _octez_rust_leanvm_tests =
+  tezt
+    ["test_main"; "test_bindings"]
+    ~path:"src/rust_leanvm/test"
+    ~opam:"octez-rust-leanvm-test"
+    ~synopsis:"Tests for the leanVM FFI bindings"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        alcotezt;
+        octez_rust_leanvm;
       ]
 
 let octez_layer2_store =
@@ -6772,10 +6863,11 @@ end = struct
     let ( == ) a b = compare_asymmetric a b == 0
   end
 
-  let signature_version_number ~protocol_number =
-    if N.(protocol_number <= 022) then 1
-    else if N.(protocol_number <= 024) then 2
-    else 3
+  let signature_version_number ~env_version =
+    if env_version <= 14 then 1
+    else if env_version <= 15 then 2
+    else if env_version <= 16 then 3
+    else 4
 
   let only_if condition make = if condition then Some (make ()) else None
 
@@ -6820,6 +6912,9 @@ end = struct
           ("test_companion_key", N.(number >= 023));
           ("test_scenario_attestation", N.(number >= 023));
           ("test_all_bakers_attest", N.(number >= 024));
+          (* XMSS aggregation only exists in alpha (not in the PsUshuai dev
+             snapshot, which shares [Dev] numbering with alpha). *)
+          ("test_xmss_aggregate", String.equal name_dash "alpha");
         ]
         |> conditional_list
       in
@@ -7610,6 +7705,10 @@ let hash = Protocol.hash
     let name_underscore = Name.name_underscore name in
     let number = Name.number name in
     let path = Name.base_path name in
+    let env_version =
+      (Tezos_protocol.of_file_exn (path // "lib_protocol" // "TEZOS_PROTOCOL"))
+        .expected_env_version
+    in
     (* Container of the registered sublibraries of [octez-protocol-libs] *)
     let registered_octez_protocol_libs = Sub_lib.make_container () in
     let octez_protocol_lib =
@@ -7668,10 +7767,15 @@ let hash = Protocol.hash
   module P256 = Tezos_crypto.Signature.P256
   module Secp256k1 = Tezos_crypto.Signature.Secp256k1%s
   include Tezos_crypto.Signature.V%d|}
-                 (if N.(number <= 024) then ""
-                  else {|
-module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
-                 (signature_version_number ~protocol_number:number));
+                 (if env_version <= 15 then ""
+                  else if env_version <= 16 then
+                    {|
+module Mldsa44 = Tezos_crypto.Signature.Mldsa44|}
+                  else
+                    {|
+module Mldsa44 = Tezos_crypto.Signature.Mldsa44
+module Xmss = Tezos_crypto.Signature.Xmss|})
+                 (signature_version_number ~env_version));
           ]
     in
     let dune_client_keys_version_rule =
@@ -7685,7 +7789,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
               S
                 (sf
                    {|include Tezos_client_base.Client_keys_v%d|}
-                   (signature_version_number ~protocol_number:number));
+                   (signature_version_number ~env_version));
             ])
     in
     let parameters =
@@ -8590,7 +8694,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
                     (sf
                        "include module type of \
                         Tezos_benchmark.Crypto_samplers.V%d"
-                       (signature_version_number ~protocol_number:number));
+                       (signature_version_number ~env_version));
                 ];
             Dune.targets_rule
               ["crypto_samplers.ml"]
@@ -8601,7 +8705,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
                   S
                     (sf
                        "include Tezos_benchmark.Crypto_samplers.V%d"
-                       (signature_version_number ~protocol_number:number));
+                       (signature_version_number ~env_version));
                 ];
           ]
     in

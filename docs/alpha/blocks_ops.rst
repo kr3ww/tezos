@@ -89,8 +89,14 @@ Starting in protocol S, blocks are also able to include these operations in an a
 If the attesting baker uses a tz4 consensus key, thanks to the BLS signature scheme,
 its attestation can be aggregated with all the other tz4 pre/attestations,
 which helps reducing the size and validation time of blocks without compromising on
-security. A valid block can include at most one aggregated preattestation
-and at most one aggregated attestation.
+security.
+Similarly, the pre/attestations of bakers using a tz6 (XMSS) consensus key
+can be aggregated, using operations ``Xmss_attestations_aggregate`` and
+``Xmss_preattestations_aggregate``. Each XMSS attester signs its own message
+(with its own slot and DAL content), and the aggregate carries a single proof
+for all of them.
+A valid block can include at most one aggregated preattestation and at most
+one aggregated attestation of each kind (BLS and XMSS).
 
 .. _voting_operations_alpha:
 
@@ -211,7 +217,7 @@ manager operations are the only fee-paying and
   for signing blocks and consensus-related operations.
   When the new consensus key is a tz4 (BLS key), the optional ``proof`` field
   must contain a proof of possession, which is the signature of the public key
-  itself. Note that consensus keys cannot be ML-DSA-44 public keys.
+  itself.
 - The ``Update_companion_key`` operation allows users to register a
   :ref:`companion key<companion_key>`, which is a dedicated key (introduced in protocol S)
   for signing the DAL specific part of consensus operations,

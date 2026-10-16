@@ -77,9 +77,15 @@ let validation_passes =
       {max_size = 2048 * 2048; max_op = Some 2048};
       (* 32k of voting operations *)
       {max_size = 32 * 1024; max_op = None};
-      (* revelations, wallet activations and denunciations *)
+      (* revelations, wallet activations and denunciations; with room for one
+         operation of maximal size, such as a denunciation embedding two XMSS
+         (pre)attestations aggregates. Such a denunciation is still bounded by
+         [max_operation_data_length] (512 KiB) on its own: two proofs plus
+         their committees can approach or exceed it. The pass total (644 KiB)
+         must stay below the shell's per-pass P2P bound
+         ([operation_list_max_size], 1 MiB). *)
       {
-        max_size = max_anon_ops_per_block * 1024;
+        max_size = (max_anon_ops_per_block * 1024) + max_operation_data_length;
         max_op = Some max_anon_ops_per_block;
       };
       (* 512kB *)

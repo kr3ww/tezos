@@ -438,12 +438,14 @@ type kind =
   | Attestation
   | Attestations_aggregate
   | Preattestations_aggregate
+  | Xmss_attestations_aggregate
 
 let string_of_kind = function
   | Preattestation -> "preattestation"
   | Attestation -> "attestation"
   | Attestations_aggregate -> "attestations_aggregate"
   | Preattestations_aggregate -> "preattestations_aggregate"
+  | Xmss_attestations_aggregate -> "xmss_attestations_aggregate"
 
 (* [filter_consensus_denunciations ~level ~round ~delegate ~evidence ops]
    filters [ops], keeping only "double_consensus_operation_evidence" operations
@@ -800,6 +802,178 @@ let double_aggregation_wrong_payload_hash =
         in
         unit)
       [ck3; bootstrap5]
+  in
+  unit
+
+(* Same scenario as [double_aggregation_wrong_payload_hash], with XMSS
+   consensus keys: the two branches carry [Xmss_attestations_aggregate]s signed
+   by the same keys at the same level and round, so the accuser must denounce
+   them, and the denunciation, which embeds both aggregates and their STARK
+   proofs, must make it into a block. *)
+let double_xmss_aggregation_wrong_payload_hash =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"double XMSS aggregation wrong payload hash"
+    ~tags:[team; "double"; "aggregation"; "xmss"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_accuser])
+  @@ fun protocol ->
+  let consensus_rights_delay = 1 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (* Diminish some constants to activate consensus keys faster. *)
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+         (* TODO ABAAB: reactivate test with threshold active *)
+         ( ["all_bakers_attest_activation_threshold"],
+           `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node1, client1 =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ~nodes_args:[Synchronisation_threshold 0; Connections 1]
+      ()
+  in
+  let* node2, client2 =
+    Client.init_with_node
+      ~nodes_args:[Synchronisation_threshold 0; Connections 1]
+      `Client
+      ()
+  in
+  let* node1_id = Node.wait_for_identity node1 in
+  let* node2_id = Node.wait_for_identity node2 in
+  (* Connect nodes together *)
+  let* () = Client.Admin.connect_address ~peer:node1 client2 in
+  let* () = Client.Admin.connect_address ~peer:node2 client1 in
+  let* _ = Node.wait_for_level node2 1 in
+  (* Run accuser *)
+  let* accuser = Accuser.init node1 in
+  (* Set XMSS consensus keys for some bootstrap accounts *)
+  let* ck1 =
+    Client.update_fresh_consensus_key ~algo:"xmss" bootstrap1 client1
+  in
+  let* ck2 =
+    Client.update_fresh_consensus_key ~algo:"xmss" bootstrap2 client1
+  in
+  let* ck3 =
+    Client.update_fresh_consensus_key ~algo:"xmss" bootstrap3 client1
+  in
+  (* Import the consensus keys in client2 as well. Each wallet keeps its own
+     XMSS slot counter, so client2 starts far above anything client1 will use:
+     the double attestation must not also reuse one-time slots. *)
+  let import_xmss_key alias (key : Account.key) =
+    match key.secret_key with
+    | Unencrypted sk ->
+        Client.import_secret_key
+          ~alias
+          client2
+          (Unencrypted (sk ^ "?xmss_slot=512"))
+    | Encrypted _ | Remote _ ->
+        Test.fail "expected an unencrypted XMSS consensus key"
+  in
+  let* () = import_xmss_key "ck1" ck1 in
+  let* () = import_xmss_key "ck2" ck2 in
+  let* () = import_xmss_key "ck3" ck3 in
+  let keys =
+    [
+      ck1.public_key_hash;
+      ck2.public_key_hash;
+      ck3.public_key_hash;
+      bootstrap1.public_key_hash;
+      bootstrap2.public_key_hash;
+      bootstrap3.public_key_hash;
+      bootstrap4.public_key_hash;
+      bootstrap5.public_key_hash;
+    ]
+  in
+  let double_attesting_keys =
+    [ck1.public_key_hash; ck2.public_key_hash; bootstrap4.public_key_hash]
+  in
+  (* Bake until consensus keys become active *)
+  let* level = Client.bake_for_and_wait_level ~keys ~count:7 client1 in
+  let* _ = Node.wait_for_level node2 level in
+  (* Disconnect nodes *)
+  let* () = Client.Admin.kick_peer ~peer:node2_id client1 in
+  let* () = Client.Admin.kick_peer ~peer:node1_id client2 in
+  (* On node1's branch, bake 2 blocks *)
+  let* () = Client.bake_for_and_wait ~count:2 ~keys client1 in
+  (* On node2's branch, inject a transfer and bake 3 blocks *)
+  let* _ = Operation.Manager.inject_single_transfer client2 in
+  let* level =
+    Client.bake_for_and_wait_level ~count:3 ~keys:double_attesting_keys client2
+  in
+  (* Reconnect nodes together; node1 is expected to switch to node2's branch
+     and its accuser to denounce the conflicting XMSS aggregates. *)
+  let denounced = double_attestation_waiter accuser in
+  let* () = Client.Admin.connect_address ~peer:node1 client2 in
+  let* () = Client.Admin.connect_address ~peer:node2 client1 in
+  let* _ = Node.wait_for_level node1 level in
+  let timeout = 60. in
+  let* () =
+    Lwt.pick
+      [
+        denounced;
+        (let* () = Lwt_unix.sleep timeout in
+         Test.fail
+           "The accuser did not denounce the double XMSS aggregation within \
+            %.0fs"
+           timeout);
+      ]
+  in
+  (* At least one denunciation must have been accepted into node1's mempool. *)
+  let* (_ : string) =
+    get_double_consensus_denounciation_hash protocol "attestation" client1
+  in
+  let* mempool =
+    Client.RPC.call client1 @@ RPC.get_chain_mempool_pending_operations ()
+  in
+  List.iter
+    JSON.(
+      fun op ->
+        let contents = op |-> "contents" |> as_list |> List.hd in
+        if
+          contents |-> "kind" |> as_string
+          = "double_consensus_operation_evidence"
+        then
+          let proof_size field =
+            match
+              contents |-> field |-> "operations" |-> "proof" |> as_string_opt
+            with
+            | Some proof -> String.length proof / 2
+            | None -> 0
+          in
+          Log.info
+            "Denunciation %s in the mempool (slot %d): XMSS proofs of %d and \
+             %d bytes"
+            (op |-> "hash" |> as_string)
+            (contents |-> "slot" |> as_int)
+            (proof_size "op1")
+            (proof_size "op2"))
+    JSON.(mempool |-> "validated" |> as_list) ;
+  (* Bake a block: it is expected to contain the denunciations *)
+  let* level = Client.bake_for_and_wait_level ~keys client1 in
+  let* anonymous_operations = fetch_anonymous_operations client1 in
+  let () =
+    check_contains_consensus_denunciations
+      ~loc:__LOC__
+      ~level:(level - 3)
+      ~round:0
+      ~anonymous_operations
+      [
+        (* The plain double attestation first: it fits in the anonymous pass,
+           so a failure below singles out the XMSS denunciations. *)
+        (bootstrap4, (Attestation, Attestation));
+        (bootstrap1, (Xmss_attestations_aggregate, Xmss_attestations_aggregate));
+        (bootstrap2, (Xmss_attestations_aggregate, Xmss_attestations_aggregate));
+      ]
   in
   unit
 
@@ -1234,5 +1408,6 @@ let register ~protocols =
   operation_too_far_in_future protocols ;
   attestation_and_aggregation_wrong_payload_hash protocols ;
   double_aggregation_wrong_payload_hash protocols ;
+  double_xmss_aggregation_wrong_payload_hash protocols ;
   preattestation_and_aggregation_wrong_payload_hash protocols ;
   double_preattestation_aggregation_wrong_payload_hash protocols

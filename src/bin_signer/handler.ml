@@ -101,7 +101,8 @@ module High_watermark = struct
             (* Slot is not part of the signed payload when
                signing with a tz4 address *)
             1 + 4 + 32 + 1
-        | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ -> 1 + 4 + 32 + 1 + 2
+        | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _ ->
+            1 + 4 + 32 + 1 + 2
       in
       let level = Bytes.get_int32_be bytes level_offset in
       let round = Bytes.get_int32_be bytes (level_offset + 4) in
@@ -211,7 +212,7 @@ module High_watermark = struct
         match o with
         | Some signature -> return signature
         | None ->
-            let* signature = sign bytes in
+            let* signature = sign ~wallet_locked:true bytes in
             let rec update = function
               | [] ->
                   [
@@ -229,7 +230,7 @@ module High_watermark = struct
             let* () = cctxt#write file (update all) encoding in
             return signature
     in
-    if Bytes.length bytes = 0 then sign bytes
+    if Bytes.length bytes = 0 then sign ~wallet_locked:false bytes
     else
       match TzEndian.get_uint8 bytes 0 with
       | 0x01 ->
@@ -251,7 +252,7 @@ module High_watermark = struct
           (* tenderbake attestation *)
           mark "an" "attestation" (fun () ->
               get_level_and_round_for_tenderbake_attestation pkh bytes)
-      | _ -> sign bytes
+      | _ -> sign ~wallet_locked:false bytes
 end
 
 module Authorized_key = Client_aliases.Alias (struct
@@ -327,23 +328,41 @@ let sign ?signing_version ?magic_bytes ~check_high_watermark ~require_auth
   let* () = check_magic_byte name magic_bytes data in
   let* () = check_authorization cctxt pkh data require_auth signature in
   let*! () = Events.(emit signing_data) name in
-  let sign bytes =
+  (* Rebuilding a cold XMSS secret key takes seconds to tens of seconds. Do
+     it here, before the high-watermark check takes the wallet lock, so that
+     it does not hold up every other delegate's requests meanwhile: inside
+     the lock, signing then finds the key in the backend's cache. Only
+     claiming the slot, signing and recording the high watermark need the
+     lock. *)
+  let* () =
+    if Client_keys.is_xmss_sk_uri sk_uri then
+      let* (_ : Client_keys.pk_uri) = Client_keys.neuterize sk_uri in
+      return_unit
+    else return_unit
+  in
+  (* [wallet_locked] is [true] when called from inside the high-watermark
+     check, which already holds [cctxt#with_lock]; XMSS slot claiming must
+     then not take it again. *)
+  let sign ~wallet_locked bytes =
     match version with
     | Some Version_0 ->
-        let* s = Client_keys.V0.sign cctxt sk_uri bytes in
+        let* s = Client_keys.V0.sign cctxt ~wallet_locked sk_uri bytes in
         return (Signature.V_latest.Of_V0.signature s)
     | Some Version_1 ->
-        let* s = Client_keys.V1.sign cctxt sk_uri bytes in
+        let* s = Client_keys.V1.sign cctxt ~wallet_locked sk_uri bytes in
         return (Signature.V_latest.Of_V1.signature s)
     | Some Version_2 ->
-        let* s = Client_keys.V2.sign cctxt sk_uri bytes in
+        let* s = Client_keys.V2.sign cctxt ~wallet_locked sk_uri bytes in
         return (Signature.V_latest.Of_V2.signature s)
-    | Some Version_3 -> Client_keys.V3.sign cctxt sk_uri bytes
-    | None -> Client_keys.V_latest.sign cctxt sk_uri bytes
+    | Some Version_3 ->
+        let* s = Client_keys.V3.sign cctxt ~wallet_locked sk_uri bytes in
+        return (Signature.Of_V3.signature s)
+    | Some Version_4 | None ->
+        Client_keys.V_latest.sign cctxt ~wallet_locked sk_uri bytes
   in
   if check_high_watermark then
     High_watermark.mark_if_block_or_attestation cctxt pkh data sign
-  else sign data
+  else sign ~wallet_locked:false data
 
 let deterministic_nonce (cctxt : #Client_context.wallet)
     Signer_messages.Deterministic_nonce.Request.{pkh; data; signature}

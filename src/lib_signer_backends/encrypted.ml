@@ -36,6 +36,8 @@ type Tezos_crypto.Base58.data += Encrypted_bls12_381 of Bytes.t
 
 type Tezos_crypto.Base58.data += Encrypted_mldsa44 of Bytes.t
 
+type Tezos_crypto.Base58.data += Encrypted_xmss of Bytes.t
+
 type encrypted_sk = Encrypted_sk of Signature.algo
 
 type decrypted_sk = Decrypted_sk of Signature.Secret_key.t
@@ -68,6 +70,8 @@ module Raw = struct
     | Encrypted_sk Signature.Mldsa44 ->
         Tezos_crypto.Crypto_box.tag_length
         + Octez_ml_dsa.Ml_dsa_44.(signing_key_size + verification_key_size)
+    | Encrypted_sk Signature.Xmss ->
+        Tezos_crypto.Crypto_box.tag_length + Signature.Xmss.Secret_key.size
 
   let pbkdf ~salt ~password =
     Pbkdf.SHA512.pbkdf2 ~count:32768 ~dk_len:32l ~salt ~password
@@ -96,6 +100,10 @@ module Raw = struct
       | Decrypted_sk (Mldsa44 sk) ->
           Data_encoding.Binary.to_bytes_exn
             Signature.Mldsa44.Secret_key.encoding
+            sk
+      | Decrypted_sk (Xmss (sk, _)) ->
+          Data_encoding.Binary.to_bytes_exn
+            Signature.Xmss.Secret_key.encoding
             sk
     in
     Bytes.cat salt (Tezos_crypto.Crypto_box.Secretbox.secretbox key msg nonce)
@@ -174,6 +182,52 @@ module Raw = struct
             failwith
               "Corrupted wallet, deciphered key is not a valid ML-DSA-44 \
                secret key")
+    | Some bytes, Encrypted_sk Signature.Xmss -> (
+        (* Decoding an XMSS secret key rebuilds its whole Merkle tree, a long
+           CPU-bound FFI call. Run it on a preemptive worker thread so the Lwt
+           event loop keeps making progress instead of freezing for the whole
+           reconstruction; the Rust FFI releases the OCaml runtime lock during
+           the heavy compute (see [run_unlocked] in rust_leanvm).
+
+           The rebuild is also cached on disk, so a restart reads a verified
+           expansion instead of paying it again. That expansion is NOT
+           encrypted: it carries the deciphered seed, protected only by its
+           file permissions (see [Xmss_key_cache]). The deciphered key stays
+           authoritative: its two halves are what a cached expansion is checked
+           against, so a stale or foreign blob costs a rebuild, not a wrong
+           key. *)
+        let rebuild () =
+          Lwt_preemptive.detach
+            (fun () ->
+              match
+                Data_encoding.Binary.of_bytes_opt
+                  Signature.Xmss.Secret_key.encoding
+                  bytes
+              with
+              | Some sk -> Ok sk
+              | None ->
+                  error_with
+                    "Corrupted wallet, deciphered key is not a valid XMSS \
+                     secret key")
+            ()
+        in
+        let*! sk =
+          match Signature.Xmss.Secret_key.parts_of_bytes_opt bytes with
+          | Some (compact, expected_public_key) ->
+              Xmss_key_cache.load_xmss
+                ~compact
+                ~expected_public_key
+                ~reconstruct:rebuild
+          | None -> rebuild ()
+        in
+        match sk with
+        | Ok sk ->
+            return_some
+              (Decrypted_sk
+                 (Xmss (sk, 0l) : Tezos_crypto.Signature.Secret_key.t))
+        | Error _ ->
+            failwith
+              "Corrupted wallet, deciphered key is not a valid XMSS secret key")
 end
 
 module Encodings = struct
@@ -253,13 +307,27 @@ module Encodings = struct
         if String.length buf <> length then None else Some (Bytes.of_string buf))
       ~wrap:(fun sk -> Encrypted_mldsa44 sk)
 
+  let xmss =
+    let length =
+      Signature.Xmss.Secret_key.size + Tezos_crypto.Crypto_box.tag_length
+      + Raw.salt_len
+    in
+    Tezos_crypto.Base58.register_encoding
+      ~prefix:Tezos_crypto.Base58.Prefix.xmss_encrypted_secret_key
+      ~length
+      ~to_raw:(fun sk -> Bytes.to_string sk)
+      ~of_raw:(fun buf ->
+        if String.length buf <> length then None else Some (Bytes.of_string buf))
+      ~wrap:(fun sk -> Encrypted_xmss sk)
+
   let () =
     Tezos_crypto.Base58.check_encoded_prefix ed25519 "edesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix secp256k1 "spesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix p256 "p2esk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix bls12_381 "BLesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix secp256k1_scalar "seesk" 93 ;
-    Tezos_crypto.Base58.check_encoded_prefix mldsa44 "mdesk" 5332
+    Tezos_crypto.Base58.check_encoded_prefix mldsa44 "mdesk" 5332 ;
+    Tezos_crypto.Base58.check_encoded_prefix xmss "xmesk" 142
 end
 
 (* we cache the password in this list to avoid
@@ -346,6 +414,8 @@ let decrypt_payload cctxt ?name encrypted_sk =
         return (Encrypted_sk Signature.Bls, encrypted_sk)
     | Some (Encrypted_mldsa44 encrypted_sk) ->
         return (Encrypted_sk Signature.Mldsa44, encrypted_sk)
+    | Some (Encrypted_xmss encrypted_sk) ->
+        return (Encrypted_sk Signature.Xmss, encrypted_sk)
     | _ -> failwith "Not a Base58Check-encoded encrypted key"
   in
   let* o = noninteractive_decrypt_loop algo ~encrypted_sk !passwords in
@@ -355,11 +425,29 @@ let decrypt_payload cctxt ?name encrypted_sk =
       let retries_left = if cctxt#multiple_password_retries then 3 else 1 in
       interactive_decrypt_loop cctxt ?name ~retries_left ~encrypted_sk algo
 
+(* Cache of decrypted+reconstructed XMSS secret keys, keyed by their (encrypted)
+   Base58 payload. Reconstructing an XMSS key rebuilds its whole Merkle tree,
+   which is expensive and would otherwise happen on every signing operation
+   (and twice per baker signature, via [sign] and [neuterize]). The encrypted
+   payload immutably determines the key material, so caching the reconstructed
+   key lets repeated signings reuse it — also avoiding a repeated password
+   prompt. The mutable signing slot is never cached: it is applied afresh by
+   [sign]. Only XMSS keys are cached; other schemes decode cheaply and are
+   deliberately not kept decrypted in memory. *)
+let xmss_secret_key_cache : Signature.Secret_key.t String.Hashtbl.t =
+  String.Hashtbl.create 13
+
 let internal_decrypt_simple (cctxt : #Client_context.prompter) ?name sk_uri =
   let open Lwt_result_syntax in
   let payload = Uri.path (sk_uri : sk_uri :> Uri.t) in
-  let* decrypted_sk = decrypt_payload cctxt ?name payload in
-  match decrypted_sk with Decrypted_sk sk -> return sk
+  match String.Hashtbl.find_opt xmss_secret_key_cache payload with
+  | Some sk -> return sk
+  | None ->
+      let* (Decrypted_sk sk) = decrypt_payload cctxt ?name payload in
+      (match (sk : Signature.Secret_key.t) with
+      | Xmss _ -> String.Hashtbl.replace xmss_secret_key_cache payload sk
+      | _ -> ()) ;
+      return sk
 
 let decrypt (cctxt : #Client_context.prompter) ?name sk_uri =
   let open Lwt_result_syntax in
@@ -413,6 +501,7 @@ let common_encrypt sk password =
     | Decrypted_sk (P256 _) -> Encodings.p256
     | Decrypted_sk (Bls _) -> Encodings.bls12_381
     | Decrypted_sk (Mldsa44 _) -> Encodings.mldsa44
+    | Decrypted_sk (Xmss _) -> Encodings.xmss
   in
   Tezos_crypto.Base58.simple_encode encoding payload
 
@@ -552,6 +641,13 @@ struct
   let sign ?version ?watermark sk_uri buf =
     let open Lwt_result_syntax in
     let* sk = decrypt C.cctxt sk_uri in
+    let* sk =
+      match (sk : secret_key) with
+      | Xmss (xmsk, _) ->
+          let* slot = Client_keys.xmss_signing_slot (sk_uri :> Uri.t) xmsk in
+          return (Xmss (xmsk, slot) : secret_key)
+      | other -> return other
+    in
     match version with
     | Some Tezos_crypto.Signature.Version_0 -> (
         match Tezos_crypto.Signature.V0.Of_V_latest.secret_key sk with
@@ -581,11 +677,15 @@ struct
         match Tezos_crypto.Signature.V3.Of_V_latest.secret_key sk with
         | Some sk ->
             let s = Tezos_crypto.Signature.V3.sign ?watermark sk buf in
-            return s
+            return (Signature.Of_V3.signature s)
         | None ->
             Error_monad.failwith
               "Failed to handle secret key in Signature version 3")
-    | None -> return (Tezos_crypto.Signature.V_latest.sign ?watermark sk buf)
+    | Some Version_4 | None -> (
+        (* See [Unencrypted.sign]: XMSS signing can fail in the prover. *)
+        match Tezos_crypto.Signature.V_latest.sign_result ?watermark sk buf with
+        | Ok signature -> return signature
+        | Error err -> Error_monad.failwith "Signing failed: %s" err)
 
   let deterministic_nonce sk_uri buf =
     let open Lwt_result_syntax in

@@ -1,0 +1,27 @@
+# The deployed Linux x86_64 binaries are built on one machine and run on
+# another, so `target-cpu=native` is not available to them: pqpark builds on
+# modern CPUs (e.g. Lunar Lake, which has GFNI) and deploys to older GKE E2
+# Xeons that lack it, where native-emitted GFNI (vgf2p8affineqb) traps as an
+# invalid opcode. Cargo merges the `.cargo/config.toml` files of the build
+# directory and its ancestors; `vendors/leanVM` is not one of them, so the
+# vendored library's own flag does not apply when dune builds this FFI crate
+# and the flags are re-declared here.
+#
+# `x86-64-v3` is the portable baseline, but on its own it is not enough:
+# PCLMULQDQ and AES-NI belong to no x86-64-vN level, and the GF(2) kernels and
+# BLAKE2s select on them at COMPILE time, falling back to a portable carryless
+# multiply otherwise. That fallback cost two orders of magnitude on an
+# aggregation benchmark, so both are requested explicitly. Both are Westmere
+# era (2010) and present on every deploy CPU, unlike the GFNI/VAES/VPCLMULQDQ
+# group that `native` would also pull in.
+[target.'cfg(all(target_arch = "x86_64", target_os = "linux"))']
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "target-feature=+pclmulqdq,+aes"]
+
+# Other targets (macOS, aarch64, ...) build and run on the same machine, so
+# `native` is both safe and optimal there -- and `x86-64-v3` is not even a
+# valid CPU name off x86_64.
+[target.'cfg(not(all(target_arch = "x86_64", target_os = "linux")))']
+rustflags = ["-C", "target-cpu=native"]
+
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup", "-C", "target-cpu=native"]

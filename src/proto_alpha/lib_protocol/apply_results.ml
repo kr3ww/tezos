@@ -916,6 +916,18 @@ type 'kind contents_result =
       total_consensus_power : Attesting_power.result;
     }
       -> Kind.attestations_aggregate contents_result
+  | Xmss_preattestations_aggregate_result : {
+      balance_updates : Receipt.balance_updates;
+      committee : (Consensus_key.t * Attesting_power.result) list;
+      total_consensus_power : Attesting_power.result;
+    }
+      -> Kind.xmss_preattestations_aggregate contents_result
+  | Xmss_attestations_aggregate_result : {
+      balance_updates : Receipt.balance_updates;
+      committee : (Consensus_key.t * Attesting_power.result) list;
+      total_consensus_power : Attesting_power.result;
+    }
+      -> Kind.xmss_attestations_aggregate contents_result
   | Seed_nonce_revelation_result :
       Receipt.balance_updates
       -> Kind.seed_nonce_revelation contents_result
@@ -1205,6 +1217,59 @@ module Encoding = struct
               {balance_updates; committee; total_consensus_power});
       }
 
+  let xmss_attestations_aggregate_case =
+    Case
+      {
+        op_case = Operation.Encoding.xmss_attestations_aggregate_case;
+        encoding = consensus_aggregate_result_encoding;
+        select =
+          (function
+          | Contents_result (Xmss_attestations_aggregate_result _ as op) ->
+              Some op
+          | _ -> None);
+        mselect =
+          (function
+          | Contents_and_result ((Xmss_attestations_aggregate _ as op), res) ->
+              Some (op, res)
+          | _ -> None);
+        proj =
+          (function
+          | Xmss_attestations_aggregate_result
+              {balance_updates; committee; total_consensus_power} ->
+              (balance_updates, committee, total_consensus_power));
+        inj =
+          (fun (balance_updates, committee, total_consensus_power) ->
+            Xmss_attestations_aggregate_result
+              {balance_updates; committee; total_consensus_power});
+      }
+
+  let xmss_preattestations_aggregate_case =
+    Case
+      {
+        op_case = Operation.Encoding.xmss_preattestations_aggregate_case;
+        encoding = consensus_aggregate_result_encoding;
+        select =
+          (function
+          | Contents_result (Xmss_preattestations_aggregate_result _ as op) ->
+              Some op
+          | _ -> None);
+        mselect =
+          (function
+          | Contents_and_result ((Xmss_preattestations_aggregate _ as op), res)
+            ->
+              Some (op, res)
+          | _ -> None);
+        proj =
+          (function
+          | Xmss_preattestations_aggregate_result
+              {balance_updates; committee; total_consensus_power} ->
+              (balance_updates, committee, total_consensus_power));
+        inj =
+          (fun (balance_updates, committee, total_consensus_power) ->
+            Xmss_preattestations_aggregate_result
+              {balance_updates; committee; total_consensus_power});
+      }
+
   let seed_nonce_revelation_case =
     Case
       {
@@ -1461,6 +1526,8 @@ module Encoding = struct
           | Contents_result (Attestation_result _) -> None
           | Contents_result (Preattestations_aggregate_result _) -> None
           | Contents_result (Attestations_aggregate_result _) -> None
+          | Contents_result (Xmss_preattestations_aggregate_result _) -> None
+          | Contents_result (Xmss_attestations_aggregate_result _) -> None
           | Contents_result Ballot_result -> None
           | Contents_result (Seed_nonce_revelation_result _) -> None
           | Contents_result (Vdf_revelation_result _) -> None
@@ -1769,6 +1836,7 @@ let contents_cases =
   let open Encoding in
   attestation_case :: attestation_with_dal_case :: preattestation_case
   :: attestations_aggregate_case :: preattestations_aggregate_case
+  :: xmss_attestations_aggregate_case :: xmss_preattestations_aggregate_case
   :: double_consensus_operation_evidence_case :: dal_entrapment_evidence_case
   :: common_cases
 
@@ -1933,6 +2001,12 @@ let kind_equal : type kind kind2.
   | Preattestations_aggregate _, _ -> None
   | Attestations_aggregate _, Attestations_aggregate_result _ -> Some Eq
   | Attestations_aggregate _, _ -> None
+  | Xmss_preattestations_aggregate _, Xmss_preattestations_aggregate_result _ ->
+      Some Eq
+  | Xmss_preattestations_aggregate _, _ -> None
+  | Xmss_attestations_aggregate _, Xmss_attestations_aggregate_result _ ->
+      Some Eq
+  | Xmss_attestations_aggregate _, _ -> None
   | Seed_nonce_revelation _, Seed_nonce_revelation_result _ -> Some Eq
   | Seed_nonce_revelation _, _ -> None
   | Vdf_revelation _, Vdf_revelation_result _ -> Some Eq

@@ -40,6 +40,8 @@ module Consensus : sig
     | Attestation
     | Attestations_aggregate
     | Preattestations_aggregate
+    | Xmss_attestations_aggregate
+    | Xmss_preattestations_aggregate
 
   (** Errors for preattestations and attestations. *)
   type error +=
@@ -87,6 +89,9 @@ module Consensus : sig
     | Aggregate_in_mempool
     | Aggregate_not_implemented
     | Non_bls_key_in_aggregate
+    | Non_xmss_key_in_aggregate
+    | Xmss_aggregate_verification_failure
+    | Xmss_aggregate_with_signature
     | Public_key_aggregation_failure
     | Unaggregated_eligible_operation of {
         kind : consensus_operation_kind;
@@ -297,6 +302,7 @@ module Manager : sig
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
     | Tz5_account_disabled
+    | Xmss_account_forbidden
     | Sc_rollup_refutation_game_start_too_early of {
         current_level : Raw_level.t;
         earliest_start_level : Raw_level.t;

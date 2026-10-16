@@ -4494,6 +4494,10 @@ module Validators = struct
   type delegate = {
     delegate : Implicit_account_repr.t;
     consensus_key : Signature.public_key_hash;
+    consensus_pk : Signature.public_key;
+        (* Full consensus public key, needed by the baker to assemble XMSS
+           attestation aggregates (which, unlike BLS, require each signer's
+           public key). *)
     companion_key : Bls.Public_key_hash.t option;
     rounds : Round.t list;
     attesting_power : int64;
@@ -4514,6 +4518,7 @@ module Validators = struct
       (fun {
              delegate;
              consensus_key;
+             consensus_pk;
              companion_key;
              rounds;
              attesting_power;
@@ -4525,29 +4530,33 @@ module Validators = struct
           consensus_key,
           companion_key,
           attesting_power,
-          attestation_slot ))
+          attestation_slot,
+          consensus_pk ))
       (fun ( delegate,
              rounds,
              consensus_key,
              companion_key,
              attesting_power,
-             attestation_slot )
+             attestation_slot,
+             consensus_pk )
          ->
         {
           delegate;
           consensus_key;
+          consensus_pk;
           companion_key;
           rounds;
           attesting_power;
           attestation_slot;
         })
-      (obj6
+      (obj7
          (req "delegate" Implicit_account_repr.encoding)
          (req "rounds" (list Round.encoding))
          (req "consensus_key" Signature.Public_key_hash.encoding)
          (opt "companion_key" Bls.Public_key_hash.encoding)
          (req "attesting_power" int64)
-         (req "attestation_slot" Slot.encoding))
+         (req "attestation_slot" Slot.encoding)
+         (req "consensus_pk" Signature.Public_key.encoding))
 
   let encoding =
     let open Data_encoding in
@@ -4635,6 +4644,7 @@ module Validators = struct
                {
                  Baking.delegate;
                  consensus_key;
+                 consensus_pk;
                  companion_key;
                  rounds;
                  attesting_power;
@@ -4648,6 +4658,7 @@ module Validators = struct
             {
               delegate;
               consensus_key;
+              consensus_pk;
               companion_key;
               rounds;
               attesting_power;

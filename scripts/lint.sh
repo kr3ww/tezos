@@ -59,6 +59,8 @@ etherlink/lwt_domain/lwt_domain.ml
 etherlink/lwt_domain/lwt_domain.mli
 src/rust_libcrux/src/octez_libcrux_ml_dsa.ml
 src/rust_libcrux/src/octez_libcrux_ml_dsa.mli
+src/rust_leanvm/src/octez_rust_leanvm.ml
+src/rust_leanvm/src/octez_rust_leanvm.mli
 EOF
 )
 

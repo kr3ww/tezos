@@ -220,8 +220,13 @@ module type S = sig
 
   val neuterize : sk_uri -> pk_uri tzresult Lwt.t
 
+  (** [sign cctxt ?wallet_locked ?watermark sk_uri data] signs [data] with
+      [sk_uri]. For XMSS keys it claims the next one-time slot under
+      [cctxt#with_lock]; pass [~wallet_locked:true] when the caller already
+      holds that (non-reentrant) lock. Defaults to [false]. *)
   val sign :
     #Client_context.wallet ->
+    ?wallet_locked:bool ->
     ?watermark:watermark ->
     sk_uri ->
     Bytes.t ->
@@ -296,6 +301,9 @@ module type S = sig
     (string * public_key_hash * public_key * sk_uri) list tzresult Lwt.t
 
   val force_switch : unit -> (bool, 'ctx) Tezos_clic.arg
+
+  val write_xmss_slot :
+    #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 end
 
 module V0 :
@@ -330,6 +338,14 @@ module V3 :
      and type watermark := Tezos_crypto.Signature.V3.watermark
      and type signature := Tezos_crypto.Signature.V3.t
 
+module V4 :
+  S
+    with type public_key_hash := Tezos_crypto.Signature.V4.Public_key_hash.t
+     and type public_key := Tezos_crypto.Signature.V4.Public_key.t
+     and type secret_key := Tezos_crypto.Signature.V4.Secret_key.t
+     and type watermark := Tezos_crypto.Signature.V4.watermark
+     and type signature := Tezos_crypto.Signature.V4.t
+
 module V_latest :
   S
     with type public_key_hash :=
@@ -344,6 +360,27 @@ include module type of V_latest
 val string_of_sk_uri : sk_uri -> string
 
 val sk_uri_of_string : string -> sk_uri
+
+(** [is_xmss_sk_uri sk_uri] is [true] when the path of [sk_uri] is a local
+    XMSS secret key, unencrypted ([xmsk...]) or encrypted ([xmesk...]). Remote
+    signer URIs are not: the remote signer claims their slots itself. *)
+val is_xmss_sk_uri : sk_uri -> bool
+
+(** [xmss_signing_slot uri xmsk] reads the [xmss_slot] query parameter that
+    {!sign} embeds in [uri] and validates it against [xmsk]'s slot range.
+    Fails if the slot is missing or unparseable (the backend was called
+    without going through {!sign}) or out of range (past [slot_end], the key
+    is exhausted). Shared by the signer backends so they agree on slot
+    validation. *)
+val xmss_signing_slot :
+  Uri.t -> Tezos_crypto.Signature.Xmss.Secret_key.t -> int32 tzresult Lwt.t
+
+(** [write_xmss_slot cctxt sk_uri slot] records [slot] as the next XMSS slot
+    to sign with for [sk_uri] in the wallet's [xmss_slots] file. Used when a
+    key is generated (its first usable slot) and when it is imported (the
+    [?xmss_slot=N] given in the URI). *)
+val write_xmss_slot :
+  #Client_context.wallet -> sk_uri -> int32 -> unit tzresult Lwt.t
 
 (**/**)
 

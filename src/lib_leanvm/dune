@@ -1,0 +1,9 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_leanvm)
+ (public_name octez-leanvm)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-rust-leanvm))

@@ -33,11 +33,11 @@ type pkh =
     [pkh] signs.
 
     BLS is the only scheme for which it does, and {!type-pkh} is encoded
-    accordingly: it has a versioned case for BLS only. The other schemes
-    either sign identically in every version, or exist in a single one
-    (Mldsa44 was introduced by version 3). A scheme whose signature starts to
-    depend on the version needs both a branch here and a versioned case in
-    the encoding. *)
+    accordingly: it has a versioned case for BLS only. The other schemes sign
+    identically in every version that has them (Mldsa44 was introduced by
+    version 3, Xmss by version 4). A scheme whose signature starts to depend
+    on the version needs both a branch here and a versioned case in the
+    encoding. *)
 val request_pkh :
   ?version:Tezos_crypto.Signature.version ->
   Tezos_crypto.Signature.Public_key_hash.t ->

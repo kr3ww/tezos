@@ -1115,8 +1115,8 @@ type key_encryption =
   | Forced_encrypted of string
   | Forced_unencrypted
 
-let spawn_gen_keys ?(force = false) ?alias ?sig_alg ?(force_unencrypted = false)
-    client =
+let spawn_gen_keys ?(force = false) ?alias ?sig_alg ?xmss_slot_start
+    ?xmss_slot_end ?(force_unencrypted = false) client =
   let alias =
     match alias with
     | None ->
@@ -1127,11 +1127,13 @@ let spawn_gen_keys ?(force = false) ?alias ?sig_alg ?(force_unencrypted = false)
   let force = if force then ["--force"] else [] in
   ( spawn_command client @@ ["gen"; "keys"; alias] @ force
     @ optional_arg "sig" Fun.id sig_alg
+    @ optional_arg "xmss-slot-start" string_of_int xmss_slot_start
+    @ optional_arg "xmss-slot-end" string_of_int xmss_slot_end
     @ optional_switch "unencrypted" force_unencrypted,
     alias )
 
-let spawn_gen_keys_with_stdin ?(force = false) ?alias ?sig_alg
-    ?(force_encrypted = false) client =
+let spawn_gen_keys_with_stdin ?(force = false) ?alias ?sig_alg ?xmss_slot_start
+    ?xmss_slot_end ?(force_encrypted = false) client =
   let alias =
     match alias with
     | None ->
@@ -1143,16 +1145,33 @@ let spawn_gen_keys_with_stdin ?(force = false) ?alias ?sig_alg
   ( spawn_command_with_stdin client
     @@ ["gen"; "keys"; alias] @ force
     @ optional_arg "sig" Fun.id sig_alg
+    @ optional_arg "xmss-slot-start" string_of_int xmss_slot_start
+    @ optional_arg "xmss-slot-end" string_of_int xmss_slot_end
     @ optional_switch "encrypted" force_encrypted,
     alias )
 
-let gen_keys ?force ?alias ?sig_alg ?key_encryption client =
+let gen_keys ?force ?alias ?sig_alg ?xmss_slot_start ?xmss_slot_end
+    ?key_encryption client =
   let* p, alias =
     match key_encryption with
-    | None -> return @@ spawn_gen_keys ?force ?alias ?sig_alg client
+    | None ->
+        return
+        @@ spawn_gen_keys
+             ?force
+             ?alias
+             ?sig_alg
+             ?xmss_slot_start
+             ?xmss_slot_end
+             client
     | Some (Encrypted password) ->
         let (process, output_channel), alias =
-          spawn_gen_keys_with_stdin ?force ?alias ?sig_alg client
+          spawn_gen_keys_with_stdin
+            ?force
+            ?alias
+            ?sig_alg
+            ?xmss_slot_start
+            ?xmss_slot_end
+            client
         in
         let* () = Lwt_io.write_line output_channel password in
         let* () = Lwt_io.write_line output_channel password in
@@ -1165,6 +1184,8 @@ let gen_keys ?force ?alias ?sig_alg ?key_encryption client =
             ?force
             ?alias
             ?sig_alg
+            ?xmss_slot_start
+            ?xmss_slot_end
             client
         in
         let* () = Lwt_io.write_line output_channel password in
@@ -1173,7 +1194,14 @@ let gen_keys ?force ?alias ?sig_alg ?key_encryption client =
         return (process, alias)
     | Some Forced_unencrypted ->
         return
-        @@ spawn_gen_keys ~force_unencrypted:true ?force ?alias ?sig_alg client
+        @@ spawn_gen_keys
+             ~force_unencrypted:true
+             ?force
+             ?alias
+             ?sig_alg
+             ?xmss_slot_start
+             ?xmss_slot_end
+             client
   in
   let* () = Process.check p in
   return alias

@@ -1,0 +1,16 @@
+[package]
+name = "parallel"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Fixed-size heterogeneous thread pool for flat data-parallel kernels"
+
+[lints]
+workspace = true
+
+# `pthread_atfork` everywhere, and the sysctls on Apple silicon.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true

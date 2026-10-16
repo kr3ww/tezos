@@ -46,7 +46,21 @@ let max_anon_ops_per_block = 132
 
 let max_proposals_per_delegate = 20
 
-let max_operation_data_length = 32 * 1024 (* 32kB *)
+(* Raised from 32 KiB to accommodate XMSS (pre)attestation aggregates: their
+   STARK-based aggregated proof is about 230 KB for a leaf aggregate and about
+   290 KB once it merges a child aggregate (upstream leanVM reports 317 KiB for
+   900 signatures), plus the committee and operation overhead. The shell uses
+   this single value as the per-operation size cap for every operation kind,
+   on both the mempool path ([shell_operation.ml]) and the block-validation
+   path ([block_validation.ml]), so manager operations and denunciations up to
+   512 KiB are accepted in the mempool too. The P2P layer hard-codes the same
+   bound ([operation_max_size] in [distributed_db_message.ml]); keep them in
+   sync. A per-pass/per-kind cap would require extending the cross-protocol
+   environment quota type. The total size of operations in a block remains
+   bounded per validation pass by [Main.validation_passes] ([max_size]).
+   Consensus aggregates themselves are rejected from the mempool
+   ([Aggregate_in_mempool]), but denunciations embedding them are not. *)
+let max_operation_data_length = 512 * 1024 (* 512 KiB *)
 
 let max_micheline_node_count = 50_000
 

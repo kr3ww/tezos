@@ -16,6 +16,7 @@
   (file Cargo.toml)
   (file Cargo.lock)
   (file ../../rust-toolchain)
+  (file ../../rust-compiler-id)
   (source_tree .cargo)
   (source_tree ../rustzcash_deps)
   (source_tree wasmer-7.2.1)

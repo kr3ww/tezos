@@ -73,6 +73,7 @@ let lib_etherlink_wasm_runtime =
                  [S "file"; S "Cargo.toml"];
                  [S "file"; S "Cargo.lock"];
                  [S "file"; S "../../rust-toolchain"];
+                 [S "file"; S "../../rust-compiler-id"];
                  [S "source_tree"; S ".cargo"];
                  [S "source_tree"; S "../sputnikvm"];
                  [S "source_tree"; S "../kernel_bifrost"];

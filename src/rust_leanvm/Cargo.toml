@@ -1,0 +1,44 @@
+[package]
+name = "octez-rust-leanvm"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+# The soundness regime is not a build-time choice: the library targets 128
+# proven bits and takes the WHIR rate as a per-call argument.
+leanvm = { path = "../../vendors/leanVM/crates/leanvm" }
+bincode = "1"
+# The global allocator (see `src/allocator.rs`). `tikv-jemalloc-sys` is named
+# for `mallctl`; its symbols are prefixed, so jemalloc never replaces the
+# system `malloc` that OCaml and C code use.
+tikv-jemallocator = "0.7"
+tikv-jemalloc-sys = "0.7"
+
+# The fork-safety test forks; nothing else here needs libc.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+
+# `no-panic-hook`: ocaml-rs's hook raises an OCaml exception from inside the
+# panic hook, before unwinding, which skips every destructor (in particular the
+# one that reacquires the runtime lock). Entry points catch panics themselves.
+[dependencies.ocaml]
+version = "1.2.1"
+default-features = false
+features = ["no-panic-hook"]
+
+[dependencies.ocaml-sys]
+version = "*"
+default-features = false
+
+[dependencies.ocaml-boxroot-sys]
+version = "*"
+default-features = false
+
+[build-dependencies]
+ocaml-build = "1.0.0"
+
+[features]
+default = ["ocaml/default"]

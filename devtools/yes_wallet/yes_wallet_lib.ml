@@ -66,6 +66,11 @@ let fake_sk_of_pk (pk_s : string) : string =
     | Mldsa44 _ ->
         let _pkh, _pk, sk = Signature.Mldsa44.generate_key () in
         Mldsa44 sk
+    | Xmss _ ->
+        let _pkh, _pk, sk =
+          Signature.Xmss.generate_key ~slot_start:0l ~slot_end:0l ()
+        in
+        Xmss (sk, 0l)
     | Bls _ ->
         (* For BLS we cannot easily encode secret key from public key bytes. It
            is simpler to generate a new random secret key with the public key as

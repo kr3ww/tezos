@@ -283,6 +283,17 @@ let () =
     (obj1 (req "location" Script.location_encoding))
     (function Sc_rollup_disabled loc -> Some loc | _ -> None)
     (fun loc -> Sc_rollup_disabled loc) ;
+  (* tz6 XMSS account forbidden *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.xmss_account_forbidden"
+    ~title:"tz6 XMSS accounts are forbidden"
+    ~description:
+      "tz6 XMSS accounts cannot hold or spend funds; an XMSS key may only be \
+       used as a consensus key, not as an implicit account."
+    (obj1 (req "location" Script.location_encoding))
+    (function Xmss_account_forbidden loc -> Some loc | _ -> None)
+    (fun loc -> Xmss_account_forbidden loc) ;
   (* Duplicate entrypoint *)
   register_error_kind
     `Permanent

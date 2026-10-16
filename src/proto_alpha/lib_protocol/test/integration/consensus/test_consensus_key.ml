@@ -355,9 +355,8 @@ let test_tz4_consensus_key () =
 let test_tz5_consensus_key () =
   let open Lwt_result_syntax in
   let* genesis, contract = Context.init_with_constants1 constants in
-  let account1_pkh = Context.Contract.pkh contract in
+  let delegate = Context.Contract.pkh contract in
   let consensus_account = Account.new_account ~algo:Mldsa44 () in
-  let delegate = account1_pkh in
   let consensus_pk = consensus_account.pk in
   let* operation =
     Op.update_consensus_key
@@ -365,23 +364,96 @@ let test_tz5_consensus_key () =
       (Contract.Implicit delegate)
       consensus_pk
   in
-  let tz5_pk = match consensus_pk with Mldsa44 pk -> pk | _ -> assert false in
+  let* inc = Incremental.begin_construction genesis in
+  let* (_i : Incremental.t) = Incremental.add_operation inc operation in
+  return_unit
+
+(* tz6 (XMSS) keys ARE allowed as consensus keys: registering an XMSS
+   public key as a delegate's consensus key succeeds. *)
+let test_tz6_consensus_key () =
+  let open Lwt_result_syntax in
+  let* genesis, contract = Context.init_with_constants1 constants in
+  let delegate = Context.Contract.pkh contract in
+  let consensus_account = Account.new_account ~algo:Xmss () in
+  let consensus_pk = consensus_account.pk in
+  let* operation =
+    Op.update_consensus_key
+      (B genesis)
+      (Contract.Implicit delegate)
+      consensus_pk
+  in
+  let* inc = Incremental.begin_construction genesis in
+  let* (_i : Incremental.t) = Incremental.add_operation inc operation in
+  return_unit
+
+(* tz6 (XMSS) keys cannot be used as manager keys: a tz6 implicit account is
+   not spendable, so it can never receive funds nor reveal a manager key.
+   Here a transfer to a tz6 account is rejected with
+   [Xmss_account_forbidden]. *)
+let test_tz6_manager_key_forbidden () =
+  let open Lwt_result_syntax in
+  let* genesis, contract = Context.init_with_constants1 constants in
+  let source = Context.Contract.pkh contract in
+  let xmss_account = Account.new_account ~algo:Xmss () in
+  let* operation =
+    Op.transaction
+      (B genesis)
+      (Contract.Implicit source)
+      (Contract.Implicit
+         (Implicit_account_repr.Forbidden.of_pkh xmss_account.pkh))
+      Tez.one_mutez
+  in
   let expect_failure = function
     | [
-        Environment.Ecoproto_error
-          (Delegate_consensus_key.Invalid_consensus_key_update_tz5 (pk, kind));
-      ]
-      when Signature.Mldsa44.Public_key.(pk = tz5_pk) && kind = Consensus ->
+        Environment.Ecoproto_error Validate_errors.Manager.Xmss_account_forbidden;
+      ] ->
         return_unit
     | err ->
         failwith
           "Error trace:@,\
           \ %a does not match the \
-           [Delegate_consensus_key.Invalid_consensus_key_update_tz5] error"
+           [Validate_errors.Manager.Xmss_account_forbidden] error"
           Error_monad.pp_print_trace
           err
   in
   let* inc = Incremental.begin_construction genesis in
+  let* (_i : Incremental.t) =
+    Incremental.validate_operation ~expect_failure inc operation
+  in
+  return_unit
+
+(* A delegate whose consensus key is XMSS cannot drain to that key's own tz6
+   account (nor any tz6 account): the drained balance would be locked for
+   good. *)
+let test_tz6_drain_destination_forbidden () =
+  let open Lwt_result_syntax in
+  let* genesis, contract = Context.init_with_constants1 constants in
+  let delegate = Context.Contract.pkh contract in
+  let consensus_account = Account.new_account ~algo:Xmss () in
+  let* blk = update_consensus_key genesis delegate consensus_account.pk in
+  let* operation =
+    Op.drain_delegate
+      (B blk)
+      ~consensus_key:consensus_account.pkh
+      ~delegate
+      ~destination:
+        (* FIXME-PA *)
+        (Implicit_account_repr.Forbidden.of_pkh consensus_account.pkh)
+  in
+  let expect_failure = function
+    | [
+        Environment.Ecoproto_error Validate_errors.Manager.Xmss_account_forbidden;
+      ] ->
+        return_unit
+    | err ->
+        failwith
+          "Error trace:@,\
+          \ %a does not match the \
+           [Validate_errors.Manager.Xmss_account_forbidden] error"
+          Error_monad.pp_print_trace
+          err
+  in
+  let* inc = Incremental.begin_construction blk in
   let* (_i : Incremental.t) =
     Incremental.validate_operation ~expect_failure inc operation
   in
@@ -531,6 +603,12 @@ let tests =
         (test_drain_empty_delegate ~exclude_ck:false);
       tztest "tz4 consensus key" `Quick test_tz4_consensus_key;
       tztest "tz5 consensus key" `Quick test_tz5_consensus_key;
+      tztest "tz6 consensus key" `Quick test_tz6_consensus_key;
+      tztest "tz6 manager key forbidden" `Quick test_tz6_manager_key_forbidden;
+      tztest
+        "tz6 drain destination forbidden"
+        `Quick
+        test_tz6_drain_destination_forbidden;
       tztest
         "consensus key update with unused proof"
         `Quick
