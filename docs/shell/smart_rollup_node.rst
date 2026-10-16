@@ -439,7 +439,7 @@ that carried the signal. A signal counts while its block is on the chain of
 the node: after a Layer 1 reorganization, the node takes the lowest signal
 among the stored blocks of its new chain.
 
-The node reads the signals from Layer 1 in two cases only:
+The node reads the signals from Layer 1 in three cases only:
 
 - at the first start on a rollup whose genesis block is on protocol 025 or
   later, before it processes any block. A signal recorded before the rollup
@@ -450,7 +450,10 @@ The node reads the signals from Layer 1 in two cases only:
 - at a block at the genesis level of such a rollup, until the node has
   processed that block: the node reads again when it retries the block. The
   node stores the signal of that block if its level is at or below the genesis
-  level.
+  level;
+- in the checks of a :ref:`snapshot import <rollup_snapshots>`, which compare
+  the signal stored in the snapshot with the one Layer 1 holds. ``--no-checks``
+  skips them.
 
 The node reads the signals with
 ``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``. A rollup

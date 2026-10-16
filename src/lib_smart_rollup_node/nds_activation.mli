@@ -51,6 +51,15 @@ val signal_name : string
 (** [Not_enabled] with no signal, [Active] if [dual_open], else [Pending]. *)
 val of_row : int32 option -> dual_open:bool -> status
 
+(** [Ok] when the snapshot signal level [stored] is the level that Layer 1
+    holds, [layer1], if that level is at or below the snapshot head
+    [head_level]. *)
+val check_import :
+  stored:int32 option ->
+  layer1:int32 option ->
+  head_level:int32 ->
+  unit tzresult
+
 (** The PVM config of [status]: the signal level, if any. *)
 val wasm_config : status -> Tezos_scoru_wasm.Wasm_pvm_config.t
 

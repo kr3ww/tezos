@@ -783,6 +783,29 @@ let maybe_reconstruct_context cctxt ~data_dir ~apply_unsafe_patches
     ?dal_node_endpoint
     reconstruct_context_from_first_available_level
 
+(* Layer 1 holds a signal at or below the head iff the store holds it. *)
+let check_nds_signal cctxt (store : _ Store.t) (head : Sc_rollup_block.t) ~kind
+    (module Plugin : Protocol_plugin_sig.S) =
+  let open Lwt_result_syntax in
+  match Plugin.Pvm.nds_context kind with
+  | None -> return_unit
+  | Some _ ->
+      let* stored =
+        Store.Nds_signals.canonical store ~level:head.header.level
+      in
+      let* layer1 =
+        trace
+          (error_of_fmt
+             "Cannot check the NDS signal of the snapshot. Use an endpoint \
+              that serves the signals, or skip the check with --no-checks.")
+        @@ Nds_activation.read_signals cctxt ~chain:`Main ~block:(`Head 0)
+      in
+      Lwt.return
+      @@ Nds_activation.check_import
+           ~stored:(Option.map snd stored)
+           ~layer1
+           ~head_level:head.header.level
+
 let post_checks ?(apply_unsafe_patches = false)
     ?(check_commitment_publication = false) ~action ~message snapshot_header
     ~dest =
@@ -859,6 +882,14 @@ let post_checks ?(apply_unsafe_patches = false)
             failwith "No metadata (needs rollup kind)."
         | Some metadata ->
             let* () = check_lcc metadata cctxt store head (module Plugin) in
+            let* () =
+              check_nds_signal
+                cctxt
+                store
+                head
+                ~kind:metadata.kind
+                (module Plugin)
+            in
             return
               (check_block_data_consistency
                  ~apply_unsafe_patches

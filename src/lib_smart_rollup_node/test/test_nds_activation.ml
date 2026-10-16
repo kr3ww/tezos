@@ -436,6 +436,28 @@ let test_of_row () =
         "the block above the signal level asks for the wrong backend") ;
   return_unit
 
+let test_check_import () =
+  let open Lwt_result_syntax in
+  let check ~__LOC__:loc ~stored ~layer1 ~ok =
+    match (Nds_activation.check_import ~stored ~layer1 ~head_level:10l, ok) with
+    | Ok (), true | Error _, false -> ()
+    | Ok (), false -> Test.fail ~__LOC__:loc "the import check accepted"
+    | Error trace, true ->
+        Test.fail
+          ~__LOC__:loc
+          "the import check refused: %a"
+          Error_monad.pp_print_trace
+          trace
+  in
+  check ~__LOC__ ~stored:(Some 7l) ~layer1:(Some 7l) ~ok:true ;
+  check ~__LOC__ ~stored:None ~layer1:None ~ok:true ;
+  check ~__LOC__ ~stored:None ~layer1:(Some 10l) ~ok:false ;
+  check ~__LOC__ ~stored:(Some 7l) ~layer1:(Some 6l) ~ok:false ;
+  check ~__LOC__ ~stored:(Some 7l) ~layer1:None ~ok:false ;
+  (* Layer 1 recorded the signal above the snapshot head. *)
+  check ~__LOC__ ~stored:None ~layer1:(Some 11l) ~ok:true ;
+  return_unit
+
 module Loader = Node_context_loader.Internal_for_tests
 
 let wasm = Octez_smart_rollup.Kind.Wasm_2_0_0
@@ -612,6 +634,7 @@ let tests =
       test_read_other_error_fails;
     wrap "the read uses the block that the node gives" test_read_at_block;
     wrap "of_row gives the status of the open backend" test_of_row;
+    wrap "the import check compares the two signals" test_check_import;
     wrap
       "a first start reads no signal when genesis predates signals"
       test_bootstrap_without_signals;

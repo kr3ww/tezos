@@ -213,6 +213,29 @@ let select ~signal ~l2_head_level ~genesis_level =
         Active activation_level
       else Pending activation_level
 
+let check_import ~stored ~layer1 ~head_level =
+  let expected =
+    match layer1 with
+    | Some level when Compare.Int32.(level <= head_level) -> Some level
+    | Some _ | None -> None
+  in
+  let pp_level =
+    Format.pp_print_option
+      ~none:(fun ppf () -> Format.pp_print_string ppf "none")
+      (fun ppf -> Format.fprintf ppf "level %ld")
+  in
+  Result_syntax.(
+    if Option.equal Int32.equal stored expected then return_unit
+    else
+      error_with
+        "The snapshot holds the NDS signal %a, but Layer 1 holds %a at or \
+         below the snapshot head %ld."
+        pp_level
+        stored
+        pp_level
+        expected
+        head_level)
+
 let wasm_config = function
   | Active level | Pending level ->
       Tezos_scoru_wasm.Wasm_pvm_config.of_signals [(signal_name, level)]
