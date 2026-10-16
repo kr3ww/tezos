@@ -32,30 +32,36 @@ type failure_kind =
 
 let failure_kind_encoding =
   let open Data_encoding in
+  let kind_encoding kind encoding =
+    conv
+      (fun value -> ((), value))
+      (fun ((), value) -> value)
+      (obj2 (req "kind" (constant kind)) (req "value" encoding))
+  in
   union
     [
       case
         (Tag 0)
         ~title:"nothing_to_reconstruct"
-        empty
+        (obj1 (req "kind" (constant "nothing_to_reconstruct")))
         (function Nothing_to_reconstruct -> Some () | _ -> None)
         (fun () -> Nothing_to_reconstruct);
       case
         (Tag 1)
         ~title:"cannot_read_block_hash"
-        Block_hash.encoding
+        (kind_encoding "cannot_read_block_hash" Block_hash.encoding)
         (function Cannot_read_block_hash h -> Some h | _ -> None)
         (fun h -> Cannot_read_block_hash h);
       case
         (Tag 2)
         ~title:"cannot_read_block_level"
-        int32
+        (kind_encoding "cannot_read_block_level" int32)
         (function Cannot_read_block_level l -> Some l | _ -> None)
         (fun l -> Cannot_read_block_level l);
       case
         (Tag 3)
         ~title:"cannot_read_block_metadata"
-        Block_hash.encoding
+        (kind_encoding "cannot_read_block_metadata" Block_hash.encoding)
         (function Cannot_read_block_metadata h -> Some h | _ -> None)
         (fun h -> Cannot_read_block_metadata h);
     ]

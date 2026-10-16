@@ -34,6 +34,49 @@
 
 open Test_utils
 
+let test_block_store_status_encoding speed =
+  Alcotest_lwt.test_case "block store status encoding" speed
+  @@ fun _switch () ->
+  let open Store_types.Block_store_status in
+  (* [Merging 5], as written by earlier versions; the constructors are not
+     exported. *)
+  let status =
+    Data_encoding.Binary.of_bytes_exn
+      encoding
+      (Hex.to_bytes_exn (`Hex "0100000005"))
+  in
+  Alcotest.(check bool) "merging" true (is_merging status) ;
+  Alcotest.(check int) "status value" 5 (get_status_value status) ;
+  let json = Data_encoding.Json.construct encoding status in
+  let decoded = Data_encoding.Json.destruct encoding json in
+  Alcotest.(check bool) "JSON round-trip" true (equal status decoded) ;
+  Lwt.return_unit
+
+let test_reconstruction_failure_encoding speed =
+  Alcotest_lwt.test_case "reconstruction failure encoding" speed
+  @@ fun _switch () ->
+  let open Reconstruction in
+  let error =
+    Reconstruction_failure (Cannot_read_block_metadata Block_hash.zero)
+  in
+  let json = Data_encoding.Json.construct Error_monad.error_encoding error in
+  match Data_encoding.Json.destruct Error_monad.error_encoding json with
+  | Reconstruction_failure (Cannot_read_block_metadata hash) ->
+      Alcotest.(check bool)
+        "block hash"
+        true
+        (Block_hash.equal Block_hash.zero hash) ;
+      Lwt.return_unit
+  | _ -> Alcotest.fail "unexpected reconstruction failure"
+
+let test_corrupted_store_encoding speed =
+  Alcotest_lwt.test_case "corrupted store encoding" speed @@ fun _switch () ->
+  let error = Store_errors.Corrupted_store Missing_genesis in
+  let json = Data_encoding.Json.construct Error_monad.error_encoding error in
+  match Data_encoding.Json.destruct Error_monad.error_encoding json with
+  | Store_errors.Corrupted_store Missing_genesis -> Lwt.return_unit
+  | _ -> Alcotest.fail "unexpected corrupted store error"
+
 (* Export mode used to export snapshot. Tar is seleceted by
    default.
    FIXME: test over Raw formats as well. *)
@@ -347,4 +390,8 @@ let tests speed =
   let test_cases_reconstruct_snapshots =
     make_tests_snapshoted speed patch_context
   in
-  ("reconstruct", test_cases_reconstruct @ test_cases_reconstruct_snapshots)
+  ( "reconstruct",
+    test_block_store_status_encoding speed
+    :: test_reconstruction_failure_encoding speed
+    :: test_corrupted_store_encoding speed
+    :: (test_cases_reconstruct @ test_cases_reconstruct_snapshots) )

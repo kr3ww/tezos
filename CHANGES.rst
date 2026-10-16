@@ -58,6 +58,8 @@ General
 Node
 ----
 
+- Fixed ambiguous JSON encodings for block-store status and storage errors.
+
 - **Breaking change** The node ``/metrics`` endpoint is no longer served
   on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener; querying
   ``/metrics`` on the RPC port now returns ``404``. Metrics are served
