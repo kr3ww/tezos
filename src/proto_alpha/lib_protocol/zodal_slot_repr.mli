@@ -168,12 +168,14 @@ end
 module Trap : sig
   type error += Dal_encoding_error_in_line_is_trap
 
-  (** [line_is_trap delegate line ~traps_fraction] is [true] iff [line] is a trap
-      for [delegate] — the on-chain counterpart of the node's per-dimension
+  (** [line_is_trap delegate ~commitment line ~traps_fraction] is [true] iff
+      [line] of the slot committed by [commitment] is a trap for [delegate] —
+      the on-chain counterpart of the node's per-dimension
       abstention predicate (step 11). Errors only on the (practically
       impossible) failure to encode [delegate]. *)
   val line_is_trap :
     Signature.Public_key_hash.t ->
+    commitment:Dal_zodal.commitment ->
     Dal_zodal.line ->
     traps_fraction:Q.t ->
     bool tzresult

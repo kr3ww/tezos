@@ -32,24 +32,34 @@ let bytes_is_trap =
          Tezos_crypto.Signature.Public_key_hash.encoding
          pkh)
 
-(* The trap preimage binds the data [cells] to the line's position
-   [(kind, index)]. This is REQUIRED, not cosmetic: distinct line indices
-   routinely carry identical [cells] — every row of an all-zero slot, or the
-   zero-padding rows of any non-full slot, since RS encoding maps zero to zero.
-   Hashing [cells] alone would make those lines' trap draws perfectly
-   correlated and collapse the per-line independence the trap-rate analysis
-   relies on. Keeping [cells] in the preimage preserves the "unpredictable
-   before download" property. Layout: [kind] (1 byte, Row=0/Col=1), [index]
+(* The trap preimage binds the data [cells] to the slot [commitment] and to the
+   line's position [(kind, index)]. Both are REQUIRED, not cosmetic: identical
+   [cells] are routine — every row of an all-zero slot, or the zero-padding rows
+   of any non-full slot, since RS encoding maps zero to zero — both at distinct
+   positions of one slot and at the same position across slots. Without the
+   position, those lines' trap draws within a slot would be perfectly
+   correlated; without the commitment, a delegate drawing a trap on a padding
+   line would hold that same trap in every slot (a permanent abstention), and
+   could compute it before downloading anything. Keeping [cells] in the preimage
+   preserves the "unpredictable before download" property. Layout: [row_root]
+   then [col_root] (32 bytes each), [kind] (1 byte, Row=0/Col=1), [index]
    (4 bytes, little-endian int32), then [cells]. The protocol-side denunciation
    check must reproduce this exact layout. *)
-let line_preimage line =
+let line_preimage ~(commitment : Cryptobox.commitment) line =
   let header = Bytes.create 5 in
   Bytes.set_uint8
     header
     0
     (match Cryptobox.line_kind line with Row -> 0 | Col -> 1) ;
   Bytes.set_int32_le header 1 (Int32.of_int (Cryptobox.line_index line)) ;
-  Bytes.cat header (Cryptobox.line_cells line)
+  Bytes.concat
+    Bytes.empty
+    [
+      Cryptobox.Line_root.to_bytes commitment.row_root;
+      Cryptobox.Line_root.to_bytes commitment.col_root;
+      header;
+      Cryptobox.line_cells line;
+    ]
 
-let line_is_trap pkh line ~traps_fraction =
-  bytes_is_trap pkh (line_preimage line) ~traps_fraction
+let line_is_trap pkh ~commitment line ~traps_fraction =
+  bytes_is_trap pkh (line_preimage ~commitment line) ~traps_fraction

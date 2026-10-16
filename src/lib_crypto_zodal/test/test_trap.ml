@@ -85,7 +85,7 @@ let test_bytes_is_trap_stats () =
    denunciation (step 12) re-implements this predicate over the protocol
    environment; both sides MUST agree on (a) the hash domain
    [Blake2B(pkh . data)] vs [traps_fraction * 2^256], and (b) the line preimage
-   layout [kind . index . cells]. Asserting the same fixed inputs/outputs here
+   layout [row_root . col_root . kind . index . cells]. Asserting the same fixed inputs/outputs here
    and there catches any silent divergence. *)
 let golden_pkh =
   Tezos_crypto.Signature.Public_key_hash.of_b58check_exn
@@ -123,29 +123,43 @@ let test_golden_vector () =
   (* Coarse, human-readable anchors around the same threshold. *)
   Alcotest.(check bool) "fraction 1/2" false (is_trap 500000000) ;
   Alcotest.(check bool) "fraction 99/100" true (is_trap 990000000) ;
-  (* (b) Preimage layout: 1-byte kind (Row=0, Col=1), 4-byte little-endian
-     index, then the cells verbatim. Independent of the cells' content. *)
+  (* (b) Preimage layout: the 32-byte row and column roots, 1-byte kind (Row=0,
+     Col=1), 4-byte little-endian index, then the cells verbatim. Independent of
+     the cells' content. *)
   let _params, t = cryptobox () in
   let state = Random.State.make [|0xB0BA|] in
-  let encoding, _pc, _pv =
+  let encoding, pc, _pv =
     encode t (Cryptobox.Internal_for_tests.generate_slot t ~state)
   in
+  let commitment = pc.Cryptobox.commitment in
   let check_layout ~kind ~index ~tag =
     let line = extract_line encoding ~kind ~index in
-    let pre = Trap.line_preimage line in
-    let header = Bytes.sub pre 0 5 in
-    let expected = Bytes.create 5 in
-    Bytes.set_uint8 expected 0 tag ;
-    Bytes.set_int32_le expected 1 (Int32.of_int index) ;
+    let pre = Trap.line_preimage ~commitment line in
+    let header = Bytes.sub pre 0 69 in
+    let expected = Bytes.create 69 in
+    Bytes.blit
+      (Cryptobox.Line_root.to_bytes commitment.row_root)
+      0
+      expected
+      0
+      32 ;
+    Bytes.blit
+      (Cryptobox.Line_root.to_bytes commitment.col_root)
+      0
+      expected
+      32
+      32 ;
+    Bytes.set_uint8 expected 64 tag ;
+    Bytes.set_int32_le expected 65 (Int32.of_int index) ;
     Alcotest.(check bool)
-      "preimage header = kind . index"
+      "preimage header = row_root . col_root . kind . index"
       true
       (Bytes.equal header expected) ;
     Alcotest.(check bool)
       "preimage tail = cells"
       true
       (Bytes.equal
-         (Bytes.sub pre 5 (Bytes.length pre - 5))
+         (Bytes.sub pre 69 (Bytes.length pre - 69))
          (Cryptobox.line_cells line))
   in
   check_layout ~kind:Cryptobox.Row ~index:1 ~tag:0 ;
@@ -159,36 +173,97 @@ let test_golden_vector () =
 let test_line_trap_preimage () =
   let params, t = cryptobox () in
   let traps_fraction = Q.(1 // 2) in
-  let is_trap pkh line =
-    match Trap.line_is_trap pkh line ~traps_fraction with
+  let is_trap pkh ~commitment line =
+    match Trap.line_is_trap pkh ~commitment line ~traps_fraction with
     | Ok b -> b
     | Error _ -> Alcotest.fail "line_is_trap: unexpected encoding error"
   in
   let pkh = Stdlib.List.hd some_pkhs in
   (* Wiring: line_is_trap = bytes_is_trap over the preimage, both dimensions. *)
   let state = Random.State.make [|0xC0FFEE|] in
-  let encoding, _pc, _pv =
+  let encoding, pc, _pv =
     encode t (Cryptobox.Internal_for_tests.generate_slot t ~state)
   in
+  let commitment = pc.Cryptobox.commitment in
   List.iter
     (fun kind ->
       let line = extract_line encoding ~kind ~index:0 in
       Alcotest.(check bool)
         "line_is_trap = bytes_is_trap (line_preimage)"
-        (bytes_is_trap pkh (Trap.line_preimage line) ~traps_fraction)
-        (is_trap pkh line))
+        (bytes_is_trap
+           pkh
+           (Trap.line_preimage ~commitment line)
+           ~traps_fraction)
+        (is_trap pkh ~commitment line))
     [Cryptobox.Row; Cryptobox.Col] ;
   (* Regression: an all-zero slot makes every row's cells identical, so hashing
      cells alone would force their trap draws to be equal. Binding the position
      must make the preimages — and hence the draws — distinct. *)
-  let encoding, _pc, _pv = encode t (Bytes.make params.slot_size '\000') in
+  let encoding, pc, _pv = encode t (Bytes.make params.slot_size '\000') in
+  let commitment = pc.Cryptobox.commitment in
   let row0 = extract_line encoding ~kind:Cryptobox.Row ~index:0 in
   let row1 = extract_line encoding ~kind:Cryptobox.Row ~index:1 in
   if not (Bytes.equal (Cryptobox.line_cells row0) (Cryptobox.line_cells row1))
   then Alcotest.fail "all-zero rows expected to share cells (test premise)" ;
-  if Bytes.equal (Trap.line_preimage row0) (Trap.line_preimage row1) then
+  if
+    Bytes.equal
+      (Trap.line_preimage ~commitment row0)
+      (Trap.line_preimage ~commitment row1)
+  then
     Alcotest.fail
       "trap preimage must differ for distinct indices with identical cells"
+
+(* Regression: the preimage must bind the slot. The same position carries the
+   same cells in every slot sharing its padding (here, an all-zero slot and a
+   one-byte slot), so without the commitment a delegate drawing a trap on such
+   a line would hold it in every slot — a permanent abstention, computable
+   before downloading anything. With the commitment bound, the draws for the
+   shared lines are independent across the two slots. *)
+let test_line_trap_preimage_binds_slot () =
+  let params, t = cryptobox () in
+  let traps_fraction = Q.(1 // 2) in
+  let zero_slot = Bytes.make params.slot_size '\000' in
+  let tiny_slot = Bytes.copy zero_slot in
+  Bytes.set tiny_slot 0 'a' ;
+  let enc_a, pc_a, _ = encode t zero_slot in
+  let enc_b, pc_b, _ = encode t tiny_slot in
+  let commitment_a = pc_a.Cryptobox.commitment in
+  let commitment_b = pc_b.Cryptobox.commitment in
+  if Cryptobox.Commitment.equal commitment_a commitment_b then
+    Alcotest.fail "distinct slots expected to have distinct commitments" ;
+  let shared =
+    Stdlib.List.init (Cryptobox.number_of_rows t) Fun.id
+    |> List.filter_map (fun index ->
+           let a = extract_line enc_a ~kind:Cryptobox.Row ~index in
+           let b = extract_line enc_b ~kind:Cryptobox.Row ~index in
+           if Bytes.equal (Cryptobox.line_cells a) (Cryptobox.line_cells b) then
+             Some (a, b)
+           else None)
+  in
+  if List.is_empty shared then
+    Alcotest.fail "the two slots are expected to share rows (test premise)" ;
+  let disagreements = ref 0 in
+  List.iter
+    (fun (a, b) ->
+      if
+        Bytes.equal
+          (Trap.line_preimage ~commitment:commitment_a a)
+          (Trap.line_preimage ~commitment:commitment_b b)
+      then
+        Alcotest.fail
+          "trap preimage must differ across slots for identical lines" ;
+      List.iter
+        (fun pkh ->
+          let draw commitment line =
+            match Trap.line_is_trap pkh ~commitment line ~traps_fraction with
+            | Ok b -> b
+            | Error _ -> Alcotest.fail "line_is_trap: unexpected encoding error"
+          in
+          if draw commitment_a a <> draw commitment_b b then incr disagreements)
+        some_pkhs)
+    shared ;
+  if !disagreements = 0 then
+    Alcotest.fail "trap draws on identical lines must vary across slots"
 
 (* Information worth keeping in mind, kept as a guard: ZODA lines are NOT
    pairwise distinct. Low-entropy slots produce many identical lines, because RS
@@ -245,6 +320,10 @@ let () =
             "line trap preimage binds position"
             `Quick
             test_line_trap_preimage;
+          Alcotest.test_case
+            "line trap preimage binds slot"
+            `Quick
+            test_line_trap_preimage_binds_slot;
           Alcotest.test_case
             "lines are not pairwise distinct"
             `Quick

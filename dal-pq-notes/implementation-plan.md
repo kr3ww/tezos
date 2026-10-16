@@ -433,7 +433,8 @@ History).
 4. **Trap mechanism → trap rows/columns (design §3):** same predicate as
    today's trap shards (`src/lib_crypto_dal/trap.ml`), lines substituted for
    shards — `hash(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (the serialized `line`
-   in the preimage is position-bound `kind ‖ index ‖ cells`, see design §3 "Trap
+   in the preimage is slot- and position-bound
+   `row_root ‖ col_root ‖ kind ‖ index ‖ cells`, see design §3 "Trap
    mechanism"); denounced via the same `Dal_entrapment_evidence` path.
 5. **Encoding-correctness now lives at attestation** — note in the MR that the
    quorum + slashing path carries more weight than today (design §3 final note).

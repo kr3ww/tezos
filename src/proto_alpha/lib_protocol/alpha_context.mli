@@ -3231,6 +3231,7 @@ module Dal : sig
 
     val line_is_trap :
       Signature.Public_key_hash.t ->
+      commitment:Dal_zodal.commitment ->
       Dal_zodal.line ->
       traps_fraction:Q.t ->
       bool tzresult

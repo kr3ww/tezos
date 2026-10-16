@@ -431,11 +431,14 @@ lines substituted for shards: a line is a **trap** for attester `pkh` iff
 `Blake2B(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (Blake2B here, matching the
 existing `trap.ml` entrapment mechanism — distinct from the ZODA primitives'
 BLAKE3, §5; the code compares with `≤`/`Z.leq`, following the KZG `trap.ml`).
-The serialized `line` in the preimage is **position-bound** — `kind ‖ index ‖
-cells` (a 1-byte row/col tag, a 4-byte little-endian line index, then the cells),
+The serialized `line` in the preimage is **slot- and position-bound** —
+`row_root ‖ col_root ‖ kind ‖ index ‖ cells` (the slot commitment's two 32-byte
+roots, a 1-byte row/col tag, a 4-byte little-endian line index, then the cells),
 **not** the bare cells: without the tag+index, distinct lines with identical
 content (e.g. all-zero padding lines) would share a trap verdict and break
-per-line independence. This layout is load-bearing — the protocol denunciation
+per-line independence; without the commitment, the same line at the same
+position in another slot would give the same draw, i.e. a permanent trap. This
+layout is load-bearing — the protocol denunciation
 check (`Dal.Trap.line_is_trap`, via the shared `lib_crypto_zodal` code) must
 reproduce it byte-for-byte. The predicate is
 deterministic and publicly checkable, but evaluating it requires the line's

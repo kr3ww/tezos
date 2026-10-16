@@ -211,7 +211,8 @@ val line_index : line -> int
 
 (** [line_cells line] is [line]'s data payload — the base-field cells of the
     row/column, {b without} the Merkle [path]. The trap predicate hashes these
-    cells {e together with} the line position; see {!Trap.line_preimage}. *)
+    cells {e together with} the slot commitment and the line position; see
+    {!Trap.line_preimage}. *)
 val line_cells : line -> bytes
 
 (** [verify_line t commitment line] checks [line]'s cells against [row_root]

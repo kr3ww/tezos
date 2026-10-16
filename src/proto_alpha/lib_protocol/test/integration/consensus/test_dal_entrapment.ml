@@ -52,8 +52,9 @@ let encode_zodal (cryptobox_parameters : Dal.Parameters.t) =
 
 (* Partition each delegate's committee-assigned lines (both dimensions) into the
    traps and non-traps for that delegate. [line_assignment] is the protocol's
-   per-slot physical line assignment; [encoding] the just-encoded slot. *)
-let traps_and_non_traps ~traps_fraction encoding
+   per-slot physical line assignment; [encoding] the just-encoded slot and
+   [commitment] its commitment. *)
+let traps_and_non_traps ~traps_fraction ~commitment encoding
     (line_assignment : Plugin.RPC.Dal.S.topic_assignment list) =
   List.fold_left
     (fun map {Plugin.RPC.Dal.S.delegate; topics = indices} ->
@@ -66,7 +67,11 @@ let traps_and_non_traps ~traps_fraction encoding
                 | Error _ -> (traps, non_traps)
                 | Ok line -> (
                     match
-                      Dal.Trap.line_is_trap delegate line ~traps_fraction
+                      Dal.Trap.line_is_trap
+                        delegate
+                        ~commitment
+                        line
+                        ~traps_fraction
                     with
                     | Ok true -> (line :: traps, non_traps)
                     | Ok false -> (traps, line :: non_traps)
@@ -176,6 +181,7 @@ let test_accusation ?expect_failure ?(publish_slot = true)
       let delegate_to_lines =
         traps_and_non_traps
           ~traps_fraction:blk.constants.dal.traps_fraction
+          ~commitment:publication_commitment.commitment
           encoding
           line_assignment
       in

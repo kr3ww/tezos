@@ -178,12 +178,8 @@ let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
   else return_unit
 
 (* The dummy slot is [header] followed by pseudorandom filler, Blake2B in counter
-   mode seeded by [header], up to [slot_size]. Not zero padding: the trap draw of
-   a line depends on its position and cells but not on the slot (see
-   dal-pq-notes/trap-preimage-slot-binding.md), so zero lines repeated at every
-   level would give every attester the same traps at every level ("permanent
-   traps"), and the bakers holding one would keep abstaining from that dimension.
-   Pseudorandom content makes the draws independent across slots. *)
+   mode seeded by [header], up to [slot_size]: not zero padding, so that dummy
+   slots do not repeat lines from one level to the next. *)
 let dummy_slot_content ~slot_size header =
   let header_length = String.length header in
   if header_length >= slot_size then header
@@ -651,6 +647,7 @@ let emit_attestable_event attestable_input attestable_state verif
                         Attestable.dimension_has_trap
                           store
                           slot_id
+                          ~commitment:pc.Cryptobox.commitment
                           ~kind
                           ~indices
                           ~pkh
@@ -1159,7 +1156,8 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         | Ok attesters -> (
             (* The trap lines a delegate held are those it was assigned for a
                slot published [lag] levels ago; iterate every dynamic lag. *)
-            let collect_slot ~published_level ~lag_index slot_index =
+            let collect_slot ~published_level ~lag_index ~commitment slot_index
+                =
               let* line_assignment =
                 L1_tracker.get_line_assignment
                   json_cctxt
@@ -1175,6 +1173,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
                     Accuser.candidates
                       store
                       ~slot_id
+                      ~commitment
                       ~lag_index
                       ~number_of_slots
                       ~number_of_lags
@@ -1202,7 +1201,11 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
                 | Ok headers ->
                     List.concat_map_s
                       (fun (h : L1_tracker.published_header) ->
-                        collect_slot ~published_level ~lag_index h.slot_index)
+                        collect_slot
+                          ~published_level
+                          ~lag_index
+                          ~commitment:h.commitment
+                          h.slot_index)
                       headers
             in
             let* per_lag =

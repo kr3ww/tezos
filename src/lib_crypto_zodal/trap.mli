@@ -32,26 +32,33 @@ val bytes_is_trap :
   traps_fraction:Q.t ->
   (bool, Data_encoding.Binary.write_error) result
 
-(** [line_preimage line] is the canonical byte string the trap predicate hashes
-    for [line]: the position tag [kind] (1 byte, [Row = 0] / [Col = 1]), then
-    [index] (4 bytes, little-endian int32), then the data [cells].
+(** [line_preimage ~commitment line] is the canonical byte string the trap
+    predicate hashes for [line] of the slot committed by [commitment]: the
+    commitment's [row_root] then [col_root] (32 bytes each), the position tag
+    [kind] (1 byte, [Row = 0] / [Col = 1]), then [index] (4 bytes, little-endian
+    int32), then the data [cells].
 
     Binding the position is required: distinct line indices can carry identical
     [cells] (every row of an all-zero slot, or the zero-padding rows of any
     non-full slot, since RS encoding fixes zero), and hashing [cells] alone
     would make their trap draws perfectly correlated — breaking the per-line
-    independence the trap-rate analysis assumes. Keeping [cells] in the preimage
+    independence the trap-rate analysis assumes. Binding the commitment is
+    required for the same reason across slots: the same position carries the
+    same [cells] in every slot with the same padding, so without it a delegate
+    drawing a trap on such a line would draw it in every slot, and could
+    compute it without downloading the line. Keeping [cells] in the preimage
     keeps trap-ness unpredictable before the line is downloaded. The
     protocol-side denunciation check must reproduce this exact layout. *)
-val line_preimage : Cryptobox.line -> bytes
+val line_preimage : commitment:Cryptobox.commitment -> Cryptobox.line -> bytes
 
-(** [line_is_trap pkh line ~traps_fraction] is
-    [bytes_is_trap pkh (line_preimage line) ~traps_fraction]. With the symmetric
-    committee assignment a delegate holds row [i] and column [i] for the same
-    [i]; these are independent draws (different positions, generally different
-    cells). *)
+(** [line_is_trap pkh ~commitment line ~traps_fraction] is
+    [bytes_is_trap pkh (line_preimage ~commitment line) ~traps_fraction]. With
+    the symmetric committee assignment a delegate holds row [i] and column [i]
+    for the same [i]; these are independent draws (different positions,
+    generally different cells). *)
 val line_is_trap :
   Tezos_crypto.Signature.Public_key_hash.t ->
+  commitment:Cryptobox.commitment ->
   Cryptobox.line ->
   traps_fraction:Q.t ->
   (bool, Data_encoding.Binary.write_error) result

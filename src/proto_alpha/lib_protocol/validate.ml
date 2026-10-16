@@ -3067,7 +3067,11 @@ module Anonymous = struct
                 (* ... and a trap for the denounced delegate. *)
                 let traps_fraction = dal_params.traps_fraction in
                 let*? is_trap =
-                  Dal.Trap.line_is_trap delegate_pkh line ~traps_fraction
+                  Dal.Trap.line_is_trap
+                    delegate_pkh
+                    ~commitment:header.commitment
+                    line
+                    ~traps_fraction
                 in
                 let*? () =
                   error_unless

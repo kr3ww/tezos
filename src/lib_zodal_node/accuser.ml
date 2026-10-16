@@ -62,10 +62,10 @@ let assigned_indices line_assignment delegate =
   | Some {topics; _} -> topics
   | None -> []
 
-(** [candidate_of_attester store ~slot_id ~lag_index ~number_of_slots
-    ~number_of_lags ~traps_fraction ~line_assignment attester] returns
-    [Some candidate] iff [attester]'s delegate vouched a dimension of
-    [slot_id]'s slot while the node holds one of its assigned lines that is a
+(** [candidate_of_attester store ~slot_id ~commitment ~lag_index
+    ~number_of_slots ~number_of_lags ~traps_fraction ~line_assignment attester]
+    returns [Some candidate] iff [attester]'s delegate vouched a dimension of
+    [slot_id]'s slot (committed by [commitment]) while the node holds one of its assigned lines that is a
     trap for it. Returns the first such trap line (one denunciation per delegate
     and slot is enough). [None] if the delegate did not DAL-attest, holds no
     assigned trap line the node has, or its bitset is unparsable.
@@ -73,7 +73,7 @@ let assigned_indices line_assignment delegate =
     A line whose trap preimage cannot be built is skipped (unlike the abstention
     path, which fails closed): a denunciation the protocol cannot re-check is
     rejected anyway, so injecting it would only be noise. *)
-let candidate_of_attester store ~slot_id ~lag_index ~number_of_slots
+let candidate_of_attester store ~slot_id ~commitment ~lag_index ~number_of_slots
     ~number_of_lags ~traps_fraction
     (line_assignment : L1_tracker.topic_assignment list)
     (attester : L1_tracker.dal_attester) =
@@ -116,6 +116,7 @@ let candidate_of_attester store ~slot_id ~lag_index ~number_of_slots
                           match
                             Trap.line_is_trap
                               attester.delegate
+                              ~commitment
                               line
                               ~traps_fraction
                           with
@@ -138,12 +139,12 @@ let candidate_of_attester store ~slot_id ~lag_index ~number_of_slots
           in
           scan_kinds vouched_kinds)
 
-(** [candidates store ~slot_id ~lag_index ~number_of_slots ~number_of_lags
-    ~traps_fraction ~line_assignment ~attesters] runs
+(** [candidates store ~slot_id ~commitment ~lag_index ~number_of_slots
+    ~number_of_lags ~traps_fraction ~line_assignment ~attesters] runs
     {!candidate_of_attester} over every [attester] and returns the resulting
     denunciations. At most one per (delegate, slot). *)
-let candidates store ~slot_id ~lag_index ~number_of_slots ~number_of_lags
-    ~traps_fraction ~line_assignment ~attesters =
+let candidates store ~slot_id ~commitment ~lag_index ~number_of_slots
+    ~number_of_lags ~traps_fraction ~line_assignment ~attesters =
   let open Lwt_result_syntax in
   let* candidates =
     List.map_es
@@ -151,6 +152,7 @@ let candidates store ~slot_id ~lag_index ~number_of_slots ~number_of_lags
         candidate_of_attester
           store
           ~slot_id
+          ~commitment
           ~lag_index
           ~number_of_slots
           ~number_of_lags

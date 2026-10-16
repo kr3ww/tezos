@@ -495,6 +495,7 @@ let test_dimension_has_trap () =
         Attestable.dimension_has_trap
           store
           slot_id
+          ~commitment:pc.Cryptobox.commitment
           ~kind:Cryptobox.Row
           ~indices
           ~pkh
@@ -509,12 +510,9 @@ let test_dimension_has_trap () =
       return_unit)
   |> ok
 
-(* Two dummy slots from different headers share no line: a line identical across
-   slots (e.g. zero padding) gives every attester the same trap draw in every slot,
-   so a baker trapped on it would keep abstaining (permanent trap). The slot size
-   fills the 32x32 data square exactly (32*32*30/8 bytes); a smaller one leaves
-   rows the cryptobox itself zero-pads, which repeat whatever the content (see
-   dal-pq-notes/trap-preimage-slot-binding.md). *)
+(* Two dummy slots from different headers share no line. The slot size fills the
+   32x32 data square exactly (32*32*30/8 bytes); a smaller one leaves rows the
+   cryptobox itself zero-pads, which repeat whatever the content. *)
 let test_dummy_slots_share_no_line () =
   let params = {params with slot_size = 3840} in
   let t =

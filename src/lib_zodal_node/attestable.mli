@@ -61,9 +61,10 @@ val verify_arrived :
   Cryptobox.line ->
   Index_set.t
 
-(** [dimension_has_trap store slot_id ~kind ~indices ~pkh ~traps_fraction] is
-    [true] iff some line of [indices] on dimension [kind], held in [store], is a
-    trap for [pkh] (HLP step 11). An honest baker holding a trap line must
+(** [dimension_has_trap store slot_id ~commitment ~kind ~indices ~pkh
+    ~traps_fraction] is [true] iff some line of [indices] on dimension [kind],
+    held in [store], is a trap for [pkh] (HLP step 11), the slot being
+    committed by [commitment]. An honest baker holding a trap line must
     abstain from that dimension, so a caller downgrades an otherwise-vouched
     dimension (see {!dimension_vouched}) to [false] when this holds. Only the
     cheap trap hash runs — never the proximity fold — so it does not disturb
@@ -76,6 +77,7 @@ val verify_arrived :
 val dimension_has_trap :
   Store.t ->
   Store.slot_id ->
+  commitment:Cryptobox.commitment ->
   kind:Cryptobox.line_kind ->
   indices:int list ->
   pkh:Tezos_crypto.Signature.Public_key_hash.t ->

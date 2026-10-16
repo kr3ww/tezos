@@ -69,9 +69,10 @@ let verify_arrived cryptobox pc pv ~candidates ~verified line =
 
 let dimension_name = function Cryptobox.Row -> "row" | Cryptobox.Col -> "col"
 
-(* [dimension_has_trap store slot_id ~kind ~indices ~pkh ~traps_fraction] is
-   [true] iff some line of [indices] on dimension [kind], held in [store], is a
-   trap for [pkh] (HLP step 11). An honest baker holding a trap line must abstain
+(* [dimension_has_trap store slot_id ~commitment ~kind ~indices ~pkh
+   ~traps_fraction] is [true] iff some line of [indices] on dimension [kind],
+   held in [store], is a trap for [pkh] (HLP step 11), the slot being committed
+   by [commitment]. An honest baker holding a trap line must abstain
    from that dimension, so the caller downgrades an otherwise-vouched dimension to
    [false] when this holds. Only the (cheap) trap hash runs here — never the
    proximity fold — so it does not disturb {!collect_verified}'s fold accounting;
@@ -81,8 +82,8 @@ let dimension_name = function Cryptobox.Row -> "row" | Cryptobox.Col -> "col"
    Emits {!Event.trap_check} once per call (so the re-scan rate is observable —
    see {!Daemon.emit_attestable_event}), and {!Event.cannot_attest_because_of_trap}
    / {!Event.trap_check_failure} per offending line. *)
-let dimension_has_trap store (slot_id : Store.slot_id) ~kind ~indices ~pkh
-    ~traps_fraction =
+let dimension_has_trap store (slot_id : Store.slot_id) ~commitment ~kind
+    ~indices ~pkh ~traps_fraction =
   let open Lwt_result_syntax in
   let*! () =
     Event.emit
@@ -102,7 +103,7 @@ let dimension_has_trap store (slot_id : Store.slot_id) ~kind ~indices ~pkh
           Cryptobox.line_index line,
           Signature.Public_key_hash.to_b58check pkh )
     in
-    match Trap.line_is_trap pkh line ~traps_fraction with
+    match Trap.line_is_trap pkh ~commitment line ~traps_fraction with
     | Ok true ->
         let*! () = trap_event Event.cannot_attest_because_of_trap in
         return_true

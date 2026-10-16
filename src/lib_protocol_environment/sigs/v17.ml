@@ -12801,13 +12801,15 @@ val line_index : line -> int
     established at attestation, design §3). Mirrors the KZG [verify_shard]. *)
 val verify_line : t -> commitment -> line -> bool
 
-(** [line_is_trap delegate line ~traps_fraction] is [true] iff [line] is a trap
-    for [delegate], i.e. [Blake2B(delegate ‖ line_preimage line)] read as a
+(** [line_is_trap delegate ~commitment line ~traps_fraction] is [true] iff
+    [line] of the slot committed by [commitment] is a trap for [delegate], i.e.
+    [Blake2B(delegate ‖ line_preimage ~commitment line)] read as a
     big-endian natural is [<= traps_fraction * 2 ^ |hash|]. Byte-for-byte the
     predicate the node uses to abstain (step 11), so the protocol slashes on
     exactly the traps a baker can see. Mirrors the KZG [share_is_trap]. *)
 val line_is_trap :
   Signature.Public_key_hash.t ->
+  commitment:commitment ->
   line ->
   traps_fraction:Q.t ->
   (bool, [> `Decoding_error]) result

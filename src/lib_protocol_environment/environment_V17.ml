@@ -1751,9 +1751,13 @@ struct
        expose it here, mirroring the KZG [Dal.share_is_trap] wrapper above, so
        the protocol denunciation path can check whether a denounced line is a
        trap for the attester (step 12). *)
-    let line_is_trap delegate line ~traps_fraction =
+    let line_is_trap delegate ~commitment line ~traps_fraction =
       match
-        Tezos_crypto_zodal.Trap.line_is_trap delegate line ~traps_fraction
+        Tezos_crypto_zodal.Trap.line_is_trap
+          delegate
+          ~commitment
+          line
+          ~traps_fraction
       with
       | Error _e -> Error `Decoding_error
       | Ok b -> Ok b

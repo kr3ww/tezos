@@ -220,7 +220,7 @@ let t =
   | Ok t -> t
   | Error (`Fail _) -> assert false
 
-let encoding, _pc, _pv =
+let encoding, pc, _pv =
   let state = Random.State.make [|1|] in
   let slot = Cryptobox.Internal_for_tests.generate_slot t ~state in
   match Cryptobox.encode t slot with Ok r -> r | Error _ -> assert false
@@ -270,6 +270,7 @@ let run_candidates ~traps_fraction =
       Accuser.candidates
         store
         ~slot_id
+        ~commitment:pc.Cryptobox.commitment
         ~lag_index:0
         ~number_of_slots:4
         ~number_of_lags:2
