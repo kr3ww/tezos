@@ -372,7 +372,13 @@ let jobs pipeline_type =
         (fun name -> jobs_for name pipeline_type)
         [Distro.Debian; Ubuntu]
 
-let () =
+(* Registration is an explicit [register ()] rather than a top-level [let () =]
+   so that it does not depend on another module happening to reference this
+   one. These jobs belong to the merge-request and daily pipelines, which have
+   nothing to do with the release pipelines that use the exported jobs below;
+   tying their registration to a reference from release_tag.ml meant that
+   dropping the last such reference silently removed them. *)
+let register () =
   (* Register the Debian partial jobs directly into before_merging and
      merge_train pipelines with only_if_changed so they run automatically
      only when relevant files change. *)

@@ -115,6 +115,8 @@ let () = Tezos_ci_jobs.Docker.register ()
 
 let () = Tezos_ci_jobs.Security_scans.register ()
 
+let () = Tezos_ci_jobs.Debian_repository.register ()
+
 let () = Release_tag.register ()
 
 let () = Sdk_bindings_ci.register ()

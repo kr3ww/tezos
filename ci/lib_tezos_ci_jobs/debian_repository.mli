@@ -11,6 +11,9 @@
     - [Full]: we run the complete test matrix *)
 type repository_pipeline = Full | Partial | Release
 
+(** Register the Debian jobs of the merge-request and daily pipelines. *)
+val register : unit -> unit
+
 (** Job [oc.build-data_packages]. *)
 val job_build_data_packages : Cacio.job
 
