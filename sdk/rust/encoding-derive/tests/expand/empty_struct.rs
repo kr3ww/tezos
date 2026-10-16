@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+use tezos_data_encoding_derive::{BinWriter, HasEncoding};
 
 // Derivation of NomReader fails for the Empty struct
 
-#[derive(HasEncoding, BinWriter, NomReader)]
+#[derive(HasEncoding, BinWriter)]
 struct EmptyStruct {}

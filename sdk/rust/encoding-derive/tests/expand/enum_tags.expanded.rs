@@ -1,4 +1,5 @@
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+struct A;
 #[encoding(tags = "u8")]
 enum EnumTags {
     #[encoding(tag = 0)]

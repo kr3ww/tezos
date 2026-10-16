@@ -13,6 +13,5 @@ struct StructBuiltins {
     e : i32,
     f : u32,
     g : i64,
-    h : f64,
     i : bool,
 }

@@ -4,5 +4,8 @@
 
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
 
+struct A;
+struct B;
+struct C;
 #[derive(HasEncoding, NomReader, BinWriter)]
 struct Struct3 { a : A, b : B, c : C }

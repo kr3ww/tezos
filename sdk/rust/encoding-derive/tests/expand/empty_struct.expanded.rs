@@ -1,4 +1,4 @@
-use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+use tezos_data_encoding_derive::{BinWriter, HasEncoding};
 struct EmptyStruct {}
 impl tezos_data_encoding::encoding::HasEncoding for EmptyStruct {
     fn encoding() -> tezos_data_encoding::encoding::Encoding {

@@ -1,4 +1,5 @@
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+struct A;
 struct StructWithDuplicatedConstraint {
     a1: A,
     a2: A,

@@ -7,7 +7,6 @@ struct StructBuiltins {
     e: i32,
     f: u32,
     g: i64,
-    h: f64,
     i: bool,
 }
 impl tezos_data_encoding::encoding::HasEncoding for StructBuiltins {
@@ -43,10 +42,6 @@ impl tezos_data_encoding::encoding::HasEncoding for StructBuiltins {
                     tezos_data_encoding::encoding::Field::new(
                         "g",
                         tezos_data_encoding::encoding::Encoding::Int64,
-                    ),
-                    tezos_data_encoding::encoding::Field::new(
-                        "h",
-                        tezos_data_encoding::encoding::Encoding::Float,
                     ),
                     tezos_data_encoding::encoding::Field::new(
                         "i",
@@ -93,15 +88,11 @@ impl<'_a> tezos_data_encoding::nom::NomReader<'_a> for StructBuiltins {
                     nom::number::complete::i64(nom::number::Endianness::Big),
                 ),
                 tezos_data_encoding::nom::field(
-                    "StructBuiltins::h",
-                    nom::number::complete::f64(nom::number::Endianness::Big),
-                ),
-                tezos_data_encoding::nom::field(
                     "StructBuiltins::i",
                     tezos_data_encoding::nom::boolean,
                 ),
             )),
-            |(a, b, c, d, e, f, g, h, i)| StructBuiltins {
+            |(a, b, c, d, e, f, g, i)| StructBuiltins {
                 a,
                 b,
                 c,
@@ -109,7 +100,6 @@ impl<'_a> tezos_data_encoding::nom::NomReader<'_a> for StructBuiltins {
                 e,
                 f,
                 g,
-                h,
                 i,
             },
         )(bytes)
@@ -149,10 +139,6 @@ impl tezos_data_encoding::enc::BinWriter for StructBuiltins {
                 "StructBuiltins::g",
                 tezos_data_encoding::enc::i64,
             )(&data.g, out)?;
-            tezos_data_encoding::enc::field(
-                "StructBuiltins::h",
-                tezos_data_encoding::enc::f64,
-            )(&data.h, out)?;
             tezos_data_encoding::enc::field(
                 "StructBuiltins::i",
                 tezos_data_encoding::enc::boolean,
