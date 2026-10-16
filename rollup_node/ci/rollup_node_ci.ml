@@ -18,10 +18,27 @@ end)
 let octez_smart_rollup_node_release_tag_re =
   "/^octez-smart-rollup-node-v\\d+(\\.\\d+)?(?:\\-(rc|beta)\\d+)?$/"
 
+(* Whether the Docker tag is named after this product.
+
+   In a pipeline that builds this product alone, the git tag already
+   identifies it and the images take the ref as their tag. But an
+   [octez_major_release_tag] pipeline builds the Octez distribution's docker
+   images too, from the same git tag and -- since both derive their image name
+   from CI_PROJECT_PATH -- into the same repositories. Both jobs then publish
+   exactly the same references and whichever finishes last silently overwrites
+   the other. See #8413.
+
+   [`named] asks docker_image_names.sh to name the tag after the product,
+   turning [octez-v26.0] into [octez-smart-rollup-node-v26.0]. *)
+let docker_tag_variables = function
+  | `named -> [Tezos_ci.docker_image_tag_product "octez-smart-rollup-node"]
+  | `from_ref -> []
+
 (** Creates a Docker build job of the given [arch]. *)
 let job_docker_build =
   Cacio.parameterize @@ fun arch ->
   Cacio.parameterize @@ fun test ->
+  Cacio.parameterize @@ fun tag ->
   let arch_string = Runner.Arch.show_uniform arch in
   CI.job
     ("docker:" ^ arch_string)
@@ -31,12 +48,13 @@ let job_docker_build =
     ~arch
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
-      [
-        ("DOCKER_VERSION", Images.Base_images.docker_version);
-        ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
-        ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
-        ("EXECUTABLE_FILES", "script-inputs/smart-rollup-node-executable");
-      ]
+      ([
+         ("DOCKER_VERSION", Images.Base_images.docker_version);
+         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
+         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
+         ("EXECUTABLE_FILES", "script-inputs/smart-rollup-node-executable");
+       ]
+      @ docker_tag_variables tag)
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
        authenticate and thus need access. *)
@@ -91,6 +109,7 @@ let job_build_static_binaries =
 
 let job_docker_merge_manifests =
   Cacio.parameterize @@ fun test ->
+  Cacio.parameterize @@ fun tag ->
   CI.job
     "docker:merge_manifests"
     ~__POS__
@@ -100,12 +119,16 @@ let job_docker_merge_manifests =
          [docker:{amd64,arm64}] into a single multi-architecture image, and
          so must be run after these jobs. *)
     ~needs:
-      [(Job, job_docker_build Amd64 test); (Job, job_docker_build Arm64 test)]
-    ~variables:
       [
-        ("DOCKER_VERSION", Images.Base_images.docker_version);
-        ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        (Job, job_docker_build Amd64 test tag);
+        (Job, job_docker_build Arm64 test tag);
       ]
+    ~variables:
+      ([
+         ("DOCKER_VERSION", Images.Base_images.docker_version);
+         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+       ]
+      @ docker_tag_variables tag)
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
        authenticate and thus need access. *)
@@ -186,7 +209,7 @@ let register () =
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `test);
+      (Auto, job_docker_merge_manifests `test `from_ref);
       (Auto, job_gitlab_release);
       (Manual, job_deploy_release_page_assets `test);
       (* Re-render the whole site once the Rollup node's assets are deployed. *)
@@ -200,7 +223,7 @@ let register () =
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `real);
+      (Auto, job_docker_merge_manifests `real `from_ref);
       (Auto, job_gitlab_release);
       (Manual, job_deploy_release_page_assets `real);
       (* Re-render the whole site once the Rollup node's assets are deployed. *)
@@ -209,18 +232,41 @@ let register () =
           `real
           ~needs:[(Job, job_deploy_release_page_assets `real)] );
     ] ;
-  Tezos_ci_pipelines.register_release_jobs
+  (* Spelled out per pipeline rather than through
+     [register_{test_,}release_jobs], which covers the major and beta release
+     tags together: only the major one names its Docker tag after the product,
+     see #8413 and [docker_tag_variables]. The beta pipeline still collides
+     with the Octez distribution and is left for a follow-up. *)
+  Cacio.register_jobs
+    Tezos_ci_pipelines.octez_major_release_tag
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `real);
+      (Auto, job_docker_merge_manifests `real `named);
       (Manual, job_deploy_release_page_assets `real);
     ] ;
-  Tezos_ci_pipelines.register_test_release_jobs
+  Cacio.register_jobs
+    Tezos_ci_pipelines.octez_major_release_tag_test
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `test);
+      (Auto, job_docker_merge_manifests `test `named);
+      (Manual, job_deploy_release_page_assets `test);
+    ] ;
+  Cacio.register_jobs
+    Tezos_ci_pipelines.octez_beta_release_tag
+    [
+      (Auto, job_build_static_binaries Arm64);
+      (Auto, job_build_static_binaries Amd64);
+      (Auto, job_docker_merge_manifests `real `from_ref);
+      (Manual, job_deploy_release_page_assets `real);
+    ] ;
+  Cacio.register_jobs
+    Tezos_ci_pipelines.octez_beta_release_tag_test
+    [
+      (Auto, job_build_static_binaries Arm64);
+      (Auto, job_build_static_binaries Amd64);
+      (Auto, job_docker_merge_manifests `test `from_ref);
       (Manual, job_deploy_release_page_assets `test);
     ] ;
   Cacio.register_jobs
@@ -228,12 +274,12 @@ let register () =
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `real);
+      (Auto, job_docker_merge_manifests `real `from_ref);
     ] ;
   Cacio.register_jobs
     Tezos_ci_pipelines.non_release_tag_test
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
-      (Auto, job_docker_merge_manifests `test);
+      (Auto, job_docker_merge_manifests `test `from_ref);
     ]
