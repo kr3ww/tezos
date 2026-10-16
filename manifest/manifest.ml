@@ -106,6 +106,9 @@ module Dune = struct
     | []
     | ( :: ) of s_expr * s_expr
 
+  let cargo_target_dir component =
+    S ("%{workspace_root}/../.cargo-target/%{context_name}/" ^ component)
+
   type language = C
 
   type foreign_stubs = {
