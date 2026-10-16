@@ -184,9 +184,9 @@ This section describes the protocol constants specific to the DAL as well as the
 - ``ATTESTATION_LAGS`` ([1; 2; 3; 4; 5]): the list of lags (offsets in levels from the published level) at which bakers can attest the availability of a slot's shards. Having multiple lags allows bakers to attest earlier when they download shards quickly, while still offering later opportunities if more time is needed.
 - ``ATTESTATION_LAG`` (5 levels): the maximum attestation lag, equal to the last (largest) element of ``ATTESTATION_LAGS``. This bounds the attestation window: a slot published at level ``n`` must be attested by level ``n + ATTESTATION_LAG``.
 - ``ATTESTATION_THRESHOLD`` (66%): the minimum percentage of shards attested for a given slot to declare the slot available
-- ``PAGE_SIZE`` (3967B, ~4KiB): the size of a page (see :ref:`dal_slots`)
-- ``SLOT_SIZE`` (380832B, ~372KiB): the size of a slot (see :ref:`dal_slots`)
-- ``REDUNDANCY_FACTOR`` (8): the erasure-code factor (see :ref:`dal_slots`)
+- ``PAGE_SIZE`` (1920B, ~2KiB): the size of a page (see :ref:`dal_slots`)
+- ``SLOT_SIZE`` (983040B, 960KiB): the size of a slot (see :ref:`dal_slots`)
+- ``REDUNDANCY_FACTOR`` (2): the erasure-code factor (see :ref:`dal_slots`)
 - ``NUMBER_OF_SHARDS`` (512): the number of shards per slot (see :ref:`dal_slots`)
 - ``MINIMAL_PARTICIPATION_RATIO`` (64%): the minimum percentage of slots attested by a baker during a cycle (among all slots deemed available) that entitles them to rewards
 - ``REWARDS_RATIO`` (10%): the ratio of the DAL rewards over the total participation rewards
