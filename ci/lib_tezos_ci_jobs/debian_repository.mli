@@ -7,9 +7,8 @@
 
 (** Type of a repository pipeline.
     - [Release]: we run all the release jobs, but no tests
-    - [Partial]: we run only a subset of the tests jobs
     - [Full]: we run the complete test matrix *)
-type repository_pipeline = Full | Partial | Release
+type repository_pipeline = Full | Release
 
 (** Register the Debian jobs of the merge-request and daily pipelines. *)
 val register : unit -> unit

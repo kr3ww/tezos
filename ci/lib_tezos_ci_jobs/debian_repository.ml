@@ -32,19 +32,17 @@ module CI = Cacio.Shared
 
 (* Types for the repository pipelines.
    - Release: we run all the release jobs, but no tests
-   - Partial: we run only a subset of the tests jobs
    - Full: we run the complete test matrix *)
-type repository_pipeline = Full | Partial | Release
+type repository_pipeline = Full | Release
 
 let supported_releases (distro : Distro.name) = function
   | Full | Release -> Distro.supported_releases distro
-  | Partial -> ( match distro with Debian -> ["trixie"] | Ubuntu -> ["22.04"])
 
 (** Return a tuple (ARCHITECTURES, <archs>) based on the type
     of repository pipeline. *)
 let archs_variables pipeline =
   let archs : Runner.Arch.t list =
-    match pipeline with Partial -> [Amd64] | Full | Release -> [Amd64; Arm64]
+    match pipeline with Full | Release -> [Amd64; Arm64]
   in
   [
     ( "ARCHITECTURES",
@@ -147,9 +145,7 @@ let job_build =
       [
         ("RELEASE", supported_releases distro pipeline_type);
         ( "TAGS",
-          match pipeline_type with
-          | Partial -> [tag_amd64]
-          | Full | Release -> [tag_amd64; tag_arm64] );
+          match pipeline_type with Full | Release -> [tag_amd64; tag_arm64] );
       ];
     ]
   in
@@ -365,12 +361,9 @@ let jobs_for (name : Distro.name) pipeline_type :
   ]
 
 let jobs pipeline_type =
-  match pipeline_type with
-  | Partial -> jobs_for Distro.Debian Partial
-  | Full | Release ->
-      List.concat_map
-        (fun name -> jobs_for name pipeline_type)
-        [Distro.Debian; Ubuntu]
+  List.concat_map
+    (fun name -> jobs_for name pipeline_type)
+    [Distro.Debian; Ubuntu]
 
 (* Registration is an explicit [register ()] rather than a top-level [let () =]
    so that it does not depend on another module happening to reference this
