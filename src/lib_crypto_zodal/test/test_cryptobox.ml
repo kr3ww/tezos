@@ -891,8 +891,8 @@ let bench_int_env name default =
   match Sys.getenv_opt name with Some s -> int_of_string s | None -> default
 
 let test_benchmark () =
-  let slot_size = bench_int_env "ZODAL_BENCH_SLOT_SIZE" 245_760 in
-  let page_size = bench_int_env "ZODAL_BENCH_PAGE_SIZE" 960 in
+  let slot_size = bench_int_env "ZODAL_BENCH_SLOT_SIZE" 983_040 in
+  let page_size = bench_int_env "ZODAL_BENCH_PAGE_SIZE" 1920 in
   let redundancy_factor = bench_int_env "ZODAL_BENCH_REDUNDANCY" 2 in
   let t =
     match Cryptobox.make {redundancy_factor; page_size; slot_size} with
