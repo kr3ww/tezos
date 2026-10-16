@@ -48,3 +48,9 @@ val encode :
     * Tezos_crypto_zodal.Cryptobox.proof_vectors,
     [> `Fail of string] )
   result
+
+(** [dummy_slot_content ~slot_size header] is the content of a
+    [publish_slots_regularly] dummy slot: [header] followed by pseudorandom
+    filler seeded by [header], [slot_size] bytes in total ([header] itself if it
+    is not shorter). *)
+val dummy_slot_content : slot_size:int -> string -> string

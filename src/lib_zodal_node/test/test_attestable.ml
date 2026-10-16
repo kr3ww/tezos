@@ -522,9 +522,7 @@ let test_dummy_slots_share_no_line () =
   in
   let lines header =
     let content =
-      Daemon.Internal_for_tests.dummy_slot_content
-        ~slot_size:params.slot_size
-        header
+      Slot_production.dummy_slot_content ~slot_size:params.slot_size header
     in
     Alcotest.(check int)
       "dummy slot fills the slot"

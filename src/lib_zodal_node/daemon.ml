@@ -177,29 +177,6 @@ let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
       (Buffer.to_bytes buf)
   else return_unit
 
-(* The dummy slot is [header] followed by pseudorandom filler, Blake2B in counter
-   mode seeded by [header], up to [slot_size]: not zero padding, so that dummy
-   slots do not repeat lines from one level to the next. *)
-let dummy_slot_content ~slot_size header =
-  let header_length = String.length header in
-  if header_length >= slot_size then header
-  else
-    let buf = Bytes.create slot_size in
-    Bytes.blit_string header 0 buf 0 header_length ;
-    let seed = Tezos_crypto.Blake2B.(hash_string [header] |> to_string) in
-    let rec fill counter pos =
-      if pos < slot_size then (
-        let block =
-          Tezos_crypto.Blake2B.(
-            hash_string [seed; string_of_int counter] |> to_string)
-        in
-        let n = min (String.length block) (slot_size - pos) in
-        Bytes.blit_string block 0 buf pos n ;
-        fill (counter + 1) (pos + n))
-    in
-    fill 0 header_length ;
-    Bytes.to_string buf
-
 (* Publish a dummy slot: ZODA-encode pseudorandom content, inject its
    [Publish_commitment] operation on L1, and — on success — cache the encoding
    so its proof vectors and lines are disseminated once the publication is seen
@@ -222,7 +199,7 @@ let publish_dummy_slot json_cctxt cache cryptobox ~peer_id ~level
      by commitment, so the seed and the published level need not coincide. *)
   let parameters = Cryptobox.parameters cryptobox in
   let content =
-    dummy_slot_content
+    Slot_production.dummy_slot_content
       ~slot_size:parameters.slot_size
       (Format.asprintf "%ld:%d:%s" level slot_index peer_id)
   in
@@ -2011,7 +1988,3 @@ let run (config : Configuration.t) =
         ~gc_attestability
         ~finalized_ref;
     ]
-
-module Internal_for_tests = struct
-  let dummy_slot_content = dummy_slot_content
-end

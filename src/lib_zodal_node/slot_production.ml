@@ -39,3 +39,26 @@ let produce_publication_commitment ~parameters ~padding slot =
     encode ~parameters ~padding slot
   in
   return publication_commitment
+
+(* The dummy slot is [header] followed by pseudorandom filler, Blake2B in counter
+   mode seeded by [header], up to [slot_size]: not zero padding, so that dummy
+   slots do not repeat lines from one level to the next. *)
+let dummy_slot_content ~slot_size header =
+  let header_length = String.length header in
+  if header_length >= slot_size then header
+  else
+    let buf = Bytes.create slot_size in
+    Bytes.blit_string header 0 buf 0 header_length ;
+    let seed = Tezos_crypto.Blake2B.(hash_string [header] |> to_string) in
+    let rec fill counter pos =
+      if pos < slot_size then (
+        let block =
+          Tezos_crypto.Blake2B.(
+            hash_string [seed; string_of_int counter] |> to_string)
+        in
+        let n = min (String.length block) (slot_size - pos) in
+        Bytes.blit_string block 0 buf pos n ;
+        fill (counter + 1) (pos + n))
+    in
+    fill 0 header_length ;
+    Bytes.to_string buf
