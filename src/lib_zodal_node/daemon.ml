@@ -177,7 +177,34 @@ let self_store_payload payload_store cryptobox (entry : Slot_cache.entry) ~level
       (Buffer.to_bytes buf)
   else return_unit
 
-(* Publish a dummy slot: ZODA-encode deterministic content, inject its
+(* The dummy slot is [header] followed by pseudorandom filler, Blake2B in counter
+   mode seeded by [header], up to [slot_size]. Not zero padding: the trap draw of
+   a line depends on its position and cells but not on the slot (see
+   dal-pq-notes/trap-preimage-slot-binding.md), so zero lines repeated at every
+   level would give every attester the same traps at every level ("permanent
+   traps"), and the bakers holding one would keep abstaining from that dimension.
+   Pseudorandom content makes the draws independent across slots. *)
+let dummy_slot_content ~slot_size header =
+  let header_length = String.length header in
+  if header_length >= slot_size then header
+  else
+    let buf = Bytes.create slot_size in
+    Bytes.blit_string header 0 buf 0 header_length ;
+    let seed = Tezos_crypto.Blake2B.(hash_string [header] |> to_string) in
+    let rec fill counter pos =
+      if pos < slot_size then (
+        let block =
+          Tezos_crypto.Blake2B.(
+            hash_string [seed; string_of_int counter] |> to_string)
+        in
+        let n = min (String.length block) (slot_size - pos) in
+        Bytes.blit_string block 0 buf pos n ;
+        fill (counter + 1) (pos + n))
+    in
+    fill 0 header_length ;
+    Bytes.to_string buf
+
+(* Publish a dummy slot: ZODA-encode pseudorandom content, inject its
    [Publish_commitment] operation on L1, and — on success — cache the encoding
    so its proof vectors and lines are disseminated once the publication is seen
    on L1 (the L1-triggered dissemination in {!track_layer1}). Never fails the
@@ -197,8 +224,12 @@ let publish_dummy_slot json_cctxt cache cryptobox ~peer_id ~level
      [published_level] field, so the protocol sets [published_level] to the level
      of the block that includes it (head+1). The node later matches this slot back
      by commitment, so the seed and the published level need not coincide. *)
-  let content = Format.asprintf "%ld:%d:%s" level slot_index peer_id in
   let parameters = Cryptobox.parameters cryptobox in
+  let content =
+    dummy_slot_content
+      ~slot_size:parameters.slot_size
+      (Format.asprintf "%ld:%d:%s" level slot_index peer_id)
+  in
   match Slot_production.encode ~parameters ~padding:'\000' content with
   | Error (`Fail msg) ->
       Event.emit
@@ -1977,3 +2008,7 @@ let run (config : Configuration.t) =
         ~gc_attestability
         ~finalized_ref;
     ]
+
+module Internal_for_tests = struct
+  let dummy_slot_content = dummy_slot_content
+end

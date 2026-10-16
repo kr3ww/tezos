@@ -509,6 +509,57 @@ let test_dimension_has_trap () =
       return_unit)
   |> ok
 
+(* Two dummy slots from different headers share no line: a line identical across
+   slots (e.g. zero padding) gives every attester the same trap draw in every slot,
+   so a baker trapped on it would keep abstaining (permanent trap). The slot size
+   fills the 32x32 data square exactly (32*32*30/8 bytes); a smaller one leaves
+   rows the cryptobox itself zero-pads, which repeat whatever the content (see
+   dal-pq-notes/trap-preimage-slot-binding.md). *)
+let test_dummy_slots_share_no_line () =
+  let params = {params with slot_size = 3840} in
+  let t =
+    match Cryptobox.make params with
+    | Ok t -> t
+    | Error (`Fail s) -> Alcotest.failf "Cryptobox.make: %s" s
+  in
+  let lines header =
+    let content =
+      Daemon.Internal_for_tests.dummy_slot_content
+        ~slot_size:params.slot_size
+        header
+    in
+    Alcotest.(check int)
+      "dummy slot fills the slot"
+      params.slot_size
+      (String.length content) ;
+    Alcotest.(check string)
+      "header kept as prefix"
+      header
+      (String.sub content 0 (String.length header)) ;
+    match Cryptobox.encode t (Bytes.of_string content) with
+    | Error _ -> Alcotest.fail "cannot encode the dummy slot"
+    | Ok (encoding, _, _) ->
+        let cells kind n =
+          Stdlib.List.init n (fun index ->
+              match Cryptobox.extract_line encoding ~kind ~index with
+              | Ok line -> Cryptobox.line_cells line
+              | Error _ -> Alcotest.fail "extract_line")
+        in
+        ( cells Cryptobox.Row number_of_rows,
+          cells Cryptobox.Col number_of_columns )
+  in
+  let rows_a, cols_a = lines "10:0:peer" in
+  let rows_b, cols_b = lines "14:0:peer" in
+  let shared a b = Stdlib.List.exists2 Bytes.equal a b in
+  Alcotest.(check bool)
+    "no row repeats across slots"
+    false
+    (shared rows_a rows_b) ;
+  Alcotest.(check bool)
+    "no col repeats across slots"
+    false
+    (shared cols_a cols_b)
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -553,5 +604,9 @@ let () =
             "traps make a dimension abstain"
             `Quick
             test_dimension_has_trap;
+          Alcotest.test_case
+            "dummy slots share no line across levels"
+            `Quick
+            test_dummy_slots_share_no_line;
         ] );
     ]
