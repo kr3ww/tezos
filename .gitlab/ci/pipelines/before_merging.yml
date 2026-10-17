@@ -109,6 +109,34 @@ audit_riscv_deps:
     SCCACHE_IDLE_TIMEOUT: "0"
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
+backport_fidelity:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/prebuild:amd64--master
+  stage: sanity
+  tags:
+  - gcp
+  needs: []
+  dependencies: []
+  allow_failure: true
+  timeout: 20 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/test_backport_fidelity.py
+  - ./scripts/ci/check_backport_fidelity.py
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    expire_in: 1 day
+    paths:
+    - test_results
+    reports:
+      junit: test_results/*.xml
+    when: always
+
 build-layer1-profiling:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-18884dda
   stage: test

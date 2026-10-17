@@ -233,7 +233,12 @@ fetch_mr() {
 
   title="Backport $VERSION !$MERGE_REQUEST: $mr_title"
 
+  # The Backport-Of trailer is what the backport_fidelity CI job reads to know
+  # which upstream merge request this one claims to reproduce. Keep it on a
+  # line of its own; see scripts/ci/check_backport_fidelity.py.
   description="Backport !$MERGE_REQUEST to $VERSION: $mr_title
+
+Backport-Of: !$MERGE_REQUEST
 
 ## Commits
 
