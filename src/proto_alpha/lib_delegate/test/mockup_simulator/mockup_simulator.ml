@@ -1754,11 +1754,11 @@ let create_baker_test_env ?(config = default_config) ~num_delegates () =
       ~attestation_lags:constants.parametric.dal.attestation_lags
       ~number_of_slots:constants.parametric.dal.number_of_slots
   in
-  let name = Uri.to_string cctxt#base in
+  let automaton_log_id = Uri.to_string cctxt#base in
   (* Create DAL worker *)
   let dal_attestable_slots_worker =
     Dal_attestable_slots_worker.create
-      ~automaton_name:name
+      ~automaton_log_id
       ~attestation_lag:constants.parametric.dal.attestation_lag
       ~attestation_lags:constants.parametric.dal.attestation_lags
       ~number_of_slots:constants.parametric.dal.number_of_slots
@@ -1771,7 +1771,7 @@ let create_baker_test_env ?(config = default_config) ~num_delegates () =
     in
     Baking_state.
       {
-        name;
+        log_id = automaton_log_id;
         cctxt;
         validation_mode;
         operation_worker;

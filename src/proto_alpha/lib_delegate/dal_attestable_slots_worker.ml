@@ -67,10 +67,9 @@ module Events = struct
       ~section
       ~name:"dal_worker_started"
       ~level:Info
-      ~msg:
-        "DAL worker started for automaton {automaton_name} with DAL endpoint \
-         {dal_endpoint}"
-      ("automaton_name", Data_encoding.string)
+      ~msg:"{automaton_id}DAL worker started with DAL endpoint {dal_endpoint}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("dal_endpoint", Data_encoding.string)
 end
 
@@ -111,7 +110,7 @@ module Level_map =
 module LevelSet = Set.Make (Int32)
 
 type t = {
-  automaton_name : string;
+  automaton_log_id : string;
   attestation_lag : int;
   attestation_lags : int list;
   number_of_slots : int;
@@ -407,9 +406,10 @@ let is_not_in_committee state ~delegate_id ~committee_level =
   | None -> false
   | Some level_set -> LevelSet.mem committee_level level_set
 
-let create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots =
+let create ~automaton_log_id ~attestation_lag ~attestation_lags ~number_of_slots
+    =
   {
-    automaton_name;
+    automaton_log_id;
     attestation_lag;
     attestation_lags;
     number_of_slots;
@@ -437,7 +437,5 @@ let shutdown_worker state =
   List.iter (fun stopper -> stopper ()) stoppers ;
   return_unit
 
-let get_automaton_name state = state.automaton_name
-
-let emit_dal_worker_started automaton_name dal_endpoint =
-  Events.(emit dal_worker_started (automaton_name, dal_endpoint))
+let emit_dal_worker_started automaton_log_id dal_endpoint =
+  Events.(emit dal_worker_started (automaton_log_id, dal_endpoint))

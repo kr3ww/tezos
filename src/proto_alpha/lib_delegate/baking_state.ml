@@ -483,7 +483,12 @@ type forge_event =
   | Attestation_ready of signed_consensus_vote
 
 type automaton_state = {
-  name : string;
+  (* Pre-formatted log prefix for this baker automaton.
+     - Single-node: empty string — log events carry no node prefix.
+     - Multi-node:  "[host:port] " (brackets and trailing space included) —
+       each log line is prefixed with the node's RPC endpoint so that events
+       from different automatons can be told apart. *)
+  log_id : string;
   cctxt : Protocol_client_context.full;
   validation_mode : validation_mode;
   operation_worker : Operation_worker.t;

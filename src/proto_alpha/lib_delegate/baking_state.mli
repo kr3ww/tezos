@@ -407,7 +407,12 @@ val pp_forge_event : Format.formatter -> forge_event -> unit
 
 (** State specific to one automaton instance (one per node). *)
 type automaton_state = {
-  name : string;
+  log_id : string;
+      (** Pre-formatted log prefix for this baker automaton.
+          - Single-node: empty string — log events carry no node prefix.
+          - Multi-node: ["[host:port] "] (brackets and trailing space included) —
+            each log line is prefixed with the node's RPC endpoint so that
+            events from different automatons can be told apart. *)
   cctxt : Protocol_client_context.full;
   validation_mode : validation_mode;
   operation_worker : Operation_worker.t;

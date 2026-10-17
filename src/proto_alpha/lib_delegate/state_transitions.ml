@@ -42,7 +42,9 @@ let is_acceptable_proposal_for_current_level state
   if Round.(current_round < proposal.block.round) then
     let* () =
       Events.(
-        emit unexpected_proposal_round (current_round, proposal.block.round))
+        emit
+          unexpected_proposal_round
+          (state.automaton_state.log_id, current_round, proposal.block.round))
     in
     return Invalid
   else if Round.(current_round > proposal.block.round) then
@@ -62,7 +64,10 @@ let is_acceptable_proposal_for_current_level state
         Events.(
           emit
             proposal_for_round_already_seen
-            (proposal.block.hash, current_round, previous_proposal.block.hash))
+            ( state.automaton_state.log_id,
+              proposal.block.hash,
+              current_round,
+              previous_proposal.block.hash ))
       in
       return Invalid
     else
@@ -134,7 +139,12 @@ let prepare_consensus_votes_action state proposal =
 
 let update_proposal ~is_proposal_applied state proposal =
   let open Lwt_syntax in
-  let* () = Events.(emit updating_latest_proposal proposal.block.hash) in
+  let* () =
+    Events.(
+      emit
+        updating_latest_proposal
+        (state.automaton_state.log_id, proposal.block.hash))
+  in
   let prev_proposal = state.level_state.latest_proposal in
   let is_latest_proposal_applied =
     (* mark as applied if it is indeed applied or if this specific proposal was
@@ -169,7 +179,12 @@ let preattest state proposal =
     let new_state = update_current_phase state Idle in
     return (new_state, Do_nothing)
   else
-    let* () = Events.(emit attempting_preattest_proposal proposal.block.hash) in
+    let* () =
+      Events.(
+        emit
+          attempting_preattest_proposal
+          (state.automaton_state.log_id, proposal.block.hash))
+    in
     let new_state =
       (* We have detected a new proposal that needs to be preattested.
          We switch to the `Awaiting_preattestations` phase. *)
@@ -186,7 +201,12 @@ let prepare_consensus_votes state proposal =
     let new_state = update_current_phase state Idle in
     return (new_state, Do_nothing)
   else
-    let* () = Events.(emit attempting_vote_proposal proposal.block.hash) in
+    let* () =
+      Events.(
+        emit
+          attempting_vote_proposal
+          (state.automaton_state.log_id, proposal.block.hash))
+    in
     let new_state =
       (* We have detected a new proposal that needs to be voted for.
          We switch to the `Awaiting_preattestations` phase. *)
@@ -307,7 +327,10 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
        proposal and thus, its level should be at least the same as
        our current proposal's level. *)
     let* () =
-      Events.(emit baker_is_ahead_of_node (current_level, new_proposal_level))
+      Events.(
+        emit
+          baker_is_ahead_of_node
+          (state.automaton_state.log_id, current_level, new_proposal_level))
     in
     (do_nothing
        state [@profiler.record_s {verbosity = Debug} "baker ahead of node"])
@@ -322,7 +345,9 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
         Events.(
           emit
             new_proposal_is_on_another_branch
-            (current_proposal.predecessor.hash, new_proposal.predecessor.hash))
+            ( state.automaton_state.log_id,
+              current_proposal.predecessor.hash,
+              new_proposal.predecessor.hash ))
       in
       (may_switch_branch
          ~is_proposal_applied
@@ -336,7 +361,9 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
       match proposal_acceptance with
       | Invalid ->
           (* The proposal is invalid: we ignore it *)
-          let* () = Events.(emit skipping_invalid_proposal ()) in
+          let* () =
+            Events.(emit skipping_invalid_proposal state.automaton_state.log_id)
+          in
           (do_nothing
              state
            [@profiler.record_s {verbosity = Debug} "skipping invalid proposal"])
@@ -347,7 +374,12 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
           in
           (* The proposal is outdated: we update to be able to extract
              its included attestations but we do not attest it *)
-          let* () = Events.(emit outdated_proposal new_proposal.block.hash) in
+          let* () =
+            Events.(
+              emit
+                outdated_proposal
+                (state.automaton_state.log_id, new_proposal.block.hash))
+          in
           let* state =
             (may_update_proposal
                ~is_proposal_applied
@@ -423,7 +455,9 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
        - we received a block for a next level
        - we received our own block
          This is where we update our [level_state] (and our [round_state]) *)
-    let* () = Events.(emit new_head_with_increasing_level ()) in
+    let* () =
+      Events.(emit new_head_with_increasing_level state.automaton_state.log_id)
+    in
     let new_level = new_proposal.block.shell.level in
     let compute_new_state ~current_round ~delegate_infos
         ~next_level_delegate_infos =
@@ -465,7 +499,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
 and may_switch_branch ~is_proposal_applied state new_proposal =
   let open Lwt_syntax in
   let switch_branch state =
-    let* () = Events.(emit switching_branch ()) in
+    let* () = Events.(emit switching_branch state.automaton_state.log_id) in
     (* If we are on a different branch, we also need to update our
        [round_state] accordingly.
        The recursive call to [handle_proposal] cannot end up
@@ -488,23 +522,39 @@ and may_switch_branch ~is_proposal_applied state new_proposal =
   let current_attestable_payload = state.level_state.attestable_payload in
   match (current_attestable_payload, new_proposal.block.prequorum) with
   | None, Some _ | None, None ->
-      let* () = Events.(emit branch_proposal_has_better_fitness ()) in
+      let* () =
+        Events.(
+          emit branch_proposal_has_better_fitness state.automaton_state.log_id)
+      in
       (* The new branch contains a PQC (and we do not) or a better
          fitness, we switch. *)
       switch_branch state
   | Some _, None ->
       (* We have a better PQC, we don't switch as we are able to
          propose a better chain if we stay on our current one. *)
-      let* () = Events.(emit branch_proposal_has_no_prequorum ()) in
+      let* () =
+        Events.(
+          emit branch_proposal_has_no_prequorum state.automaton_state.log_id)
+      in
       do_nothing state
   | Some {prequorum = current_pqc; _}, Some new_pqc ->
       if Round.(current_pqc.round > new_pqc.round) then
-        let* () = Events.(emit branch_proposal_has_lower_prequorum ()) in
+        let* () =
+          Events.(
+            emit
+              branch_proposal_has_lower_prequorum
+              state.automaton_state.log_id)
+        in
         (* The other's branch PQC is lower than ours, do not
            switch *)
         do_nothing state
       else if Round.(current_pqc.round < new_pqc.round) then
-        let* () = Events.(emit branch_proposal_has_better_prequorum ()) in
+        let* () =
+          Events.(
+            emit
+              branch_proposal_has_better_prequorum
+              state.automaton_state.log_id)
+        in
         (* Their PQC is better than ours: we switch *)
         switch_branch state
       else
@@ -513,7 +563,10 @@ and may_switch_branch ~is_proposal_applied state new_proposal =
            the same level but not the same predecessor : it's
            impossible unless if there was some double-baking. This
            shouldn't happen but do nothing anyway. *)
-        let* () = Events.(emit branch_proposal_has_same_prequorum ()) in
+        let* () =
+          Events.(
+            emit branch_proposal_has_same_prequorum state.automaton_state.log_id)
+        in
         do_nothing state
 
 (* Create a fresh block proposal containing the current operations of the
@@ -574,7 +627,10 @@ let prepare_block_to_bake ~attestations ?last_proposal
     Operation_pool.add_operations filtered_mempool attestations
   in
   let kind = Fresh operation_pool in
-  let* () = Events.(emit preparing_fresh_block (delegate, round)) in
+  let* () =
+    Events.(
+      emit preparing_fresh_block (state.automaton_state.log_id, delegate, round))
+  in
   let force_apply =
     (* This is used as a safety net by applying blocks in case validation-only
        did not produce correct block. *)
@@ -607,7 +663,10 @@ let propose_block_action state delegate round ~last_proposal =
      may be older. *)
   match state.level_state.attestable_payload with
   | None ->
-      let* () = Events.(emit no_attestable_payload_fresh_block ()) in
+      let* () =
+        Events.(
+          emit no_attestable_payload_fresh_block state.automaton_state.log_id)
+      in
       (* For case 1, we may re-inject with the same payload or a fresh
          one. We make the choice of baking a fresh one: the previous
          proposal may have been rejected because the block may have been
@@ -625,7 +684,12 @@ let propose_block_action state delegate round ~last_proposal =
         delegate
         round
   | Some {proposal; prequorum} ->
-      let* () = Events.(emit repropose_block proposal.block.payload_hash) in
+      let* () =
+        Events.(
+          emit
+            repropose_block
+            (state.automaton_state.log_id, proposal.block.payload_hash))
+      in
       (* For case 2, we re-inject the same block as [attestable_round]
          but we may add some left-overs attestations. Therefore, the
          operations we need to include are:
@@ -720,7 +784,10 @@ let end_of_round state current_round =
         Events.(
           emit
             no_proposal_slot
-            (current_round, state.level_state.current_level, new_round))
+            ( state.automaton_state.log_id,
+              current_round,
+              state.level_state.current_level,
+              new_round ))
       in
       (* We don't have any delegate that may propose a new block for
          this round -- We will wait for preattestations when the next
@@ -738,7 +805,8 @@ let end_of_round state current_round =
           Events.(
             emit
               proposal_slot
-              ( current_round,
+              ( state.automaton_state.log_id,
+                current_round,
                 state.level_state.current_level,
                 new_round,
                 delegate ))
@@ -812,6 +880,7 @@ let may_inject_attestations state ~first_signed_attestation
            or an other issue occurred, we cannot inject the attestations. *)
         let* () =
           Events.emit_discarding_unexpected_attestation_not_matching_prequorum
+            ~automaton_log_id:state.automaton_state.log_id
             attestation
             ~attestable_payload_hash_opt:None
         in
@@ -832,6 +901,7 @@ let may_inject_attestations state ~first_signed_attestation
              attestation. *)
           let* () =
             Events.emit_discarding_unexpected_attestation_not_matching_prequorum
+              ~automaton_log_id:state.automaton_state.log_id
               attestation
               ~attestable_payload_hash_opt:(Some attestable_payload_hash)
           in
@@ -897,7 +967,9 @@ let prequorum_reached_when_awaiting_preattestations state candidate
       Events.(
         emit
           unexpected_prequorum_received
-          (candidate.hash, latest_proposal.block.hash))
+          ( state.automaton_state.log_id,
+            candidate.hash,
+            latest_proposal.block.hash ))
     in
     do_nothing state
   else
@@ -970,7 +1042,9 @@ let quorum_reached_when_waiting_attestations state candidate attestation_qc =
       Events.(
         emit
           unexpected_quorum_received
-          (candidate.hash, latest_proposal.block.hash))
+          ( state.automaton_state.log_id,
+            candidate.hash,
+            latest_proposal.block.hash ))
     in
     do_nothing state
   else
@@ -1069,6 +1143,7 @@ let handle_forged_preattestation state signed_preattestation =
           let* () =
             Events
             .emit_discarding_unexpected_preattestation_with_different_payload
+              ~automaton_log_id:state.automaton_state.log_id
               signed_preattestation
               ~state_payload
           in
@@ -1103,7 +1178,12 @@ let handle_forged_attestation state signed_attestation =
     && Compare.Int32.(shell.level = att_level)
   in
   if not attestation_matches_proposal then
-    let* () = Events.(emit discarding_attestation) signed_attestation in
+    let* () =
+      Events.(
+        emit
+          discarding_attestation
+          (state.automaton_state.log_id, signed_attestation))
+    in
     (do_nothing
        state [@profiler.record_s {verbosity = Debug} "discarding attestation"])
   else
@@ -1160,7 +1240,10 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
     (Baking_state.t * Baking_actions.t) Lwt.t =
   let open Lwt_syntax in
   let phase = state.round_state.current_phase in
-  let* () = Events.(emit step_current_phase (phase, event)) in
+  let* () =
+    Events.(
+      emit step_current_phase (state.automaton_state.log_id, phase, event))
+  in
   match (phase, event) with
   (* Handle timeouts *)
   | _, Timeout (End_of_round {ending_round}) ->
@@ -1181,7 +1264,8 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
         Events.(
           emit
             new_head
-            ( proposal.block.hash,
+            ( state.automaton_state.log_id,
+              proposal.block.hash,
               proposal.block.shell.level,
               proposal.block.round ))
       in
@@ -1199,12 +1283,16 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
           Events.(
             emit
               new_head
-              ( proposal.block.hash,
+              ( state.automaton_state.log_id,
+                proposal.block.hash,
                 proposal.block.shell.level,
                 proposal.block.round ))
         in
         let* () =
-          Events.(emit unexpected_new_head_while_waiting_for_application ())
+          Events.(
+            emit
+              unexpected_new_head_while_waiting_for_application
+              state.automaton_state.log_id)
         in
         (handle_proposal
            ~is_proposal_applied:true
@@ -1213,7 +1301,10 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
          [@profiler.record_s {verbosity = Info} "handle new head proposal"])
       else
         let* () =
-          Events.(emit applied_expected_proposal_received proposal.block.hash)
+          Events.(
+            emit
+              applied_expected_proposal_received
+              (state.automaton_state.log_id, proposal.block.hash))
         in
         (handle_expected_applied_proposal
            state
@@ -1225,11 +1316,14 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
         Events.(
           emit
             new_head
-            ( proposal.block.hash,
+            ( state.automaton_state.log_id,
+              proposal.block.hash,
               proposal.block.shell.level,
               proposal.block.round ))
       in
-      let* () = Events.(emit new_head_while_waiting_for_qc ()) in
+      let* () =
+        Events.(emit new_head_while_waiting_for_qc state.automaton_state.log_id)
+      in
       (handle_proposal
          ~is_proposal_applied:true
          state
@@ -1240,7 +1334,8 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
         Events.(
           emit
             new_valid_proposal
-            ( proposal.block.hash,
+            ( state.automaton_state.log_id,
+              proposal.block.hash,
               proposal.block.shell.level,
               proposal.block.round ))
       in
@@ -1250,7 +1345,10 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
          proposal
        [@profiler.record_s {verbosity = Info} "handle new valid proposal"])
   | _, New_forge_event (forge_event : forge_event) ->
-      let* () = Events.(emit new_forge_event forge_event) in
+      let* () =
+        Events.(
+          emit new_forge_event (state.automaton_state.log_id, forge_event))
+      in
       (handle_forge_event
          state
          forge_event
@@ -1262,15 +1360,26 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
         Events.(
           emit
             new_valid_proposal
-            ( proposal.block.hash,
+            ( state.automaton_state.log_id,
+              proposal.block.hash,
               proposal.block.shell.level,
               proposal.block.round ))
       in
       if has_already_been_handled state proposal then
-        let* () = Events.(emit valid_proposal_received_after_application ()) in
+        let* () =
+          Events.(
+            emit
+              valid_proposal_received_after_application
+              state.automaton_state.log_id)
+        in
         (do_nothing state [@profiler.record_s {verbosity = Info} "do nothing"])
       else
-        let* () = Events.(emit new_valid_proposal_while_waiting_for_qc ()) in
+        let* () =
+          Events.(
+            emit
+              new_valid_proposal_while_waiting_for_qc
+              state.automaton_state.log_id)
+        in
         (handle_proposal
            ~is_proposal_applied:false
            state
@@ -1297,7 +1406,9 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
       (* Unexpected prequorum reached, we do not lock on it and discard it. *)
       let* () =
         Events.(
-          emit discarding_unexpected_prequorum_reached (candidate.hash, phase))
+          emit
+            discarding_unexpected_prequorum_reached
+            (state.automaton_state.log_id, candidate.hash, phase))
       in
       (do_nothing
          state
@@ -1307,7 +1418,9 @@ let step (state : Baking_state.t) (event : Baking_state.event) :
       (* Unexpected quorum reached, we discard it. *)
       let* () =
         Events.(
-          emit discarding_unexpected_quorum_reached (candidate.hash, phase))
+          emit
+            discarding_unexpected_quorum_reached
+            (state.automaton_state.log_id, candidate.hash, phase))
       in
       (do_nothing
          state

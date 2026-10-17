@@ -69,11 +69,16 @@ val is_not_in_committee :
   committee_level:int32 ->
   bool
 
-(** [create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots] creates a new worker
+(** [create ~automaton_log_id ~attestation_lag ~attestation_lags ~number_of_slots] creates a new worker
     state. This does not start any background thread, as streams are opened via
-    [update_streams_subscriptions]. *)
+    [update_streams_subscriptions].
+
+    @param automaton_log_id pre-formatted log prefix for this automaton's DAL
+    worker. Empty string in single-node mode (no prefix); ["[host:port] "] in
+    multi-node mode. Embedded in DAL log events to identify the originating
+    node. *)
 val create :
-  automaton_name:string ->
+  automaton_log_id:string ->
   attestation_lag:int ->
   attestation_lags:int list ->
   number_of_slots:int ->
@@ -84,9 +89,6 @@ val create :
     to live streams and the cache will become empty. *)
 val shutdown_worker : t -> unit Lwt.t
 
-(** [get_automaton_name state] returns the automaton name associated with this worker. *)
-val get_automaton_name : t -> string
-
-(** [emit_dal_worker_started automaton_name dal_endpoint] emits an event indicating
+(** [emit_dal_worker_started automaton_log_id dal_endpoint] emits an event indicating
     the DAL worker has started for the given automaton with the specified endpoint. *)
 val emit_dal_worker_started : string -> string -> unit Lwt.t

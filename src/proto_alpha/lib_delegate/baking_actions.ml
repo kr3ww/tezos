@@ -193,8 +193,10 @@ let round_of_shell_header shell_header =
   in
   return (Fitness.round fitness)
 
-let sign ?timeout ?watermark ~signing_request cctxt secret_key_uri msg =
+let sign ?timeout ?watermark ~signing_request automaton_state secret_key_uri msg
+    =
   let open Lwt_result_syntax in
+  let cctxt = automaton_state.cctxt in
   let*! result =
     let sign () =
       match timeout with
@@ -218,16 +220,19 @@ let sign ?timeout ?watermark ~signing_request cctxt secret_key_uri msg =
   in
   match result with
   | `Signature_timeout timeout ->
-      let*! () = Events.(emit signature_timeout timeout) in
+      let*! () =
+        Events.(emit signature_timeout (automaton_state.log_id, timeout))
+      in
       tzfail (Baking_errors.Signature_timeout (timeout, signing_request))
   | `Signature_result (Error errs) ->
-      let*! () = Events.(emit signature_error errs) in
+      let*! () = Events.(emit signature_error (automaton_state.log_id, errs)) in
       Lwt.return (Error errs)
   | `Signature_result (Ok res) -> Lwt.return (Ok res)
 
-let sign_block_header (cctxt : Protocol_client_context.full) round_duration
-    global_state proposer unsigned_block_header =
+let sign_block_header round_duration global_state automaton_state proposer
+    unsigned_block_header =
   let open Lwt_result_syntax in
+  let cctxt = automaton_state.cctxt in
   let chain_id = global_state.chain_id in
   let force = global_state.config.force in
   let {Block_header.shell; protocol_data = {contents; _}} =
@@ -269,11 +274,18 @@ let sign_block_header (cctxt : Protocol_client_context.full) round_duration
             if global_state.config.multi_node then
               let*! () =
                 Events.(
-                  emit skipping_outdated_block_forge_request (level, round))
+                  emit
+                    skipping_outdated_block_forge_request
+                    (automaton_state.log_id, level, round))
               in
               return force
             else
-              let*! () = Events.(emit potential_double_baking (level, round)) in
+              let*! () =
+                Events.(
+                  emit
+                    potential_double_baking
+                    (automaton_state.log_id, level, round))
+              in
               return force)
   in
   match result with
@@ -287,11 +299,14 @@ let sign_block_header (cctxt : Protocol_client_context.full) round_duration
         Utils.event_on_stalling_promise
           ~initial_delay:delay_between_stall_events
           ~event:(fun sum ->
-            Events.(emit stalling_signature (`Block_header, level, round, sum)))
+            Events.(
+              emit
+                stalling_signature
+                (automaton_state.log_id, `Block_header, level, round, sum)))
           (sign
              ?timeout:global_state.config.remote_calls_timeout
              ~signing_request:`Block_header
-             cctxt
+             automaton_state
              proposer.secret_key_uri
              ~watermark:Block_header.(to_watermark (Block_header chain_id))
              unsigned_header
@@ -305,7 +320,10 @@ let prepare_unsigned_block (automaton_state : automaton_state)
   let {predecessor; round; delegate; kind; force_apply} = block_to_bake in
   let cctxt = automaton_state.cctxt in
   let level = Int32.succ predecessor.shell.level in
-  let*! () = Events.(emit prepare_forging_block (level, round, delegate)) in
+  let*! () =
+    Events.(
+      emit prepare_forging_block (automaton_state.log_id, level, round, delegate))
+  in
   let chain_id = global_state.chain_id in
   let simulation_mode = automaton_state.validation_mode in
   let round_durations = global_state.round_durations in
@@ -402,7 +420,10 @@ let prepare_unsigned_block (automaton_state : automaton_state)
     | None -> Lwt.return default
   in
   let*! () =
-    Events.(emit vote_for_liquidity_baking_toggle) liquidity_baking_vote
+    Events.(
+      emit
+        vote_for_liquidity_baking_toggle
+        (automaton_state.log_id, liquidity_baking_vote))
   in
   let chain = `Hash global_state.chain_id in
   let pred_block = `Hash (predecessor.hash, 0) in
@@ -425,12 +446,17 @@ let prepare_unsigned_block (automaton_state : automaton_state)
     |> Period.to_seconds |> Int64.to_float
   in
   let*! () =
-    Events.(emit forging_block (level, round, delegate, force_apply))
+    Events.(
+      emit
+        forging_block
+        (automaton_state.log_id, level, round, delegate, force_apply))
   in
   let* unsigned_block =
     Utils.event_on_stalling_promise
       ~initial_delay:(round_duration /. 2.)
-      ~event:(fun sum -> Events.(emit stalling_forge_block (level, round, sum)))
+      ~event:(fun sum ->
+        Events.(
+          emit stalling_forge_block (automaton_state.log_id, level, round, sum)))
     @@ (Block_forge.forge
           cctxt
           ~chain_id
@@ -465,12 +491,14 @@ let sign_unsigned_block_and_register_seed_nonce
     |> Period.to_seconds |> Int64.to_float
   in
   let open Lwt_result_syntax in
-  let*! () = Events.(emit signing_block (level, round, delegate)) in
+  let*! () =
+    Events.(emit signing_block (automaton_state.log_id, level, round, delegate))
+  in
   let* signed_block_header =
     (sign_block_header
-       cctxt
        round_duration
        global_state
+       automaton_state
        delegate.consensus_key
        unsigned_block_header
      [@profiler.record_s {verbosity = Info} "sign block header"])
@@ -577,7 +605,7 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
           Events.(
             emit
               dal_attestation_deduplication_error
-              (delegate_id, published_level, trace))
+              (state.automaton_state.log_id, delegate_id, published_level, trace))
         in
         return attestable_slots
   in
@@ -611,7 +639,7 @@ let trap_slot_indices slots =
     slots
   |> List.rev
 
-let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
+let emit_dal_attestation_logs ~automaton_log_id ~delegate_id ~attested_level
     ~no_dal_attestations_levels ~dal_trap_slots_per_level ~dal_content
     ~published_levels ~level ~round =
   let open Lwt_syntax in
@@ -624,7 +652,7 @@ let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
       Events.(
         emit
           no_attestable_dal_slots_for_levels
-          (automaton_name, delegate_id, attested_level, published_levels_str))
+          (automaton_log_id, delegate_id, attested_level, published_levels_str))
     else return_unit
   in
   let* () =
@@ -642,13 +670,20 @@ let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
         |> String.concat "; "
       in
       Events.(
-        emit dal_slots_not_attested_due_to_traps (delegate_id, trap_details))
+        emit
+          dal_slots_not_attested_due_to_traps
+          (automaton_log_id, delegate_id, trap_details))
     else return_unit
   in
   Events.(
     emit
       attach_dal_attestation
-      (delegate_id, dal_content, published_levels, level, round))
+      ( automaton_log_id,
+        delegate_id,
+        dal_content,
+        published_levels,
+        level,
+        round ))
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_syntax in
@@ -672,7 +707,11 @@ let may_get_dal_content state consensus_vote =
             dal_attestable_slots_worker
             ~delegate_id
             ~committee_level:level
-        then Events.(emit not_in_dal_committee (delegate_id, level))
+        then
+          Events.(
+            emit
+              not_in_dal_committee
+              (state.automaton_state.log_id, delegate_id, level))
         else return_unit
       in
       let attestation_lags =
@@ -753,7 +792,7 @@ let may_get_dal_content state consensus_vote =
       let dal_content = {attestations = dal_attestations} in
       let* () =
         emit_dal_attestation_logs
-          ~automaton_name:state.automaton_state.name
+          ~automaton_log_id:state.automaton_state.log_id
           ~delegate_id
           ~attested_level
           ~no_dal_attestations_levels
@@ -862,10 +901,15 @@ let authorized_consensus_votes (automaton_state : automaton_state)
               Baking_highwatermarks.Block_previously_attested {round; level}
         in
         if global_state.config.multi_node then
-          Events.(emit skipping_outdated_consensus_vote unsigned_consensus_vote)
+          Events.(
+            emit
+              skipping_outdated_consensus_vote
+              (automaton_state.log_id, unsigned_consensus_vote))
         else
           Events.(
-            emit skipping_consensus_vote (unsigned_consensus_vote, [error])))
+            emit
+              skipping_consensus_vote
+              (automaton_state.log_id, unsigned_consensus_vote, [error])))
       unauthorized_votes
   in
   return authorized_votes
@@ -919,7 +963,8 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
                 Events.(
                   emit
                     missing_companion_key_for_dal_with_bls
-                    ( Delegate.delegate_id delegate,
+                    ( automaton_state.log_id,
+                      Delegate.delegate_id delegate,
                       Raw_level.to_int32 vote_consensus_content.level ))
               in
               return (None, None)
@@ -966,11 +1011,15 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
         Events.(
           emit
             stalling_signature
-            (signing_request, Raw_level.to_int32 level, round, sum)))
+            ( automaton_state.log_id,
+              signing_request,
+              Raw_level.to_int32 level,
+              round,
+              sum )))
     @@ sign
          ?timeout:global_state.config.remote_calls_timeout
          ~signing_request
-         automaton_state.cctxt
+         automaton_state
          ~watermark
          sk_consensus_uri
          unsigned_operation_bytes
@@ -994,11 +1043,15 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
               Events.(
                 emit
                   stalling_signature
-                  (signing_request, Raw_level.to_int32 level, round, sum)))
+                  ( automaton_state.log_id,
+                    signing_request,
+                    Raw_level.to_int32 level,
+                    round,
+                    sum )))
           @@ sign
                ?timeout:global_state.config.remote_calls_timeout
                ~signing_request
-               automaton_state.cctxt
+               automaton_state
                ~watermark
                sk_companion_uri
                unsigned_operation_bytes
@@ -1073,7 +1126,12 @@ let sign_consensus_votes (automaton_state : automaton_state)
   let* signed_consensus_votes =
     List.filter_map_es
       (fun unsigned_consensus_vote ->
-        let*! () = Events.(emit signing_consensus_op) unsigned_consensus_vote in
+        let*! () =
+          Events.(
+            emit
+              signing_consensus_op
+              (automaton_state.log_id, unsigned_consensus_vote))
+        in
         let*! signed_consensus_vote_r =
           (forge_and_sign_consensus_vote
              automaton_state
@@ -1087,7 +1145,9 @@ let sign_consensus_votes (automaton_state : automaton_state)
         | Error err ->
             let*! () =
               Events.(
-                emit skipping_consensus_vote (unsigned_consensus_vote, err))
+                emit
+                  skipping_consensus_vote
+                  (automaton_state.log_id, unsigned_consensus_vote, err))
             in
             return_none
         | Ok signed_consensus_vote -> return_some signed_consensus_vote)
@@ -1111,7 +1171,9 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
     ~on_error:(fun err ->
       let*! () =
         Events.(
-          emit failed_to_inject_consensus_vote (signed_consensus_vote, err))
+          emit
+            failed_to_inject_consensus_vote
+            (state.automaton_state.log_id, signed_consensus_vote, err))
       in
       return_unit)
     (fun () ->
@@ -1131,7 +1193,10 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
                 | Attestation -> "attestation"))])
       in
       let*! () =
-        Events.(emit consensus_op_injected) (signed_consensus_vote, oph)
+        Events.(
+          emit
+            consensus_op_injected
+            (state.automaton_state.log_id, signed_consensus_vote, oph))
       in
       return_unit)
 
@@ -1175,7 +1240,12 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
   let inject_block () =
     let*! () =
       Events.(
-        emit injecting_block (signed_block_header.shell.level, round, delegate))
+        emit
+          injecting_block
+          ( state.automaton_state.log_id,
+            signed_block_header.shell.level,
+            round,
+            delegate ))
     in
     let* bh =
       (Node_rpc.inject_block
@@ -1189,7 +1259,8 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
       Events.(
         emit
           block_injected
-          ( bh,
+          ( state.automaton_state.log_id,
+            bh,
             signed_block_header.shell.level,
             round,
             delegate,
@@ -1213,7 +1284,11 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
         Events.(
           emit
             delayed_block_injection
-            (delay, signed_block_header.shell.level, round, delegate))
+            ( state.automaton_state.log_id,
+              delay,
+              signed_block_header.shell.level,
+              round,
+              delegate ))
       in
       let t =
         let*! _ =
@@ -1223,7 +1298,9 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
                 Events.(
                   emit
                     block_injection_failed
-                    (Block_header.hash signed_block_header, err))
+                    ( state.automaton_state.log_id,
+                      Block_header.hash signed_block_header,
+                      err ))
               in
               return_unit)
             (fun () ->
@@ -1303,7 +1380,8 @@ let compute_round (proposal : proposal) round_durations =
        ~predecessor_round:predecessor_block.round
        ~timestamp
 
-let notice_delegates_without_slots all_delegates delegate_infos level =
+let notice_delegates_without_slots ~automaton_log_id all_delegates
+    delegate_infos level =
   let delegates_without_slots =
     List.filter
       (fun {Baking_state_types.Key.id; _} ->
@@ -1316,7 +1394,8 @@ let notice_delegates_without_slots all_delegates delegate_infos level =
   in
   match delegates_without_slots with
   | [] -> Lwt.return_unit
-  | delegates -> Events.(emit delegates_without_slots (delegates, level))
+  | delegates ->
+      Events.(emit delegates_without_slots (automaton_log_id, delegates, level))
 
 let update_to_level state level_update =
   let open Lwt_result_syntax in
@@ -1363,7 +1442,11 @@ let update_to_level state level_update =
         Baking_state.Delegate_infos.slot_owner next_level_delegate_infos ~slot)
   in
   let*! () =
-    notice_delegates_without_slots delegates delegate_infos new_level
+    notice_delegates_without_slots
+      ~automaton_log_id:state.automaton_state.log_id
+      delegates
+      delegate_infos
+      new_level
   in
   let round_durations = state.global_state.round_durations in
   let*? current_round =
@@ -1405,7 +1488,10 @@ let update_to_level state level_update =
 let synchronize_round state {new_round_proposal; handle_proposal} =
   let open Lwt_result_syntax in
   let*! () =
-    Events.(emit synchronizing_round new_round_proposal.predecessor.hash)
+    Events.(
+      emit
+        synchronizing_round
+        (state.automaton_state.log_id, new_round_proposal.predecessor.hash))
   in
   let round_durations = state.global_state.round_durations in
   let*? current_round =

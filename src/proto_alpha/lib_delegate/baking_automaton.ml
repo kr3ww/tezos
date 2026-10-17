@@ -109,8 +109,9 @@ let terminated =
   let+ _ = Lwt_exit.clean_up_starts in
   `Termination
 
-let rec wait_next_event ~timeout ~cctxt loop_state =
+let rec wait_next_event ~timeout ~automaton_state loop_state =
   let open Lwt_result_syntax in
+  let node = automaton_state.Baking_state.log_id in
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7388
      should we prioritize head events/timeouts to resynchronize if needs be ? *)
   let get_head_event () =
@@ -229,40 +230,44 @@ let rec wait_next_event ~timeout ~cctxt loop_state =
       match sleep_until proposal.block.shell.timestamp with
       | Some waiter ->
           (* If so, wait until its timestamp is reached before advertising it *)
-          let*! () = Events.(emit proposal_in_the_future proposal.block.hash) in
+          let*! () =
+            Events.(emit proposal_in_the_future (node, proposal.block.hash))
+          in
           Lwt.dont_wait
             (fun () ->
               let*! () = waiter in
               loop_state.push_future_block (`New_future_valid_proposal proposal) ;
               Lwt.return_unit)
             (fun _exn -> ()) ;
-          wait_next_event ~timeout ~cctxt loop_state
+          wait_next_event ~timeout ~automaton_state loop_state
       | None -> return_some (New_valid_proposal proposal))
   | `New_head_proposal (Some proposal) -> (
       loop_state.last_get_head_event <- None ;
-      loop_state.on_head_proposal_callback cctxt proposal ;
+      loop_state.on_head_proposal_callback automaton_state.cctxt proposal ;
       (* Is the block in the future? *)
       match sleep_until proposal.block.shell.timestamp with
       | Some waiter ->
           (* If so, wait until its timestamp is reached before advertising it *)
-          let*! () = Events.(emit proposal_in_the_future proposal.block.hash) in
+          let*! () =
+            Events.(emit proposal_in_the_future (node, proposal.block.hash))
+          in
           Lwt.dont_wait
             (fun () ->
               let*! () = waiter in
               loop_state.push_future_block (`New_future_head proposal) ;
               Lwt.return_unit)
             (fun _exn -> ()) ;
-          wait_next_event ~timeout ~cctxt loop_state
+          wait_next_event ~timeout ~automaton_state loop_state
       | None -> return_some (New_head_proposal proposal))
   | `New_future_head proposal ->
       let*! () =
-        Events.(emit process_proposal_in_the_future proposal.block.hash)
+        Events.(emit process_proposal_in_the_future (node, proposal.block.hash))
       in
       loop_state.last_future_block_event <- None ;
       return_some (New_head_proposal proposal)
   | `New_future_valid_proposal proposal ->
       let*! () =
-        Events.(emit process_proposal_in_the_future proposal.block.hash)
+        Events.(emit process_proposal_in_the_future (node, proposal.block.hash))
       in
       loop_state.last_future_block_event <- None ;
       return_some (New_valid_proposal proposal)
@@ -356,7 +361,8 @@ let compute_next_potential_baking_time_at_next_level state =
         Events.(
           emit
             compute_next_timeout_elected_block
-            ( elected_block.proposal.block.shell.level,
+            ( state.automaton_state.log_id,
+              elected_block.proposal.block.shell.level,
               elected_block.proposal.block.round ))
       in
       let predecessor_timestamp =
@@ -399,7 +405,8 @@ let compute_next_potential_baking_time_at_next_level state =
         Events.(
           emit
             next_potential_slot
-            ( Int32.succ state.level_state.current_level,
+            ( state.automaton_state.log_id,
+              Int32.succ state.level_state.current_level,
               first_potential_round,
               first_potential_baking_time,
               delegate ))
@@ -430,12 +437,19 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
     let current_round = Int32.pred @@ Round.to_int32 next_round in
     let*! () =
       if delta = 0L then
-        Events.(emit waiting_end_of_round (delay, current_round, next_time))
+        Events.(
+          emit
+            waiting_end_of_round
+            (state.automaton_state.log_id, delay, current_round, next_time))
       else
         Events.(
           emit
             waiting_delayed_end_of_round
-            (delay, current_round, next_time, delta))
+            ( state.automaton_state.log_id,
+              delay,
+              current_round,
+              next_time,
+              delta ))
     in
     let end_of_round =
       Lwt.return
@@ -453,13 +467,19 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
     let delay = Ptime.diff (Time.System.of_protocol_exn next_baking_time) now in
     match sleep_until next_baking_time with
     | None ->
-        let*! () = Events.(emit no_need_to_wait_for_proposal ()) in
+        let*! () =
+          Events.(
+            emit no_need_to_wait_for_proposal state.automaton_state.log_id)
+        in
         return
           (Lwt.return
              (Time_to_prepare_next_level_block {at_round = next_baking_round}))
     | Some t ->
         let*! () =
-          Events.(emit waiting_time_to_bake (delay, next_baking_time))
+          Events.(
+            emit
+              waiting_time_to_bake
+              (state.automaton_state.log_id, delay, next_baking_time))
         in
         return
           (let*! () = t in
@@ -487,7 +507,9 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
     && Round.equal next_baking_round Round.zero
   in
   let waiting_to_forge_block (next_baking_time, next_baking_round) =
-    let*! () = Events.(emit first_baker_of_next_level ()) in
+    let*! () =
+      Events.(emit first_baker_of_next_level state.automaton_state.log_id)
+    in
     let now = Time.System.now () in
     let next_baking_ptime = Time.System.of_protocol_exn next_baking_time in
     let pre_emptive_forge_time =
@@ -504,7 +526,10 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
     let delay = Ptime.diff next_forging_ptime now in
     match sleep_until_ptime next_forging_ptime with
     | None ->
-        let*! () = Events.(emit no_need_to_wait_to_forge_block ()) in
+        let*! () =
+          Events.(
+            emit no_need_to_wait_to_forge_block state.automaton_state.log_id)
+        in
         return
           (Lwt.return
              (Time_to_prepare_next_level_block {at_round = next_baking_round}))
@@ -513,7 +538,9 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
           Events.(
             emit
               waiting_to_forge_block
-              (delay, Time.System.to_protocol next_forging_ptime))
+              ( state.automaton_state.log_id,
+                delay,
+                Time.System.to_protocol next_forging_ptime ))
         in
         return
           (let*! () = t in
@@ -525,7 +552,9 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
   let*! next_baking = compute_next_potential_baking_time_at_next_level state in
   match (next_round, next_baking) with
   | None, None ->
-      let*! () = Events.(emit waiting_for_new_head ()) in
+      let*! () =
+        Events.(emit waiting_for_new_head state.automaton_state.log_id)
+      in
       return
         (let*! () = Lwt_utils.never_ending () in
          assert false)
@@ -642,7 +671,7 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
         ~timeout:
           (let*! e = next_timeout in
            Lwt.return (`Timeout e))
-        ~cctxt:state.automaton_state.cctxt
+        ~automaton_state:state.automaton_state
         loop_state [@profiler.record_s {verbosity = Notice} "Wait : next event"])
    in
    () [@profiler.stop] ;
@@ -745,7 +774,7 @@ let try_resolve_consensus_keys cctxt key =
       try_find_delegate_key levels_to_inspect
 
 let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
-    delegates =
+    ~automaton_log_id delegates =
   let open Lwt_result_syntax in
   let*! delegates = List.map_s (try_resolve_consensus_keys cctxt) delegates in
   (* FIXME-PA: only have one delegates list *)
@@ -759,14 +788,14 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
     in
     let*! () =
       match profiles with
-      | Tezos_dal_node_services.Types.Bootstrap -> warn ()
+      | Tezos_dal_node_services.Types.Bootstrap -> warn automaton_log_id
       | Controller controller_profile ->
           let attesters =
             Tezos_dal_node_services.Controller_profiles.attesters
               controller_profile
           in
           if Tezos_crypto.Signature.Public_key_hash.Set.is_empty attesters then
-            warn ()
+            warn automaton_log_id
           else Lwt.return_unit
     in
     let* () = Node_rpc.register_dal_profiles dal_ctxt delegates_impl in
@@ -781,12 +810,8 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
     (* Emit event after successful registration and subscription *)
     let*! () =
       let dal_endpoint = dal_ctxt#base |> Uri.to_string in
-      let automaton_name =
-        Dal_attestable_slots_worker.get_automaton_name
-          dal_attestable_slots_worker
-      in
       Dal_attestable_slots_worker.emit_dal_worker_started
-        automaton_name
+        automaton_log_id
         dal_endpoint
     in
     return_unit
@@ -807,11 +832,19 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
 let create_automaton_state ?canceler ?monitor_node_operations ~global_state
     cctxt =
   let open Lwt_result_syntax in
-  let name = Uri.to_string cctxt#base in
+  let log_id =
+    if global_state.config.multi_node then
+      let host = Option.value ~default:"" (Uri.host cctxt#base) in
+      let port =
+        Option.fold ~none:"" ~some:(Printf.sprintf ":%d") (Uri.port cctxt#base)
+      in
+      Printf.sprintf "[%s%s] " host port
+    else ""
+  in
   (* Create DAL worker for this automaton *)
   let dal_attestable_slots_worker =
     Dal_attestable_slots_worker.create
-      ~automaton_name:name
+      ~automaton_log_id:log_id
       ~attestation_lag:global_state.constants.parametric.dal.attestation_lag
       ~attestation_lags:global_state.constants.parametric.dal.attestation_lags
       ~number_of_slots:global_state.constants.parametric.dal.number_of_slots
@@ -822,11 +855,13 @@ let create_automaton_state ?canceler ?monitor_node_operations ~global_state
       cctxt
       global_state.dal_node_rpc_ctxt
       dal_attestable_slots_worker
+      ~automaton_log_id:log_id
       global_state.delegates
   in
   let*! operation_worker =
     Operation_worker.run
       ?monitor_node_operations
+      ~automaton_log_id:log_id
       ~multi_node:global_state.config.multi_node
       ~round_durations:global_state.round_durations
       cctxt
@@ -856,7 +891,7 @@ let create_automaton_state ?canceler ?monitor_node_operations ~global_state
   in
   return
     ({
-       name;
+       log_id;
        cctxt;
        validation_mode;
        operation_worker;
