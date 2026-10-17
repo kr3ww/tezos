@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2026 Arthur Breitman
 //
 // SPDX-License-Identifier: MIT
 
-//! This module defines OCaml bindings for the ML-DSA-44 signature scheme from
-//! the libcrux-ml-dsa crate and serves as a basis for building
-//! the octez-libcrux-ml-dsa OCaml library.
+//! OCaml bindings for the ML-DSA-44 signature scheme and the ML-KEM-768 key
+//! encapsulation mechanism from libcrux, built into a single foreign archive.
 
 use ocaml::Pointer;
 use zeroize::Zeroize;
+
+use libcrux_ml_kem::mlkem768::{self, MlKem768Ciphertext, MlKem768PrivateKey, MlKem768PublicKey};
+use libcrux_ml_kem::{ENCAPS_SEED_SIZE, KEY_GENERATION_SEED_SIZE, SHARED_SECRET_SIZE};
 
 use libcrux_ml_dsa::ml_dsa_44::{
     MLDSA44KeyPair, MLDSA44Signature, MLDSA44SigningKey, MLDSA44VerificationKey,
@@ -29,6 +32,12 @@ const SIGNATURE_SIZE: usize = MLDSA44Signature::len();
 const MAX_CONTEXT_SIZE: usize = 255;
 
 const EMPTY_CONTEXT: &[u8] = b"";
+
+/// Encapsulation key size for ML-KEM-768
+const ML_KEM_768_PUBLIC_KEY_SIZE: usize = MlKem768PublicKey::len();
+
+/// Ciphertext size for ML-KEM-768
+const ML_KEM_768_CIPHERTEXT_SIZE: usize = MlKem768Ciphertext::len();
 
 /// Try to convert a byte slice to a fixed-size array.
 ///
@@ -90,6 +99,107 @@ ocaml::custom!(KeyPair);
 ocaml::custom!(SigningKey);
 ocaml::custom!(VerificationKey);
 ocaml::custom!(Signature);
+
+/// An ephemeral ML-KEM-768 decapsulation key. It can be explicitly destroyed
+/// when a handshake ends; the finalizer also clears abandoned keys.
+#[ocaml::sig]
+pub struct MlKem768SecretKey(Option<MlKem768PrivateKey>);
+
+impl MlKem768SecretKey {
+    fn clear(&mut self) {
+        if let Some(key) = self.0.as_mut() {
+            key[0..MlKem768PrivateKey::len()].zeroize();
+        }
+        self.0 = None;
+    }
+}
+
+impl Drop for MlKem768SecretKey {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
+ocaml::custom!(MlKem768SecretKey);
+
+/// An ML-KEM-768 shared secret, erased once copied into an OCaml value.
+struct SharedSecret([u8; SHARED_SECRET_SIZE]);
+
+impl Drop for SharedSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+unsafe impl ocaml::ToValue for SharedSecret {
+    fn to_value(&self, rt: &ocaml::Runtime) -> ocaml::Value {
+        self.0.to_value(rt)
+    }
+}
+
+/// Generate an ephemeral ML-KEM-768 key from [`KEY_GENERATION_SEED_SIZE`]
+/// cryptographically random bytes.
+#[ocaml::func]
+#[ocaml::sig("bytes -> (ml_kem768_secret_key * bytes, string) result")]
+pub fn octez_libcrux_ml_kem_768_generate(
+    randomness: &[u8],
+) -> Result<(Pointer<MlKem768SecretKey>, [u8; ML_KEM_768_PUBLIC_KEY_SIZE]), String> {
+    let mut seed = array_from_slice::<KEY_GENERATION_SEED_SIZE>(
+        randomness,
+        "ML-KEM key generation randomness",
+    )?;
+    let (sk, pk) = mlkem768::generate_key_pair(seed).into_parts();
+    seed.zeroize();
+    Ok((MlKem768SecretKey(Some(sk)).into(), pk.into()))
+}
+
+/// Validate the peer's encapsulation key before encapsulating, as required by
+/// FIPS 203. Randomness must contain [`ENCAPS_SEED_SIZE`] cryptographically
+/// random bytes.
+#[ocaml::func]
+#[ocaml::sig("bytes -> bytes -> (bytes * bytes, string) result")]
+pub fn octez_libcrux_ml_kem_768_encapsulate(
+    public_key: &[u8],
+    randomness: &[u8],
+) -> Result<([u8; ML_KEM_768_CIPHERTEXT_SIZE], SharedSecret), String> {
+    let pk = MlKem768PublicKey::try_from(public_key)
+        .map_err(|_| "Invalid ML-KEM-768 encapsulation key length".to_string())?;
+    if !mlkem768::validate_public_key(&pk) {
+        return Err("Invalid ML-KEM-768 encapsulation key".to_string());
+    }
+    let mut seed =
+        array_from_slice::<ENCAPS_SEED_SIZE>(randomness, "ML-KEM encapsulation randomness")?;
+    let (ciphertext, shared_secret) = mlkem768::encapsulate(&pk, seed);
+    seed.zeroize();
+    Ok((ciphertext.into(), SharedSecret(shared_secret)))
+}
+
+/// Decapsulate once, preserving ML-KEM's implicit rejection for invalid
+/// ciphertexts. The key is consumed even when the ciphertext length is wrong.
+#[ocaml::func]
+#[ocaml::sig("ml_kem768_secret_key -> bytes -> (bytes, string) result")]
+pub fn octez_libcrux_ml_kem_768_decapsulate(
+    mut secret_key: Pointer<MlKem768SecretKey>,
+    ciphertext: &[u8],
+) -> Result<SharedSecret, String> {
+    let state = secret_key.as_mut();
+    let key = state
+        .0
+        .as_ref()
+        .ok_or_else(|| "ML-KEM-768 key has already been destroyed".to_string())?;
+    let result = MlKem768Ciphertext::try_from(ciphertext)
+        .map_err(|_| "Invalid ML-KEM-768 ciphertext length".to_string())
+        .map(|ct| SharedSecret(mlkem768::decapsulate(key, &ct)));
+    state.clear();
+    result
+}
+
+/// Erase an ephemeral key, including on handshake cancellation.
+#[ocaml::func]
+#[ocaml::sig("ml_kem768_secret_key -> unit")]
+pub fn octez_libcrux_ml_kem_768_destroy(mut secret_key: Pointer<MlKem768SecretKey>) {
+    secret_key.as_mut().clear();
+}
 
 /// Generate a new ML-DSA-44 key pair and return pointers to each key.
 ///

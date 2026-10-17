@@ -107,6 +107,11 @@ let generate_nonces ~incoming ~sent_msg ~recv_msg =
 
 let precompute sk pk = Box.dh pk sk
 
+let channel_key_of_bytes bytes =
+  if Bytes.length bytes = Box.ckbytes then
+    Some (Box.unsafe_ck_of_bytes (Bytes.copy bytes))
+  else None
+
 let fast_box_noalloc k nonce tag buf = Box.box_noalloc ~k ~nonce ~buf ~tag
 
 let fast_box_open_noalloc k nonce tag buf =

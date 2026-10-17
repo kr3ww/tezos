@@ -78,6 +78,13 @@ module Hash = struct
     module HMAC = struct
       let digest ~key ~msg = EverCrypt.HMAC.mac ~alg:S.alg ~key ~msg
     end
+
+    module HKDF = struct
+      let extract ~salt ~ikm = EverCrypt.HKDF.extract ~alg:S.alg ~salt ~ikm
+
+      let expand ~prk ~info ~size =
+        EverCrypt.HKDF.expand ~alg:S.alg ~prk ~info ~size
+    end
   end
 
   module type S = sig
@@ -87,6 +94,12 @@ module Hash = struct
 
     module HMAC : sig
       val digest : key:Bytes.t -> msg:Bytes.t -> Bytes.t
+    end
+
+    module HKDF : sig
+      val extract : salt:Bytes.t -> ikm:Bytes.t -> Bytes.t
+
+      val expand : prk:Bytes.t -> info:Bytes.t -> size:int -> Bytes.t
     end
   end
 
@@ -209,6 +222,15 @@ module Secretbox = struct
 
   let secretbox_open ~key ~nonce ~cmsg ~msg =
     Hacl.NaCl.Noalloc.Easy.secretbox_open ~ct:cmsg ~n:nonce ~key ~pt:msg ()
+end
+
+(** Raw X25519 Diffie-Hellman. [dh] returns [None] for low-order points. *)
+module X25519 = struct
+  let size = 32
+
+  let public_of_secret sk = EverCrypt.Curve25519.secret_to_public ~sk
+
+  let dh ~sk ~pk = EverCrypt.Curve25519.ecdh ~sk ~pk
 end
 
 module Box = struct

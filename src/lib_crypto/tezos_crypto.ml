@@ -60,6 +60,7 @@ module Aggregate_signature = Aggregate_signature
 module Base58 = Base58
 module Blake2B = Blake2B
 module Crypto_box = Crypto_box
+module X25519_mlkem768 = X25519_mlkem768
 module Hacl = Hacl
 module Helpers = Helpers
 module Rand = Rand

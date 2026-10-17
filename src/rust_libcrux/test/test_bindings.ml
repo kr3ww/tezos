@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Bindings = Octez_libcrux_ml_dsa
+module Bindings = Octez_libcrux
 
 let ml_dsa_44_signing_key_size = 2560
 

@@ -10,7 +10,9 @@
   octez-libs.base
   octez-libs.stdlib-unix
   octez-alcotezt
-  octez-ml-dsa)
+  octez-libs.hacl
+  octez-ml-dsa
+  octez-ml-kem)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -19,7 +21,7 @@
   -open Tezos_base.TzPervasives
   -open Tezos_stdlib_unix
   -open Octez_alcotezt)
- (modules test_main test_bindings))
+ (modules test_main test_bindings test_ml_kem))
 
 (executable
  (name main)
@@ -31,7 +33,7 @@
 
 (rule
  (alias runtest)
- (package octez-libcrux-ml-dsa-test)
+ (package octez-libcrux-test)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 

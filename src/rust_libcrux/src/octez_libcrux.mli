@@ -8,6 +8,11 @@ type key_pair
 type signing_key
 type verification_key
 type signature
+type ml_kem768_secret_key
+external octez_libcrux_ml_kem_768_generate: bytes -> (ml_kem768_secret_key * bytes, string) result = "octez_libcrux_ml_kem_768_generate"
+external octez_libcrux_ml_kem_768_encapsulate: bytes -> bytes -> (bytes * bytes, string) result = "octez_libcrux_ml_kem_768_encapsulate"
+external octez_libcrux_ml_kem_768_decapsulate: ml_kem768_secret_key -> bytes -> (bytes, string) result = "octez_libcrux_ml_kem_768_decapsulate"
+external octez_libcrux_ml_kem_768_destroy: ml_kem768_secret_key -> unit = "octez_libcrux_ml_kem_768_destroy"
 external octez_libcrux_ml_dsa_44_generate_keys: bytes -> (signing_key * verification_key, string) result = "octez_libcrux_ml_dsa_44_generate_keys"
 external octez_libcrux_ml_dsa_44_generate_keys_opt: bytes -> (signing_key * verification_key) option = "octez_libcrux_ml_dsa_44_generate_keys_opt"
 external octez_libcrux_ml_dsa_44_generate_key_pair: bytes -> (key_pair, string) result = "octez_libcrux_ml_dsa_44_generate_key_pair"

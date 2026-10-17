@@ -35,6 +35,7 @@
   test_base58
   test_blake2b
   test_crypto_box
+  test_x25519_mlkem768
   test_deterministic_nonce
   test_merkle
   test_signature

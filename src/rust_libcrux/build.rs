@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 fn generate_ocaml_sigs() {
-    ocaml_build::Sigs::new("src/octez_libcrux_ml_dsa.ml")
+    ocaml_build::Sigs::new("src/octez_libcrux.ml")
         .generate()
         .unwrap();
 }

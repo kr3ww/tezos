@@ -850,25 +850,21 @@ let _octez_event_logging_test =
         lwt;
       ]
 
-let octez_libcrux_ml_dsa =
+let octez_libcrux =
   public_lib
-    "octez-libcrux-ml-dsa"
-    ~internal_name:"octez_libcrux_ml_dsa"
+    "octez-libcrux"
+    ~internal_name:"octez_libcrux"
     ~path:"src/rust_libcrux/src"
-    ~opam:"octez-libcrux-ml-dsa"
-    ~synopsis:"Rust foreign archive for libcrux_ml_dsa"
-    ~foreign_archives:["octez_libcrux_ml_dsa"]
+    ~opam:"octez-libcrux"
+    ~synopsis:"Rust foreign archive for libcrux ML-DSA and ML-KEM"
+    ~foreign_archives:["octez_libcrux"]
     ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
     ~dune:
       Dune.
         [
           [
             S "rule";
-            [
-              S "targets";
-              S "liboctez_libcrux_ml_dsa.a";
-              S "dlloctez_libcrux_ml_dsa.so";
-            ];
+            [S "targets"; S "liboctez_libcrux.a"; S "dlloctez_libcrux.so"];
             [
               S "deps";
               [S "glob_files"; S "*.rs"];
@@ -881,22 +877,22 @@ let octez_libcrux_ml_dsa =
               S "action";
               [
                 S "progn";
-                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [S "run"; S "sh"; S "-c"; S "cargo build --release --locked"];
                 [
                   S "run";
                   S "sh";
                   S "-c";
                   S
-                    "mv ../target/release/liboctez_libcrux_ml_dsa.so \
-                     ./dlloctez_libcrux_ml_dsa.so 2> /dev/null || mv \
-                     ../target/release/liboctez_libcrux_ml_dsa.dylib \
-                     ./dlloctez_libcrux_ml_dsa.so";
+                    "mv ../target/release/liboctez_libcrux.so \
+                     ./dlloctez_libcrux.so 2> /dev/null || mv \
+                     ../target/release/liboctez_libcrux.dylib \
+                     ./dlloctez_libcrux.so";
                 ];
                 [
                   S "run";
                   S "mv";
-                  S "../target/release/liboctez_libcrux_ml_dsa.a";
-                  S "liboctez_libcrux_ml_dsa.a";
+                  S "../target/release/liboctez_libcrux.a";
+                  S "liboctez_libcrux.a";
                 ];
               ];
             ];
@@ -908,7 +904,14 @@ let octez_ml_dsa =
     "octez-ml-dsa"
     ~path:"src/lib_ml_dsa"
     ~synopsis:"ML-DSA-44 signature scheme"
-    ~deps:[octez_libcrux_ml_dsa]
+    ~deps:[octez_libcrux]
+
+let octez_ml_kem =
+  public_lib
+    "octez-ml-kem"
+    ~path:"src/lib_ml_kem"
+    ~synopsis:"ML-KEM-768 key encapsulation mechanism"
+    ~deps:[octez_libcrux]
 
 let octez_crypto =
   octez_lib
@@ -924,6 +927,7 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
+        octez_ml_kem;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
@@ -944,6 +948,7 @@ let _octez_crypto_tests =
       "test_base58";
       "test_blake2b";
       "test_crypto_box";
+      "test_x25519_mlkem768";
       "test_deterministic_nonce";
       "test_merkle";
       "test_signature";
@@ -5639,18 +5644,20 @@ let _octez_riscv_pvm_test =
         octez_riscv_kernels;
       ]
 
-let _octez_libcrux_ml_dsa_tests =
+let _octez_libcrux_tests =
   tezt
-    ["test_main"; "test_bindings"]
+    ["test_main"; "test_bindings"; "test_ml_kem"]
     ~path:"src/rust_libcrux/test"
-    ~opam:"octez-libcrux-ml-dsa-test"
-    ~synopsis:"Tests for the libcrux ML-DSA bindings"
+    ~opam:"octez-libcrux-test"
+    ~synopsis:"Tests for the libcrux bindings"
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib_unix |> open_;
         alcotezt;
+        octez_hacl;
         octez_ml_dsa;
+        octez_ml_kem;
       ]
 
 let octez_layer2_store =

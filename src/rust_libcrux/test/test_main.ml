@@ -7,7 +7,7 @@
 
 let tests =
   [
-    ( "Bindings",
+    ( "ML-DSA-44",
       [
         ("Generate key pair", `Quick, Test_bindings.test_generate_key_pair);
         ("Sign message", `Quick, Test_bindings.test_sign);
@@ -19,6 +19,14 @@ let tests =
           `Quick,
           Test_bindings.test_invalid_buffer_lengths );
       ] );
+    ( "ML-KEM-768",
+      [
+        ("Sizes and round trip", `Quick, Test_ml_kem.test_sizes_and_round_trip);
+        ( "Validate buffer lengths",
+          `Quick,
+          Test_ml_kem.test_invalid_buffer_lengths );
+        ("NIST ACVP vectors", `Quick, Test_ml_kem.test_nist_vectors);
+      ] );
   ]
 
-let () = Alcotest_lwt.run ~__FILE__ "ML-DSA-44" tests |> Lwt_main.run
+let () = Alcotest_lwt.run ~__FILE__ "libcrux" tests |> Lwt_main.run
