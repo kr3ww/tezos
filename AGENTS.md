@@ -303,8 +303,19 @@ version=0.27.0
 ocaml-version=4.14
 wrap-fun-args=false
 let-binding-spacing=compact
-margin=80
+field-space=loose
+break-separators=after
+space-around-arrays=false
+space-around-lists=false
+space-around-records=false
+space-around-variants=false
+dock-collection-brackets=true
+sequence-style=separator
 doc-comments=before
+margin=80
+module-item-spacing=sparse
+parens-tuple=always
+parse-docstrings=false
 ```
 
 ### Formatting Commands
@@ -797,6 +808,12 @@ When unsure about:
 | Check linting | `make check-linting` |
 | Build docs | `make -C docs` |
 | Clean build | `dune clean` |
+
+---
+
+## Security & Bug Bounty
+
+Before reporting any security finding, read **`BOUNTY.md`** at the repository root. It defines what is in scope, how to determine if a bug affects a live protocol, and the checklist to complete before submitting a report.
 
 ---
 
