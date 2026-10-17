@@ -498,6 +498,31 @@ let job_tezt_flaky =
     ~retry_jobs:2
     ~retry_tests:3
 
+(* The released binaries this job drives are fetched from the GitLab
+   package registry at run time, so it needs network access and it is
+   deliberately kept out of the merge request pipeline: what it tests is
+   what we have already shipped, which the merge request under review
+   cannot change. The tests carry [ci_disabled] and are selected here by
+   their own tag. *)
+let job_tezt_released_node =
+  Cacio.parameterize @@ fun pipeline ->
+  tezt_job
+    "released_node"
+    ~__POS__
+    ~pipeline
+    ~description:
+      "Check that the released EVM nodes still supported apply a kernel \
+       upgrade to the kernel built from the sources."
+    ~test_selection:(Tezt_core.TSL_AST.Has_tag "released_node")
+      (* Manifezt would intersect the tag selection above with what the
+         merge request's diff selects, so pressing play on a merge request
+         that does not touch these tests would run none of them and report
+         success. The point of the job is to run the cells on demand. *)
+    ~select_tezts:false
+    ~parallel_jobs:1
+    ~parallel_tests:2
+    ~retry_jobs:2
+
 let job_gitlab_release =
   Cacio.parameterize @@ fun mode ->
   CI.job
@@ -615,6 +640,7 @@ let register () =
       (Manual, job_tezt_slow `merge_request);
       (Manual, job_tezt_extra `merge_request);
       (Manual, job_tezt_flaky `merge_request);
+      (Manual, job_tezt_released_node `merge_request);
     ] ;
   let octez_evm_node_release_tag_re = "/^octez-evm-node-v\\d+\\.\\d+$/" in
   let octez_evm_node_prerelease_tag_re =
@@ -656,6 +682,9 @@ let register () =
       "Test release pipeline for the EVM node, triggered as a scheduled \
        pipeline instead of by pushing a tag. Does not publish anything."
     [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `scheduled_test)] ;
+  (* Also available on demand after the merge, for the case where one wants
+     the answer for the merged state rather than waiting for the nightly. *)
+  Cacio.register_jobs Master [(Manual, job_tezt_released_node `scheduled)] ;
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for Etherlink."
@@ -672,6 +701,7 @@ let register () =
       (Auto, job_tezt_slow `scheduled);
       (Auto, job_tezt_extra `scheduled);
       (Auto, job_tezt_flaky `scheduled);
+      (Auto, job_tezt_released_node `scheduled);
       (Auto, job_mir_tzt);
       (Auto, job_mir_no_tickets);
     ] ;

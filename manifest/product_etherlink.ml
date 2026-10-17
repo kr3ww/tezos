@@ -481,6 +481,7 @@ let _etherlink_tezts =
       "dev_commands";
       "cross_runtime";
       "compact_receipt_encoding";
+      "release_compat";
       "tezosx_address_translation";
       "faults";
     ]

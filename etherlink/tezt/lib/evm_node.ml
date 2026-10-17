@@ -997,6 +997,8 @@ let private_rpc_port evm_node = evm_node.persistent_state.private_rpc_port
 
 let spawn_rpc evm_node = evm_node.persistent_state.spawn_rpc
 
+let path evm_node = evm_node.path
+
 let data_dir evm_node = evm_node.persistent_state.data_dir
 
 let config_file evm_node = evm_node.persistent_state.config_file
