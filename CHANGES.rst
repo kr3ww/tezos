@@ -116,6 +116,10 @@ Baker
   asynchronously, off the consensus path, and is bounded by a timeout.
   (MR :gl:`!22538`)
 
+- **Baker/Nonces**: Optimize nonce revelation worker to skip loading nonces from
+  disk when the revelation threshold has already passed, avoiding unnecessary
+  file I/O operations.
+
 Accuser
 -------
 

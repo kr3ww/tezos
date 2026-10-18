@@ -1308,6 +1308,28 @@ module Nonces = struct
       ~pp4:Format.pp_print_string
       ("node", Data_encoding.string)
 
+  let loading_nonces =
+    declare_1
+      ~section
+      ~name:"loading_nonces"
+      ~level:Debug
+      ~msg:"loading nonces from disk at cycle position {cycle_pos}"
+      ~pp1:pp_int32
+      ("cycle_pos", Data_encoding.int32)
+
+  let skipping_nonce_load_past_threshold =
+    declare_2
+      ~section
+      ~name:"skipping_nonce_load_past_threshold"
+      ~level:Debug
+      ~msg:
+        "skipping nonce load: cycle position {cycle_pos} >= threshold \
+         {threshold}"
+      ~pp1:pp_int32
+      ("cycle_pos", Data_encoding.int32)
+      ~pp2:pp_int32
+      ("threshold", Data_encoding.int32)
+
   let cannot_fetch_chain_head_level =
     declare_0
       ~section

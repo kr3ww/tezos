@@ -345,6 +345,82 @@ let test_baking_nonce_migration =
   let* _ = successful_migration_event in
   unit
 
+(* Test that the baker skips loading nonces from disk when past the revelation threshold *)
+let test_nonce_load_optimization =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Baker nonce load optimization - skip loading past threshold"
+    ~tags:[team; "nonce"; "optimization"; "load"; "threshold"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  Log.info "Setting up node and client with fast cycle parameters" ;
+  (* Use fast parameters: 4 blocks per cycle, threshold at position 2 *)
+  let blocks_per_cycle = 4 in
+  let nonce_revelation_threshold = 2 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [
+        (["blocks_per_cycle"], `Int blocks_per_cycle);
+        (["nonce_revelation_threshold"], `Int nonce_revelation_threshold);
+        (["blocks_per_commitment"], `Int 2);
+        (["minimal_block_delay"], `String_of_int 1);
+      ]
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ~timestamp:Now
+      ~nodes_args:[Synchronisation_threshold 0; History_mode Archive]
+      ()
+  in
+  Log.info "Starting baker with all bootstrap delegates" ;
+  (* Use all bootstrap delegates to ensure baker is active *)
+  let delegates =
+    Array.to_list
+    @@ Array.map (fun key -> Account.(key.alias)) Account.Bootstrap.keys
+  in
+  let baker = Agnostic_baker.create ~delegates ~keep_alive:true node client in
+  (* Set up event watchers BEFORE starting the baker *)
+  (* Wait for loading_nonces event - should happen at cycle 1, position 0 or 1 *)
+  let loading_promise cycle_pos =
+    Agnostic_baker.wait_for ~timeout:60. baker "loading_nonces.v0"
+    @@ fun json ->
+    let cycle_pos' = JSON.as_int json in
+    Log.info "✓ Detected loading_nonces event: cycle_pos=%d" cycle_pos' ;
+    if cycle_pos = cycle_pos' then Some () else None
+  in
+  (* Wait for skipping event - should happen at cycle 1, position 2 or later *)
+  let skipping_promise cycle_pos =
+    Agnostic_baker.wait_for
+      ~timeout:60.
+      baker
+      "skipping_nonce_load_past_threshold.v0"
+    @@ fun json ->
+    let cycle_pos' = JSON.(json |-> "cycle_pos" |> as_int) in
+    let threshold = JSON.(json |-> "threshold" |> as_int) in
+    Log.info
+      "✓ Detected skipping_nonce_load event: cycle_pos=%d, threshold=%d"
+      cycle_pos'
+      threshold ;
+    if cycle_pos = cycle_pos' then Some () else None
+  in
+  let loading_promise1 = loading_promise 0 in
+  let loading_promise2 = loading_promise 1 in
+  let skipping_promise1 = skipping_promise 2 in
+  let skipping_promise2 = skipping_promise 3 in
+
+  let* () = Agnostic_baker.run ~event_level:`Debug baker in
+  Log.info "Waiting for nonce loading events..." ;
+  let* () =
+    Lwt.join
+      [loading_promise1; loading_promise2; skipping_promise1; skipping_promise2]
+  in
+  unit
+
 let register ~protocols =
   test_nonce_seed_revelation protocols ;
-  test_baking_nonce_migration protocols
+  test_baking_nonce_migration protocols ;
+  test_nonce_load_optimization [Protocol.Alpha]
