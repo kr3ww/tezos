@@ -234,6 +234,23 @@ let p2p_point_encoding_eager_fail =
             "Binary stream reading of a point should fail fast when the size \
              is too big")
 
+let pool_event_json_kind () =
+  let peer_id = (P2p_identity.generate_with_pow_target_0 ()).peer_id in
+  let check_kind expected kind =
+    let event = Time.System.stamp ~time:Time.System.epoch kind in
+    match Data_encoding.Json.construct P2p_point.Pool_event.encoding event with
+    | `A [_; `O fields] -> (
+        match List.assoc_opt "event_kind" fields with
+        | Some (`String actual) ->
+            Alcotest.(check string) "event kind" expected actual
+        | _ -> Alcotest.fail "missing event_kind field")
+    | _ -> Alcotest.fail "unexpected pool event JSON"
+  in
+  check_kind "rejecting_request" (Rejecting_request peer_id) ;
+  check_kind "connection_established" (Connection_established peer_id) ;
+  check_kind "disconnection" (Disconnection peer_id) ;
+  check_kind "external_disconnection" (External_disconnection peer_id)
+
 let p2p_addr = [ip_to_string_from_string]
 
 let p2p_point =
@@ -249,6 +266,7 @@ let tests =
       "domain_to_string_from_string_ko"
       `Quick
       domain_to_string_from_string_ko;
+    Alcotest.test_case "pool_event_json_kind" `Quick pool_event_json_kind;
   ]
 
 let () =

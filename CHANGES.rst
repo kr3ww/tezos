@@ -58,6 +58,9 @@ General
 Node
 ----
 
+- Fixed the JSON encoding of point pool events so that connection,
+  disconnection, and external disconnection events use distinct event kinds.
+
 - **Breaking change** The node ``/metrics`` endpoint is no longer served
   on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener; querying
   ``/metrics`` on the RPC port now returns ``404``. Metrics are served

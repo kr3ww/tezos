@@ -419,7 +419,7 @@ module Pool_event = struct
           (Tag 4)
           ~title:"Connection_established"
           (branch_encoding
-             "rejecting_request"
+             "connection_established"
              (obj1 (req "p2p_peer_id" P2p_peer_id.encoding)))
           (function
             | Connection_established p2p_peer_id -> Some p2p_peer_id | _ -> None)
@@ -428,7 +428,7 @@ module Pool_event = struct
           (Tag 5)
           ~title:"Disconnection"
           (branch_encoding
-             "rejecting_request"
+             "disconnection"
              (obj1 (req "p2p_peer_id" P2p_peer_id.encoding)))
           (function Disconnection p2p_peer_id -> Some p2p_peer_id | _ -> None)
           (fun p2p_peer_id -> Disconnection p2p_peer_id);
@@ -436,7 +436,7 @@ module Pool_event = struct
           (Tag 6)
           ~title:"External_disconnection"
           (branch_encoding
-             "rejecting_request"
+             "external_disconnection"
              (obj1 (req "p2p_peer_id" P2p_peer_id.encoding)))
           (function
             | External_disconnection p2p_peer_id -> Some p2p_peer_id | _ -> None)
