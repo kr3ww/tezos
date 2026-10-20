@@ -2141,6 +2141,116 @@ mod tests {
         assert_eq!(TransactionStatus::Success, status);
     }
 
+    /// A delayed transaction whose gas limit is below its intrinsic gas is
+    /// dropped without a receipt, and the next transactions of the blueprint
+    /// are applied.
+    #[test]
+    fn test_delayed_tx_below_intrinsic_gas_dropped() {
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        let mut below_intrinsic_gas =
+            dummy_eth_gen_transaction(0, TransactionType::Eip1559);
+        below_intrinsic_gas.gas_limit = 0;
+        let below_hash = [1; TRANSACTION_HASH_SIZE];
+        let below_tx = Transaction {
+            tx_hash: below_hash,
+            content: EthereumDelayed(sign_transaction(below_intrinsic_gas)),
+        };
+        // Same nonce as the dropped transaction, which must not consume it.
+        let valid_hash = [2; TRANSACTION_HASH_SIZE];
+        let valid_tx = Transaction {
+            tx_hash: valid_hash,
+            content: Ethereum(make_dummy_transaction(0, TransactionType::Eip1559)),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![below_tx, valid_tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        assert!(
+            read_transaction_receipt_status(&mut host, &below_hash).is_err(),
+            "The transaction below its intrinsic gas must be dropped without a receipt"
+        );
+        let status = read_transaction_receipt_status(&mut host, &valid_hash)
+            .expect("The valid transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
+    }
+
+    /// A delayed transaction whose gas limit covers its intrinsic gas but not
+    /// its execution runs out of gas: it is included with a failed receipt.
+    #[test]
+    fn test_delayed_tx_at_intrinsic_gas_runs_out_of_gas() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        // PUSH1 0, PUSH1 0, RETURN: an initcode that needs gas to run.
+        let initcode = vec![0x60, 0x00, 0x60, 0x00, 0xf3];
+        let intrinsic_gas =
+            calculate_initial_tx_gas(SpecId::default(), &initcode, true, 0, 0, 0)
+                .initial_gas;
+        let gas_price = U256::from(DUMMY_BASE_FEE_PER_GAS);
+        let creation = EthereumTransactionCommon::new(
+            TransactionType::Eip1559,
+            Some(DUMMY_CHAIN_ID),
+            0,
+            gas_price,
+            gas_price,
+            intrinsic_gas,
+            None,
+            U256::zero(),
+            initcode,
+            vec![],
+            None,
+            None,
+        );
+        let tx_hash = [1; TRANSACTION_HASH_SIZE];
+        let creation_tx = Transaction {
+            tx_hash,
+            content: EthereumDelayed(sign_transaction(creation)),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![creation_tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        let status = read_transaction_receipt_status(&mut host, &tx_hash)
+            .expect("The transaction should have a receipt");
+        assert_eq!(TransactionStatus::Failure, status);
+    }
+
     #[test]
     // Test if a valid transaction is producing a receipt with a contract address
     fn test_valid_transactions_receipt_contract_address() {
