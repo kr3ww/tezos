@@ -35,6 +35,9 @@ let job_docker_build =
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
+        (* Name the tag after this product: release-tag pipelines build the
+           Octez distribution's images too, into the same repositories. *)
+        ("DOCKER_IMAGE_TAG_PRODUCT", "octez-smart-rollup-node");
         ("EXECUTABLE_FILES", "script-inputs/smart-rollup-node-executable");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
@@ -105,6 +108,9 @@ let job_docker_merge_manifests =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        (* Name the tag after this product: release-tag pipelines build the
+           Octez distribution's images too, into the same repositories. *)
+        ("DOCKER_IMAGE_TAG_PRODUCT", "octez-smart-rollup-node");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)

@@ -22,4 +22,20 @@ if [ -z "${gitlab_release}" ]; then
   exit 1
 fi
 
-exec "${current_dir}/docker-promote.sh" --source-tag "${gitlab_release}" --target-tag "${target_tag}" --skip-per-arch-tags
+# The source images were pushed under the tag computed by
+# docker_image_names.sh, which names the tag after DOCKER_IMAGE_TAG_PRODUCT to
+# discriminate between the products a single pipeline can publish.
+# ${gitlab_release} is recomputed from the git tag here, so it has to go
+# through the same naming or the promotion looks for images that were never
+# pushed. Empty for the Octez distribution, which publishes under the bare
+# release tag.
+source_tag="${gitlab_release}"
+if [ -n "${DOCKER_IMAGE_TAG_PRODUCT:-}" ]; then
+  case "${source_tag}" in
+  "${DOCKER_IMAGE_TAG_PRODUCT}"-*) ;;
+  octez-*) source_tag="${DOCKER_IMAGE_TAG_PRODUCT}-${source_tag#octez-}" ;;
+  *) source_tag="${DOCKER_IMAGE_TAG_PRODUCT}-${source_tag}" ;;
+  esac
+fi
+
+exec "${current_dir}/docker-promote.sh" --source-tag "${source_tag}" --target-tag "${target_tag}" --skip-per-arch-tags
