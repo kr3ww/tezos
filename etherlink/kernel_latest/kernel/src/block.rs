@@ -1072,6 +1072,35 @@ mod tests {
         sign_transaction(tx)
     }
 
+    fn dummy_eip7702_creation_tx() -> EthereumTransactionCommon {
+        let gas_price = U256::from(DUMMY_BASE_FEE_PER_GAS);
+        let mut authorization = rlp::RlpStream::new_list(6);
+        authorization
+            .append(&DUMMY_CHAIN_ID)
+            .append(&H160::zero())
+            .append(&0u64)
+            .append(&0u8)
+            .append(&U256::one())
+            .append(&U256::one());
+        let authorization = rlp::decode(&authorization.out()).unwrap();
+        let tx = EthereumTransactionCommon::new(
+            TransactionType::Eip7702,
+            Some(DUMMY_CHAIN_ID),
+            0,
+            gas_price,
+            gas_price,
+            100_000u64,
+            // The poison shape: an EIP-7702 transaction without destination.
+            None,
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(vec![authorization]),
+            None,
+        );
+        sign_transaction(tx)
+    }
+
     fn dummy_eth_transaction_zero() -> EthereumTransactionCommon {
         // corresponding caller's address is 0xf95abdf6ede4c3703e0e9453771fbee8592d31e9
         // private key 0xe922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158
@@ -3510,5 +3539,51 @@ mod tests {
             BlockInProgressComputationResult::RebootNeeded,
             "Tezos operation should not fit when gas is nearly exhausted"
         );
+    }
+
+    #[test]
+    fn test_delayed_eip7702_creation_does_not_abort_block() {
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let poison_tx = Transaction {
+            tx_hash,
+            content: EthereumDelayed(dummy_eip7702_creation_tx()),
+        };
+        // Same nonce as the poison transaction, which must not consume it.
+        let valid_tx_hash = [1; TRANSACTION_HASH_SIZE];
+        let valid_tx = Transaction {
+            tx_hash: valid_tx_hash,
+            content: Ethereum(dummy_eth_transaction_zero()),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![poison_tx, valid_tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        assert!(
+            read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
+            "The poison delayed transaction must be skipped without a receipt"
+        );
+        // The block is produced: the next transaction is applied.
+        let status = read_transaction_receipt_status(&mut host, &valid_tx_hash)
+            .expect("The next transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
     }
 }

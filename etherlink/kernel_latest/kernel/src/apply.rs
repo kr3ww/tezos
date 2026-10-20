@@ -150,6 +150,7 @@ pub enum Validity {
     InvalidNotEnoughGasForFees,
     InvalidInitcodeSize,
     InvalidIntrinsicGas,
+    InvalidEip7702Creation,
 }
 
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
@@ -185,6 +186,12 @@ where
     if transaction.to.is_none() && transaction.data.len() > MAX_INITCODE_SIZE {
         log!(Benchmarking, "Transaction status: ERROR_INITCODE_SIZE.");
         return Ok(Validity::InvalidInitcodeSize);
+    }
+
+    // An EIP-7702 transaction cannot create a contract.
+    if transaction.authorization_list.is_some() && transaction.to.is_none() {
+        log!(Benchmarking, "Transaction status: ERROR_EIP7702_CREATION.");
+        return Ok(Validity::InvalidEip7702Creation);
     }
 
     // The transaction signature is valid.
@@ -1826,6 +1833,136 @@ pub(crate) mod tests {
             Validity::InvalidChainId,
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
+        );
+    }
+
+    fn dummy_authorization() -> tezos_ethereum::tx_common::WrappedSignedAuthorization {
+        let mut stream = rlp::RlpStream::new_list(6);
+        stream
+            .append(&U256::from(CHAIN_ID))
+            .append(&H160::zero())
+            .append(&0u64)
+            .append(&0u8)
+            .append(&U256::one())
+            .append(&U256::one());
+        rlp::decode(&stream.out()).expect("Should have decoded the authorization")
+    }
+
+    fn gas_for_fees_one_authorization(block_constants: &BlockConstants) -> u64 {
+        gas_for_fees(
+            block_constants.block_fees.da_fee_per_byte(),
+            block_constants.block_fees.minimum_base_fee_per_gas(),
+            vec![].as_slice(),
+            vec![].as_slice(),
+            1,
+        )
+        .expect("should have been able to calculate fees")
+    }
+
+    #[test]
+    fn test_tx_is_invalid_eip7702_creation() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        // setup
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_one_authorization(&block_constants);
+        let balance = U256::from(fee_gas + 100_000) * gas_price;
+        let gas_limit = 100_000 + fee_gas;
+        let mut transaction = valid_tx(gas_limit);
+        transaction.type_ = TransactionType::Eip7702;
+        transaction.authorization_list = Some(vec![dummy_authorization()]);
+        transaction.to = None;
+        transaction = resign(transaction);
+
+        // fund account
+        set_balance(&mut host, &address, balance);
+
+        // act
+        for is_delayed in [false, true] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &transaction,
+                &block_constants,
+                gas_price,
+                is_delayed,
+                &EvmLimits::default(),
+            );
+            assert_eq!(
+                Validity::InvalidEip7702Creation,
+                res.expect("Verification should not have raise an error"),
+                "Transaction should have been rejected (delayed: {is_delayed})"
+            );
+        }
+    }
+
+    #[test]
+    fn test_tx_is_valid_eip7702_call() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        // setup
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_one_authorization(&block_constants);
+        let balance = U256::from(fee_gas + 100_000) * gas_price;
+        let gas_limit = 100_000 + fee_gas;
+        let mut transaction = valid_tx(gas_limit);
+        transaction.type_ = TransactionType::Eip7702;
+        transaction.authorization_list = Some(vec![dummy_authorization()]);
+        transaction = resign(transaction);
+
+        // fund account
+        set_balance(&mut host, &address, balance);
+
+        // act
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &transaction,
+            &block_constants,
+            gas_price,
+            false,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, 100_000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction should have been accepted"
+        );
+    }
+
+    #[test]
+    fn test_tx_is_valid_creation() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        // setup
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
+        let balance = U256::from(fee_gas + 100_000) * gas_price;
+        let gas_limit = 100_000 + fee_gas;
+        let mut transaction = valid_tx(gas_limit);
+        transaction.to = None;
+        transaction = resign(transaction);
+
+        // fund account
+        set_balance(&mut host, &address, balance);
+
+        // act
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &transaction,
+            &block_constants,
+            gas_price,
+            false,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, 100_000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction should have been accepted"
         );
     }
 
