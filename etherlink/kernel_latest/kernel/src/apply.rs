@@ -151,6 +151,7 @@ pub enum Validity {
     InvalidInitcodeSize,
     InvalidIntrinsicGas,
     InvalidEip7702Creation,
+    InvalidAuthorizationList,
 }
 
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
@@ -192,6 +193,19 @@ where
     if transaction.authorization_list.is_some() && transaction.to.is_none() {
         log!(Benchmarking, "Transaction status: ERROR_EIP7702_CREATION.");
         return Ok(Validity::InvalidEip7702Creation);
+    }
+
+    // An EIP-7702 transaction carries at least one authorization.
+    if transaction
+        .authorization_list
+        .as_ref()
+        .is_some_and(|list| list.is_empty())
+    {
+        log!(
+            Benchmarking,
+            "Transaction status: ERROR_AUTHORIZATION_LIST."
+        );
+        return Ok(Validity::InvalidAuthorizationList);
     }
 
     // The transaction signature is valid.
@@ -1416,7 +1430,9 @@ pub(crate) mod tests {
     use tezos_ethereum::{
         block::{BlockConstants, BlockFees},
         transaction::TransactionType,
-        tx_common::EthereumTransactionCommon,
+        tx_common::{
+            AuthorizationList, EthereumTransactionCommon, WrappedSignedAuthorization,
+        },
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -1518,6 +1534,86 @@ pub(crate) mod tests {
             Validity::Valid(address, 21000),
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
+        );
+    }
+
+    fn eip7702_tx(authorization_list: AuthorizationList) -> EthereumTransactionCommon {
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Eip7702,
+            Some(CHAIN_ID.into()),
+            0,
+            U256::zero(),
+            U256::from(21000),
+            100_000,
+            Some(H160::zero()),
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(authorization_list),
+            None,
+        );
+        resign(transaction)
+    }
+
+    fn authorization() -> WrappedSignedAuthorization {
+        let mut stream = rlp::RlpStream::new_list(6);
+        stream
+            .append(&U256::from(CHAIN_ID))
+            .append(&H160::zero())
+            .append(&0u64)
+            .append(&0u8)
+            .append(&U256::one())
+            .append(&U256::one());
+        rlp::decode(&stream.out()).expect("Should have decoded the authorization")
+    }
+
+    #[test]
+    fn test_tx_invalid_empty_authorization_list() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        set_balance(&mut host, &address, U256::from(100_000) * gas_price);
+
+        for is_delayed in [true, false] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &eip7702_tx(vec![]),
+                &block_constants,
+                gas_price,
+                is_delayed,
+                &EvmLimits::default(),
+            );
+            assert_eq!(
+                Validity::InvalidAuthorizationList,
+                res.expect("Verification should not have raise an error"),
+                "Transaction should have been rejected (delayed: {is_delayed})"
+            );
+        }
+    }
+
+    #[test]
+    fn test_tx_with_authorization_is_valid() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        set_balance(&mut host, &address, U256::from(100_000) * gas_price);
+
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &eip7702_tx(vec![authorization()]),
+            &block_constants,
+            gas_price,
+            true,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, 100_000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction with an authorization should have been accepted"
         );
     }
 

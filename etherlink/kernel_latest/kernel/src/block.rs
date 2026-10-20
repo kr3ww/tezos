@@ -3508,12 +3508,10 @@ mod tests {
     #[test]
     // Regression test for L2-1407 / F-1357: a forced-inclusion (delayed) type-4
     // transaction whose authorization list is present but empty must NOT abort
-    // block production. REVM rejects the shape with "Authorization list cannot
-    // be empty per EIP-7702"; because the transaction is delayed and cannot be
-    // dropped by the sequencer, that error is demoted to an invalid transaction
-    // and skipped, keeping the forced blueprint valid. Before this was
-    // hardened, the error propagated as a block-level failure and the whole
-    // forced blueprint was reverted, halting the chain.
+    // block production. Validation rejects the shape as an invalid
+    // transaction (`Validity::InvalidAuthorizationList`), which is skipped
+    // without a receipt and does not consume the nonce, so the forced blueprint
+    // stays valid.
     fn test_delayed_empty_eip7702_authorization_list_does_not_abort_block() {
         let mut host = MockKernelHost::default();
         crate::storage::store_minimum_base_fee_per_gas(
@@ -3531,8 +3529,14 @@ mod tests {
             tx_hash,
             content: EthereumDelayed(dummy_eip7702_empty_authorization_list_tx()),
         };
+        // Same nonce as the poison transaction, which must not consume it.
+        let valid_tx_hash = [1; TRANSACTION_HASH_SIZE];
+        let valid_tx = Transaction {
+            tx_hash: valid_tx_hash,
+            content: Ethereum(dummy_eth_transaction_zero()),
+        };
 
-        store_blueprints(&mut host, vec![blueprint(vec![poison_tx])]);
+        store_blueprints(&mut host, vec![blueprint(vec![poison_tx, valid_tx])]);
 
         let sender = dummy_eth_caller();
         set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
@@ -3553,6 +3557,11 @@ mod tests {
             read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
             "The poison delayed transaction must be skipped without a receipt"
         );
+
+        // The block is produced: the next transaction is applied.
+        let status = read_transaction_receipt_status(&mut host, &valid_tx_hash)
+            .expect("The next transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
     }
 
     // Comment out `ignore` when resigning the dummy transactions
