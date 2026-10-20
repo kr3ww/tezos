@@ -142,6 +142,42 @@ let () =
     "The attestation_lags must be strictly positive."
 
 let () =
+  register_test ~title:"issuance weights must be non-negative and not all zero"
+  @@ fun () ->
+  let open Lwt_result_syntax in
+  let constants = Default_parameters.constants_test in
+  let with_weights issuance_weights = {constants with issuance_weights} in
+  let weights = constants.issuance_weights in
+  let* () =
+    expect_invalid_constants
+      ~loc:__LOC__
+      (with_weights {weights with seed_nonce_revelation_tip_weight = -1})
+      "The issuance weights must be non-negative."
+  in
+  let* () =
+    expect_invalid_constants
+      ~loc:__LOC__
+      (with_weights {weights with dal_rewards_weight = -1})
+      "The issuance weights must be non-negative."
+  in
+  (* A positive DAL rewards weight does not make up for all the other
+     weights being zero. *)
+  expect_invalid_constants
+    ~loc:__LOC__
+    (with_weights
+       {
+         weights with
+         baking_reward_fixed_portion_weight = 0;
+         baking_reward_bonus_weight = 0;
+         attesting_reward_weight = 0;
+         seed_nonce_revelation_tip_weight = 0;
+         vdf_revelation_tip_weight = 0;
+         dal_rewards_weight = 1;
+       })
+    "At least one issuance weight other than dal_rewards_weight must be \
+     strictly positive."
+
+let () =
   register_test ~title:"max_operations_ttl is 1 hour" @@ fun () ->
   let open Lwt_result_wrap_syntax in
   let open Protocol in

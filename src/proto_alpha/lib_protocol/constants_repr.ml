@@ -409,6 +409,42 @@ let check_constants constants =
          "The DAL rewards_ratio should be strictly less than one.")
   in
   let* () =
+    let {
+      base_total_issued_per_minute = _;
+      baking_reward_fixed_portion_weight;
+      baking_reward_bonus_weight;
+      attesting_reward_weight;
+      seed_nonce_revelation_tip_weight;
+      vdf_revelation_tip_weight;
+      dal_rewards_weight;
+    } =
+      constants.issuance_weights
+    in
+    (* The DAL rewards weight is left out of the sum, because it only counts
+       when DAL incentives are enabled. *)
+    let non_dal_weights =
+      [
+        baking_reward_fixed_portion_weight;
+        baking_reward_bonus_weight;
+        attesting_reward_weight;
+        seed_nonce_revelation_tip_weight;
+        vdf_revelation_tip_weight;
+      ]
+    in
+    let* () =
+      error_unless
+        (List.for_all
+           (fun weight -> Compare.Int.(weight >= 0))
+           (dal_rewards_weight :: non_dal_weights))
+        (Invalid_protocol_constants "The issuance weights must be non-negative.")
+    in
+    error_unless
+      Compare.Int.(List.fold_left ( + ) 0 non_dal_weights > 0)
+      (Invalid_protocol_constants
+         "At least one issuance weight other than dal_rewards_weight must be \
+          strictly positive.")
+  in
+  let* () =
     error_unless
       Compare.Int.(
         constants.sc_rollup.max_number_of_stored_cemented_commitments > 0)
