@@ -9,7 +9,7 @@
 use alloy_sol_types::{sol, SolCall};
 use evm_inspectors::TracerInput;
 use primitive_types::{H160, U256};
-use revm::primitives::{Address, Bytes, B256};
+use revm::primitives::{eip3860::MAX_INITCODE_SIZE, Address, Bytes, B256};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
 use revm_etherlink::precompiles::constants::{
     FA_BRIDGE_SOL_ADDR, FA_DEPOSIT_EXECUTION_COST, FEED_DEPOSIT_ADDR,
@@ -147,6 +147,7 @@ pub enum Validity {
     InvalidCode,
     InvalidMaxBaseFee,
     InvalidNotEnoughGasForFees,
+    InvalidInitcodeSize,
 }
 
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
@@ -176,6 +177,12 @@ where
     if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
         log!(Benchmarking, "Transaction status: ERROR_MAX_BASE_FEE");
         return Ok(Validity::InvalidMaxBaseFee);
+    }
+
+    // A contract creation respects the EIP-3860 initcode size limit.
+    if transaction.to.is_none() && transaction.data.len() > MAX_INITCODE_SIZE {
+        log!(Benchmarking, "Transaction status: ERROR_INITCODE_SIZE.");
+        return Ok(Validity::InvalidInitcodeSize);
     }
 
     // The transaction signature is valid.
@@ -1370,7 +1377,7 @@ pub(crate) mod tests {
         fees::gas_for_fees,
     };
     use primitive_types::{H160, U256};
-    use revm::primitives::hardfork::SpecId;
+    use revm::primitives::{eip3860::MAX_INITCODE_SIZE, hardfork::SpecId};
     use revm_etherlink::{
         helpers::legacy::{h160_to_alloy, u256_to_alloy},
         storage::world_state_handler::StorageAccount,
@@ -1653,6 +1660,117 @@ pub(crate) mod tests {
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
         );
+    }
+
+    fn funded_tx_with_data(
+        host: &mut MockKernelHost,
+        block_constants: &BlockConstants,
+        to: Option<H160>,
+        data: Vec<u8>,
+    ) -> EthereumTransactionCommon {
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let fee_gas = gas_for_fees(
+            block_constants.block_fees.da_fee_per_byte(),
+            block_constants.block_fees.minimum_base_fee_per_gas(),
+            &data,
+            &[],
+            0,
+        )
+        .expect("should have been able to calculate fees");
+        let gas_limit = fee_gas + 10_000_000;
+        set_balance(host, &address, U256::from(gas_limit) * U256::from(21000));
+        let mut transaction = valid_tx(gas_limit);
+        transaction.to = to;
+        transaction.data = data;
+        resign(transaction)
+    }
+
+    #[test]
+    fn test_tx_is_invalid_creation_above_initcode_limit() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+        let transaction = funded_tx_with_data(
+            &mut host,
+            &block_constants,
+            None,
+            vec![0; MAX_INITCODE_SIZE + 1],
+        );
+
+        for is_delayed in [false, true] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &transaction,
+                &block_constants,
+                U256::from(21000),
+                is_delayed,
+                &EvmLimits::default(),
+            );
+            assert_eq!(
+                Validity::InvalidInitcodeSize,
+                res.expect("Verification should not have raise an error"),
+                "Transaction should have been rejected (delayed: {is_delayed})"
+            );
+        }
+    }
+
+    #[test]
+    fn test_tx_is_valid_creation_at_initcode_limit() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+        let transaction = funded_tx_with_data(
+            &mut host,
+            &block_constants,
+            None,
+            vec![0; MAX_INITCODE_SIZE],
+        );
+
+        for is_delayed in [false, true] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &transaction,
+                &block_constants,
+                U256::from(21000),
+                is_delayed,
+                &EvmLimits::default(),
+            );
+            assert!(
+                matches!(
+                    res.expect("Verification should not have raise an error"),
+                    Validity::Valid(_, _)
+                ),
+                "Transaction should have been accepted (delayed: {is_delayed})"
+            );
+        }
+    }
+
+    #[test]
+    fn test_tx_is_valid_call_above_initcode_limit() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+        let transaction = funded_tx_with_data(
+            &mut host,
+            &block_constants,
+            Some(H160::zero()),
+            vec![0; MAX_INITCODE_SIZE + 1],
+        );
+
+        for is_delayed in [false, true] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &transaction,
+                &block_constants,
+                U256::from(21000),
+                is_delayed,
+                &EvmLimits::default(),
+            );
+            assert!(
+                matches!(
+                    res.expect("Verification should not have raise an error"),
+                    Validity::Valid(_, _)
+                ),
+                "Transaction should have been accepted (delayed: {is_delayed})"
+            );
+        }
     }
 
     #[test]
