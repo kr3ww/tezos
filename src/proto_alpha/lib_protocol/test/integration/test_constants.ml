@@ -101,6 +101,35 @@ let () =
     Block.check_constants_consistency
     [constants_mainnet; constants_sandbox; constants_test]
 
+(* [Constants_repr.check_constants] works on the [_repr] type, so the
+   constants are converted through their (shared) binary encoding. *)
+let expect_invalid_constants ~loc
+    (constants : Protocol.Alpha_context.Constants.Parametric.t) error_msg =
+  let constants =
+    Data_encoding.Binary.(
+      of_bytes_exn
+        Protocol.Constants_parametric_repr.encoding
+        (to_bytes_exn
+           Protocol.Alpha_context.Constants.Parametric.encoding
+           constants))
+  in
+  match Protocol.Constants_repr.check_constants constants with
+  | Ok () -> failwith "%s: the constants should have been rejected" loc
+  | Error errs -> (
+      Assert.expect_error ~loc (Environment.wrap_tztrace errs) @@ function
+      | [Protocol.Constants_repr.Invalid_protocol_constants msg] ->
+          String.equal msg error_msg
+      | _ -> false)
+
+let () =
+  register_test ~title:"blocks_per_commitment must be strictly positive"
+  @@ fun () ->
+  let constants = Default_parameters.constants_test in
+  expect_invalid_constants
+    ~loc:__LOC__
+    {constants with blocks_per_commitment = 0l}
+    "The number of blocks per commitment must be strictly positive."
+
 let () =
   register_test ~title:"max_operations_ttl is 1 hour" @@ fun () ->
   let open Lwt_result_wrap_syntax in

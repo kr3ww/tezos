@@ -251,6 +251,12 @@ let check_constants constants =
           blocks_per_cycle and strictly positive.")
   in
   let* () =
+    error_unless
+      Compare.Int32.(constants.blocks_per_commitment > 0l)
+      (Invalid_protocol_constants
+         "The number of blocks per commitment must be strictly positive.")
+  in
+  let* () =
     let benchmark_ips = Int64.of_int 200_000 in
     let difficulty period_in_blocks ~ips ~factor =
       let block_time = Period_repr.to_seconds constants.minimal_block_delay in
