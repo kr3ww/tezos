@@ -367,6 +367,14 @@ let check_constants constants =
          "The attestation_lags must contain at least one element.")
   in
   let* () =
+    error_unless
+      (List.for_all
+         (fun lag -> Compare.Int.(lag > 0))
+         constants.dal.attestation_lags)
+      (Invalid_protocol_constants
+         "The attestation_lags must be strictly positive.")
+  in
+  let* () =
     let last_lag =
       Option.value ~default:0 @@ List.hd
       @@ List.rev constants.dal.attestation_lags

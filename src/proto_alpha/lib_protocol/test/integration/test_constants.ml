@@ -131,6 +131,17 @@ let () =
     "The number of blocks per commitment must be strictly positive."
 
 let () =
+  register_test ~title:"attestation_lags must be strictly positive" @@ fun () ->
+  let constants = Default_parameters.constants_test in
+  (* Increasing, and ending with [attestation_lag], so that only the
+     positivity check can reject it. *)
+  let attestation_lags = [0; constants.dal.attestation_lag] in
+  expect_invalid_constants
+    ~loc:__LOC__
+    {constants with dal = {constants.dal with attestation_lags}}
+    "The attestation_lags must be strictly positive."
+
+let () =
   register_test ~title:"max_operations_ttl is 1 hour" @@ fun () ->
   let open Lwt_result_wrap_syntax in
   let open Protocol in
