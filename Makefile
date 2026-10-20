@@ -581,7 +581,7 @@ clean-kernels:
 .PHONY: wasm_runtime_gen_files
 wasm_runtime_gen_files::
 	@echo 'Generating etherlink/lib_wasm_runtime OCaml API'
-	@cd etherlink/lib_wasm_runtime; cargo check
+	@cd etherlink/lib_wasm_runtime; cargo check --target-dir="$(abspath _build/.cargo-target/default/evm-runtime)"
 
 octez-evm-node: wasm_runtime_gen_files
 
