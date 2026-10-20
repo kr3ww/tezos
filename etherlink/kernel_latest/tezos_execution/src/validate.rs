@@ -191,6 +191,13 @@ fn validate_individual_operation(
         HARD_STORAGE_LIMIT_PER_OPERATION
     );
 
+    // A transferred amount is in the mutez domain, as on L1.
+    if let OperationContent::Transfer(transfer) = &content.operation {
+        if i64::try_from(&transfer.amount.0).is_err() {
+            return Err(ValidityError::AmountOutOfDomain);
+        }
+    }
+
     // The manager account must be solvent to pay the announced fees.
     *account_balance = account_balance
         .0

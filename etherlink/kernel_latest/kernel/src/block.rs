@@ -1856,6 +1856,124 @@ mod tests {
         );
     }
 
+    /// A delayed operation transferring an amount past the mutez domain is
+    /// dropped without effect, and the next operations of the blueprint are
+    /// applied.
+    #[test]
+    fn test_tezosx_delayed_op_amount_out_of_domain_dropped() {
+        use tezos_execution::account_storage::{
+            get_tezos_account_info, set_tezos_account_info, TezosAccountInfo,
+        };
+        use tezos_tezlink::block::OperationsWithReceipts;
+
+        let mut host = MockKernelHost::default();
+        storage::store_da_fee(&mut host, U256::zero()).unwrap();
+
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut host);
+        let mut config = dummy_configuration();
+
+        let bootstrap1 = bootstrap1();
+        let src_pkh = bootstrap1.pkh.clone();
+        let bootstrap2 = bootstrap2();
+        let dst_pkh = bootstrap2.pkh.clone();
+
+        context::implicit_from_public_key_hash(&dst_pkh)
+            .expect("Account interface should be correct")
+            .allocate(&mut host)
+            .expect("Contract initialization should have succeeded");
+
+        let initial_balance = 10000_u64;
+        set_tezos_account_info(
+            &mut host,
+            &src_pkh,
+            TezosAccountInfo {
+                balance: U256::from(initial_balance),
+                nonce: 0,
+                pub_key: None,
+            },
+        )
+        .expect("Should have set bootstrap1 account info");
+        set_tezos_account_info(
+            &mut host,
+            &dst_pkh,
+            TezosAccountInfo {
+                balance: U256::zero(),
+                nonce: 0,
+                pub_key: None,
+            },
+        )
+        .expect("Should have set bootstrap2 account info");
+
+        let transfer = |amount: Narith| {
+            vec![OperationContent::Transfer(TransferContent {
+                amount,
+                destination: Contract::Implicit(dst_pkh.clone()),
+                parameters: Parameters::default(),
+            })]
+        };
+        let fee = 1000_u64;
+        let reveal = make_reveal_operation(fee, 1, 500, 0, bootstrap1.clone());
+        let out_of_domain = make_operation(
+            fee,
+            2,
+            3000,
+            0,
+            bootstrap1.clone(),
+            transfer((1u64 << 63).into()),
+        );
+        // Same counter as the dropped operation, which must not consume it.
+        let transfer_amount = 35_u64;
+        let valid = make_operation(
+            fee,
+            2,
+            3000,
+            0,
+            bootstrap1.clone(),
+            transfer(transfer_amount.into()),
+        );
+
+        let applied_hashes = vec![reveal.hash().unwrap(), valid.hash().unwrap()];
+
+        store_blueprints(
+            &mut host,
+            vec![tezos_blueprint(
+                vec![reveal, out_of_domain, valid],
+                Timestamp::from(0i64),
+            )],
+        );
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+
+        // Only the reveal and the valid transfer are in the block.
+        let block = read_tez_current_block(&mut host).unwrap();
+        let operations: OperationsWithReceipts = rlp::Rlp::new(&block).val_at(7).unwrap();
+        let block_hashes: Vec<_> =
+            operations.list.into_iter().map(|op| op.hash).collect();
+        assert_eq!(block_hashes, applied_hashes);
+
+        let dst_info = get_tezos_account_info(&host, &dst_pkh)
+            .expect("account info read should succeed")
+            .expect("bootstrap2 should be allocated");
+        assert_eq!(
+            dst_info.balance,
+            U256::from(transfer_amount),
+            "bootstrap2 balance must equal the valid transfer's amount"
+        );
+        let src_info = get_tezos_account_info(&host, &src_pkh)
+            .expect("account info read should succeed")
+            .expect("bootstrap1 should be allocated");
+        assert_eq!(
+            src_info.balance,
+            U256::from(initial_balance - 2 * fee - transfer_amount),
+            "bootstrap1 must pay the fees of the reveal and the valid transfer only"
+        );
+    }
+
     /// Ports the standalone `test_tezlink_level_now_chain_id_instructions` to
     /// the TezosX path: originate a Michelson contract whose code records the
     /// chain id, level and timestamp at the time of a call, then call it and
