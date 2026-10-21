@@ -583,7 +583,13 @@ wasm_runtime_gen_files::
 	@echo 'Generating etherlink/lib_wasm_runtime OCaml API'
 	@cd etherlink/lib_wasm_runtime; cargo check
 
-octez-evm-node: wasm_runtime_gen_files
+octez-evm-node: check-sccache wasm_runtime_gen_files
+
+# If Rust build caching is not configured, print a message before building the
+# EVM node's Rust dependencies.
+.PHONY: check-sccache
+check-sccache:
+	@if [ -f scripts/sccache-mode.sh ]; then scripts/sccache-mode.sh check; fi
 
 evm-node-static:
 	@$(MAKE) PROFILE=static build OCTEZ_EXECUTABLES?="$(EVM_EXECUTABLES)"
