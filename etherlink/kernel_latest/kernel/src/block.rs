@@ -1662,6 +1662,105 @@ mod tests {
         );
     }
 
+    /// A delayed operation whose gas limits overflow `u64` when summed is
+    /// dropped, and the next operations of the blueprint are applied.
+    #[test]
+    fn test_tezosx_delayed_op_gas_limit_sum_overflow_dropped() {
+        use tezos_execution::account_storage::{
+            get_tezos_account_info, set_tezos_account_info, TezosAccountInfo,
+        };
+
+        let mut host = MockKernelHost::default();
+        storage::store_da_fee(&mut host, U256::zero()).unwrap();
+
+        let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut host);
+        let mut config = dummy_configuration();
+
+        let bootstrap1 = bootstrap1();
+        let src_pkh = bootstrap1.pkh.clone();
+        let bootstrap2 = bootstrap2();
+        let dst_pkh = bootstrap2.pkh.clone();
+
+        context::implicit_from_public_key_hash(&dst_pkh)
+            .expect("Account interface should be correct")
+            .allocate(&mut host)
+            .expect("Contract initialization should have succeeded");
+
+        set_tezos_account_info(
+            &mut host,
+            &src_pkh,
+            TezosAccountInfo {
+                balance: U256::from(10000_u64),
+                nonce: 0,
+                pub_key: None,
+            },
+        )
+        .expect("Should have set bootstrap1 account info");
+        set_tezos_account_info(
+            &mut host,
+            &dst_pkh,
+            TezosAccountInfo {
+                balance: U256::zero(),
+                nonce: 0,
+                pub_key: None,
+            },
+        )
+        .expect("Should have set bootstrap2 account info");
+
+        let transfer = |amount: u64| {
+            OperationContent::Transfer(TransferContent {
+                amount: amount.into(),
+                destination: Contract::Implicit(dst_pkh.clone()),
+                parameters: Parameters::default(),
+            })
+        };
+        // Two contents of 2^63 gas each: each limit fits in u64, their sum
+        // does not.
+        let overflowing = make_operation(
+            1000,
+            1,
+            1 << 63,
+            0,
+            bootstrap1.clone(),
+            vec![transfer(1000), transfer(1000)],
+        );
+        let reveal = make_reveal_operation(1000, 1, 500, 0, bootstrap1.clone());
+        let transfer_amount = 35_u64;
+        let valid = make_operation(
+            1000,
+            2,
+            3000,
+            0,
+            bootstrap1.clone(),
+            vec![transfer(transfer_amount)],
+        );
+
+        store_blueprints(
+            &mut host,
+            vec![tezos_blueprint(
+                vec![overflowing, reveal, valid],
+                Timestamp::from(0i64),
+            )],
+        );
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+
+        // Only the valid transfer was applied.
+        let dst_info = get_tezos_account_info(&host, &dst_pkh)
+            .expect("account info read should succeed")
+            .expect("bootstrap2 should be allocated");
+        assert_eq!(
+            dst_info.balance,
+            U256::from(transfer_amount),
+            "bootstrap2 balance must equal the valid transfer's amount"
+        );
+    }
+
     /// Regression (L2-1748): delayed native operations are branch-checked only
     /// at delayed-inbox entry, not at inclusion. A transfer whose branch is a
     /// foreign hash (not a recent block of this instance) that reaches inclusion

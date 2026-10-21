@@ -979,6 +979,14 @@ struct FeesData {
     credit_da_fees: CreditDaFees,
 }
 
+/// Outcome of the pre-execution fee computation.
+enum FeesOutcome {
+    /// The fees the operation must cover, and the DA-fee credit action.
+    Payable(FeesData),
+    /// The fees the operation must cover are out of range.
+    Unpayable,
+}
+
 /// Convert Michelson gas (in Tezos-gas units) into EVM-gas units,
 /// using the cross-runtime conversion coefficient `multiplier`
 /// (evm_gas / michelson_gas).
@@ -1034,7 +1042,8 @@ pub(crate) fn tezos_op_evm_gas_limit(
 
 /// Returns the required fees if any and the function to execute
 /// regarding DA fees, either skipped if operation is a simulation
-/// or credit sequencer pool address accordingly.
+/// or credit sequencer pool address accordingly. The outcome is
+/// [`FeesOutcome::Unpayable`] when the required fees are out of range.
 fn get_fees_data(
     operation: &Operation,
     skip_fees_check: bool,
@@ -1043,12 +1052,12 @@ fn get_fees_data(
     michelson_to_evm_gas_multiplier: u64,
     sequencer_pool_address: Option<H160>,
     enable_da_fees: bool,
-) -> Result<FeesData, anyhow::Error> {
+) -> Result<FeesOutcome, anyhow::Error> {
     if skip_fees_check {
-        Ok(FeesData {
+        Ok(FeesOutcome::Payable(FeesData {
             required_fees: None,
             credit_da_fees: CreditDaFees::Skip,
-        })
+        }))
     } else {
         let required_da_fees = if enable_da_fees {
             get_required_da_fees(operation, da_fee_per_byte_mutez)?
@@ -1056,13 +1065,15 @@ fn get_fees_data(
             0
         };
 
-        let total_gas_limit: u64 = operation
+        let Some(total_gas_limit) = operation
             .content
             .iter()
             .filter_map(|c| c.gas_limit().ok())
             .filter_map(|gl| gl.0.to_u64())
             .try_fold(0u64, |acc, x| acc.checked_add(x))
-            .ok_or_else(|| anyhow::anyhow!("gas limit sum overflow"))?;
+        else {
+            return Ok(FeesOutcome::Unpayable);
+        };
 
         let required_execution_gas_fees = michelson_gas_to_mutez(
             base_fee_per_gas,
@@ -1072,13 +1083,13 @@ fn get_fees_data(
 
         let required_fees = required_da_fees.saturating_add(required_execution_gas_fees);
 
-        Ok(FeesData {
+        Ok(FeesOutcome::Payable(FeesData {
             required_fees: Some(required_fees),
             credit_da_fees: CreditDaFees::Execute {
                 sequencer_pool_address,
                 da_fees_mutez: required_da_fees,
             },
-        })
+        }))
     }
 }
 
@@ -1131,7 +1142,7 @@ where
             let FeesData {
                 required_fees: fees,
                 credit_da_fees,
-            } = get_fees_data(
+            } = match get_fees_data(
                 &operation,
                 skip_fees_check,
                 block_constants.da_fee_per_byte_mutez,
@@ -1139,7 +1150,17 @@ where
                 block_constants.michelson_to_evm_gas_multiplier,
                 sequencer_pool_address,
                 enable_da_fees,
-            )?;
+            )? {
+                FeesOutcome::Payable(fees_data) => fees_data,
+                FeesOutcome::Unpayable => {
+                    log!(
+                        Error,
+                        "Dropping Tezos operation {}: its gas limits do not sum in u64",
+                        hex::encode(*hash)
+                    );
+                    return Ok(crate::apply::ExecutionResult::Invalid);
+                }
+            };
 
             let fee_refund_config = if enable_gas_refund {
                 Some(FeeRefundConfig {
@@ -1352,5 +1373,21 @@ mod tests {
         let encoded = rlp::encode(&content);
         let decoded: TezlinkContent = rlp::decode(&encoded).unwrap();
         assert_eq!(decoded, content);
+    }
+
+    #[test]
+    fn get_fees_data_rejects_gas_limit_sum_past_u64() {
+        // Each gas limit fits in u64; their sum does not.
+        let mut op = make_test_operation();
+        let ManagerOperationContent::Reveal(mut reveal) = op.content.remove(0) else {
+            panic!("The test operation should be a reveal");
+        };
+        reveal.gas_limit = tezos_data_encoding::types::Narith((1u64 << 63).into());
+        op.content = vec![
+            ManagerOperationContent::Reveal(reveal.clone()),
+            ManagerOperationContent::Reveal(reveal),
+        ];
+        let result = get_fees_data(&op, false, 0, U256::one(), 1, None, false);
+        assert!(matches!(result, Ok(FeesOutcome::Unpayable)));
     }
 }
