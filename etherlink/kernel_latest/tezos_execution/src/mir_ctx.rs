@@ -16,7 +16,7 @@ use crate::{
 use mir::parser::Parser;
 use mir::typechecker::{
     type_props::TypeProperty, typecheck_value, AllowForgedLazyStorageId,
-    MichelineContractScript, MichelineView,
+    MichelineContractScript, MichelineView, TcError,
 };
 use mir::{
     ast::{
@@ -252,6 +252,20 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
         &mut self,
         id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+        // Micheline nodes may appear as payload of typechecking
+        // errors. We don't care about reporting them here because a
+        // typecheck failure in this function can only mean gas
+        // exhaustion or corrupted storage. We convert typechecking
+        // errors to one of those two simple cases.
+        let stored_type_error = |e: TcError| -> LazyStorageError {
+            match e {
+                TcError::OutOfGas(OutOfGas) | TcError::CostOverflow(_) => {
+                    LazyStorageError::OutOfGasError(OutOfGas)
+                }
+                _ => LazyStorageError::InvalidStoredType(id.clone()),
+            }
+        };
+
         let arena = Arena::new();
         let key_type_path = key_type_path(id)?;
         let value_type_path = value_type_path(id)?;
@@ -267,7 +281,8 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
             &encoded_key_type,
             &mut self.operation_gas.remaining,
         )??
-        .parse_ty(self.gas())?;
+        .parse_ty(self.gas())
+        .map_err(stored_type_error)?;
 
         let encoded_value_type = match self.host.store_read_all(&value_type_path) {
             Ok(key_type) => Ok(key_type),
@@ -279,7 +294,8 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
             &encoded_value_type,
             &mut self.operation_gas.remaining,
         )??
-        .parse_ty(self.gas())?;
+        .parse_ty(self.gas())
+        .map_err(stored_type_error)?;
 
         Ok(Some((key_type, value_type)))
     }

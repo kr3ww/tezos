@@ -303,6 +303,10 @@ pub enum LazyStorageError {
     /// A big_map is lacking a total_bytes field, should not happen with recent kernels.
     #[error("big_map ID {0} s missing total bytes counter")]
     MissingTotalBytes(BigMapId),
+    /// The stored key or value type of a big_map does not parse. The type was
+    /// typechecked when it was written, so this means corrupted storage.
+    #[error("big_map ID {0} has an invalid stored type")]
+    InvalidStoredType(BigMapId),
 }
 
 impl From<BorrowedUnparseError> for LazyStorageError {
