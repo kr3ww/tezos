@@ -27,7 +27,7 @@ use typed_arena::Arena;
 /// overflow), and the caller should surface it as a hard runtime
 /// failure rather than collapsing it back to `V::Option(None)`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum LookupViewError {
+pub enum LookupViewError<'a> {
     /// Encoding the view's storage bytes failed. **Test-only in
     /// practice**: only reachable from the in-memory [`Ctx`] (which
     /// encodes a stored `Micheline` value on demand). The production
@@ -48,7 +48,7 @@ pub enum LookupViewError {
     Decode(#[from] crate::serializer::DecodeError),
     /// The decoded code does not split into a valid script shape.
     #[error("splitting contract script failed: {0}")]
-    SplitScript(#[from] crate::typechecker::TcError),
+    SplitScript(crate::typechecker::TcError<'a>),
     /// Host-layer error: durable storage read or path failure on
     /// behalf of the originated contract being looked up. Stringified
     /// at the trait boundary because MIR is host-agnostic.
@@ -62,7 +62,13 @@ pub enum LookupViewError {
     OutOfGas(#[from] OutOfGas),
 }
 
-impl From<tezos_data_encoding::enc::BinError> for LookupViewError {
+impl<'a> From<crate::typechecker::TcError<'a>> for LookupViewError<'a> {
+    fn from(e: crate::typechecker::TcError<'a>) -> Self {
+        LookupViewError::SplitScript(e)
+    }
+}
+
+impl From<tezos_data_encoding::enc::BinError> for LookupViewError<'_> {
     fn from(err: tezos_data_encoding::enc::BinError) -> Self {
         LookupViewError::Encode(std::rc::Rc::new(err))
     }
@@ -100,7 +106,7 @@ pub trait TypecheckingCtx<'a> {
     fn big_map_get_type(
         &mut self,
         id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError>;
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>>;
 }
 
 /// Typechecking context used to typecheck pushable values during the
@@ -127,7 +133,7 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
     fn big_map_get_type(
         &mut self,
         _id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
         Ok(None)
     }
 }
@@ -187,7 +193,7 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         arena: &'a Arena<Micheline<'a>>,
     ) -> Result<
         Option<(MichelineView<Micheline<'a>>, Micheline<'a>, Vec<u8>, i64)>,
-        LookupViewError,
+        LookupViewError<'a>,
     >;
 
     /// Override the execution context for a view call.
@@ -425,7 +431,7 @@ impl<'a> TypecheckingCtx<'a> for Ctx<'a> {
     fn big_map_get_type(
         &mut self,
         id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
         self.big_map_storage.big_map_get_type(id)
     }
 }
@@ -506,7 +512,7 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         arena: &'a Arena<Micheline<'a>>,
     ) -> Result<
         Option<(MichelineView<Micheline<'a>>, Micheline<'a>, Vec<u8>, i64)>,
-        LookupViewError,
+        LookupViewError<'a>,
     > {
         let addr = AddressHash::Kt1(contract.clone());
         let Some(contract_view) = self.views.get(&addr).and_then(|m| m.get(view_name))

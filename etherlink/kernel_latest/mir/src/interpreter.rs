@@ -63,7 +63,7 @@ pub enum InterpretError<'a> {
     Overflow,
     /// An error occurred when working with `big_map` storage.
     #[error("lazy storage error: {0}")]
-    LazyStorageError(#[from] LazyStorageError),
+    LazyStorageError(LazyStorageError<'a>),
     /// Looking up a contract's view (for `VIEW`) failed because the
     /// surrounding context could not produce the view's storage —
     /// host I/O, decoded-code corruption, balance overflow, or an
@@ -71,7 +71,7 @@ pub enum InterpretError<'a> {
     /// which is signalled by `Ok(None)` and pushed as `V::Option(None)`
     /// without raising an error.
     #[error("view lookup error: {0}")]
-    ViewLookupError(#[from] crate::context::LookupViewError),
+    ViewLookupError(crate::context::LookupViewError<'a>),
     /// Error when encoding serialized data
     ///
     /// Wrapped in `Rc` because [`tezos_data_encoding::enc::BinError`]
@@ -83,8 +83,8 @@ pub enum InterpretError<'a> {
     #[error(transparent)]
     DecodeError(#[from] DecodeError),
     /// Error when typechecking unserialized data
-    #[error(transparent)]
-    TcError(#[from] TcError),
+    #[error("{0}")]
+    TcError(TcError<'a>),
     /// A cost-helper overflowed while computing a gas cost (the helpers do
     /// pure cost arithmetic; gas is charged separately at the call site).
     /// Distinct from [`InterpretError::OutOfGas`] (a direct `Gas::consume`
@@ -210,6 +210,36 @@ pub enum EnshrinedViewDispatchError {
     UnclassifiableResponse { status: u16 },
 }
 
+impl<'a> From<TcError<'a>> for InterpretError<'a> {
+    fn from(e: TcError<'a>) -> Self {
+        InterpretError::TcError(e)
+    }
+}
+
+impl<'a> From<LazyStorageError<'a>> for InterpretError<'a> {
+    fn from(e: LazyStorageError<'a>) -> Self {
+        InterpretError::LazyStorageError(e)
+    }
+}
+
+impl<'a> From<crate::context::LookupViewError<'a>> for InterpretError<'a> {
+    fn from(e: crate::context::LookupViewError<'a>) -> Self {
+        InterpretError::ViewLookupError(e)
+    }
+}
+
+impl<'a> From<TcError<'a>> for ContractInterpretError<'a> {
+    fn from(e: TcError<'a>) -> Self {
+        ContractInterpretError::TcError(e)
+    }
+}
+
+impl<'a> From<LazyStorageError<'a>> for ContractInterpretError<'a> {
+    fn from(e: LazyStorageError<'a>) -> Self {
+        ContractInterpretError::LazyStorageError(e)
+    }
+}
+
 impl<'a> From<OutOfGas> for InterpretError<'a> {
     fn from(_: OutOfGas) -> Self {
         InterpretError::OutOfGas
@@ -255,13 +285,13 @@ pub enum ContractInterpretError<'a> {
     /// Failed to typecheck the provided input as the type expected by the
     /// script.
     #[error("failed typechecking input: {0}")]
-    TcError(#[from] crate::typechecker::TcError),
+    TcError(crate::typechecker::TcError<'a>),
     /// Failed during the interpretation of the script code.
     #[error("runtime failure while running the script: {0}")]
     InterpretError(InterpretError<'a>),
     /// Failed during lazy storage manipulation
-    #[error(transparent)]
-    LazyStorageError(#[from] LazyStorageError),
+    #[error("{0}")]
+    LazyStorageError(LazyStorageError<'a>),
 }
 
 impl<'a> From<InterpretError<'a>> for ContractInterpretError<'a> {
@@ -409,7 +439,7 @@ impl<'a> ContractScript<'a> {
         entrypoint: &Entrypoint,
         ctx: &mut impl CtxTrait<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<TypedValue<'a>, TcError<'a>> {
         let parsed_annotation = FieldAnnotation::from_string(entrypoint.to_string());
         if let Some((annotation_path, annotation_type)) =
             self.annotations.get(&parsed_annotation)
@@ -467,7 +497,7 @@ impl<'a> ContractScript<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<TypedValue<'a>, TcError<'a>> {
         self.typecheck_storage_with_views(
             ctx,
             storage,
@@ -484,7 +514,7 @@ impl<'a> ContractScript<'a> {
         storage: &Micheline<'a>,
         typecheck_views: TypecheckViews,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<TypedValue<'a>, TcError<'a>> {
         crate::typechecker::typecheck_value_with_views(
             storage,
             ctx,

@@ -344,8 +344,8 @@ impl From<mir::interpreter::ContractInterpretError<'_>> for TransferError {
     }
 }
 
-impl From<mir::typechecker::TcError> for TransferError {
-    fn from(err: mir::typechecker::TcError) -> Self {
+impl From<mir::typechecker::TcError<'_>> for TransferError {
+    fn from(err: mir::typechecker::TcError<'_>) -> Self {
         // Bounded like the interpreter sink above: a `TcError` can embed a
         // `Type` synthesised during typechecking that is a structurally-shared
         // DAG whose render is far larger than its node count, and the per-type

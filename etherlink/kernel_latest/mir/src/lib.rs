@@ -442,10 +442,9 @@ mod tests {
                     None,
                     &[parse("nat").unwrap()]
                 ),
-            Err(typechecker::TcError::UnexpectedMicheline(format!(
-                "{:?}",
+            Err(typechecker::TcError::UnexpectedMicheline(
                 parse("DUP 4 GT").unwrap()
-            )))
+            ))
         );
     }
 

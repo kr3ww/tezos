@@ -203,7 +203,7 @@ impl<'a> BigMap<'a> {
         arena: &'a Arena<Micheline<'a>>,
         key: &TypedValue,
         storage: &mut (impl LazyStorage<'a> + ?Sized),
-    ) -> Result<Option<Rc<TypedValue<'a>>>, LazyStorageError> {
+    ) -> Result<Option<Rc<TypedValue<'a>>>, LazyStorageError<'a>> {
         Ok(match &self.content {
             BigMapContent::InMemory(m) => m.get(key).cloned(),
             BigMapContent::FromId(BigMapFromId { id, overlay }) => {
@@ -225,7 +225,7 @@ impl<'a> BigMap<'a> {
         &self,
         key: &TypedValue,
         storage: &mut (impl LazyStorage<'a> + ?Sized),
-    ) -> Result<bool, LazyStorageError> {
+    ) -> Result<bool, LazyStorageError<'a>> {
         Ok(match &self.content {
             BigMapContent::InMemory(m) => m.get(key).is_some(),
             BigMapContent::FromId(BigMapFromId { id, overlay }) => {
@@ -268,7 +268,7 @@ impl<'a> BigMap<'a> {
 
 /// Errors that can happen when working with lazy storage.
 #[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
-pub enum LazyStorageError {
+pub enum LazyStorageError<'a> {
     /// Error when computing path in storage
     #[error("Error generating path: {0}")]
     PathError(#[from] PathError),
@@ -280,7 +280,7 @@ pub enum LazyStorageError {
     RuntimeError(#[from] RuntimeError),
     /// Typecheck error when returning value from storage
     #[error("Error typechecking stored value: {0}")]
-    TcError(#[from] TcError),
+    TcError(TcError<'a>),
     /// Error when using nom_read to interact with the storage
     #[error("Error nom_reading stored value: {0}")]
     NomReadError(String),
@@ -309,7 +309,13 @@ pub enum LazyStorageError {
     InvalidStoredType(BigMapId),
 }
 
-impl From<BorrowedUnparseError> for LazyStorageError {
+impl<'a> From<TcError<'a>> for LazyStorageError<'a> {
+    fn from(e: TcError<'a>) -> Self {
+        LazyStorageError::TcError(e)
+    }
+}
+
+impl From<BorrowedUnparseError> for LazyStorageError<'_> {
     fn from(err: BorrowedUnparseError) -> Self {
         match err {
             BorrowedUnparseError::OutOfGas => LazyStorageError::OutOfGasError(OutOfGas),
@@ -321,7 +327,7 @@ impl From<BorrowedUnparseError> for LazyStorageError {
     }
 }
 
-impl From<tezos_data_encoding::enc::BinError> for LazyStorageError {
+impl From<tezos_data_encoding::enc::BinError> for LazyStorageError<'_> {
     fn from(err: tezos_data_encoding::enc::BinError) -> Self {
         LazyStorageError::BinWriteError(std::rc::Rc::new(err))
     }
@@ -358,7 +364,7 @@ pub trait LazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue,
         value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError>;
+    ) -> Result<Option<TypedValue<'a>>, LazyStorageError<'a>>;
 
     /// Check whether a value is present under the given key of the given big
     /// map.
@@ -369,7 +375,7 @@ pub trait LazyStorage<'a> {
         &mut self,
         id: &BigMapId,
         key: &TypedValue,
-    ) -> Result<bool, LazyStorageError>;
+    ) -> Result<bool, LazyStorageError<'a>>;
 
     /// Add or remove a value in big map, accepts `Option` as value like in
     /// Michelson.
@@ -381,7 +387,7 @@ pub trait LazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<(), LazyStorageError>;
+    ) -> Result<(), LazyStorageError<'a>>;
 
     /// Owned-value convenience wrapper over [LazyStorage::big_map_update_ref].
     fn big_map_update(
@@ -389,7 +395,7 @@ pub trait LazyStorage<'a> {
         id: &BigMapId,
         key: TypedValue<'a>,
         value: Option<TypedValue<'a>>,
-    ) -> Result<(), LazyStorageError> {
+    ) -> Result<(), LazyStorageError<'a>> {
         self.big_map_update_ref(id, &key, value.as_ref())
     }
 
@@ -399,7 +405,7 @@ pub trait LazyStorage<'a> {
         key_type: &Type,
         value_type: &Type,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError>;
+    ) -> Result<BigMapId, LazyStorageError<'a>>;
 
     /// Allocate a new big map, filling it with the contents from another map
     /// in the lazy storage.
@@ -409,13 +415,13 @@ pub trait LazyStorage<'a> {
         &mut self,
         id: &BigMapId,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError>;
+    ) -> Result<BigMapId, LazyStorageError<'a>>;
 
     /// Remove a big map.
     ///
     /// The caller is obliged to never use this big map ID in the given
     /// storage.
-    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError>;
+    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError<'a>>;
 
     /// Record a big map's id at its position in the dump walk (AST pre-order);
     /// the receipt builder reverses it to match L1's order. Default: no-op.
@@ -434,7 +440,7 @@ pub trait LazyStorage<'a> {
     /// It lives on this trait rather than as a `&mut Gas` parameter because
     /// the kernel's lazy storage *is* its gas holder, so the two cannot be
     /// borrowed separately at the call site.
-    fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError>;
+    fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError<'a>>;
 }
 
 /// Bulk-update the big_map. This trait exists mostly for convenience, and has a
@@ -451,7 +457,7 @@ pub trait LazyStorageBulkUpdate<'a>: LazyStorage<'a> {
         entries_iter: impl IntoIterator<
             Item = (&'b TypedValue<'a>, Option<&'b TypedValue<'a>>),
         >,
-    ) -> Result<(), LazyStorageError>
+    ) -> Result<(), LazyStorageError<'a>>
     where
         'a: 'b,
     {
@@ -534,7 +540,7 @@ impl<'a> InMemoryLazyStorage<'a> {
     pub(crate) fn big_map_get_type(
         &mut self,
         id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
         Ok(self
             .big_maps
             .get(id)
@@ -549,7 +555,10 @@ impl Default for InMemoryLazyStorage<'_> {
 }
 
 impl<'a> InMemoryLazyStorage<'a> {
-    fn access_big_map(&self, id: &BigMapId) -> Result<&MapInfo<'a>, LazyStorageError> {
+    fn access_big_map(
+        &self,
+        id: &BigMapId,
+    ) -> Result<&MapInfo<'a>, LazyStorageError<'a>> {
         self.big_maps
             .get(id)
             .ok_or_else(|| LazyStorageError::BigMapNotFound(id.clone()))
@@ -558,7 +567,7 @@ impl<'a> InMemoryLazyStorage<'a> {
     fn access_big_map_mut(
         &mut self,
         id: &BigMapId,
-    ) -> Result<&mut MapInfo<'a>, LazyStorageError> {
+    ) -> Result<&mut MapInfo<'a>, LazyStorageError<'a>> {
         self.big_maps
             .get_mut(id)
             .ok_or_else(|| LazyStorageError::BigMapNotFound(id.clone()))
@@ -571,7 +580,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
     /// kernel's bounded heap. The kernel's own implementation
     /// (`tezos_execution`'s `TcCtx`) is where the charge has to bite; a test
     /// that needs a metered walk wraps this in a counting storage of its own.
-    fn consume_gas(&mut self, _milligas: u32) -> Result<(), LazyStorageError> {
+    fn consume_gas(&mut self, _milligas: u32) -> Result<(), LazyStorageError<'a>> {
         Ok(())
     }
 
@@ -581,7 +590,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue,
         _value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
+    ) -> Result<Option<TypedValue<'a>>, LazyStorageError<'a>> {
         let info = self.access_big_map(id)?;
         Ok(info.map.get(key).map(|v| (**v).clone()))
     }
@@ -590,7 +599,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         &mut self,
         id: &BigMapId,
         key: &TypedValue,
-    ) -> Result<bool, LazyStorageError> {
+    ) -> Result<bool, LazyStorageError<'a>> {
         let info = self.access_big_map(id)?;
         Ok(info.map.contains_key(key))
     }
@@ -600,7 +609,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<(), LazyStorageError> {
+    ) -> Result<(), LazyStorageError<'a>> {
         let info = self.access_big_map_mut(id)?;
         match value {
             None => {
@@ -619,7 +628,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         key_type: &Type,
         value_type: &Type,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError> {
+    ) -> Result<BigMapId, LazyStorageError<'a>> {
         let id = if temporary {
             self.get_next_temp_id()
         } else {
@@ -636,7 +645,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         Ok(id)
     }
 
-    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
+    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError<'a>> {
         self.big_maps.remove(id);
         Ok(())
     }
@@ -645,7 +654,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         &mut self,
         copied_id: &BigMapId,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError> {
+    ) -> Result<BigMapId, LazyStorageError<'a>> {
         let id = if temporary {
             self.get_next_temp_id()
         } else {
@@ -782,8 +791,8 @@ impl<'a> TypedValue<'a> {
     fn for_each_big_map_mut<S: LazyStorage<'a> + ?Sized>(
         &mut self,
         storage: &mut S,
-        f: &mut impl FnMut(&mut S, &mut BigMap<'a>) -> Result<(), LazyStorageError>,
-    ) -> Result<(), LazyStorageError> {
+        f: &mut impl FnMut(&mut S, &mut BigMap<'a>) -> Result<(), LazyStorageError<'a>>,
+    ) -> Result<(), LazyStorageError<'a>> {
         if let Some(updated) = self.update_big_maps(storage, f)? {
             // Sole owner of a freshly built value, so this moves, never clones.
             *self = TypedValue::unwrap_rc(updated);
@@ -844,8 +853,8 @@ impl<'a> TypedValue<'a> {
     fn update_big_maps<'b, S: LazyStorage<'a> + ?Sized>(
         &'b self,
         storage: &mut S,
-        f: &mut impl FnMut(&mut S, &mut BigMap<'a>) -> Result<(), LazyStorageError>,
-    ) -> Result<Option<Rc<Self>>, LazyStorageError> {
+        f: &mut impl FnMut(&mut S, &mut BigMap<'a>) -> Result<(), LazyStorageError<'a>>,
+    ) -> Result<Option<Rc<Self>>, LazyStorageError<'a>> {
         use crate::ast::Or::*;
         use TypedValue::*;
 
@@ -1258,7 +1267,7 @@ pub fn dump_big_map_updates<'a>(
     started_with_map_ids: &[BigMapId],
     root: &mut TypedValue<'a>,
     temporary: bool,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'a>> {
     // Note: structurally similar to `extract_lazy_storage_diff` /
     // `extract_lazy_storage_updates` in the L1 protocol implementation
     // (`script_ir_translator.ml`). Like L1, we allocate fresh ids as we
@@ -1328,7 +1337,7 @@ pub fn dump_big_map_updates_shared<'a>(
     started_with_map_ids: &[BigMapId],
     root: &Rc<TypedValue<'a>>,
     temporary: bool,
-) -> Result<Option<Rc<TypedValue<'a>>>, LazyStorageError> {
+) -> Result<Option<Rc<TypedValue<'a>>>, LazyStorageError<'a>> {
     // Same three phases as [dump_big_map_updates], which documents the policy
     // driving each of them.
     let mut seen_source_ids: BTreeSet<BigMapId> = BTreeSet::new();
@@ -1350,7 +1359,7 @@ pub type DeferredBigMapUpdates<'a> = Vec<(
 pub fn apply_deferred_big_map_updates<'a>(
     storage: &mut (impl LazyStorage<'a> + ?Sized),
     deferred: DeferredBigMapUpdates<'a>,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'a>> {
     for (id, overlay) in deferred {
         storage.big_map_bulk_update(
             &id,
@@ -1380,7 +1389,7 @@ pub fn dump_big_map_walk<'a>(
     root: &mut TypedValue<'a>,
     temporary: bool,
     seen_source_ids: &mut BTreeSet<BigMapId>,
-) -> Result<DeferredBigMapUpdates<'a>, LazyStorageError> {
+) -> Result<DeferredBigMapUpdates<'a>, LazyStorageError<'a>> {
     let mut deferred_in_place_updates: DeferredBigMapUpdates<'a> = Vec::new();
     // The walk hands `storage` to the visitor rather than letting it capture
     // one, so the per-big-map work can be fallible and stop the walk on the
@@ -1415,7 +1424,8 @@ pub fn dump_big_map_walk_shared<'a>(
     root: &Rc<TypedValue<'a>>,
     temporary: bool,
     seen_source_ids: &mut BTreeSet<BigMapId>,
-) -> Result<(Option<Rc<TypedValue<'a>>>, DeferredBigMapUpdates<'a>), LazyStorageError> {
+) -> Result<(Option<Rc<TypedValue<'a>>>, DeferredBigMapUpdates<'a>), LazyStorageError<'a>>
+{
     let mut deferred_in_place_updates: DeferredBigMapUpdates<'a> = Vec::new();
     // Same visitor contract as [dump_big_map_walk]; only the ownership of the
     // root differs, so the two stay in lock-step.
@@ -1454,7 +1464,7 @@ fn dump_one_big_map<'a>(
     temporary: bool,
     seen_source_ids: &mut BTreeSet<BigMapId>,
     deferred_in_place_updates: &mut DeferredBigMapUpdates<'a>,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'a>> {
     match map.content {
         BigMapContent::FromId(ref mut m) => {
             let source_id = m.id.clone();
@@ -1518,7 +1528,7 @@ pub fn remove_unreferenced_big_maps<'a>(
     storage: &mut (impl LazyStorage<'a> + ?Sized),
     started_with_map_ids: &[BigMapId],
     seen_source_ids: &BTreeSet<BigMapId>,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'a>> {
     for map_id in started_with_map_ids {
         if !seen_source_ids.contains(map_id) {
             storage.big_map_remove(map_id)?
@@ -2392,7 +2402,7 @@ mod review_verification {
     }
 
     impl<'a> LazyStorage<'a> for MeteredStorage<'a> {
-        fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError> {
+        fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError<'a>> {
             Ok(self.gas.consume(milligas)?)
         }
 
@@ -2402,7 +2412,7 @@ mod review_verification {
             id: &BigMapId,
             key: &TypedValue,
             value_type: &Type,
-        ) -> Result<std::option::Option<TypedValue<'a>>, LazyStorageError> {
+        ) -> Result<std::option::Option<TypedValue<'a>>, LazyStorageError<'a>> {
             self.inner.big_map_get(arena, id, key, value_type)
         }
 
@@ -2410,7 +2420,7 @@ mod review_verification {
             &mut self,
             id: &BigMapId,
             key: &TypedValue,
-        ) -> Result<bool, LazyStorageError> {
+        ) -> Result<bool, LazyStorageError<'a>> {
             self.inner.big_map_mem(id, key)
         }
 
@@ -2419,7 +2429,7 @@ mod review_verification {
             id: &BigMapId,
             key: &TypedValue<'a>,
             value: std::option::Option<&TypedValue<'a>>,
-        ) -> Result<(), LazyStorageError> {
+        ) -> Result<(), LazyStorageError<'a>> {
             self.inner.big_map_update_ref(id, key, value)
         }
 
@@ -2428,7 +2438,7 @@ mod review_verification {
             key_type: &Type,
             value_type: &Type,
             temporary: bool,
-        ) -> Result<BigMapId, LazyStorageError> {
+        ) -> Result<BigMapId, LazyStorageError<'a>> {
             self.inner.big_map_new(key_type, value_type, temporary)
         }
 
@@ -2436,11 +2446,11 @@ mod review_verification {
             &mut self,
             id: &BigMapId,
             temporary: bool,
-        ) -> Result<BigMapId, LazyStorageError> {
+        ) -> Result<BigMapId, LazyStorageError<'a>> {
             self.inner.big_map_copy(id, temporary)
         }
 
-        fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
+        fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError<'a>> {
             self.inner.big_map_remove(id)
         }
     }
