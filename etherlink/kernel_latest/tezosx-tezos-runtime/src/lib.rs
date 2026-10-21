@@ -1535,6 +1535,9 @@ impl TezosRuntime {
             .balance
             .checked_add(amount)
             .ok_or(TezosXRuntimeError::Custom("Balance overflow".to_string()))?;
+        // TODO: https://linear.app/tezos/issue/ENG-19
+        //   Mint the deposit through the token module.
+        #[allow(clippy::disallowed_methods)]
         set_tezos_account_info(tez_accounts, pub_key_hash, info)
     }
 

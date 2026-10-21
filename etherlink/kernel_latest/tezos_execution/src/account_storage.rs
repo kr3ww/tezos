@@ -879,6 +879,31 @@ pub fn set_tezos_account_info(
     set_tezos_account_info_at(tez_accounts, &key, info)
 }
 
+/// A pending write of an implicit account's info record that cannot
+/// change its balance. Dropping it writes nothing.
+struct TezosAccountInfoUpdate<'a, K: KeySpace> {
+    tez_accounts: &'a mut K,
+    key: &'a Key,
+    info: TezosAccountInfo,
+}
+
+impl<K: KeySpace> TezosAccountInfoUpdate<'_, K> {
+    fn with_nonce(mut self, nonce: u64) -> Self {
+        self.info.nonce = nonce;
+        self
+    }
+
+    fn with_pub_key(mut self, pub_key: PublicKey) -> Self {
+        self.info.pub_key = Some(pub_key);
+        self
+    }
+
+    /// Write the record back with the balance it was read with.
+    fn apply(self) -> Result<(), TezosXRuntimeError> {
+        set_tezos_account_info_at(self.tez_accounts, self.key, self.info)
+    }
+}
+
 pub struct TezosImplicitAccount {
     pub(crate) pkh: PublicKeyHash,
     /// Key of the account's RLP info record in the accounts keyspace, as
@@ -921,6 +946,20 @@ impl TezosImplicitAccount {
         &self.pkh
     }
 
+    /// Read this account's info record, or the default one when it is
+    /// absent, and open it for a balance-preserving update.
+    fn info_update<'a, K: KeySpace>(
+        &'a self,
+        tez_accounts: &'a mut K,
+    ) -> Result<TezosAccountInfoUpdate<'a, K>, TezosXRuntimeError> {
+        let info = get_tezos_account_info_or_init_at(tez_accounts, &self.key)?;
+        Ok(TezosAccountInfoUpdate {
+            tez_accounts,
+            key: &self.key,
+            info,
+        })
+    }
+
     pub fn counter(
         &self,
         tez_accounts: &impl KeySpace,
@@ -937,14 +976,17 @@ impl TezosImplicitAccount {
         tez_accounts: &mut impl KeySpace,
         counter: &Narith,
     ) -> Result<(), tezos_storage::error::Error> {
-        let mut info = get_tezos_account_info_or_init_at(tez_accounts, &self.key)
+        let update = self
+            .info_update(tez_accounts)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
-        info.nonce = counter
+        let nonce = counter
             .0
             .clone()
             .try_into()
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
-        set_tezos_account_info_at(tez_accounts, &self.key, info)
+        update
+            .with_nonce(nonce)
+            .apply()
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))
     }
 
@@ -978,12 +1020,11 @@ impl TezosImplicitAccount {
         tez_accounts: &mut impl KeySpace,
         public_key: &tezos_smart_rollup::types::PublicKey,
     ) -> Result<(), tezos_storage::error::Error> {
-        let mut info = get_tezos_account_info_or_init_at(tez_accounts, &self.key)
-            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
-        info.pub_key = Some(public_key.clone());
-        set_tezos_account_info_at(tez_accounts, &self.key, info)
-            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
-        Ok(())
+        self.info_update(tez_accounts)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?
+            .with_pub_key(public_key.clone())
+            .apply()
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))
     }
 
     pub fn allocated(
@@ -1109,6 +1150,7 @@ mod tests {
 
 #[cfg(test)]
 mod test {
+    #![allow(clippy::disallowed_methods)]
     use super::*;
     use crate::account_storage::{
         narith_to_u256, set_tezos_account_info, TezosAccountInfo, TezosImplicitAccount,
