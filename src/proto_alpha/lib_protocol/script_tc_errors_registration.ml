@@ -786,6 +786,18 @@ let () =
     (obj1 (req "prim" prim_encoding))
     (function Deprecated_instruction prim -> Some prim | _ -> None)
     (fun prim -> Deprecated_instruction prim) ;
+  (* Non-quantum-resistant signature algorithm *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.non_quantum_resistant_signature_algorithm"
+    ~title:"Non-quantum-resistant signature algorithm"
+    ~description:
+      "Verification of a signature produced by a non-quantum-resistant \
+       algorithm is disabled when quantum resistance is enforced."
+    (obj1 (req "algorithm" (string Plain)))
+    (function
+      | Non_quantum_resistant_signature_algorithm algo -> Some algo | _ -> None)
+    (fun algo -> Non_quantum_resistant_signature_algorithm algo) ;
   (* Typechecking stack overflow *)
   register_error_kind
     `Temporary

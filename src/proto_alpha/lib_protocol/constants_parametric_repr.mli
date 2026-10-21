@@ -300,6 +300,10 @@ type t = {
   swrr_new_baker_lottery_enable : bool;
   (* Tz5 ML-DSA-44 account feature flag *)
   tz5_account_enable : bool;
+  (* When enabled, Michelson rejects the quantum-vulnerable operations
+     (PAIRING_CHECK, BLS12-381 ops, Sapling, OPEN_CHEST) and the verification
+     of non-quantum-resistant signature algorithms in CHECK_SIGNATURE. *)
+  quantum_resistance_enable : bool;
 }
 
 val encoding : t Data_encoding.encoding

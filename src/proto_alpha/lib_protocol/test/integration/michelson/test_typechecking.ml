@@ -1047,6 +1047,439 @@ let test_contract_failure path =
         path)
     ~ko:(fun _ -> return_unit)
 
+(* BLS12-381 pairings are not quantum resistant: [PAIRING_CHECK] must be
+   rejected when the [quantum_resistance_enable] feature flag is on, and
+   accepted (as today) when it is off. *)
+let pairing_check_code =
+  {tz|
+    { parameter (list (pair bls12_381_g1 bls12_381_g2)) ;
+      storage bool ;
+      code { CAR ; PAIRING_CHECK ; NIL operation ; PAIR } }
+  |tz}
+
+(* Same instruction nested in a lambda that is never executed, to check that
+   rejection is decided over the whole code, not the executed path. *)
+let pairing_check_in_lambda_code =
+  {tz|
+    { parameter unit ;
+      storage bool ;
+      code { DROP ;
+             LAMBDA (list (pair bls12_381_g1 bls12_381_g2)) bool { PAIRING_CHECK } ;
+             DROP ;
+             PUSH bool False ;
+             NIL operation ;
+             PAIR } }
+  |tz}
+
+let typecheck_with_quantum_resistance ~quantum_resistance_enable ~legacy script
+    =
+  let open Lwt_result_syntax in
+  let* block, _contract = Context.init1 ~quantum_resistance_enable () in
+  let* incr = Incremental.begin_construction block in
+  let ctxt = Incremental.alpha_ctxt incr in
+  let contract_expr = Expr.from_string script in
+  let*! result =
+    Script_ir_translator.typecheck_code
+      ~legacy
+      ~show_types:false
+      ctxt
+      contract_expr
+  in
+  return result
+
+let test_pairing_check_in_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      pairing_check_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "PAIRING_CHECK should be rejected when quantum resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "PAIRING_CHECK should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* An already-originated contract is re-typechecked with [legacy:true] when
+   loaded for execution; PAIRING_CHECK must be rejected there too, so such a
+   contract becomes uncallable once the flag is enabled. *)
+let test_pairing_check_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      pairing_check_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "PAIRING_CHECK must be rejected under legacy typechecking when quantum \
+         resistance is enabled (existing contracts must become uncallable)"
+  | Error _ -> return_unit
+
+let test_pairing_check_position_independent () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:false
+      pairing_check_in_lambda_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "PAIRING_CHECK nested in a never-executed lambda must still be \
+         rejected when quantum resistance is enabled"
+  | Error _ -> return_unit
+
+(* BLS12-381 arithmetic instructions and types. *)
+let bls_g1_param_code =
+  {tz|
+    { parameter bls12_381_g1 ;
+      storage unit ;
+      code { DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+
+let bls_add_code =
+  {tz|
+    { parameter (pair bls12_381_g1 bls12_381_g1) ;
+      storage bls12_381_g1 ;
+      code { CAR ; UNPAIR ; ADD ; NIL operation ; PAIR } }
+  |tz}
+
+let bls_g1_storage_code =
+  {tz|
+    { parameter unit ;
+      storage bls12_381_g1 ;
+      code { CDR ; NIL operation ; PAIR } }
+  |tz}
+
+let numeric_add_code =
+  {tz|
+    { parameter (pair nat nat) ;
+      storage nat ;
+      code { CAR ; UNPAIR ; ADD ; NIL operation ; PAIR } }
+  |tz}
+
+let test_bls_type_in_new_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      bls_g1_param_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "bls12_381_g1 type should be rejected in new code when quantum \
+           resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "bls12_381_g1 type should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* An existing contract performing BLS arithmetic is rejected even under
+   legacy typechecking, so it becomes uncallable once the flag is enabled. *)
+let test_bls_add_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      bls_add_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "BLS12-381 ADD must be rejected under legacy typechecking when quantum \
+         resistance is enabled (existing contracts become uncallable)"
+  | Error _ -> return_unit
+
+(* An existing contract that only holds a bls12_381 type (no BLS instruction)
+   must still load under legacy typechecking. *)
+let test_bls_type_only_contract_still_loads () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      bls_g1_storage_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "A contract holding bls12_381_g1 (no BLS instruction) must still load \
+         under legacy typechecking: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
+(* The BLS guard must not over-match the numeric forms of ADD. *)
+let test_numeric_add_unaffected ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      numeric_add_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "numeric ADD must always typecheck (quantum_resistance_enable = %b): %a"
+        quantum_resistance_enable
+        Environment.Error_monad.pp_trace
+        trace
+
+(* Sapling verification (Groth16 over BLS12-381) is not quantum resistant. *)
+let sapling_state_storage_code =
+  {tz|
+    { parameter unit ;
+      storage (sapling_state 8) ;
+      code { CDR ; NIL operation ; PAIR } }
+  |tz}
+
+let sapling_empty_state_code =
+  {tz|
+    { parameter unit ;
+      storage unit ;
+      code { DROP ; SAPLING_EMPTY_STATE 8 ; DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+
+let test_sapling_type_in_new_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      sapling_state_storage_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "sapling_state type should be rejected in new code when quantum \
+           resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "sapling_state type should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+let test_sapling_instr_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      sapling_empty_state_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "SAPLING_EMPTY_STATE must be rejected under legacy typechecking when \
+         quantum resistance is enabled (existing contracts become uncallable)"
+  | Error _ -> return_unit
+
+let test_sapling_type_only_contract_still_loads () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      sapling_state_storage_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "A contract holding sapling_state (no Sapling instruction) must still \
+         load under legacy typechecking: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
+(* Timelock (OPEN_CHEST) relies on RSA-style assumptions and is not quantum
+   resistant. *)
+let chest_storage_code =
+  {tz|
+    { parameter unit ;
+      storage chest ;
+      code { CDR ; NIL operation ; PAIR } }
+  |tz}
+
+let open_chest_code =
+  {tz|
+    { parameter (pair chest_key chest nat) ;
+      storage (option bytes) ;
+      code { CAR ; UNPAIR ; UNPAIR ; OPEN_CHEST ; NIL operation ; PAIR } }
+  |tz}
+
+let test_chest_type_in_new_code ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      chest_storage_code
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "chest type should be rejected in new code when quantum resistance \
+           is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "chest type should be allowed when quantum resistance is disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+let test_open_chest_rejected_in_legacy_code () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      open_chest_code
+  in
+  match result with
+  | Ok _ ->
+      Alcotest.failf
+        "OPEN_CHEST must be rejected under legacy typechecking when quantum \
+         resistance is enabled (existing contracts become uncallable)"
+  | Error _ -> return_unit
+
+let test_chest_type_only_contract_still_loads () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:true
+      chest_storage_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "A contract holding chest (no OPEN_CHEST) must still load under legacy \
+         typechecking: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
+(* CHECK_SIGNATURE is retained (to host quantum-resistant schemes); only the
+   non-quantum-resistant signature algorithms are disabled. *)
+let check_signature_code =
+  {tz|
+    { parameter (pair key (pair signature bytes)) ;
+      storage bool ;
+      code { CAR ; UNPAIR ; DIP { UNPAIR } ; CHECK_SIGNATURE ;
+             NIL operation ; PAIR } }
+  |tz}
+
+let push_key_code pk_b58 =
+  Printf.sprintf
+    {tz|
+    { parameter unit ;
+      storage unit ;
+      code { DROP ; PUSH key %S ; DROP ; UNIT ; NIL operation ; PAIR } }
+  |tz}
+    pk_b58
+
+(* The instruction and the key/signature types must remain usable regardless of
+   the flag (FR-001/SC-009). *)
+let test_check_signature_retained ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      check_signature_code
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "CHECK_SIGNATURE and the key/signature types must remain usable \
+         (quantum_resistance_enable = %b): %a"
+        quantum_resistance_enable
+        Environment.Error_monad.pp_trace
+        trace
+
+(* A non-quantum-resistant public-key literal is rejected in new code when the
+   flag is on (FR-016), and accepted when off. *)
+let test_non_qr_key_literal ~quantum_resistance_enable () =
+  let open Lwt_result_syntax in
+  let account = Account.new_account ~algo:Signature.Ed25519 () in
+  let pk = Signature.Public_key.to_b58check account.Account.pk in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable
+      ~legacy:false
+      (push_key_code pk)
+  in
+  match result with
+  | Ok _ ->
+      if quantum_resistance_enable then
+        Alcotest.failf
+          "a tz1 (Ed25519) key literal should be rejected in new code when \
+           quantum resistance is enabled"
+      else return_unit
+  | Error trace ->
+      if quantum_resistance_enable then return_unit
+      else
+        Alcotest.failf
+          "a tz1 key literal should be allowed when quantum resistance is \
+           disabled: %a"
+          Environment.Error_monad.pp_trace
+          trace
+
+(* The post-quantum tz5/Mldsa44 key literal must be accepted even when the flag
+   is on. *)
+let test_qr_key_literal_allowed () =
+  let open Lwt_result_syntax in
+  let account = Account.new_account ~algo:Signature.Mldsa44 () in
+  let pk = Signature.Public_key.to_b58check account.Account.pk in
+  let* result =
+    typecheck_with_quantum_resistance
+      ~quantum_resistance_enable:true
+      ~legacy:false
+      (push_key_code pk)
+  in
+  match result with
+  | Ok _ -> return_unit
+  | Error trace ->
+      Alcotest.failf
+        "a tz5 (Mldsa44) key literal must be allowed even when quantum \
+         resistance is enabled: %a"
+        Environment.Error_monad.pp_trace
+        trace
+
 let tests =
   [
     Tztest.tztest "unparse view" `Quick test_unparse_view;
@@ -1132,6 +1565,98 @@ let tests =
       "tz5 in contract parameter (tz5_account_enable: false)"
       `Quick
       (test_tz5_in_contract_parameter ~tz5_account_enable:false);
+    Tztest.tztest
+      "PAIRING_CHECK rejected when quantum resistance is enabled"
+      `Quick
+      (test_pairing_check_in_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "PAIRING_CHECK allowed when quantum resistance is disabled"
+      `Quick
+      (test_pairing_check_in_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "PAIRING_CHECK rejected in legacy code (existing contract uncallable)"
+      `Quick
+      test_pairing_check_rejected_in_legacy_code;
+    Tztest.tztest
+      "PAIRING_CHECK rejected regardless of position (nested lambda)"
+      `Quick
+      test_pairing_check_position_independent;
+    Tztest.tztest
+      "bls12_381 type rejected in new code when quantum resistance enabled"
+      `Quick
+      (test_bls_type_in_new_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "bls12_381 type allowed when quantum resistance disabled"
+      `Quick
+      (test_bls_type_in_new_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "BLS12-381 arithmetic rejected in legacy code (existing uncallable)"
+      `Quick
+      test_bls_add_rejected_in_legacy_code;
+    Tztest.tztest
+      "bls12_381 type-only contract still loads (legacy)"
+      `Quick
+      test_bls_type_only_contract_still_loads;
+    Tztest.tztest
+      "numeric ADD unaffected when quantum resistance enabled"
+      `Quick
+      (test_numeric_add_unaffected ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "numeric ADD unaffected when quantum resistance disabled"
+      `Quick
+      (test_numeric_add_unaffected ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "sapling_state type rejected in new code when quantum resistance enabled"
+      `Quick
+      (test_sapling_type_in_new_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "sapling_state type allowed when quantum resistance disabled"
+      `Quick
+      (test_sapling_type_in_new_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "Sapling instruction rejected in legacy code (existing uncallable)"
+      `Quick
+      test_sapling_instr_rejected_in_legacy_code;
+    Tztest.tztest
+      "sapling_state type-only contract still loads (legacy)"
+      `Quick
+      test_sapling_type_only_contract_still_loads;
+    Tztest.tztest
+      "chest type rejected in new code when quantum resistance enabled"
+      `Quick
+      (test_chest_type_in_new_code ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "chest type allowed when quantum resistance disabled"
+      `Quick
+      (test_chest_type_in_new_code ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "OPEN_CHEST rejected in legacy code (existing uncallable)"
+      `Quick
+      test_open_chest_rejected_in_legacy_code;
+    Tztest.tztest
+      "chest type-only contract still loads (legacy)"
+      `Quick
+      test_chest_type_only_contract_still_loads;
+    Tztest.tztest
+      "CHECK_SIGNATURE retained when quantum resistance enabled"
+      `Quick
+      (test_check_signature_retained ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "CHECK_SIGNATURE usable when quantum resistance disabled"
+      `Quick
+      (test_check_signature_retained ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "non-QR (tz1) key literal rejected when quantum resistance enabled"
+      `Quick
+      (test_non_qr_key_literal ~quantum_resistance_enable:true);
+    Tztest.tztest
+      "non-QR (tz1) key literal allowed when quantum resistance disabled"
+      `Quick
+      (test_non_qr_key_literal ~quantum_resistance_enable:false);
+    Tztest.tztest
+      "QR (tz5/Mldsa44) key literal allowed when quantum resistance enabled"
+      `Quick
+      test_qr_key_literal_allowed;
   ]
 
 let () =
