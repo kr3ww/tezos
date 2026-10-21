@@ -148,6 +148,7 @@ docker:merge_manifests:
   - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   variables:
     CI_DOCKER_HUB: "true"
+    DOCKER_IMAGE_TAG_PREFIX: octez
     DOCKER_VERSION: 28.5.1
   environment:
     name: docker-publish
@@ -179,6 +180,7 @@ docker:mirror_to_gitlab_registry:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CI_DOCKER_HUB: "true"
+    DOCKER_IMAGE_TAG_PREFIX: octez
   environment:
     name: docker-publish
     action: access
@@ -492,6 +494,7 @@ oc.docker:amd64:
   - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   variables:
     CI_DOCKER_HUB: "true"
+    DOCKER_IMAGE_TAG_PREFIX: octez
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables
     IMAGE_ARCH_PREFIX: amd64_
@@ -529,6 +532,7 @@ oc.docker:arm64:
   - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   variables:
     CI_DOCKER_HUB: "true"
+    DOCKER_IMAGE_TAG_PREFIX: octez
     DOCKER_VERSION: 28.5.1
     EXECUTABLE_FILES: script-inputs/released-executables
     IMAGE_ARCH_PREFIX: arm64_

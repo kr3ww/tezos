@@ -48,7 +48,10 @@ let job_docker_container_scanning =
            (Gitlab_ci.Util.reports ~container_scanning:scanning_report ())
          [vuln_predicate])
     ~variables:
-      [("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true")]
+      [
+        ("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
+      ]
     ~script:
       [
         "./scripts/ci/docker_image_names.sh";
@@ -96,6 +99,7 @@ let job_docker_promote_to_latest =
          ("DOCKER_VERSION", Docker.version);
          ( "CI_DOCKER_HUB",
            match mode with `test | `test_wait -> "false" | `real -> "true" );
+         ("DOCKER_IMAGE_TAG_PREFIX", "octez");
        ]
       @
       match mode with
@@ -428,6 +432,7 @@ let job_docker_promote_to_version =
       [
         ("DOCKER_VERSION", Docker.version);
         ("CI_DOCKER_HUB", match mode with `test -> "false" | `real -> "true");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)

@@ -51,15 +51,12 @@ fi
 #   DOCKER_IMAGE_TAG_PREFIX=octez                    -> tezos/tezos:octez-v26.0
 #   DOCKER_IMAGE_TAG_PREFIX=octez-smart-rollup-node  -> tezos/tezos:octez-smart-rollup-node-v26.0
 #
-# It is what keeps two products that build from a single git tag apart: an
-# [octez_major_release_tag] pipeline runs the Octez distribution's Docker jobs
-# and the smart rollup node's, and a job that did not say which product it is
-# would resolve to the same reference as the other and silently overwrite it.
-# See #8413.
-#
-# No job sets it yet, so for now every product keeps publishing under the bare
-# ref, exactly as it does today.
-docker_image_tag_prefix="${DOCKER_IMAGE_TAG_PREFIX:-}"
+# There is deliberately no default. A single git tag can build several
+# products -- an [octez_major_release_tag] pipeline runs the Octez
+# distribution's Docker jobs and the smart rollup node's -- and a job that did
+# not say which product it is would resolve to the same reference as the other
+# and silently overwrite it. See #8413.
+docker_image_tag_prefix="${DOCKER_IMAGE_TAG_PREFIX:?set it in the job definition to the product this job publishes, e.g. octez}"
 
 # Build <prefix>-<version> out of a ref.
 #
@@ -76,7 +73,7 @@ docker_image_tag_prefix="${DOCKER_IMAGE_TAG_PREFIX:-}"
 apply_tag_prefix() {
   _ref="${1}"
 
-  if [ -z "${docker_image_tag_prefix}" ] || [ -z "${CI_COMMIT_TAG:-}" ]; then
+  if [ -z "${CI_COMMIT_TAG:-}" ]; then
     echo "${_ref}"
     return
   fi

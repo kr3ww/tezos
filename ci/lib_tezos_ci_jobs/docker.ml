@@ -41,6 +41,8 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
         ("DOCKER_VERSION", version);
         ("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false");
         ("IMAGE_ARCH_PREFIX", arch_str ^ "_");
+        (* The product these images belong to; see docker_image_names.sh. *)
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
         ( "EXECUTABLE_FILES",
           match contents with
           | `experimental ->
@@ -113,6 +115,7 @@ let make_job_docker_merge_manifests ~__POS__ ~name ~description ~needs ~scripts
       [
         ("DOCKER_VERSION", version);
         ("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
       ]
     ?environment:
       (match mode with
@@ -185,7 +188,10 @@ let job_docker_mirror_to_gitlab_registry =
          to registry with regctl, which talks to the registry API directly and
          never needs a Docker daemon. docker_image_names.sh is pure shell. *)
     ~variables:
-      [("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false")]
+      [
+        ("CI_DOCKER_HUB", match mode with `real -> "true" | `test -> "false");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
+      ]
     ?environment:
       (match mode with
       | `real ->
@@ -208,7 +214,12 @@ let job_docker_promote_weekly =
     ~needs:[(Job, job_docker_merge_manifests_snapshot `experimental)]
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
-    ~variables:[("DOCKER_VERSION", version); ("CI_DOCKER_HUB", "true")]
+    ~variables:
+      [
+        ("DOCKER_VERSION", version);
+        ("CI_DOCKER_HUB", "true");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
+      ]
     ~environment:Gitlab_ci.Types.{name = "docker-publish"; action = Some Access}
     ~script:
       [
@@ -258,7 +269,11 @@ let job_script_docker_verify_image =
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~retry:Tezos_ci.dind_retry
     ~variables:
-      [("DOCKER_VERSION", version); ("IMAGE_ARCH_PREFIX", arch_string ^ "_")]
+      [
+        ("DOCKER_VERSION", version);
+        ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez");
+      ]
     ~services:[{name = Tezos_ci.Images.Base_images.dind_service}]
     ~script:
       [

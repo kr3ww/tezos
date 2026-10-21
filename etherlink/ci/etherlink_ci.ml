@@ -111,6 +111,8 @@ let job_docker_build =
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
+        (* The product these images belong to; see docker_image_names.sh. *)
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez-evm-node");
         ("EXECUTABLE_FILES", "script-inputs/octez-evm-node-executable");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
@@ -543,6 +545,7 @@ let job_docker_merge =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez-evm-node");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
@@ -574,6 +577,7 @@ let job_docker_promote_to_latest =
       [
         ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
+        ("DOCKER_IMAGE_TAG_PREFIX", "octez-evm-node");
       ]
       (* Docker Hub credentials (CI_DOCKER_AUTH) are scoped to the
        [docker-publish] environment; only [`real] jobs (CI_DOCKER_HUB=true)
