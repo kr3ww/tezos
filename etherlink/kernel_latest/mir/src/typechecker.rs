@@ -5563,14 +5563,13 @@ fn step_typecheck_value<'a, 'b>(
                     }));
                     Ok(())
                 }
-                other => {
-                    // The synthetic pair value did not typecheck as a Pair,
-                    // which means the legacy ticket form was rejected.
-                    Err(TcError::InvalidValueForType(
-                        format!("{other:?}"),
-                        Type::new_ticket(content_type),
-                    ))
-                }
+                // The synthetic pair was typechecked against
+                // `pair address (pair content nat)`, so it is always a TV::Pair.
+                _ => Err(TcError::InternalError(
+                    TcInvariant::TypecheckValueWrongVariant {
+                        expected: "TV::Pair",
+                    },
+                )),
             }
         }
     }
