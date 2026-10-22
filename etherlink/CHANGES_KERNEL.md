@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Runtime gateway: `call(string,(string,string)[],bytes,uint8)` no longer
+  accepts user-supplied headers. The selector and signature are unchanged and
+  calls passing an empty `headers` array behave as before; a non-empty array
+  now reverts with `invalid input encoding`. The headers were never read by
+  either runtime. (!196)
+
 - Michelson runtime: a contract that duplicates a large value and then builds
   an operation from it — `TRANSFER_TOKENS`, `EMIT` or `CREATE_CONTRACT` — no
   longer copies the payload. Building the operation took ownership of the
