@@ -656,23 +656,4 @@ let () =
       "Test release pipeline for the EVM node, triggered as a scheduled \
        pipeline instead of by pushing a tag. Does not publish anything."
     [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `scheduled_test)] ;
-  CI.register_scheduled_pipeline
-    "daily"
-    ~description:"Daily tests to run for Etherlink."
-    [
-      (Auto, job_build_evm_node_static Amd64 Test);
-      (Auto, job_build_evm_node_static Arm64 Test);
-      (Auto, job_lint_wasm_runtime);
-      (Auto, job_lint_solidity_artifacts);
-      (Auto, job_unit_tests);
-      (Auto, job_test_kernel);
-      (Auto, job_test_evm_compatibility);
-      (Auto, job_test_revm_compatibility);
-      (Auto, job_tezt `scheduled);
-      (Auto, job_tezt_slow `scheduled);
-      (Auto, job_tezt_extra `scheduled);
-      (Auto, job_tezt_flaky `scheduled);
-      (Auto, job_mir_tzt);
-      (Auto, job_mir_no_tickets);
-    ] ;
   ()
