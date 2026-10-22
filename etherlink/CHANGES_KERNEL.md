@@ -7,6 +7,9 @@
   calls passing an empty `headers` array behave as before; a non-empty array
   now reverts with `invalid input encoding`. The headers were never read by
   either runtime. (!196)
+- Michelson runtime: the gateway `%call` entrypoint no longer accepts
+  user-supplied headers either. A non-empty `headers` list now fails the call;
+  an empty list behaves as before. (!196)
 
 - Michelson runtime: a contract that duplicates a large value and then builds
   an operation from it — `TRANSFER_TOKENS`, `EMIT` or `CREATE_CONTRACT` — no
