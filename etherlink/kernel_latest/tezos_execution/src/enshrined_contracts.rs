@@ -11,7 +11,8 @@ use mir::typechecker::{typecheck_value, AllowForgedLazyStorageId};
 use mir::{
     ast::{Entrypoint, Micheline},
     context::CtxTrait,
-    gas::OutOfGas,
+    gas::{Gas, OutOfGas},
+    lexer::Prim,
 };
 use num_bigint::BigUint;
 use num_traits::{ToPrimitive, Zero};
@@ -38,6 +39,7 @@ use tezosx_interfaces::{
     X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
+use typed_arena::Arena;
 
 use crate::account_storage::TezosAccount;
 use crate::mir_ctx::{
@@ -535,10 +537,9 @@ fn charge_persisted_bytes(
 /// (`test_crac_failwith_receipt_is_gas_bounded`). It is therefore kept at the
 /// per-byte rate rather than the ~145× cheaper EVM per-word crossing rate;
 /// the two were the same constant before L2-1726 and are now deliberately
-/// decoupled. The drop-time / observation-time overflow on a deep
-/// structurally-shared value is a separate rendering concern, closed by the
-/// iterative `Debug for TypedValue` and the `FailedWith` `Drop` drain
-/// (L2-1436 / L2-1446).
+/// decoupled. The rendering of a deep or structurally-shared `FAILWITH`
+/// payload is a separate concern, bounded by its unparsing to `Micheline`
+/// and its bounded display.
 ///
 /// On success the **original** error is returned wrapped in
 /// [`CracError::Operation`] so the receipt body is unchanged.  On gas
@@ -1580,6 +1581,7 @@ where
 /// the Michelson payload `(Pair "INVALID_RUNTIME_ID" received_nat)`.
 pub fn dispatch_origin_of_get<'a, Host, R>(
     host: &Host,
+    arena: &'a Arena<Micheline<'a>>,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
@@ -1590,7 +1592,8 @@ where
     R: tezosx_interfaces::Registry,
 {
     // ── Runtime ID validation ────────────────────────────────────────────
-    let source_runtime = runtime_id_from_nat(source_runtime_nat)?;
+    let source_runtime =
+        runtime_id_from_nat(arena, &mut operation_gas.remaining, source_runtime_nat)?;
 
     // ── Origin lookup (back-stop included inside classify_origin_for_view) ──
     let classification = classify_origin_for_view(
@@ -1615,6 +1618,7 @@ where
 ///   where `resolution_nat` is 0 (Recorded) or 1 (Derived).
 pub fn dispatch_resolve_address_get<'a, Host, R>(
     host: &Host,
+    arena: &'a Arena<Micheline<'a>>,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
@@ -1634,8 +1638,10 @@ where
     // observability needs it.
 
     // ── Runtime ID validation ────────────────────────────────────────────
-    let source_runtime = runtime_id_from_nat(source_runtime_nat)?;
-    let target_runtime = runtime_id_from_nat(target_runtime_nat)?;
+    let source_runtime =
+        runtime_id_from_nat(arena, &mut operation_gas.remaining, source_runtime_nat)?;
+    let target_runtime =
+        runtime_id_from_nat(arena, &mut operation_gas.remaining, target_runtime_nat)?;
 
     // ── Same-source short-circuit ────────────────────────────────────────
     // No storage reads needed.  A malformed address still returns None.
@@ -1727,30 +1733,45 @@ where
 /// causing the caller's operation to revert with that value on-stack —
 /// standard Michelson FAILWITH semantics.
 fn runtime_id_from_nat<'a>(
+    arena: &'a Arena<Micheline<'a>>,
+    gas: &mut Gas,
     nat: &num_bigint::BigUint,
 ) -> Result<RuntimeId, mir::interpreter::InterpretError<'a>> {
     use num_traits::ToPrimitive as _;
     let raw = nat
         .to_u64()
         .and_then(|n| u8::try_from(n).ok())
-        .ok_or_else(|| make_invalid_runtime_id_error(nat))?;
-    RuntimeId::try_from(raw).map_err(|_| make_invalid_runtime_id_error(nat))
+        .ok_or_else(|| make_invalid_runtime_id_error(arena, gas, nat))?;
+    RuntimeId::try_from(raw).map_err(|_| make_invalid_runtime_id_error(arena, gas, nat))
+}
+
+fn make_invalid_runtime_id_error<'a>(
+    arena: &'a Arena<Micheline<'a>>,
+    gas: &mut Gas,
+    received: &num_bigint::BigUint,
+) -> mir::interpreter::InterpretError<'a> {
+    let Err(e) = raise_invalid_runtime_id_error(arena, gas, received);
+    e
 }
 
 /// Build the `InterpretError::FailedWith` payload for an unrecognised
 /// runtime ID nat.  The Michelson type of the payload is
 /// `pair string nat`, consistent with how the EVM precompile's
 /// `InvalidRuntimeId(uint8)` error is displayed to callers.
-fn make_invalid_runtime_id_error<'a>(
+fn raise_invalid_runtime_id_error<'a>(
+    arena: &'a Arena<Micheline<'a>>,
+    gas: &mut Gas,
     received: &num_bigint::BigUint,
-) -> mir::interpreter::InterpretError<'a> {
-    mir::interpreter::InterpretError::FailedWith(
-        mir::ast::Type::new_pair(mir::ast::Type::String, mir::ast::Type::Nat),
-        Rc::new(TypedValue::new_pair(
-            TypedValue::String("INVALID_RUNTIME_ID".to_owned()),
-            TypedValue::Nat(received.clone()),
-        )),
-    )
+) -> Result<std::convert::Infallible, mir::interpreter::InterpretError<'a>> {
+    let ty = mir::ast::Type::new_pair(mir::ast::Type::String, mir::ast::Type::Nat);
+    let mich = Micheline::prim2(
+        arena,
+        Prim::Pair,
+        Micheline::string("INVALID_RUNTIME_ID".to_owned(), gas)?,
+        Micheline::int(received.clone().into(), gas)?,
+        gas,
+    )?;
+    Err(mir::interpreter::InterpretError::FailedWith(ty, mich))
 }
 
 /// Encode an origin classification as the Michelson type
@@ -5230,10 +5251,12 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_tezos_native() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Native);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5249,6 +5272,7 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_tezos_alias_to_evm() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let evm_addr = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Ethereum,
@@ -5259,6 +5283,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5275,10 +5300,12 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_evm_native() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Native);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5294,10 +5321,12 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_evm_unknown_no_backstop() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5312,6 +5341,7 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_evm_with_backstop_native() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         // When the code-presence back-stop fires on an unclassified EVM
         // address, `read_origin` classifies the address as Native. The
         // actual gas accounting (ALIAS_LOOKUP_COST) is tested in
@@ -5322,6 +5352,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -5336,6 +5367,7 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_evm_alias_to_tezos() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Tezos,
@@ -5346,6 +5378,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5361,10 +5394,12 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_invalid_runtime_id_returns_failwith() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1abc",
@@ -5372,15 +5407,15 @@ pub(crate) mod tests {
         );
         match result {
             Err(mir::interpreter::InterpretError::FailedWith(_, ref tv)) => {
-                let TypedValue::Pair(msg, received) = tv.as_ref() else {
+                let Micheline::App(Prim::Pair, [msg, received], _annots) = tv else {
                     panic!("expected Pair payload, got: {tv:?}")
                 };
                 assert!(
-                    matches!(msg.as_ref(), TypedValue::String(s) if s == "INVALID_RUNTIME_ID"),
+                    matches!(msg, Micheline::String(s) if s == "INVALID_RUNTIME_ID"),
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigUint::from(9u64)),
+                    matches!(received, Micheline::Int(n) if *n == num_bigint::BigInt::from(9u64)),
                     "expected received nat = 9"
                 );
             }
@@ -5393,11 +5428,13 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_same_source_valid() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             addr,
@@ -5416,10 +5453,12 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_same_source_malformed() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "not-an-address",
@@ -5437,6 +5476,7 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_alias_direct_to_target() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let evm_addr = "0xcccccccccccccccccccccccccccccccccccccccc";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Ethereum,
@@ -5447,6 +5487,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5464,6 +5505,7 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_native_derives_recorded() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let derived = "0xdddddddddddddddddddddddddddddddddddddddd";
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         // Destination check returns an alias pointing back to source → Recorded.
@@ -5480,6 +5522,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             tezos_addr,
@@ -5497,6 +5540,7 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_native_derives_unrecorded() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let derived = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         // Destination check returns Unknown → Derived (1).
@@ -5509,6 +5553,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             tezos_addr,
@@ -5526,10 +5571,12 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_unknown_returns_none() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5550,10 +5597,12 @@ pub(crate) mod tests {
         // Tezos source, no `/origin` record → Unknown (Left Unit).
         // No code-presence back-stop for Tezos sources (back-stop only applies to EVM).
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5568,10 +5617,12 @@ pub(crate) mod tests {
     fn origin_of_malformed_addr_tezos_returns_unknown() {
         // Tezos source, malformed address (neither tz1*/KT1* nor 0x*) → Unknown.
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
@@ -5589,10 +5640,12 @@ pub(crate) mod tests {
     fn origin_of_malformed_addr_evm_returns_unknown() {
         // EVM source, malformed address → Unknown.
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
@@ -5613,6 +5666,7 @@ pub(crate) mod tests {
         // No inverse alias on the destination side → Derived (1).
         // The actual gas accounting of the back-stop is tested in tezosx-ethereum-runtime.
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let derived = "0xffffffffffffffffffffffffffffffffffffffff";
         // source_classification = Native (back-stop result), destination_classification = Unknown.
         let registry = StubRegistry::with_alias_and_expected_runtime(
@@ -5624,6 +5678,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5649,6 +5704,7 @@ pub(crate) mod tests {
         // passing the same address would derive different KT1 aliases.
         // The StubRegistry asserts the basis passed to `compute_alias`.
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let mixed_case = "0xDDddDDddDDddDDddDDddDDddDDddDDddDDddDDdd";
         let lowercase = "0xdddddddddddddddddddddddddddddddddddddddd";
         let derived = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
@@ -5662,6 +5718,7 @@ pub(crate) mod tests {
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             mixed_case,
@@ -5678,10 +5735,12 @@ pub(crate) mod tests {
     #[test]
     fn resolve_address_invalid_runtime_id() {
         let host = MockKernelHost::default();
+        let arena = Arena::new();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
             &host,
+            &arena,
             &mut gas,
             &registry,
             "tz1abc",
@@ -5690,15 +5749,15 @@ pub(crate) mod tests {
         );
         match result {
             Err(mir::interpreter::InterpretError::FailedWith(_, ref tv)) => {
-                let TypedValue::Pair(msg, received) = tv.as_ref() else {
+                let Micheline::App(Prim::Pair, [msg, received], _annots) = tv else {
                     panic!("expected Pair payload, got: {tv:?}")
                 };
                 assert!(
-                    matches!(msg.as_ref(), TypedValue::String(s) if s == "INVALID_RUNTIME_ID"),
+                    matches!(msg, Micheline::String(s) if s == "INVALID_RUNTIME_ID"),
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigUint::from(99u64)),
+                    matches!(received, Micheline::Int(n) if *n == num_bigint::BigInt::from(99u64)),
                     "expected received nat = 99"
                 );
             }

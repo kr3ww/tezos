@@ -85,23 +85,14 @@ fn compare_typed_stacks(
 }
 
 fn unify_interpreter_error<'a>(
-    ctx: &mut Ctx<'a>,
+    _ctx: &mut Ctx<'a>,
     exp: &InterpreterErrorExpectation<'a>,
     err: &InterpretError,
 ) -> bool {
     use InterpreterErrorExpectation::*;
     match (exp, err) {
-        (FailedWith(value), InterpretError::FailedWith(typ, failed_typed_value)) => {
-            // Here we typecheck the untyped value from the expectation using the
-            // typed of the failed value we get from the interpreter. The
-            // expectation may reference a big_map from the test environment.
-            match typecheck_value(value, ctx, typ, AllowForgedLazyStorageId::Yes) {
-                Ok(exp_typed_val) => compare_typed_values(
-                    exp_typed_val,
-                    TypedValue::unwrap_rc(failed_typed_value.clone()),
-                ),
-                Err(_) => false,
-            }
+        (FailedWith(value), InterpretError::FailedWith(_typ, failed_value)) => {
+            value == failed_value
         }
         (MutezOverflow(_, _), InterpretError::MutezOverflow) => true,
         (Overflow, InterpretError::Overflow) => true,

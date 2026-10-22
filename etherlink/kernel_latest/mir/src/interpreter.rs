@@ -13,6 +13,7 @@ use num_traits::{Signed, ToPrimitive, Zero};
 use rpds::{RedBlackTreeMap, RedBlackTreeSet};
 use std::cmp::min;
 use std::collections::BTreeSet;
+use std::fmt::{Debug, Display, Formatter};
 use std::ops::{Shl, Shr};
 use std::rc::Rc;
 use tezos_crypto_rs::hash::OperationHash;
@@ -29,6 +30,7 @@ use crate::ast::big_map::{
 use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
+use crate::bounded_fmt::MichelineDisplay;
 use crate::context::{CtxTrait, TypecheckingCtx};
 use crate::gas::{interpret_cost, CompareError, CostOverflow, OutOfGas};
 use crate::interpreter::interpret_cost::SigCostError;
@@ -41,7 +43,7 @@ use crate::typechecker::{
 };
 
 /// Errors possible during interpretation.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(PartialEq, Eq, Clone, thiserror::Error)]
 pub enum InterpretError<'a> {
     /// Interpreter ran out of gas.
     #[error("Gas_exhaustion")]
@@ -56,8 +58,11 @@ pub enum InterpretError<'a> {
     #[error("negative mutez")]
     NegativeMutez,
     /// Interpreter reached a `FAILWITH` instruction.
-    #[error("failed with: {1:?} of type {0:?}")]
-    FailedWith(Type, Rc<TypedValue<'a>>),
+    #[error(
+        "failed with: {} of type {0:?}",
+        MichelineDisplay(.1)
+    )]
+    FailedWith(Type, Micheline<'a>),
     /// Encountered an argument outside of the bounds defined in the documentation. We keep the message prompted by the octez implementaiton.
     #[error("Overflow")]
     Overflow,
@@ -122,6 +127,15 @@ pub enum InterpretError<'a> {
     AddressRegistryError(crate::context::AddressRegistryError),
 }
 
+/// `Error` requires `Debug`. We do not derive it because the `Debug`
+/// implementation of `Micheline` (payload of the `FailedWith` case)
+/// is dangerous as it prints the value in full.
+impl Debug for InterpretError<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        Display::fmt(self, f)
+    }
+}
+
 impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
     fn from(e: crate::context::AddressRegistryError) -> Self {
         use crate::context::AddressRegistryError;
@@ -130,26 +144,6 @@ impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
             e @ (AddressRegistryError::HostError(_)
             | AddressRegistryError::AlreadySeeded(_)) => {
                 InterpretError::AddressRegistryError(e)
-            }
-        }
-    }
-}
-
-/// The `FailedWith` payload is held behind a shared `Rc`, so this `Drop` must
-/// not mutate a value that other holders still see. It drains the deep spine
-/// in place — severing a `LOOP`/`PAIR`-built comb so the derived destructor
-/// cannot recurse and overflow the kernel's Rust stack — only when the error
-/// uniquely owns the value (`Rc::get_mut`). A still-shared value is dropped as
-/// a plain refcount decrement and torn down later by its last owner's own
-/// iterative `TypedValue` `Drop`.
-///
-/// The impl also forbids partial-move destructuring of `InterpretError`; every
-/// match site consumes the error by reference.
-impl<'a> Drop for InterpretError<'a> {
-    fn drop(&mut self) {
-        if let InterpretError::FailedWith(_, v) = self {
-            if let Some(inner) = Rc::get_mut(v) {
-                crate::ast::drain_deep_typed_value(inner);
             }
         }
     }
@@ -335,10 +329,10 @@ impl<'a> ContractScript<'a> {
 
         let tc_val = TypedValue::new_pair(wrapped_parameter, storage);
         let mut stack = stk![tc_val];
-        // The interpreter has already drained the restored caller stack
-        // and the embedded `FailedWith` value on the error path (see
-        // `fn interpret`), so the `?` propagation here is safe regardless
-        // of how deep the runtime-built values were (L2-1446).
+        // The interpreter has already drained the restored caller stack on
+        // the error path (see `fn interpret`), so the `?` propagation here is
+        // safe regardless of how deep the runtime-built values were
+        // (L2-1446).
         self.code.interpret(ctx, arena, &mut stack)?;
 
         use TypedValue as V;
@@ -2675,7 +2669,12 @@ fn interpret_one<'a>(
         I::Failwith(ty) => {
             // `pop_rc!` keeps the value shared instead of deep-copying it.
             let x = pop_rc!();
-            return Err(InterpretError::FailedWith(ty.clone(), x));
+            let mich = x.clone_into_micheline_optimized_legacy(
+                arena,
+                ctx.gas(),
+                Some(TypeProperty::Pushable),
+            )?;
+            return Err(InterpretError::FailedWith(ty.clone(), mich));
         }
         I::Never => {
             return Err(InterpretError::InternalError(
@@ -3696,6 +3695,7 @@ mod interpreter_tests {
     use crate::ast::or::Or::Left;
     #[cfg(feature = "bls")]
     use crate::bls;
+    use crate::bounded_fmt::MICHELINE_DISPLAY_MAX_NODES;
     use crate::context::{Ctx, TypecheckingCtx};
     use crate::gas::Gas;
     use chrono::DateTime;
@@ -3847,33 +3847,41 @@ mod interpreter_tests {
         );
     }
 
-    /// L2-1837: `FAILWITH` on a shared value must embed it behind its `Rc`,
-    /// not deep-copy it. A `DUP` leaves the operand shared (refcount 2); pre-
-    /// fix `FAILWITH` popped with `pop!` -> `unwrap_rc`, deep-cloning the
-    /// whole `~SIZE`-byte value into a second allocation — enough coexisting
-    /// copies exceed the 4 GiB wasm heap and trap the kernel. Post-fix
-    /// `FAILWITH` pops with `pop_rc!`, so the allocation is O(1) in `SIZE`.
-    /// The bound is far below `SIZE`, so a linear deep copy fails it while
-    /// the shared-`Rc` path passes.
+    /// L2-1837: `FAILWITH` on a shared value must not allocate more than it
+    /// pays for. A `DUP` leaves the operand shared (refcount 2); pre-fix
+    /// `FAILWITH` popped with `pop!` -> `unwrap_rc`, deep-cloning the whole
+    /// `~SIZE`-byte value into a second allocation for free — enough
+    /// coexisting copies exceed the 4 GiB wasm heap and trap the kernel.
+    /// `FAILWITH` unparses the value into the Micheline payload, which
+    /// copies the leaf once, but charges `unparsing_cost::bytes` (10 mg per
+    /// byte) before the copy. So the allocation stays bounded by the charged
+    /// gas: an extra uncharged deep copy doubles it and fails the bound.
     #[test]
-    fn failwith_shared_value_is_not_deep_copied() {
-        const SIZE: usize = 16 * 1024 * 1024; // 16 MiB leaf value
+    fn failwith_shared_value_allocates_in_line_with_charged_gas() {
+        // 1 MiB leaf value: its unparsing costs about 10.5k gas, well under
+        // the default gas limit.
+        const SIZE: usize = 1024 * 1024;
+        // Fixed allocations of the run (arenas, frames, payload node),
+        // independent of `SIZE`.
+        const OVERHEAD: u64 = 16 * 1024;
         let mut stack = stk![V::Bytes(vec![0u8; SIZE])];
         let mut ctx = Ctx::default();
-        // DUP shares the operand; FAILWITH then embeds the (still shared)
-        // value in the error. Built before measuring so only interpretation
+        // DUP shares the operand; FAILWITH then unparses the (still shared)
+        // value into the error. Built before measuring so only interpretation
         // is counted.
         let prog = [Dup(None), Failwith(Type::Bytes)];
+        let gas_before = ctx.gas().milligas().unwrap();
         let bytes_before = thread_allocated_bytes();
         let outcome = interpret(&prog, &mut ctx, &mut stack);
         let allocated = thread_allocated_bytes() - bytes_before;
+        let charged = gas_before - ctx.gas().milligas().unwrap();
         assert!(matches!(outcome, Err(InterpretError::FailedWith(..))));
+        let bound = charged as u64 / 10 + OVERHEAD;
         assert!(
-            allocated < (SIZE as u64) / 8,
+            allocated <= bound,
             "FAILWITH on a shared {SIZE}-byte value allocated {allocated} bytes \
-             (bound {}): the shared operand was deep-copied instead of being \
-             held behind its Rc.",
-            SIZE / 8,
+             for {charged} milligas (bound {bound}): the operand was copied more \
+             than its charged unparsing pays for.",
         );
         // Keep both alive until after the measurement, then drop explicitly.
         drop(outcome);
@@ -4082,65 +4090,100 @@ mod interpreter_tests {
             .expect("worker thread completes");
     }
 
-    /// Regression (L2-1705 / F-1566): a `{ DUP; DUP; PAIR }` loop builds a
+    /// Regression (L2-1705 / F-1566): a `{ DUP; PAIR }` loop builds a
     /// shared-pointer DAG of `K + 1` heap nodes for `O(K)` gas, but its
-    /// *unfolded* form is `2^(K+1) - 1` nodes. `FAILWITH` embeds that value
-    /// and the error text renders it through the (sharing-unaware) `Debug`
-    /// walk, so rendering it unbounded materialises `2^K` bytes — a kernel
-    /// OOM for a fraction of a tez. Rendering through the byte-bounded
-    /// writer must abort the walk at the ceiling instead, on both the
-    /// `Display` (native receipt / CRAC) and `Debug` (view) sinks. Built
-    /// directly via shared `Rc::clone` to match the runtime shape without
-    /// actually paying `2^K` to construct it.
+    /// *unfolded* form is `2^(K+1) - 1` nodes. `FAILWITH` unparses its value
+    /// into a Micheline tree and pays gas for each node, so the sharing is
+    /// lost and the payload of `FailedWith` has `O(gas)` nodes: with the
+    /// default gas limit, `K = 21` still reaches `FAILWITH` with about 4
+    /// million nodes. The error text of `FailedWith` therefore renders at
+    /// most a few nodes of the value, on both the `Display` (native receipt /
+    /// CRAC) and `Debug` (view) sinks. The test builds the payload directly
+    /// as a Micheline DAG whose arguments share arena slices: it is a cheap
+    /// way to get a payload larger than any cap.
     #[test]
     fn failwith_exponential_value_renders_bounded() {
         use crate::bounded_fmt::{
             debug_bounded, display_bounded, MAX_INTERPRET_ERROR_RENDER_BYTES as CAP,
-            TRUNCATION_SUFFIX,
+            MICHELINE_DISPLAY_MAX_NODES,
         };
 
-        // K=64 ⇒ 2^65 unfolded nodes: rendering this unbounded is
-        // physically impossible (it would never terminate / would OOM), so
-        // a passing assertion proves the walk was actually cut short.
+        // K=64 ⇒ 2^65 unfolded nodes: rendering this value in full is
+        // physically impossible (it would never terminate / would OOM), so a
+        // passing test proves that the walk stops early.
         const K: usize = 64;
-        let mut node = Rc::new(V::int(0));
+        // `Micheline` arguments are arena slice references, so cloning a node
+        // is shallow and both arguments share the same child.
+        let arena = Arena::new();
+        let mut node = Micheline::Int(0.into());
         for _ in 0..K {
-            node = Rc::new(V::new_pair_rc(Rc::clone(&node), Rc::clone(&node)));
+            node = Micheline::prim2_uncarbonated(
+                &arena,
+                Prim::Pair,
+                node.clone(),
+                node.clone(),
+            );
         }
-        // O(1) clones of the shared DAG root (two refcount bumps each).
-        let value = (*node).clone();
+        // The walk opens the first few pairs of the left spine, then
+        // prints the remaining children of each open pair as one `..`.
+        let value = format!(
+            "{}..){}",
+            "Pair(".repeat(MICHELINE_DISPLAY_MAX_NODES),
+            ", ..)".repeat(MICHELINE_DISPLAY_MAX_NODES - 1)
+        );
 
         // Display sink (native failed-operation receipt / CRAC BadRequest),
         // through the full `ContractInterpretError` Display chain.
         let cie = ContractInterpretError::from(InterpretError::FailedWith(
             Type::Int,
-            Rc::new(value.clone()),
+            node.clone(),
         ));
-        let rendered = display_bounded(&cie, CAP);
-        assert!(
-            rendered.len() <= CAP + TRUNCATION_SUFFIX.len(),
-            "display render must be bounded, got {} bytes",
-            rendered.len()
+        assert_eq!(
+            display_bounded(&cie, CAP),
+            format!(
+                "runtime failure while running the script: failed with: {value} of type Int"
+            )
         );
-        assert!(
-            rendered.ends_with(TRUNCATION_SUFFIX),
-            "must be marked truncated"
-        );
-        assert!(
-            rendered.starts_with("runtime failure while running the script:"),
-            "prefix preserved up to the cap: {}",
-            &rendered[..rendered.len().min(60)]
-        );
-
         // Debug sink (view path `classify_interpret_error` default arm).
-        let err = InterpretError::FailedWith(Type::Int, Rc::new(value));
-        let rendered_dbg = debug_bounded(&err, CAP);
-        assert!(
-            rendered_dbg.len() <= CAP + TRUNCATION_SUFFIX.len(),
-            "debug render must be bounded, got {} bytes",
-            rendered_dbg.len()
+        let err = InterpretError::FailedWith(Type::Int, node);
+        assert_eq!(
+            debug_bounded(&err, CAP),
+            format!("failed with: {value} of type Int")
         );
-        assert!(rendered_dbg.ends_with(TRUNCATION_SUFFIX));
+    }
+
+    /// A deep comb renders without recursion and stops after
+    /// [`MICHELINE_DISPLAY_MAX_NODES`] nodes.
+    #[test]
+    fn failwith_deep_value_renders_bounded() {
+        const DEPTH: usize = 100_000;
+        let arena = Arena::new();
+        let mut ty = Type::Unit;
+        let mut v = Micheline::prim0_uncarbonated(Prim::Unit);
+        for _ in 0..DEPTH {
+            ty = Type::new_pair(Type::Unit, ty);
+            v = Micheline::prim2_uncarbonated(
+                &arena,
+                Prim::Pair,
+                Micheline::prim0_uncarbonated(Prim::Unit),
+                v,
+            );
+        }
+        let rendered = crate::bounded_fmt::display_bounded(
+            &InterpretError::FailedWith(ty, v),
+            crate::bounded_fmt::MAX_INTERPRET_ERROR_RENDER_BYTES,
+        );
+        // Each pair of the comb takes 2 nodes (itself and its `Unit`), so the
+        // walk prints `MICHELINE_DISPLAY_MAX_NODES / 2` pairs, then `..`. The
+        // type is as deep as the value, so the cap cuts its rendering: only its
+        // start is checked.
+        let pairs = MICHELINE_DISPLAY_MAX_NODES / 2;
+        let expected = format!(
+            "failed with: {}..{} of type Pair(Unit, Pair(Unit, ",
+            "Pair(Unit(), ".repeat(pairs),
+            ")".repeat(pairs)
+        );
+        assert!(rendered.starts_with(&expected), "{rendered}");
     }
 
     /// Regression: on the error path the caller's restored stack may still
@@ -6178,8 +6221,67 @@ mod interpreter_tests {
                 &mut Ctx::default(),
                 &mut stk![V::nat(20)]
             ),
-            Err(InterpretError::FailedWith(Type::Nat, Rc::new(V::nat(20))))
+            Err(InterpretError::FailedWith(
+                Type::Nat,
+                Micheline::Int(20.into())
+            ))
         );
+    }
+
+    /// BB-118: a `FAILWITH` on a large number prints the number as its bit
+    /// length, since converting it to decimal is quadratic and not metered.
+    #[test]
+    fn failwith_large_number_renders_its_size() {
+        use crate::bounded_fmt::{display_bounded, MAX_INTERPRET_ERROR_RENDER_BYTES};
+        let n = BigUint::from(1u8) << (1024 * 1024_usize);
+        for (ty, v) in [
+            (Type::Nat, V::Nat(n.clone())),
+            (Type::Int, V::Int(-BigInt::from(n))),
+        ] {
+            let err =
+                interpret_one(&Failwith(ty.clone()), &mut Ctx::default(), &mut stk![v])
+                    .unwrap_err();
+            let rendered = display_bounded(
+                &ContractInterpretError::from(err),
+                MAX_INTERPRET_ERROR_RENDER_BYTES,
+            );
+            assert_eq!(
+                rendered,
+                format!(
+                    "runtime failure while running the script: failed with: \
+                     Int(<1048577 bits>) of type {ty:?}"
+                )
+            );
+        }
+    }
+
+    /// Unparsing the `FAILWITH` payload is charged: with less gas than it
+    /// costs, `FAILWITH` returns `OutOfGas` instead of `FailedWith`.
+    #[test]
+    fn failwith_out_of_gas_while_unparsing() {
+        let payload = || {
+            V::List(MichelsonList::from(
+                (0..1000).map(V::int).collect::<Vec<_>>(),
+            ))
+        };
+        let ty = Type::new_list(Type::Int);
+        let run = |milligas: u32| {
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(milligas);
+            let res =
+                interpret_one(&Failwith(ty.clone()), &mut ctx, &mut stk![payload()]);
+            (res, ctx.gas.milligas().unwrap_or(0))
+        };
+        let full = Gas::default().milligas().unwrap();
+        let (res, left) = run(full);
+        assert!(
+            matches!(res, Err(InterpretError::FailedWith(..))),
+            "{res:?}"
+        );
+        let cost = full - left;
+        assert!(cost > 0, "unparsing the payload must be charged");
+        assert!(matches!(run(cost).0, Err(InterpretError::FailedWith(..))));
+        assert_eq!(run(cost - 1).0, Err(InterpretError::OutOfGas));
     }
 
     #[test]

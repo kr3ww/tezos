@@ -554,10 +554,9 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
         name: &str,
         input: &TypedValue<'a>,
         return_type: &Type,
-        // Reserved for future synthetic views that need to
-        // materialize Micheline values; the EVM bridge's output is
-        // a plain byte vector so the arena is unused here.
-        _arena: &'a typed_arena::Arena<Micheline<'a>>,
+        // Used to build the Micheline `FailedWith` payload when a
+        // synthetic view rejects its input (e.g. an invalid runtime ID).
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
     ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
     {
         let contract = crate::enshrined_contracts::from_kt1(kt1)?;
@@ -583,11 +582,11 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
             (
                 crate::enshrined_contracts::EnshrinedContracts::TezosXGateway,
                 "originOf",
-            ) => self.dispatch_origin_of_view(input, return_type),
+            ) => self.dispatch_origin_of_view(arena, input, return_type),
             (
                 crate::enshrined_contracts::EnshrinedContracts::TezosXGateway,
                 "resolveAddress",
-            ) => self.dispatch_resolve_address_view(input, return_type),
+            ) => self.dispatch_resolve_address_view(arena, input, return_type),
             _ => unreachable!(
                 "synthetic view {name:?} on {contract:?} is enumerated in \
                  enshrined_synthetic_views but has no dispatch arm in \
@@ -718,6 +717,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
     /// FAILWITH semantics, causing the operation to revert with that value.
     fn dispatch_origin_of_view(
         &mut self,
+        arena: &'a Arena<Micheline<'a>>,
         input: &TypedValue<'a>,
         return_type: &Type,
     ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
@@ -751,6 +751,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             self.tc_ctx.operation_gas;
         let result = crate::enshrined_contracts::dispatch_origin_of_get(
             host,
+            arena,
             operation_gas,
             self.registry,
             addr_str,
@@ -770,6 +771,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
     /// derivation path is taken.
     fn dispatch_resolve_address_view(
         &mut self,
+        arena: &'a Arena<Micheline<'a>>,
         input: &TypedValue<'a>,
         return_type: &Type,
     ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
@@ -803,6 +805,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             self.tc_ctx.operation_gas;
         let result = crate::enshrined_contracts::dispatch_resolve_address_get(
             host,
+            arena,
             operation_gas,
             self.registry,
             addr_str,
