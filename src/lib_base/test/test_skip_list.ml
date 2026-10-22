@@ -42,6 +42,10 @@ struct
   open Parameters
   include Skip_list.Make (Parameters)
 
+  (* The library's own [search], under a name the wrapper below does not
+     shadow: the precondition witnesses pass an arbitrary [compare]. *)
+  let search_with_compare = search
+
   (* This represents cells of skip lists. *)
   type t = {size : int; cells : (int * (int, int) cell) list}
 
@@ -314,6 +318,221 @@ struct
     pp_search_result
       ~pp_cell:(fun fmt cell -> Format.fprintf fmt "%s" (show_cell cell))
       fmt
+
+  (* ------------------------------------------------------------------ *)
+  (* The documented behaviour of [search]                                *)
+  (* ------------------------------------------------------------------ *)
+
+  (* Which branch [search] took. Properties about an outcome nothing reaches
+     are vacuous, so the sweep below asserts that all four are produced. *)
+  type search_outcome =
+    | Outcome_found
+    | Outcome_nearest of {upper_is_none : bool}
+    | Outcome_no_exact_or_lower
+    | Outcome_deref_none
+
+  (* [check_search_properties ~head_index ~target ~lowest] checks every claim
+     the [search] docstring makes about the result, on a list of
+     [head_index + 1] cells.
+
+     Contents are even, so an odd [target] is guaranteed absent and exercises
+     the [Nearest] branch; [lowest] makes [deref] fail below a bound, which is
+     what [Deref_returned_none] and the docstring's closing paragraph are
+     about. *)
+  let check_search_properties ~head_index ~target ~lowest =
+    let list = nlist basis head_index in
+    let _, start = head list in
+    let cmp c = Int.compare c target in
+    let index_of cell = Z.to_int (index cell) in
+    let fail_search fmt =
+      Format.kasprintf
+        (fun s ->
+          Test.fail
+            ~__LOC__
+            "search [basis=%d head=%d target=%d lowest=%d]: %s"
+            basis
+            head_index
+            target
+            lowest
+            s)
+        fmt
+    in
+    let result = search ~lowest_known_cell:lowest list start target in
+    let rev_path = result.rev_path in
+    let idx = List.rev_map index_of rev_path in
+    let last_reached =
+      match List.hd rev_path with
+      | Some cell -> cell
+      | None -> fail_search "rev_path is empty, which it never should be"
+    in
+    let visible =
+      List.filter (fun (i, _) -> Compare.Int.(i >= lowest)) list.cells
+    in
+    let minimal_path_to j =
+      match back_path list head_index j with
+      | Some path -> path
+      | None -> fail_search "there is no back_path from %d to %d" head_index j
+    in
+    (* [rev_path] is the singleton [[cell]] exactly when the search cannot take
+       a first step: it is at or below the target, it is the genesis cell, or
+       [deref] fails on its slot 0. *)
+    let can_step =
+      Compare.Int.(cmp (content start) > 0)
+      &&
+      match back_pointers start with
+      | [] -> false
+      | ptr :: _ -> (
+          match deref ~lowest_known_cell:lowest list ptr with
+          | None -> false
+          | Some _ -> true)
+    in
+    if (not can_step) && Compare.List_length_with.(rev_path <> 1) then
+      fail_search "the search could not step, but rev_path is not a singleton" ;
+    if can_step && Compare.List_length_with.(rev_path < 2) then
+      fail_search "the search could step, but rev_path is a singleton" ;
+    (* [rev_path] is a reversed path: it ends on the search cell, every step
+       follows a back pointer, and no cell is visited twice. *)
+    (match idx with
+    | first :: _ when Compare.Int.(first = head_index) -> ()
+    | _ ->
+        fail_search "the path does not start at the search cell (%s)"
+        @@ show_path idx) ;
+    let rec check_steps = function
+      | a :: (b :: _ as rest) ->
+          (match deref list a with
+          | None -> fail_search "the path visits the unknown cell %d" a
+          | Some cell_a ->
+              if not (List.mem ~equal:Int.equal b (back_pointers cell_a)) then
+                fail_search "%d -> %d is not a back pointer of %d" a b a) ;
+          check_steps rest
+      | _ -> ()
+    in
+    check_steps idx ;
+    if Compare.List_lengths.(List.sort_uniq Int.compare idx <> idx) then
+      fail_search "the path repeats a cell (%s)" (show_path idx) ;
+    match result.last_cell with
+    | Found target_cell ->
+        if Compare.Int.(cmp (content target_cell) <> 0) then
+          fail_search "Found %s, but it does not compare equal"
+          @@ show_cell target_cell ;
+        if Compare.Int.(index_of last_reached <> index_of target_cell) then
+          fail_search "the head of rev_path is not the cell that was Found" ;
+        let minimal = minimal_path_to (index_of target_cell) in
+        if not (List.equal Int.equal idx minimal) then
+          fail_search
+            "the path to the Found cell is not minimal: [%s] against [%s]"
+            (show_path idx)
+            (show_path minimal) ;
+        Outcome_found
+    | No_exact_or_lower_ptr ->
+        List.iter
+          (fun (_, cell) ->
+            if Compare.Int.(cmp (content cell) <= 0) then
+              fail_search
+                "No_exact_or_lower_ptr, but the visible cell %s is at or below \
+                 the target"
+                (show_cell cell))
+          visible ;
+        (* Reaching this outcome means reaching the genesis cell, which a
+           partial [deref] would have cut the walk short of. *)
+        if Compare.Int.(index_of last_reached <> 0) then
+          fail_search
+            "the path ends at %d rather than at the genesis cell"
+            (index_of last_reached) ;
+        let minimal = minimal_path_to 0 in
+        if not (List.equal Int.equal idx minimal) then
+          fail_search
+            "the path to the genesis cell is not minimal: [%s] against [%s]"
+            (show_path idx)
+            (show_path minimal) ;
+        Outcome_no_exact_or_lower
+    | Nearest {lower; upper} -> (
+        List.iter
+          (fun (_, cell) ->
+            if Compare.Int.(cmp (content cell) = 0) then
+              fail_search
+                "Nearest, but the visible cell %s compares equal"
+                (show_cell cell))
+          visible ;
+        if Compare.Int.(cmp (content lower) >= 0) then
+          fail_search "Nearest lower = %s is not below the target"
+          @@ show_cell lower ;
+        List.iter
+          (fun (i, cell) ->
+            if
+              Compare.Int.(cmp (content cell) < 0)
+              && Compare.Int.(i > index_of lower)
+            then
+              fail_search
+                "the visible cell %s is below the target but above lower"
+                (show_cell cell))
+          visible ;
+        if Compare.Int.(index_of last_reached <> index_of lower) then
+          fail_search "the head of rev_path is not lower" ;
+        match upper with
+        | None ->
+            if Compare.Int.(index_of lower <> head_index) then
+              fail_search "upper is None, but lower is not the search cell" ;
+            Outcome_nearest {upper_is_none = true}
+        | Some up ->
+            if Compare.Int.(index_of up <> index_of lower + 1) then
+              fail_search
+                "upper = %s is not the successor of lower = %s"
+                (show_cell up)
+                (show_cell lower) ;
+            (match back_pointers up with
+            | ptr :: _ when Compare.Int.(ptr = index_of lower) -> ()
+            | back_pointers_of_up ->
+                fail_search
+                  "slot 0 of upper does not point at lower (back pointers [%s])"
+                  (show_path back_pointers_of_up)) ;
+            (* The docstring is explicit that this path is minimal down to
+               [upper] and not to [lower]: the last hop is the direct pointer
+               from one to the other. *)
+            let to_upper =
+              match List.rev idx with _ :: rest -> List.rev rest | [] -> []
+            in
+            let minimal = minimal_path_to (index_of up) in
+            if not (List.equal Int.equal to_upper minimal) then
+              fail_search
+                "the path down to upper is not minimal: [%s] against [%s]"
+                (show_path to_upper)
+                (show_path minimal) ;
+            Outcome_nearest {upper_is_none = false})
+    | Deref_returned_none ->
+        if Compare.Int.(cmp (content last_reached) <= 0) then
+          fail_search
+            "Deref_returned_none, but the last cell reached, %s, is at or \
+             below the target"
+            (show_cell last_reached) ;
+        if Compare.Int.(lowest = 0) then
+          fail_search "Deref_returned_none although deref is total" ;
+        Outcome_deref_none
+
+  (* [search] only ever looks at the *sign* of [compare], and assumes that sign
+     is non-decreasing along the list. Nothing in the type says so and nothing
+     checks it. This returns the first adjacent pair of cells where the sign
+     decreases, or [None]. *)
+  let search_precondition_violation ~head_index ~compare =
+    let list = nlist basis head_index in
+    let sign i =
+      match deref list i with
+      | None -> Test.fail ~__LOC__ "cell %d should be known" i
+      | Some cell -> Compare.Int.compare (compare (content cell)) 0
+    in
+    let rec scan i =
+      if Compare.Int.(i > head_index) then None
+      else if Compare.Int.(sign (i - 1) > sign i) then Some (i - 1, i)
+      else scan (i + 1)
+    in
+    if Compare.Int.(head_index = 0) then None else scan 1
+
+  (* The result of a search run with an arbitrary comparison, which is what a
+     violated precondition needs. *)
+  let search_with ~head_index ~compare =
+    let list = nlist basis head_index in
+    let _, start = head list in
+    (list, search_with_compare ~deref:(deref list) ~compare ~cell:start)
 end
 
 let () =
@@ -1067,3 +1286,135 @@ let () =
           ~cell_ptr:head
           ~inclusion_proof
           truncated)
+
+(* The [search] docstring makes a series of claims about what comes back; these
+   check them against the implementation. The claims that do *not* hold were
+   removed from the docstring rather than tested here. *)
+let () =
+  Qcheck_tezt.register ~__FILE__ ~tags:Tezos_test_helpers.Tag.[layer1; base]
+  @@
+  let generator =
+    QCheck2.Gen.(
+      let* basis = frequency [(4, pure 4); (1, pure 2); (3, 2 -- 16)] in
+      let* head_index = 0 -- 60 in
+      (* Contents run from 10 up by 2, so an even target in range is present
+         and an odd one is absent; the ends of the range are out of it. *)
+      let* target = 8 -- (12 + (2 * head_index)) in
+      let* lowest = frequency [(3, pure 0); (2, 0 -- head_index)] in
+      return (basis, head_index, target, lowest))
+  in
+  QCheck2.Test.make
+    ~name:"Skip list: `search` satisfies its documented properties"
+    ~count:100
+    generator
+  @@ fun (basis, head_index, target, lowest) ->
+  let module M = TestNat (struct
+    let basis = basis
+  end) in
+  ignore (M.check_search_properties ~head_index ~target ~lowest) ;
+  true
+
+(* The properties above say nothing about an outcome they never reach, so this
+   sweeps a small list and asserts that all four are produced. *)
+let () =
+  Test.register
+    ~__FILE__
+    ~title:"Skip list: `search` reaches each of its documented outcomes"
+    ~tags:Tezos_test_helpers.Tag.[layer1; base]
+  @@ fun () ->
+  let head_index = 12 in
+  let found = ref false
+  and nearest = ref false
+  and nearest_no_upper = ref false
+  and no_lower = ref false
+  and deref_none = ref false in
+  List.iter
+    (fun basis ->
+      let module M = TestNat (struct
+        let basis = basis
+      end) in
+      for target = 8 to 12 + (2 * head_index) do
+        for lowest = 0 to head_index do
+          match M.check_search_properties ~head_index ~target ~lowest with
+          | M.Outcome_found -> found := true
+          | M.Outcome_nearest {upper_is_none} ->
+              nearest := true ;
+              if upper_is_none then nearest_no_upper := true
+          | M.Outcome_no_exact_or_lower -> no_lower := true
+          | M.Outcome_deref_none -> deref_none := true
+        done
+      done)
+    [2; 3; 4] ;
+  if not (!found && !nearest && !nearest_no_upper && !no_lower && !deref_none)
+  then
+    Test.fail
+      ~__LOC__
+      "the sweep did not reach every outcome: Found=%b Nearest=%b (upper = \
+       None: %b) No_exact_or_lower_ptr=%b Deref_returned_none=%b"
+      !found
+      !nearest
+      !nearest_no_upper
+      !no_lower
+      !deref_none ;
+  unit
+
+(* [search] assumes the sign of [compare] is non-decreasing along the list.
+   Nothing checks that, and a violation does not raise: [search] simply returns
+   a wrong answer. These two witnesses pin both shapes of wrong answer, which is
+   why the obligation is worth enforcing where the comparison is chosen rather
+   than only documenting it. *)
+let () =
+  Test.register
+    ~__FILE__
+    ~title:"Skip list: a violated `search` precondition fails silently"
+    ~tags:Tezos_test_helpers.Tag.[layer1; base]
+  @@ fun () ->
+  let module M = TestNat (struct
+    let basis = 2
+  end) in
+  (* (a) an exact match exists and [search] does not find it. Contents 10..20
+     against [(c mod 7) = 3] give the signs Eq, Gt, Lt, Lt, Gt, Gt. *)
+  let compare_a c = Int.compare (c mod 7) 3 in
+  let head_a = 5 in
+  (match
+     M.search_precondition_violation ~head_index:head_a ~compare:compare_a
+   with
+  | None -> Test.fail ~__LOC__ "witness (a) no longer violates the precondition"
+  | Some _ -> ()) ;
+  let list_a, result_a = M.search_with ~head_index:head_a ~compare:compare_a in
+  (match
+     List.find
+       (fun (_, c) -> Int.equal (compare_a (M.content c)) 0)
+       list_a.M.cells
+   with
+  | None -> Test.fail ~__LOC__ "witness (a) no longer has an exact match"
+  | Some _ -> ()) ;
+  (match result_a.M.last_cell with
+  | M.Nearest _ -> ()
+  | M.Found _ -> Test.fail ~__LOC__ "witness (a) now finds the exact match"
+  | _ -> Test.fail ~__LOC__ "witness (a) now takes another branch") ;
+  (* (b) a wrong *positive*: [Nearest] whose [lower] is not the greatest cell
+     below the target. Contents 10..22 against [(c mod 6) = 1]. *)
+  let compare_b c = Int.compare (c mod 6) 1 in
+  let head_b = 6 in
+  (match
+     M.search_precondition_violation ~head_index:head_b ~compare:compare_b
+   with
+  | None -> Test.fail ~__LOC__ "witness (b) no longer violates the precondition"
+  | Some _ -> ()) ;
+  let list_b, result_b = M.search_with ~head_index:head_b ~compare:compare_b in
+  (match result_b.M.last_cell with
+  | M.Nearest {lower; _} ->
+      let higher =
+        List.filter
+          (fun (i, c) ->
+            Compare.Int.(compare_b (M.content c) < 0)
+            && Compare.Int.(i > Z.to_int (M.index lower)))
+          list_b.M.cells
+      in
+      if Compare.List_length_with.(higher = 0) then
+        Test.fail
+          ~__LOC__
+          "witness (b) no longer produces a Nearest with a non-maximal lower"
+  | _ -> Test.fail ~__LOC__ "witness (b) no longer returns Nearest") ;
+  unit
