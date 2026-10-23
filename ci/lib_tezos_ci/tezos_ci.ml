@@ -14,7 +14,7 @@ module Pipeline = Pipeline
 module Image = Images.Image
 module Images_external = Images.Images_external
 module Images = Images
-include Types
+include Job_types
 include Job
 open Config_output
 

@@ -9,7 +9,7 @@
 
 open Gitlab_ci.Util
 open Util
-open Types
+open Job_types
 open Config_output
 
 type pipeline = {

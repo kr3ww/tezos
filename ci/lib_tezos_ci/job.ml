@@ -8,7 +8,7 @@
 (* The job smart constructor, its validations and its dependencies. *)
 
 open Util
-open Types
+open Job_types
 
 type dependency =
   | Job of tezos_job

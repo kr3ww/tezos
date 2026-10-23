@@ -8,8 +8,6 @@
 (* The image catalogs: external images, and the base images built by
    the [base_images] pipelines. *)
 
-open Types
-
 (* The docker version used in Docker-in-Docker CI jobs.
    This is the version of the Docker daemon available in the
    [alpine_docker_ci] base image (alpine-docker-ci).
@@ -26,7 +24,9 @@ let docker_digest =
   "sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd"
 
 module Image = struct
-  type t = tezos_image
+  (* Images are built outside of the pipelines that use them (see the
+     [base_images] pipelines) and referenced by their path. *)
+  type t = Gitlab_ci.Types.image
 
   let mk_external ~image_path : t = Image image_path
 

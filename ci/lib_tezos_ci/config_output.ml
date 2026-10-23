@@ -8,7 +8,7 @@
 (* Turning jobs and pipelines into GitLab CI YAML files. *)
 
 open Util
-open Types
+open Job_types
 
 let templates_to_config (templates : Gitlab_ci.Types.template list) =
   match templates with
