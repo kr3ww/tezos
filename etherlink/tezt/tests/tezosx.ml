@@ -7296,6 +7296,79 @@ let test_delayed_crac_abort_promotes_unbacked_credit =
            (Tez.to_mutez mint))) ;
   unit
 
+(* A delayed EVM transaction whose gas limit is below its intrinsic gas is
+   invalid: the block that includes it is produced, the transaction leaves the
+   delayed inbox, and it is not included. *)
+let test_delayed_evm_tx_below_intrinsic_gas_dropped =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Delayed EVM transaction below its intrinsic gas is dropped"
+    ~tags:["evm"; "gas"; "liveness"; "delayed_inbox"; "security"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  (* A fresh key without funds: a gas limit of 0 needs none. *)
+  let* sender =
+    let* wallets = Cast.gen_wallets ~number:1 () in
+    match wallets with
+    | [wallet] -> return wallet
+    | _ -> Test.fail "Expected one fresh wallet"
+  in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:sender.Cast.private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~value:Wei.zero
+      ~gas:0
+      ~gas_price:1_000_000_000
+      ~address:"0x000000000000000000000000000000000000dEaD"
+      ()
+  in
+  (* The delayed inbox tags each message with its runtime, 0x01 for the EVM,
+     and identifies the transaction by the hash of the tagged message. *)
+  let payload = "01" ^ raw_tx in
+  let tx_hash =
+    `Hex payload |> Hex.to_bytes |> Tezos_crypto.Hacl.Hash.Keccak_256.digest
+    |> Hex.of_bytes |> Hex.show
+  in
+  let* () =
+    Client.transfer
+      ~arg:(sf "Pair %S 0x%s" sc_rollup_address payload)
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:l1_contracts.delayed_transaction_bridge
+      ~burn_cap:Tez.one
+      client
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    Delayed_inbox.wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let*@ receipt =
+    Rpc.get_transaction_receipt ~tx_hash:("0x" ^ tx_hash) sequencer
+  in
+  Check.is_true
+    (Option.is_none receipt)
+    ~error_msg:"The invalid transaction must not be included" ;
+  let*@ nonce =
+    Rpc.get_transaction_count ~address:sender.Cast.address sequencer
+  in
+  Check.((nonce = 0L) int64)
+    ~error_msg:
+      "The invalid transaction must not consume its sender's nonce: expected \
+       %R, got %L" ;
+  unit
+
 let () =
   test_native_branch_valid_applied () ;
   test_native_branch_valid_delayed_applied [Alpha] ;
@@ -7304,6 +7377,7 @@ let () =
   test_bootstrap_kernel_config () ;
   test_low_fee_op_refused_by_sequencer_accepted_via_delayed_inbox [Alpha] ;
   test_delayed_crac_abort_promotes_unbacked_credit [Alpha] ;
+  test_delayed_evm_tx_below_intrinsic_gas_dropped [Alpha] ;
   test_deposit [Alpha] ;
   test_reveal () ;
   test_delayed_inbox_transfer () ;
