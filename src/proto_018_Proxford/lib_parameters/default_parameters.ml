@@ -115,18 +115,7 @@ let constants_mainnet =
         } =
     Constants.Generated.generate ~consensus_committee_size
   in
-  let dal_activation_level =
-    if default_dal.feature_enable then Raw_level.root
-    else
-      (* Deactivate the reveal if the dal is not enabled. *)
-      (* https://gitlab.com/tezos/tezos/-/issues/5968
-         Encoding error with Raw_level
-
-         We set the activation level to [pred max_int] to deactivate
-         the feature. The [pred] is needed to not trigger an encoding
-         exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
-      Raw_level.of_int32_exn Int32.(pred max_int)
-  in
+  let dal_activation_level = Raw_level.of_int32_exn 5726209l in
   {
     Constants.Parametric.preserved_cycles = 5;
     blocks_per_cycle = 16384l;
@@ -286,6 +275,18 @@ let constants_sandbox =
   let Constants.Generated.{consensus_threshold = _; issuance_weights} =
     Constants.Generated.generate ~consensus_committee_size
   in
+  let dal_activation_level =
+    if default_dal.feature_enable then Raw_level.root
+    else
+      (* Deactivate the reveal if the dal is not enabled. *)
+      (* https://gitlab.com/tezos/tezos/-/issues/5968
+         Encoding error with Raw_level
+
+         We set the activation level to [pred max_int] to deactivate
+         the feature. The [pred] is needed to not trigger an encoding
+         exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
+      Raw_level.of_int32_exn Int32.(pred max_int)
+  in
   {
     constants_mainnet with
     dal =
@@ -300,6 +301,17 @@ let constants_sandbox =
               page_size = 4096;
               number_of_shards = 2048;
               slot_size = 1 lsl 16;
+            };
+        };
+    sc_rollup =
+      Constants.Parametric.
+        {
+          constants_mainnet.sc_rollup with
+          reveal_activation_level =
+            {
+              constants_mainnet.sc_rollup.reveal_activation_level with
+              dal_page = dal_activation_level;
+              dal_parameters = dal_activation_level;
             };
         };
     issuance_weights;
@@ -324,6 +336,18 @@ let constants_test =
   let Constants.Generated.{consensus_threshold; issuance_weights} =
     Constants.Generated.generate ~consensus_committee_size
   in
+  let dal_activation_level =
+    if default_dal.feature_enable then Raw_level.root
+    else
+      (* Deactivate the reveal if the dal is not enabled. *)
+      (* https://gitlab.com/tezos/tezos/-/issues/5968
+         Encoding error with Raw_level
+
+         We set the activation level to [pred max_int] to deactivate
+         the feature. The [pred] is needed to not trigger an encoding
+         exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
+      Raw_level.of_int32_exn Int32.(pred max_int)
+  in
   {
     constants_mainnet with
     dal =
@@ -338,6 +362,17 @@ let constants_test =
               page_size = 4096;
               number_of_shards = 2048;
               slot_size = 1 lsl 16;
+            };
+        };
+    sc_rollup =
+      Constants.Parametric.
+        {
+          constants_mainnet.sc_rollup with
+          reveal_activation_level =
+            {
+              constants_mainnet.sc_rollup.reveal_activation_level with
+              dal_page = dal_activation_level;
+              dal_parameters = dal_activation_level;
             };
         };
     issuance_weights;
