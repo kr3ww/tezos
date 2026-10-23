@@ -78,7 +78,8 @@ pub struct TezlinkOperationGas {
 #[derive(Debug, Error)]
 pub enum GasLimitError {
     #[error(
-        "The gas limit provided is too high the limit is {0} gas units but {1} gas units were given"
+        "The gas limit provided is too high the limit is {0} gas units but {} gas units were given",
+        mir::bounded_fmt::BigIntDisplay(.1)
     )]
     GasLimitTooHigh(u32, num_bigint::BigUint),
     #[error("Failed gas limit conversion: {0}")]
@@ -278,5 +279,29 @@ impl Default for TezlinkOperationGas {
             current_limit: limit,
             remaining: gas::Gas::new(limit),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The gas limit of the operation prints in decimal only up to 64 bits
+    /// (ENG-99).
+    #[test]
+    fn gas_limit_too_high_prints_a_bounded_number() {
+        let small = GasLimitError::GasLimitTooHigh(30_000_000, 30_000_001_u64.into());
+        assert_eq!(
+            small.to_string(),
+            "The gas limit provided is too high the limit is 30000000 gas units but 30000001 gas units were given"
+        );
+        let large = GasLimitError::GasLimitTooHigh(
+            30_000_000,
+            num_bigint::BigUint::from(1_u8) << 64_usize,
+        );
+        assert_eq!(
+            large.to_string(),
+            "The gas limit provided is too high the limit is 30000000 gas units but <65 bits> gas units were given"
+        );
     }
 }
