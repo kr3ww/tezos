@@ -376,12 +376,12 @@ let[@inline] internal_nonces_used ctxt = ctxt.back.internal_nonces_used
 
 let[@inline] remaining_block_gas ctxt = ctxt.back.remaining_block_gas
 
-let[@inline] unlimited_operation_gas ctxt = ctxt.back.unlimited_operation_gas
+let[@inline] _unlimited_operation_gas ctxt = ctxt.back.unlimited_operation_gas
 
 let[@inline] temporary_lazy_storage_ids ctxt =
   ctxt.back.temporary_lazy_storage_ids
 
-let[@inline] remaining_operation_gas ctxt = ctxt.remaining_operation_gas
+let[@inline] _remaining_operation_gas ctxt = ctxt.remaining_operation_gas
 
 let[@inline] non_consensus_operations_rev ctxt =
   ctxt.back.non_consensus_operations_rev
@@ -403,10 +403,10 @@ let[@inline] update_back ctxt back = {ctxt with back}
 let[@inline] update_remaining_block_gas ctxt remaining_block_gas =
   update_back ctxt {ctxt.back with remaining_block_gas}
 
-let[@inline] update_remaining_operation_gas ctxt remaining_operation_gas =
+let[@inline] _update_remaining_operation_gas ctxt remaining_operation_gas =
   {ctxt with remaining_operation_gas}
 
-let[@inline] update_unlimited_operation_gas ctxt unlimited_operation_gas =
+let[@inline] _update_unlimited_operation_gas ctxt unlimited_operation_gas =
   update_back ctxt {ctxt.back with unlimited_operation_gas}
 
 let[@inline] update_context ctxt context =
@@ -605,11 +605,6 @@ let get_origination_nonce ctxt =
 
 let unset_origination_nonce ctxt = update_origination_nonce ctxt None
 
-let gas_level ctxt =
-  let open Gas_limit_repr in
-  if unlimited_operation_gas ctxt then Unaccounted
-  else Limited {remaining = remaining_operation_gas ctxt}
-
 let block_gas_level = remaining_block_gas
 
 let consume_gas_limit_in_block ctxt gas_limit =
@@ -628,33 +623,6 @@ let consume_gas_limit_in_block ctxt gas_limit =
     let level = Arith.sub (block_gas_level ctxt) limit in
     let ctxt = update_remaining_block_gas ctxt level in
     Ok ctxt
-
-let set_gas_limit ctxt (remaining : 'a Gas_limit_repr.Arith.t) =
-  let open Gas_limit_repr in
-  let remaining_operation_gas = Arith.fp remaining in
-  let ctxt = update_unlimited_operation_gas ctxt false in
-  {ctxt with remaining_operation_gas}
-
-let set_gas_unlimited ctxt = update_unlimited_operation_gas ctxt true
-
-let consume_gas ctxt cost =
-  let open Result_syntax in
-  match Gas_limit_repr.raw_consume (remaining_operation_gas ctxt) cost with
-  | Some gas_counter -> Ok (update_remaining_operation_gas ctxt gas_counter)
-  | None ->
-      if unlimited_operation_gas ctxt then return ctxt
-      else tzfail Operation_quota_exceeded
-
-let check_enough_gas ctxt cost =
-  let open Result_syntax in
-  let* (_ : t) = consume_gas ctxt cost in
-  return_unit
-
-let gas_consumed ~since ~until =
-  match (gas_level since, gas_level until) with
-  | Limited {remaining = before}, Limited {remaining = after} ->
-      Gas_limit_repr.Arith.sub before after
-  | _, _ -> Gas_limit_repr.Arith.zero
 
 type missing_key_kind = Get | Set | Del | Copy
 
@@ -2366,12 +2334,7 @@ end
 (* The type for relative context accesses instead from the root. In order for
    the carbonated storage functions to consume the gas, this has gas infomation
 *)
-type local_context = {
-  tree : tree;
-  path : key;
-  remaining_operation_gas : Gas_limit_repr.Arith.fp;
-  unlimited_operation_gas : bool;
-}
+type local_context = {tree : tree; path : key}
 
 let with_local_context ctxt key f =
   let open Lwt_result_syntax in
@@ -2379,20 +2342,10 @@ let with_local_context ctxt key f =
   let tree =
     match tree_opt with None -> Tree.empty ctxt | Some tree -> tree
   in
-  let local_ctxt =
-    {
-      tree;
-      path = key;
-      remaining_operation_gas = remaining_operation_gas ctxt;
-      unlimited_operation_gas = unlimited_operation_gas ctxt;
-    }
-  in
+  let local_ctxt = {tree; path = key} in
   let* local_ctxt, res = f local_ctxt in
   let*! ctxt = add_tree ctxt key local_ctxt.tree in
-  update_remaining_operation_gas ctxt local_ctxt.remaining_operation_gas
-  |> fun ctxt ->
-  update_unlimited_operation_gas ctxt local_ctxt.unlimited_operation_gas
-  |> fun ctxt -> return (ctxt, res)
+  return (ctxt, res)
 
 module Local_context : sig
   include
@@ -2402,20 +2355,9 @@ module Local_context : sig
        and type value := value
        and type tree := tree
 
-  val consume_gas :
-    local_context -> Gas_limit_repr.cost -> local_context tzresult
-
   val absolute_key : local_context -> key -> key
 end = struct
   type t = local_context
-
-  let consume_gas local cost =
-    let open Result_syntax in
-    match Gas_limit_repr.raw_consume local.remaining_operation_gas cost with
-    | Some gas_counter -> Ok {local with remaining_operation_gas = gas_counter}
-    | None ->
-        if local.unlimited_operation_gas then return local
-        else tzfail Operation_quota_exceeded
 
   let tree local = local.tree
 
@@ -2500,3 +2442,16 @@ end = struct
 
   let length local i = Tree.length (tree local) i
 end
+
+type 'a carbonated = 'a Raw_context_intf.carbonated
+
+include Raw_context_intf.With_gas (struct
+  type nonrec t = t
+end)
+
+module type T_with_gas =
+  Raw_context_intf.T_with_gas
+    with type root := root
+     and type key := key
+     and type value := value
+     and type tree := tree

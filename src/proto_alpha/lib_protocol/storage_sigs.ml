@@ -130,6 +130,10 @@ module type Non_iterable_indexed_data_storage = sig
   val remove : context -> key -> Raw_context.t Lwt.t
 end
 
+type 'a carbonated = 'a Raw_context_intf.carbonated
+
+type carbonated_root = Raw_context.t carbonated
+
 (** Variant of {!Non_iterable_indexed_data_storage} with gas accounting. *)
 module type Non_iterable_indexed_carbonated_data_storage = sig
   type t
@@ -144,35 +148,35 @@ module type Non_iterable_indexed_carbonated_data_storage = sig
 
   (** Tells if a given key is already bound to a storage bucket.
       Consumes [Gas_repr.read_bytes_cost Z.zero]. *)
-  val mem : context -> key -> (Raw_context.t * bool) tzresult Lwt.t
+  val mem : context -> key -> (carbonated_root * bool) tzresult Lwt.t
 
   (** Retrieve a value from the storage bucket at a given key ;
       returns {!Storage_error Missing_key} if the key is not set ;
       returns {!Storage_error Corrupted_data} if the deserialisation
       fails.
       Consumes [Gas_repr.read_bytes_cost <size of the value>]. *)
-  val get : context -> key -> (Raw_context.t * value) tzresult Lwt.t
+  val get : context -> key -> (carbonated_root * value) tzresult Lwt.t
 
   (** Retrieve a value from the storage bucket at a given key ;
       returns [None] if the value is not set ; returns {!Storage_error
       Corrupted_data} if the deserialisation fails.
       Consumes [Gas_repr.read_bytes_cost <size of the value>] if present
       or [Gas_repr.read_bytes_cost Z.zero]. *)
-  val find : context -> key -> (Raw_context.t * value option) tzresult Lwt.t
+  val find : context -> key -> (carbonated_root * value option) tzresult Lwt.t
 
   (** Updates the content of a bucket ; returns A {!Storage_Error
       Missing_key} if the value does not exist.
       Consumes serialization cost.
       Consumes [Gas_repr.write_bytes_cost <size of the new value>].
       Returns the difference from the old to the new size. *)
-  val update : context -> key -> value -> (Raw_context.t * int) tzresult Lwt.t
+  val update : context -> key -> value -> (carbonated_root * int) tzresult Lwt.t
 
   (** Allocates a storage bucket at the given key and initializes it ;
       returns a {!Storage_error Existing_key} if the bucket exists.
       Consumes serialization cost.
       Consumes [Gas_repr.write_bytes_cost <size of the value>].
       Returns the size. *)
-  val init : context -> key -> value -> (Raw_context.t * int) tzresult Lwt.t
+  val init : context -> key -> value -> (carbonated_root * int) tzresult Lwt.t
 
   (** Allocates a storage bucket at the given key and initializes it
       with a value ; just updates it if the bucket exists.
@@ -181,7 +185,7 @@ module type Non_iterable_indexed_carbonated_data_storage = sig
       Returns the difference from the old (maybe 0) to the new size, and a boolean
       indicating if a value was already associated to this key. *)
   val add :
-    context -> key -> value -> (Raw_context.t * int * bool) tzresult Lwt.t
+    context -> key -> value -> (carbonated_root * int * bool) tzresult Lwt.t
 
   (** When the value is [Some v], allocates the data and initializes
       it with [v] ; just updates it if the bucket exists. When the
@@ -195,20 +199,20 @@ module type Non_iterable_indexed_carbonated_data_storage = sig
     context ->
     key ->
     value option ->
-    (Raw_context.t * int * bool) tzresult Lwt.t
+    (carbonated_root * int * bool) tzresult Lwt.t
 
   (** Delete a storage bucket and its contents ; returns a
       {!Storage_error Missing_key} if the bucket does not exist.
       Consumes [Gas_repr.write_bytes_cost Z.zero].
       Returns the freed size. *)
-  val remove_existing : context -> key -> (Raw_context.t * int) tzresult Lwt.t
+  val remove_existing : context -> key -> (carbonated_root * int) tzresult Lwt.t
 
   (** Removes a storage bucket and its contents ; does nothing if the
       bucket does not exist.
       Consumes [Gas_repr.write_bytes_cost Z.zero].
       Returns the freed size, and a boolean
       indicating if a value was already associated to this key. *)
-  val remove : context -> key -> (Raw_context.t * int * bool) tzresult Lwt.t
+  val remove : context -> key -> (carbonated_root * int * bool) tzresult Lwt.t
 
   (** Returns the list of all storage bucket keys.
       Not carbonated (i.e. gas is not consumed); use with care. *)
@@ -230,15 +234,15 @@ module type Indexed_carbonated_data_storage = sig
     ?offset:int ->
     ?length:int ->
     t ->
-    (Raw_context.t * (key * value) list) tzresult Lwt.t
+    (carbonated_root * (key * value) list) tzresult Lwt.t
 
   (** Returns [true] iff [context] is empty.
       Consumes [Gas_repr.read_bytes_cost Z.zero].*)
-  val is_empty : context -> (Raw_context.t * bool) tzresult Lwt.t
+  val is_empty : context -> (carbonated_root * bool) tzresult Lwt.t
 
   (** [clear storage] removes all values from the storage.
       Consumes [Gas_repr.write_bytes_cost Z.zero] .*)
-  val clear : context -> Raw_context.t tzresult Lwt.t
+  val clear : context -> carbonated_root tzresult Lwt.t
 end
 
 module type Indexed_carbonated_data_storage_INTERNAL = sig
@@ -411,27 +415,27 @@ module type Carbonated_data_set_storage = sig
 
   (** Returns true if and only if the set contains no elements.
       Consumes [Gas_repr.read_bytes_cost Z.zero].*)
-  val is_empty : context -> (Raw_context.t * bool) tzresult Lwt.t
+  val is_empty : context -> (carbonated_root * bool) tzresult Lwt.t
 
   (** Tells whether an elt is a member of the set.
       Consumes [Gas_repr.read_bytes_cost Z.zero] *)
-  val mem : context -> elt -> (Raw_context.t * bool) tzresult Lwt.t
+  val mem : context -> elt -> (carbonated_root * bool) tzresult Lwt.t
 
   (** Adds an elt as a member of the set.
       Consumes [Gas_repr.write_bytes_cost <size of the new value>].
       Returns the new size. *)
-  val init : context -> elt -> (Raw_context.t * int) tzresult Lwt.t
+  val init : context -> elt -> (carbonated_root * int) tzresult Lwt.t
 
   (** Adds an elt as a member of the set.
       Consumes [Gas_repr.write_bytes_cost <size of the new value>].
       Returns the new size, and true if the value previously existed. *)
-  val add : context -> elt -> (Raw_context.t * int * bool) tzresult Lwt.t
+  val add : context -> elt -> (carbonated_root * int * bool) tzresult Lwt.t
 
   (** Removes an elt from the set ; does nothing if not a member.
       Consumes [Gas_repr.write_bytes_cost Z.zero].
       Returns the freed size, and a boolean
       indicating if a value was already associated to this key. *)
-  val remove : context -> elt -> (Raw_context.t * int * bool) tzresult Lwt.t
+  val remove : context -> elt -> (carbonated_root * int * bool) tzresult Lwt.t
 
   (** Removes all elt from the set.
       Consumes [Gas_repr.write_bytes_cost Z.zero].
@@ -439,7 +443,7 @@ module type Carbonated_data_set_storage = sig
       This function does not returns the freed size. This is because
       it would need to fold over all keys or add a size accumulator
       and no usage exists so far. *)
-  val clear : context -> Raw_context.t tzresult Lwt.t
+  val clear : context -> carbonated_root tzresult Lwt.t
 
   val fold_keys_unaccounted :
     context ->
@@ -509,7 +513,7 @@ module type Indexed_raw_context = sig
 
   module Make_carbonated_map (_ : REGISTER) (_ : NAME) (V : VALUE) :
     Non_iterable_indexed_carbonated_data_storage
-      with type t = t
+      with type t = t Raw_context_intf.carbonated
        and type key = key
        and type value = V.t
 

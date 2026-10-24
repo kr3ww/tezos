@@ -135,6 +135,7 @@
 
         "Raw_context_intf",
         "Raw_context",
+        "Raw_context_with_gas",
 
         "Storage_costs_generated",
         "Storage_costs",

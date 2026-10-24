@@ -132,14 +132,6 @@ struct
 
   let absolute_key c k = C.absolute_key c (to_key k)
 
-  type error += Block_quota_exceeded = C.Block_quota_exceeded
-
-  type error += Operation_quota_exceeded = C.Operation_quota_exceeded
-
-  let consume_gas = C.consume_gas
-
-  let check_enough_gas = C.check_enough_gas
-
   let description =
     let description =
       if R.ghost then Storage_description.create () else C.description
@@ -435,10 +427,16 @@ module Make_indexed_carbonated_data_storage_INTERNAL
     (I : INDEX)
     (V : VALUE) :
   Indexed_carbonated_data_storage_INTERNAL
-    with type t = C.t
+    with type t = C.t carbonated
      and type key = I.t
      and type value = V.t = struct
-  type t = C.t
+  module G = struct
+    include Raw_context_intf.With_gas (C)
+
+    let project (c, g) = (C.project c, g)
+  end
+
+  type t = G.t_with_gas
 
   type context = t
 
@@ -453,8 +451,8 @@ module Make_indexed_carbonated_data_storage_INTERNAL
   let len_key i = I.to_path i [len_name]
 
   let consume_mem_gas c key =
-    let path_length = List.length @@ C.absolute_key c key in
-    C.consume_gas c (Storage_costs.read_access ~path_length ~read_bytes:0)
+    let path_length = List.length @@ C.absolute_key (G.gasless c) key in
+    G.consume_gas c (Storage_costs.read_access ~path_length ~read_bytes:0)
 
   let existing_size c i =
     let open Lwt_result_syntax in
@@ -465,89 +463,90 @@ module Make_indexed_carbonated_data_storage_INTERNAL
         let*? len = decode_len_value (len_key i) len in
         return (len, true)
 
-  let consume_read_gas get c i =
+  let consume_read_gas get (c, g) i =
     let open Lwt_result_syntax in
     let len_key = len_key i in
     let* len = get c len_key in
     let path_length = List.length @@ C.absolute_key c len_key in
     let*? read_bytes = decode_len_value len_key len in
     let cost = Storage_costs.read_access ~path_length ~read_bytes in
-    let*? t = C.consume_gas c cost in
-    return t
+    let*? g = G.consume g cost in
+    return (c, g)
 
   (* For the future: here, we bill a generic cost for encoding the value
      to bytes. It would be cleaner for users of this functor to provide
      gas costs for the encoding. *)
-  let consume_serialize_write_gas set c i v =
+  let consume_serialize_write_gas set (c, g) i v =
     let open Lwt_result_syntax in
     let bytes = to_bytes v in
     let len = Bytes.length bytes in
-    let*? c = C.consume_gas c (Gas_limit_repr.alloc_mbytes_cost len) in
+    let*? g = G.consume g (Gas_limit_repr.alloc_mbytes_cost len) in
     let cost = Storage_costs.write_access ~written_bytes:len in
-    let*? c = C.consume_gas c cost in
+    let*? g = G.consume g cost in
     let+ c = set c (len_key i) (encode_len_value bytes) in
-    (c, bytes)
+    ((c, g), bytes)
 
-  let consume_remove_gas del c i =
+  let consume_remove_gas del (c, g) i =
     let open Lwt_result_syntax in
-    let*? c = C.consume_gas c (Storage_costs.write_access ~written_bytes:0) in
-    del c (len_key i)
+    let*? g = G.consume g (Storage_costs.write_access ~written_bytes:0) in
+    let* c = del c (len_key i) in
+    return (c, g)
 
   let mem s i =
     let open Lwt_result_syntax in
     let key = data_key i in
     let*? s = consume_mem_gas s key in
-    let*! exists = C.mem s key in
-    return (C.project s, exists)
+    let*! exists = C.mem (G.gasless s) key in
+    return (G.project s, exists)
 
   let is_empty s =
     let open Lwt_result_syntax in
     let root_key = [] in
     let*? s = consume_mem_gas s root_key in
-    let*! root_opt = C.find_tree s root_key in
+    let*! root_opt = C.find_tree (G.gasless s) root_key in
     match root_opt with
-    | None -> return @@ (C.project s, true)
+    | None -> return @@ (G.project s, true)
     | Some root ->
         let is_empty = C.Tree.is_empty root in
-        return @@ (C.project s, is_empty)
+        return @@ (G.project s, is_empty)
 
   let get_unprojected s i =
     let open Lwt_result_syntax in
     let* s = consume_read_gas C.get s i in
-    let* b = C.get s (data_key i) in
-    let key () = C.absolute_key s (data_key i) in
+    let* b = C.get (G.gasless s) (data_key i) in
+    let key () = C.absolute_key (G.gasless s) (data_key i) in
     let*? v = of_bytes ~key b in
     return (s, v)
 
   let get s i =
     let open Lwt_result_syntax in
     let+ s, v = get_unprojected s i in
-    (C.project s, v)
+    (G.project s, v)
 
   let find s i =
     let open Lwt_result_syntax in
     let key = data_key i in
     let*? s = consume_mem_gas s key in
-    let*! exists = C.mem s key in
+    let*! exists = C.mem (G.gasless s) key in
     if exists then
       let+ s, v = get s i in
       (s, Some v)
-    else return (C.project s, None)
+    else return (G.project s, None)
 
   let update s i v =
     let open Lwt_result_syntax in
-    let* prev_size, _ = existing_size s i in
+    let* prev_size, _ = existing_size (G.gasless s) i in
     let* s, bytes = consume_serialize_write_gas C.update s i v in
-    let+ t = C.update s (data_key i) bytes in
+    let+ s = G.apply_gasless_es s @@ fun s -> C.update s (data_key i) bytes in
     let size_diff = Bytes.length bytes - prev_size in
-    (C.project t, size_diff)
+    (G.project s, size_diff)
 
   let init s i v =
     let open Lwt_result_syntax in
     let* s, bytes = consume_serialize_write_gas C.init s i v in
-    let+ t = C.init s (data_key i) bytes in
+    let+ t = G.apply_gasless_es s @@ fun s -> C.init s (data_key i) bytes in
     let size = Bytes.length bytes in
-    (C.project t, size)
+    (G.project t, size)
 
   let add s i v =
     let open Lwt_result_syntax in
@@ -555,11 +554,11 @@ module Make_indexed_carbonated_data_storage_INTERNAL
       let*! ctxt = C.add s i v in
       return ctxt
     in
-    let* prev_size, existed = existing_size s i in
+    let* prev_size, existed = existing_size (G.gasless s) i in
     let* s, bytes = consume_serialize_write_gas add s i v in
-    let+ t = add s (data_key i) bytes in
+    let+ t = G.apply_gasless_es s @@ fun s -> add s (data_key i) bytes in
     let size_diff = Bytes.length bytes - prev_size in
-    (C.project t, size_diff, existed)
+    (G.project t, size_diff, existed)
 
   let remove s i =
     let open Lwt_result_syntax in
@@ -567,23 +566,25 @@ module Make_indexed_carbonated_data_storage_INTERNAL
       let*! ctxt = C.remove s i in
       return ctxt
     in
-    let* prev_size, existed = existing_size s i in
+    let* prev_size, existed = existing_size (G.gasless s) i in
     let* s = consume_remove_gas remove s i in
-    let+ t = remove s (data_key i) in
-    (C.project t, prev_size, existed)
+    let+ t = G.apply_gasless_es s @@ fun s -> remove s (data_key i) in
+    (G.project t, prev_size, existed)
 
   let clear s =
     let open Lwt_result_syntax in
-    let*? s = C.consume_gas s (Storage_costs.write_access ~written_bytes:0) in
-    let*! t = C.remove s [] in
-    return (C.project t)
+    let*? s = G.consume_gas s (Storage_costs.write_access ~written_bytes:0) in
+    let*! t = G.apply_gasless_s s @@ fun s -> C.remove s [] in
+    return (G.project t)
 
   let remove_existing s i =
     let open Lwt_result_syntax in
-    let* prev_size, _ = existing_size s i in
+    let* prev_size, _ = existing_size (G.gasless s) i in
     let* s = consume_remove_gas C.remove_existing s i in
-    let+ t = C.remove_existing s (data_key i) in
-    (C.project t, prev_size)
+    let+ t =
+      G.apply_gasless_es s @@ fun s -> C.remove_existing s (data_key i)
+    in
+    (G.project t, prev_size)
 
   let add_or_remove s i v =
     match v with None -> remove s i | Some v -> add s i v
@@ -598,15 +599,15 @@ module Make_indexed_carbonated_data_storage_INTERNAL
     let open Lwt_result_syntax in
     let root = [] in
     let depth = `Eq I.path_length in
-    let*! size = C.length s root in
+    let*! size = C.length (G.gasless s) root in
     (* Regardless of the [length] argument, all elements stored in the context
        are traversed. We therefore pay a gas cost proportional to the number of
        elements, given by [size], upfront. We also pay gas for decoding elements
        whenever they are loaded in the body of the fold. *)
-    let*? s = C.consume_gas s (Storage_costs.list_key_values_traverse ~size) in
+    let*? s = G.consume_gas s (Storage_costs.list_key_values_traverse ~size) in
     let+ s, rev_values, _offset, _length =
       C.fold
-        s
+        (G.gasless s)
         root
         ~depth
         ~order:`Sorted
@@ -635,12 +636,12 @@ module Make_indexed_carbonated_data_storage_INTERNAL
                  update. *)
               Lwt.return acc)
     in
-    (C.project s, List.rev rev_values)
+    (G.project s, List.rev rev_values)
 
   let fold_keys_unaccounted s ~order ~init ~f =
     C.fold
       ~depth:(`Eq (1 + I.path_length))
-      s
+      (G.gasless s)
       []
       ~order
       ~init
@@ -668,11 +669,11 @@ module Make_indexed_carbonated_data_storage_INTERNAL
     register_value (* TODO export consumed gas ?? *)
       ~get:(fun c ->
         let c, k = unpack c in
-        let+ _, v = find c k in
+        let+ _, v = find (G.set_gas_unlimited c) k in
         v)
       (register_indexed_subcontext
          ~list:(fun c ->
-           let*! result = keys_unaccounted c in
+           let*! result = keys_unaccounted (G.set_gas_unlimited c) in
            return result)
          C.description
          I.args)
@@ -685,13 +686,14 @@ module Make_indexed_carbonated_data_storage : functor
   (V : VALUE)
   ->
   Indexed_carbonated_data_storage
-    with type t = C.t
+    with type t = C.t carbonated
      and type key = I.t
      and type value = V.t =
   Make_indexed_carbonated_data_storage_INTERNAL
 
 module Make_carbonated_data_set_storage (C : Raw_context.T) (I : INDEX) :
-  Carbonated_data_set_storage with type t = C.t and type elt = I.t = struct
+  Carbonated_data_set_storage with type t = C.t carbonated and type elt = I.t =
+struct
   module V = struct
     type t = unit
 
@@ -1005,20 +1007,6 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
       let t, i = unpack c in
       C.absolute_key t (to_key i k)
 
-    type error += Block_quota_exceeded = C.Block_quota_exceeded
-
-    type error += Operation_quota_exceeded = C.Operation_quota_exceeded
-
-    let consume_gas c g =
-      let open Result_syntax in
-      let t, i = unpack c in
-      let* t = C.consume_gas t g in
-      return (pack t i)
-
-    let check_enough_gas c g =
-      let t, _i = unpack c in
-      C.check_enough_gas t g
-
     let description = description
 
     let length c =
@@ -1271,10 +1259,24 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
 
   module Make_carbonated_map (R : REGISTER) (N : NAME) (V : VALUE) :
     Non_iterable_indexed_carbonated_data_storage
-      with type t = t
+      with type t = t carbonated
        and type key = key
        and type value = V.t = struct
-    type t = C.t
+    module G = struct
+      include Raw_context_intf.With_gas (Raw_context)
+
+      let project (c, g) = (Raw_context.project c, g)
+
+      let project_c (c, g) = (C.project c, g)
+
+      let pack (c, g) i = (pack c i, g)
+
+      let unpack (c, g) =
+        let c, i = unpack c in
+        ((c, g), i)
+    end
+
+    type t = C.t carbonated
 
     type context = t
 
@@ -1289,10 +1291,10 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
     let data_name = data_name :: N.name
 
     let consume_mem_gas c =
-      let path_length = List.length (Raw_context.absolute_key c N.name) + 1 in
-      Raw_context.consume_gas
-        c
-        (Storage_costs.read_access ~path_length ~read_bytes:0)
+      let path_length =
+        List.length (Raw_context.absolute_key (G.gasless c) N.name) + 1
+      in
+      G.consume_gas c (Storage_costs.read_access ~path_length ~read_bytes:0)
 
     let existing_size c =
       let open Lwt_result_syntax in
@@ -1303,75 +1305,77 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
           let*? len = decode_len_value len_name len in
           return (len, true)
 
-    let consume_read_gas get c =
+    let consume_read_gas get (c, g) =
       let open Lwt_result_syntax in
       let path_length = List.length (Raw_context.absolute_key c N.name) + 1 in
       let* len = get c len_name in
       let*? read_bytes = decode_len_value len_name len in
-      let*? c =
-        Raw_context.consume_gas
-          c
+      let*? cg =
+        G.consume_gas
+          (c, g)
           (Storage_costs.read_access ~path_length ~read_bytes)
       in
-      return c
+      return cg
 
     let consume_write_gas set c v =
       let open Lwt_result_syntax in
       let bytes = to_bytes v in
       let len = Bytes.length bytes in
       let*? c =
-        Raw_context.consume_gas
-          c
-          (Storage_costs.write_access ~written_bytes:len)
+        G.consume_gas c (Storage_costs.write_access ~written_bytes:len)
       in
-      let+ c = set c len_name (encode_len_value bytes) in
+      let+ c =
+        G.apply_gasless_es c @@ fun c -> set c len_name (encode_len_value bytes)
+      in
       (c, bytes)
 
     let consume_remove_gas del c =
       let open Lwt_result_syntax in
-      let*? c =
-        Raw_context.consume_gas c (Storage_costs.write_access ~written_bytes:0)
-      in
-      del c len_name
+      let*? c = G.consume_gas c (Storage_costs.write_access ~written_bytes:0) in
+      G.apply_gasless_es c @@ fun c -> del c len_name
 
     let mem s i =
       let open Lwt_result_syntax in
-      let*? c = consume_mem_gas (pack s i) in
-      let*! res = Raw_context.mem c data_name in
-      return (Raw_context.project c, res)
+      let*? cg = consume_mem_gas (G.pack s i) in
+      let*! res = Raw_context.mem (G.gasless cg) data_name in
+      return (G.project cg, res)
 
     let get s i =
       let open Lwt_result_syntax in
-      let* c = consume_read_gas Raw_context.get (pack s i) in
-      let* b = Raw_context.get c data_name in
-      let key () = Raw_context.absolute_key c data_name in
+      let* cg = consume_read_gas Raw_context.get (G.pack s i) in
+      let* b = Raw_context.get (G.gasless cg) data_name in
+      let key () = Raw_context.absolute_key (G.gasless cg) data_name in
       let*? v = of_bytes ~key b in
-      return (Raw_context.project c, v)
+      return (G.project cg, v)
 
-    let find s i =
+    let find cg i =
       let open Lwt_result_syntax in
-      let*? c = consume_mem_gas (pack s i) in
-      let s, _ = unpack c in
-      let*! exists = Raw_context.mem (pack s i) data_name in
+      let*? cg = consume_mem_gas (G.pack cg i) in
+      let cg, _ = G.unpack cg in
+      let*! exists = Raw_context.mem (G.gasless (G.pack cg i)) data_name in
       if exists then
-        let+ s, v = get s i in
+        let+ s, v = get cg i in
         (s, Some v)
-      else return (C.project s, None)
+      else return (G.project_c cg, None)
 
     let update s i v =
       let open Lwt_result_syntax in
-      let* prev_size, _ = existing_size (pack s i) in
-      let* c, bytes = consume_write_gas Raw_context.update (pack s i) v in
-      let+ c = Raw_context.update c data_name bytes in
+      let* prev_size, _ = existing_size G.(gasless (pack s i)) in
+      let* c, bytes = consume_write_gas Raw_context.update (G.pack s i) v in
+      let+ c =
+        G.apply_gasless_es c @@ fun c -> Raw_context.update c data_name bytes
+      in
       let size_diff = Bytes.length bytes - prev_size in
-      (Raw_context.project c, size_diff)
+      (G.project c, size_diff)
 
     let init s i v =
       let open Lwt_result_syntax in
-      let* c, bytes = consume_write_gas Raw_context.init (pack s i) v in
-      let+ c = Raw_context.init c data_name bytes in
+      let* c, bytes = consume_write_gas Raw_context.init (G.pack s i) v in
+      let+ c =
+        G.apply_gasless_es c @@ fun c -> Raw_context.init c data_name bytes
+      in
       let size = Bytes.length bytes in
-      (Raw_context.project c, size)
+      (G.project c, size)
 
     let add s i v =
       let open Lwt_result_syntax in
@@ -1379,11 +1383,11 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
         let*! ctxt = Raw_context.add c k v in
         return ctxt
       in
-      let* prev_size, existed = existing_size (pack s i) in
-      let* c, bytes = consume_write_gas add (pack s i) v in
-      let+ c = add c data_name bytes in
+      let* prev_size, existed = existing_size G.(gasless (pack s i)) in
+      let* c, bytes = consume_write_gas add (G.pack s i) v in
+      let+ c = G.apply_gasless_es c @@ fun c -> add c data_name bytes in
       let size_diff = Bytes.length bytes - prev_size in
-      (Raw_context.project c, size_diff, existed)
+      (G.project c, size_diff, existed)
 
     let remove s i =
       let open Lwt_result_syntax in
@@ -1391,17 +1395,19 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
         let*! ctxt = Raw_context.remove c k in
         return ctxt
       in
-      let* prev_size, existed = existing_size (pack s i) in
-      let* c = consume_remove_gas remove (pack s i) in
-      let+ c = remove c data_name in
-      (Raw_context.project c, prev_size, existed)
+      let* prev_size, existed = existing_size G.(gasless (pack s i)) in
+      let* c = consume_remove_gas remove (G.pack s i) in
+      let+ c = G.apply_gasless_es c @@ fun c -> remove c data_name in
+      (G.project c, prev_size, existed)
 
     let remove_existing s i =
       let open Lwt_result_syntax in
-      let* prev_size, _ = existing_size (pack s i) in
-      let* c = consume_remove_gas Raw_context.remove_existing (pack s i) in
-      let+ c = Raw_context.remove_existing c data_name in
-      (Raw_context.project c, prev_size)
+      let* prev_size, _ = existing_size G.(gasless (pack s i)) in
+      let* c = consume_remove_gas Raw_context.remove_existing (G.pack s i) in
+      let+ c =
+        G.apply_gasless_es c @@ fun c -> Raw_context.remove_existing c data_name
+      in
+      (G.project c, prev_size)
 
     let add_or_remove s i v =
       match v with None -> remove s i | Some v -> add s i v
@@ -1414,7 +1420,7 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
           let* result = mem_unaccounted s i in
           match result with false -> return acc | true -> f i acc)
 
-    let keys_unaccounted s =
+    let keys_unaccounted (s, (_ : Raw_context_intf.gas)) =
       fold_keys_unaccounted s ~order:`Sorted ~init:[] ~f:(fun p acc ->
           Lwt.return (p :: acc))
 
@@ -1429,7 +1435,7 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
       register_value
         ~get:(fun c ->
           let c, k = unpack c in
-          let+ _, v = find c k in
+          let+ _, v = find (c, Gas_unaccounted) k in
           v)
         (register_named_subcontext description N.name)
         V.encoding

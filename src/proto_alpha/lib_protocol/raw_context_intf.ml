@@ -542,22 +542,6 @@ module type T = sig
       from partial key relative a view. *)
   val absolute_key : t -> key -> key
 
-  (** Raised if block gas quota is exhausted during gas
-     consumption. *)
-  type error += Block_quota_exceeded
-
-  (** Raised if operation gas quota is exhausted during gas
-     consumption. *)
-  type error += Operation_quota_exceeded
-
-  (** Internally used in {!Storage_functors} to consume gas from
-     within a view. May raise {!Block_quota_exceeded} or
-     {!Operation_quota_exceeded}. *)
-  val consume_gas : t -> Gas_limit_repr.cost -> t tzresult
-
-  (** Check if consume_gas will fail *)
-  val check_enough_gas : t -> Gas_limit_repr.cost -> unit tzresult
-
   val description : t Storage_description.t
 
   (** The type for local context accesses instead from the root. In order for
@@ -586,14 +570,206 @@ module type T = sig
          and type key := key
          and type value := value
 
-    (** Internally used in {!Storage_functors} to consume gas from
-        within a view. May raise {!Block_quota_exceeded} or
-        {!Operation_quota_exceeded}. *)
-    val consume_gas :
-      local_context -> Gas_limit_repr.cost -> local_context tzresult
-
     (** Internally used in {!Storage_functors} to retrieve the full key of a
         partial key relative to the [local_context]. *)
     val absolute_key : local_context -> key -> key
   end
 end
+
+(** Raised if block gas quota is exhausted during gas
+     consumption. *)
+type error += Block_quota_exceeded
+
+(** Raised if operation gas quota is exhausted during gas
+     consumption. *)
+type error += Operation_quota_exceeded
+
+module Gas = struct
+  type t = Gas_unaccounted | Gas_remaining of Gas_limit_repr.Arith.fp
+
+  type gas = t
+
+  let as_gas_limit = function
+    | Gas_unaccounted -> Gas_limit_repr.Unaccounted
+    | Gas_remaining remaining -> Limited {remaining}
+
+  let consume gas cost =
+    let open Result_syntax in
+    match gas with
+    | Gas_unaccounted -> Ok gas
+    | Gas_remaining remaining -> (
+        match Gas_limit_repr.raw_consume remaining cost with
+        | Some remaining -> Ok (Gas_remaining remaining)
+        | None -> tzfail Operation_quota_exceeded)
+
+  let check_enough gas cost =
+    let open Result_syntax in
+    let* (_ : gas) = consume gas cost in
+    return_unit
+end
+
+type gas = Gas.t
+
+type 'a carbonated = 'a * gas
+
+module With_gas (C : sig
+  type t
+end) =
+struct
+  type t = C.t
+
+  type t_with_gas = t carbonated
+
+  let with_gas t gas : t_with_gas = (t, gas)
+
+  let gasless ((t : t), (_ : gas)) = t
+
+  let gas ((_ : t), (gas : gas)) = gas
+
+  let gas_level ctg = Gas.as_gas_limit (gas ctg)
+
+  let set_gas_limit t gas_limit : t_with_gas =
+    (t, Gas.Gas_remaining (Gas_limit_repr.Arith.fp gas_limit))
+
+  let set_gas_unlimited t : t_with_gas = (t, Gas.Gas_unaccounted)
+
+  let consume = Gas.consume
+
+  let consume_gas (t, gas) cost : t_with_gas tzresult =
+    let open Result_syntax in
+    let* new_gas = Gas.consume gas cost in
+    return (t, new_gas)
+
+  let check_enough_gas t cost =
+    let open Result_syntax in
+    let* (_ : t_with_gas) = consume_gas t cost in
+    return_unit
+
+  let gas_consumed ~since ~until =
+    match (gas_level since, gas_level until) with
+    | Limited {remaining = before}, Limited {remaining = after} ->
+        Gas_limit_repr.Arith.sub before after
+    | _, _ -> Gas_limit_repr.Arith.zero
+
+  let apply_gasless_s (c, g) f =
+    let open Lwt_syntax in
+    let* c = f c in
+    return (c, g)
+
+  let apply_gasless_e (c, g) f =
+    let open Result_syntax in
+    let* c = f c in
+    return (c, g)
+
+  let apply_gasless_es (c, g) f =
+    let open Lwt_result_syntax in
+    let* c = f c in
+    return (c, g)
+end
+
+module type T_with_gas = sig
+  include T
+
+  type t_with_gas = t carbonated
+
+  val with_gas : t -> gas -> t_with_gas
+
+  val gasless : t_with_gas -> t
+
+  (** Internally used in {!Storage_functors} to consume gas from
+     within a view. May raise {!Block_quota_exceeded} or
+     {!Operation_quota_exceeded}. *)
+  val consume_gas : t_with_gas -> Gas_limit_repr.cost -> t_with_gas tzresult
+
+  (** Check if consume_gas will fail *)
+  val check_enough_gas : t_with_gas -> Gas_limit_repr.cost -> unit tzresult
+
+  (* (\** Internally used in {!Storage_functors} to escape from a
+   *    view. Overwrites [T.project]. *\)
+   * val project : t_with_gas -> root *)
+
+  (* (\**
+   *    [with_local_context ctxt key f] runs function [f] over the local
+   *    context at path [key] of the global [ctxt].  Using the local context [f]
+   *    can perform faster context accesses under [key].
+   * *\)
+   * val with_local_context :
+   *   t_with_gas ->
+   *   key ->
+   *   (local_context -> (local_context * 'a) tzresult Lwt.t) ->
+   *   (t_with_gas * 'a) tzresult Lwt.t
+   * 
+   * module Local_context : sig
+   *   include module type of Local_context
+   * 
+   *   (\** Internally used in {!Storage_functors} to consume gas from
+   *       within a view. May raise {!Block_quota_exceeded} or
+   *       {!Operation_quota_exceeded}. *\)
+   *   val consume_gas :
+   *     local_context -> Gas_limit_repr.cost -> local_context tzresult
+   * end *)
+end
+
+(* module With_gas_and_local_context (C : T) : T_with_gas = struct
+ *   include C
+ *   include With_gas (C)
+ * 
+ *   type local_context_with_gas = local_context * gas
+ * 
+ *   let with_local_context (ctxt, gas) key f =
+ *     let open Lwt_result_syntax in
+ *     let*! tree_opt = find_tree ctxt key in
+ *     let tree =
+ *       match tree_opt with None -> Tree.empty ctxt | Some tree -> tree
+ *     in
+ *     let local_ctxt = ({tree; path = key}, gas) in
+ *     let* local_ctxt, res = f local_ctxt in
+ *     let*! ctxt = add_tree ctxt key local_ctxt.tree in
+ *     return ((ctxt, local_ctxt.gas), res)
+ * 
+ *   let with_local_context ctxt key f =
+ *     let open Lwt_result_syntax in
+ *     let*! tree_opt = find_tree ctxt key in
+ *     let tree =
+ *       match tree_opt with None -> Tree.empty ctxt | Some tree -> tree
+ *     in
+ *     let local_ctxt =
+ *       {
+ *         tree;
+ *         path = key;
+ *         remaining_operation_gas = remaining_operation_gas ctxt;
+ *         unlimited_operation_gas = unlimited_operation_gas ctxt;
+ *       }
+ *     in
+ *     let* local_ctxt, res = f local_ctxt in
+ *     let*! ctxt = add_tree ctxt key local_ctxt.tree in
+ *     update_remaining_operation_gas ctxt local_ctxt.remaining_operation_gas
+ *     |> fun ctxt ->
+ *     update_unlimited_operation_gas ctxt local_ctxt.unlimited_operation_gas
+ *     |> fun ctxt -> return (ctxt, res)
+ * 
+ *   module Local_context : sig
+ *     include
+ *       Raw_context_intf.VIEW
+ *         with type t = local_context
+ *          and type key := key
+ *          and type value := value
+ *          and type tree := tree
+ * 
+ *     val consume_gas :
+ *       local_context -> Gas_limit_repr.cost -> local_context tzresult
+ * 
+ *     val absolute_key : local_context -> key -> key
+ *   end = struct
+ *     type t = local_context
+ * 
+ *     let consume_gas local cost =
+ *       let open Result_syntax in
+ *       match Gas_limit_repr.raw_consume local.remaining_operation_gas cost with
+ *       | Some gas_counter ->
+ *           Ok {local with remaining_operation_gas = gas_counter}
+ *       | None ->
+ *           if local.unlimited_operation_gas then return local
+ *           else tzfail Operation_quota_exceeded
+ *   end
+ * end *)

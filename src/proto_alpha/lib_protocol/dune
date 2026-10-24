@@ -157,6 +157,7 @@
   Denunciations_repr
   Raw_context_intf
   Raw_context
+  Raw_context_with_gas
   Storage_costs_generated
   Storage_costs
   Storage_sigs
@@ -471,6 +472,7 @@
   denunciations_repr.ml denunciations_repr.mli
   raw_context_intf.ml
   raw_context.ml raw_context.mli
+  raw_context_with_gas.ml raw_context_with_gas.mli
   storage_costs_generated.ml
   storage_costs.ml storage_costs.mli
   storage_sigs.ml
@@ -788,6 +790,7 @@
   denunciations_repr.ml denunciations_repr.mli
   raw_context_intf.ml
   raw_context.ml raw_context.mli
+  raw_context_with_gas.ml raw_context_with_gas.mli
   storage_costs_generated.ml
   storage_costs.ml storage_costs.mli
   storage_sigs.ml
@@ -1089,6 +1092,7 @@
   denunciations_repr.ml denunciations_repr.mli
   raw_context_intf.ml
   raw_context.ml raw_context.mli
+  raw_context_with_gas.ml raw_context_with_gas.mli
   storage_costs_generated.ml
   storage_costs.ml storage_costs.mli
   storage_sigs.ml

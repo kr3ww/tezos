@@ -168,18 +168,6 @@ val get_collected_fees : t -> Tez_repr.t
     the block. *)
 val consume_gas_limit_in_block : t -> 'a Gas_limit_repr.Arith.t -> t tzresult
 
-val set_gas_limit : t -> 'a Gas_limit_repr.Arith.t -> t
-
-val set_gas_unlimited : t -> t
-
-val gas_level : t -> Gas_limit_repr.t
-
-val gas_consumed : since:t -> until:t -> Gas_limit_repr.Arith.fp
-
-val remaining_operation_gas : t -> Gas_limit_repr.Arith.fp
-
-val update_remaining_operation_gas : t -> Gas_limit_repr.Arith.fp -> t
-
 val block_gas_level : t -> Gas_limit_repr.Arith.fp
 
 val update_remaining_block_gas : t -> Gas_limit_repr.Arith.fp -> t
@@ -216,7 +204,14 @@ module type T =
      and type value := value
      and type tree := tree
 
-include T with type t := t and type local_context := local_context
+module type T_with_gas =
+  Raw_context_intf.T_with_gas
+    with type root := root
+     and type key := key
+     and type value := value
+     and type tree := tree
+
+include T_with_gas with type t := t and type local_context := local_context
 
 (** Initialize the local nonce used for preventing a script to
     duplicate an internal operation to replay it. *)
@@ -577,3 +572,16 @@ module Address_registry : sig
 
   val get_diffs : t -> diff list
 end
+
+val set_gas_limit : t -> 'a Gas_limit_repr.Arith.t -> t_with_gas
+
+val set_gas_unlimited : t -> t_with_gas
+
+val gas_level : t_with_gas -> Gas_limit_repr.t
+
+val gas_consumed :
+  since:t_with_gas -> until:t_with_gas -> Gas_limit_repr.Arith.fp
+
+(* val remaining_operation_gas : t -> Gas_limit_repr.Arith.fp
+ * 
+ * val update_remaining_operation_gas : t -> Gas_limit_repr.Arith.fp -> t *)
