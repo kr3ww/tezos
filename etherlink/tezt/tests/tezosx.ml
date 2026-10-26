@@ -6520,6 +6520,145 @@ let test_native_branch_foreign_rejected_delayed =
        changed from %R to %L" ;
   unit
 
+(** [craft_eip7702_creation_tx ~private_key ~chain_id ~nonce] is the hex
+    encoding of an EIP-7702 transaction without destination, value, data nor
+    access list, with a gas limit of 100 000, signed with [private_key]. Its
+    authorization list holds one authorization, whose signature is not
+    checked before the transaction is applied. *)
+let craft_eip7702_creation_tx ~private_key ~chain_id ~nonce =
+  let open Evm_node_lib_dev_encoding.Rlp in
+  let big_endian z =
+    if Z.equal z Z.zero then Bytes.empty
+    else
+      let hex = Z.format "%x" z in
+      let hex = if String.length hex mod 2 = 1 then "0" ^ hex else hex in
+      Hex.to_bytes (`Hex hex)
+  in
+  let int n = Value (big_endian (Z.of_int n)) in
+  let authorization =
+    List
+      [
+        int chain_id;
+        Value (Hex.to_bytes (`Hex "000000000000000000000000000000000000dead"));
+        (* Nonce *)
+        int 0;
+        (* Signature: y-parity, r, s *)
+        int 0;
+        int 1;
+        int 1;
+      ]
+  in
+  let fields =
+    [
+      int chain_id;
+      int nonce;
+      (* Max priority fee per gas *)
+      int 1;
+      (* Max fee per gas *)
+      int 1_000_000_000;
+      (* Gas limit *)
+      int 100_000;
+      (* Destination *)
+      Value Bytes.empty;
+      (* Value *)
+      int 0;
+      (* Data *)
+      Value Bytes.empty;
+      (* Access list *)
+      List [];
+      List [authorization];
+    ]
+  in
+  let digest =
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest
+      (Bytes.cat (Bytes.of_string "\x04") (encode (List fields)))
+  in
+  let* signature =
+    Process.run_and_read_stdout
+      "cast"
+      [
+        "wallet";
+        "sign";
+        "--no-hash";
+        "--private-key";
+        private_key;
+        "0x" ^ Hex.show (Hex.of_bytes digest);
+      ]
+  in
+  let signature = remove_0x (String.trim signature) in
+  let component offset =
+    Value (big_endian (Z.of_string_base 16 (String.sub signature offset 64)))
+  in
+  let v = int_of_string ("0x" ^ String.sub signature 128 2) in
+  let y_parity = if v >= 27 then v - 27 else v in
+  let signed = List (fields @ [int y_parity; component 0; component 64]) in
+  return ("04" ^ Hex.show (Hex.of_bytes (encode signed)))
+
+(* A delayed EIP-7702 transaction without destination is invalid: the block
+   that includes it is produced, the transaction leaves the delayed inbox, and
+   it is not included. *)
+let test_delayed_eip7702_creation_dropped =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Delayed EIP-7702 transaction without destination is dropped"
+    ~tags:["evm"; "eip7702"; "liveness"; "delayed_inbox"; "security"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let*@ nonce_before =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  let* raw_tx =
+    craft_eip7702_creation_tx
+      ~private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int nonce_before)
+  in
+  (* The delayed inbox tags each message with its runtime, 0x01 for the EVM,
+     and identifies the transaction by the hash of the tagged message. *)
+  let payload = "01" ^ raw_tx in
+  let tx_hash =
+    `Hex payload |> Hex.to_bytes |> Tezos_crypto.Hacl.Hash.Keccak_256.digest
+    |> Hex.of_bytes |> Hex.show
+  in
+  let* () =
+    Client.transfer
+      ~arg:(sf "Pair %S 0x%s" sc_rollup_address payload)
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:l1_contracts.delayed_transaction_bridge
+      ~burn_cap:Tez.one
+      client
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    Delayed_inbox.wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let*@ receipt =
+    Rpc.get_transaction_receipt ~tx_hash:("0x" ^ tx_hash) sequencer
+  in
+  Check.is_true
+    (Option.is_none receipt)
+    ~error_msg:"The invalid transaction must not be included" ;
+  let*@ nonce_after =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  Check.((nonce_after = nonce_before) int64)
+    ~error_msg:
+      "The invalid transaction must not consume its sender's nonce: expected \
+       %R, got %L" ;
+  unit
+
 (** Fetch the head block's first manager operation through the Tezlink RPC and
     check its operation_result's address_registry_diff as [(address, index)]
     pairs. The field is a dft in the protocol encoding, so it may be absent
@@ -7373,6 +7512,7 @@ let () =
   test_native_branch_valid_applied () ;
   test_native_branch_valid_delayed_applied [Alpha] ;
   test_native_branch_foreign_rejected_delayed [Alpha] ;
+  test_delayed_eip7702_creation_dropped [Alpha] ;
   test_native_branch_foreign_rejected () ;
   test_bootstrap_kernel_config () ;
   test_low_fee_op_refused_by_sequencer_accepted_via_delayed_inbox [Alpha] ;
