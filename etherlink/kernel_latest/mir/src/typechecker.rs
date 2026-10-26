@@ -32,7 +32,7 @@ use crate::ast::michelson_address::AddressHash;
 use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
-use crate::bounded_fmt::BigIntDisplay;
+use crate::bounded_fmt::{BigIntDisplay, MichelineDisplay};
 use crate::context::TypecheckingCtx;
 use crate::gas::{self, tc_cost, CompareError, CostOverflow, Gas, OutOfGas};
 use crate::lexer::Prim;
@@ -101,11 +101,14 @@ pub enum TcError<'a> {
     #[error("{0} {1} is forbidden")]
     PairN01(Prim, u16),
     /// Failed typechecking the value as the given type.
-    #[error("value {0:?} is invalid for type {1:?}")]
+    #[error("value {} is invalid for type {1:?}", MichelineDisplay(.0))]
     InvalidValueForType(Micheline<'a>, Type),
     /// When typechecking a `map` or `big_map`, encountered a non-`Elt` element
     /// in a sequence.
-    #[error("value {0:?} is invalid element for container type {1:?}")]
+    #[error(
+        "value {} is invalid element for container type {1:?}",
+        MichelineDisplay(.0)
+    )]
     InvalidEltForMap(Micheline<'a>, Type),
     /// Elements of a `map`, `set` or a `big_map` were not sorted in the
     /// ascending order.
@@ -158,7 +161,7 @@ pub enum TcError<'a> {
     #[error("entrypoint specified from two different sources")]
     EntrypointAmbiguity,
     /// Encountered unexpected Micheline syntax.
-    #[error("unexpected syntax: {0:?}")]
+    #[error("unexpected syntax: {}", MichelineDisplay(.0))]
     UnexpectedMicheline(Micheline<'a>),
     /// When typechecking a complete script, encountered duplicate top-level
     /// field, viz. `code`, `parameter`, or `storage`.
