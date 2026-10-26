@@ -8,8 +8,12 @@ set -eu
 
 current_dir=$(cd "$(dirname "${0}")" && pwd)
 
-ci_commit_tag=$(git tag --points-at HEAD)
-export CI_COMMIT_TAG="${ci_commit_tag}"
+# In tag pipelines, promote the image of the tag of the pipeline.
+# Else, promote the image of the tag of HEAD.
+if [ -z "${CI_COMMIT_TAG:-}" ]; then
+  ci_commit_tag=$(git tag --points-at HEAD)
+  export CI_COMMIT_TAG="${ci_commit_tag}"
+fi
 
 target_tag="${1:-latest}"
 release_script="${2:-./scripts/releases/octez-release.sh}"
@@ -19,6 +23,13 @@ release_script="${2:-./scripts/releases/octez-release.sh}"
 
 if [ -z "${gitlab_release}" ]; then
   echo "Error: could not find valid tag like *-vX.Y at branch HEAD"
+  exit 1
+fi
+
+# Release candidates and betas are not recommended for production use,
+# so they must not become the default image.
+if [ -n "${gitlab_release_rc_version}" ] || [ -n "${gitlab_release_beta_version}" ]; then
+  echo "Error: ${CI_COMMIT_TAG} is a release candidate or a beta, refusing to promote it to '${target_tag}'"
   exit 1
 fi
 
