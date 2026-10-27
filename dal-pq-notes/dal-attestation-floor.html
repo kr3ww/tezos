@@ -157,10 +157,6 @@ code { background: var(--sunk); padding: .08em .3em; font-size: .87em; }
   border-left: 2px solid var(--accent); overflow-x: auto;
   font-size: 15.5px; line-height: 1.75; white-space: nowrap;
 }
-.eq .why {
-  font-family: "Instrument Sans", sans-serif; font-size: 12.5px; color: var(--ink-3);
-  margin-top: 10px; white-space: normal;
-}
 .sub { font-size: .78em; vertical-align: -.25em; }
 .sup { font-size: .78em; vertical-align: .42em; }
 
@@ -286,7 +282,8 @@ details .tw { margin: 10px 0 2px; }
 
   <p>No participant downloads all 512. A baker holding a share <span class="mono">s<span class="sub">i</span></span> of the total stake is assigned a random set <span class="mono">A<span class="sub">i</span></span> of</p>
 
-  <div class="eq">m<span class="sub">i</span> = ⌈ k · N · s<span class="sub">i</span> ⌉ = ⌈ 2048 · s<span class="sub">i</span> ⌉ shards<div class="why">drawn uniformly, without replacement, from the 512. The assignment factor <span class="mono">k = 4</span> means each baker samples four times its proportional share of the data.</div></div>
+  <div class="eq">m<span class="sub">i</span> = ⌈ k · N · s<span class="sub">i</span> ⌉ = ⌈ 2048 · s<span class="sub">i</span> ⌉ shards</div>
+  <p>drawn uniformly, without replacement, from the 512. The assignment factor <span class="mono">k = 4</span> means each baker samples four times its proportional share of the data.</p>
 
   <p>The rule the baker follows is strict, and its strictness is the whole point: it writes <em class="term">yes</em> in its attestation only if <strong>every single one</strong> of its assigned shards has arrived and verified. One missing or corrupt shard, and it attests nothing. The protocol then aggregates these attestations weighted by stake, and declares the data available once the attesting share reaches a threshold <span class="mono">T</span>.</p>
 
@@ -360,7 +357,8 @@ details .tw { margin: 10px 0 2px; }
 
   <p>Fix a released set <span class="mono">B</span> of 255 shards. An honest baker fails to notice the problem exactly when all <span class="mono">m<span class="sub">i</span></span> of its shards fall inside <span class="mono">B</span>. Writing <span class="mono">C(n, j)</span> for the binomial coefficient, that probability is purely combinatorial:</p>
 
-  <div class="eq">p<span class="sub">i</span> = Pr( A<span class="sub">i</span> ⊆ B ) = C(255, m<span class="sub">i</span>) / C(512, m<span class="sub">i</span>) ≈ 2<span class="sup">−m<span class="sub">i</span></span>,<div class="why">and exactly 0 as soon as m<span class="sub">i</span> &gt; 255 — such a baker cannot possibly be fooled.</div></div>
+  <div class="eq">p<span class="sub">i</span> = Pr( A<span class="sub">i</span> ⊆ B ) = C(255, m<span class="sub">i</span>) / C(512, m<span class="sub">i</span>) ≈ 2<span class="sup">−m<span class="sub">i</span></span>,</div>
+  <p>and exactly 0 as soon as m<span class="sub">i</span> &gt; 255 — such a baker cannot possibly be fooled.</p>
 
   <p>Each shard a baker checks is close to an independent coin flip against the attacker. One shard, and the baker is wrong half the time. Ten shards, and it is wrong once in a thousand. Thirty-two shards, and it is a perfect detector for every practical purpose.</p>
 
@@ -392,7 +390,8 @@ details .tw { margin: 10px 0 2px; }
 
   <p>Fix a coalition <span class="mono">M</span>. The dishonest bakers attest unconditionally, contributing their whole stake <span class="mono">x<span class="sub">M</span></span>. An honest baker <span class="mono">i</span> attests precisely when its assigned shards all lie in the released set, that is when <span class="mono">A<span class="sub">i</span> ⊆ B</span>. The slot is accepted when those two contributions together reach <span class="mono">T</span>. So what must be shown is:</p>
 
-  <div class="eq">Pr<span class="sub">A</span> [ ∃B, |B| = 255 :  x<span class="sub">M</span> + Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B} ≥ T ] ≤ 10<span class="sup">−9</span>,  for every M with x<span class="sub">M</span> ≤ ⅓.<div class="why">The only randomness is the shard assignment <span class="mono">A = (A<span class="sub">1</span>, …, A<span class="sub">196</span>)</span>. Everything else in the line is either fixed by the protocol or chosen by the attacker.</div></div>
+  <div class="eq">Pr<span class="sub">A</span> [ ∃B, |B| = 255 :  x<span class="sub">M</span> + Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B} ≥ T ] ≤ 10<span class="sup">−9</span>,  for every M with x<span class="sub">M</span> ≤ ⅓.</div>
+  <p>The only randomness is the shard assignment <span class="mono">A = (A<span class="sub">1</span>, …, A<span class="sub">196</span>)</span>. Everything else in the line is either fixed by the protocol or chosen by the attacker.</p>
 
   <p>Note that there is nothing to decide about <em class="term">which honest bakers attest</em>: that is not a lever the attacker holds, it is read off the draw. The attacker's two genuine choices are the released set <span class="mono">B</span> and the coalition <span class="mono">M</span> — and the two are quantified differently, which is worth reading carefully, because it is what the guarantee is worth:</p>
 
@@ -407,7 +406,8 @@ details .tw { margin: 10px 0 2px; }
 
   <p>Suppose for a moment that the released set <span class="mono">B</span> is fixed and known. Give the stake that honest bakers contribute to the attack a name — the <em class="term">honest leak</em>, since it is stake the attacker collects for free, from bakers doing exactly what they were told:</p>
 
-  <div class="eq">Y<span class="sub">B</span> = Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B},   and the attack succeeds for this B ⟺ Y<span class="sub">B</span> ≥ T − x<span class="sub">M</span>.<div class="why">The dishonest stake is a constant, so it simply lowers the bar the random part has to clear.</div></div>
+  <div class="eq">Y<span class="sub">B</span> = Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B},   and the attack succeeds for this B ⟺ Y<span class="sub">B</span> ≥ T − x<span class="sub">M</span>.</div>
+  <p>The dishonest stake is a constant, so it simply lowers the bar the random part has to clear.</p>
 
   <p>This <span class="mono">Y<span class="sub">B</span></span> is the whole problem, and it is an object of the simplest kind: a sum of independent terms, one per honest baker, where term <span class="mono">i</span> equals <span class="mono">s<span class="sub">i</span></span> with probability <span class="mono">p<span class="sub">i</span></span> and <span class="mono">0</span> otherwise. Independent, because the bakers' shard sets are drawn independently; and the <span class="mono">p<span class="sub">i</span></span> are the numbers already computed in §02, <span class="mono">C(255, m<span class="sub">i</span>)/C(512, m<span class="sub">i</span>) ≈ 2<span class="sup">−m<span class="sub">i</span></span></span>.</p>
 
@@ -417,15 +417,18 @@ details .tw { margin: 10px 0 2px; }
 
   <p>The tail of <span class="mono">Y<span class="sub">B</span></span> is bounded by the <a href="https://en.wikipedia.org/wiki/Chernoff_bound">Chernoff bound</a>: for any real random variable <span class="mono">X</span>, any level <span class="mono">a</span>, and any <span class="mono">θ &gt; 0</span>,</p>
 
-  <div class="eq">Pr( X ≥ a ) ≤ E[ e<span class="sup">θX</span> ] · e<span class="sup">−θa</span>.<div class="why">It trades the tail probability for the exponential moment <span class="mono">E[e<span class="sup">θX</span>]</span>, which for a sum of independent terms is computable exactly.</div></div>
+  <div class="eq">Pr( X ≥ a ) ≤ E[ e<span class="sup">θX</span> ] · e<span class="sup">−θa</span>.</div>
+  <p>It trades the tail probability for the exponential moment <span class="mono">E[e<span class="sup">θX</span>]</span>, which for a sum of independent terms is computable exactly.</p>
 
   <p>Applied to <span class="mono">Y<span class="sub">B</span></span>, the whole question becomes that exponential moment. It factorises over the independent terms, and each factor is an expectation over a single coin flip:</p>
 
-  <div class="eq">E[ e<span class="sup">θY<span class="sub">B</span></span> ] = Π<span class="sub">i∉M</span> E[ e<span class="sup">θs<span class="sub">i</span>1{A<span class="sub">i</span>⊆B}</span> ] = Π<span class="sub">i∉M</span> ( (1 − p)e<span class="sup">0</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>) = Π<span class="sub">i∉M</span> ( 1 − p<span class="sub">i</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>).<div class="why">Baker <span class="mono">i</span> contributes the factor <span class="mono">e<span class="sup">θs<span class="sub">i</span></span></span> when it is fooled, with probability <span class="mono">p<span class="sub">i</span></span>, and the factor 1 otherwise.</div></div>
+  <div class="eq">E[ e<span class="sup">θY<span class="sub">B</span></span> ] = Π<span class="sub">i∉M</span> E[ e<span class="sup">θs<span class="sub">i</span>1{A<span class="sub">i</span>⊆B}</span> ] = Π<span class="sub">i∉M</span> ( (1 − p)e<span class="sup">0</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>) = Π<span class="sub">i∉M</span> ( 1 − p<span class="sub">i</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>).</div>
+  <p>Baker <span class="mono">i</span> contributes the factor <span class="mono">e<span class="sup">θs<span class="sub">i</span></span></span> when it is fooled, with probability <span class="mono">p<span class="sub">i</span></span>, and the factor 1 otherwise.</p>
 
   <p>Taking logarithms turns the product into a sum. Writing <span class="mono">f<span class="sub">i</span>(θ) = log(1 − p<span class="sub">i</span> + p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span>)</span> for the log of one factor, the bound reads:</p>
 
-  <div class="eq">Pr( Y<span class="sub">B</span> ≥ a ) ≤ exp( -θa + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ),  for every θ &gt; 0.<div class="why">Two properties of <span class="mono">f<span class="sub">i</span></span> carry the whole result: <span class="mono">f<span class="sub">i</span>(θ) = 0</span> when <span class="mono">p<span class="sub">i</span> = 0</span> — a baker that cannot be fooled costs nothing — and <span class="mono">f<span class="sub">i</span>(θ) ≤ θs<span class="sub">i</span></span> always, so no baker can cost more than its own stake.</div></div>
+  <div class="eq">Pr( Y<span class="sub">B</span> ≥ a ) ≤ exp( -θa + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ),  for every θ &gt; 0.</div>
+  <p>Two properties of <span class="mono">f<span class="sub">i</span></span> carry the whole result: <span class="mono">f<span class="sub">i</span>(θ) = 0</span> when <span class="mono">p<span class="sub">i</span> = 0</span> — a baker that cannot be fooled costs nothing — and <span class="mono">f<span class="sub">i</span>(θ) ≤ θs<span class="sub">i</span></span> always, so no baker can cost more than its own stake.</p>
 
   <p><span class="mono">θ</span> is a knob, not a modelling choice: every positive value yields a valid bound, and the sharpest one is obtained by tuning it. That tuning is step 5; until then <span class="mono">θ</span> is simply carried along.</p>
 
@@ -433,7 +436,8 @@ details .tw { margin: 10px 0 2px; }
 
   <p>Step 2 handled one fixed <span class="mono">B</span>; the event to bound is a union over all of them. The crude move is the honest one: the probability of a union is at most the sum of the probabilities.</p>
 
-  <div class="eq">Pr( ∃B : Y<span class="sub">B</span> ≥ a ) ≤ Σ<span class="sub">B</span> Pr( Y<span class="sub">B</span> ≥ a ) = C(512, 255) · Pr( Y<span class="sub">B</span> ≥ a ).<div class="why">The equality holds because all released sets of size 255 are interchangeable: by symmetry of the uniform draw, <span class="mono">Y<span class="sub">B</span></span> has the same distribution for every one of them, so the bound of step 2 applies to each with the same right-hand side.</div></div>
+  <div class="eq">Pr( ∃B : Y<span class="sub">B</span> ≥ a ) ≤ Σ<span class="sub">B</span> Pr( Y<span class="sub">B</span> ≥ a ) = C(512, 255) · Pr( Y<span class="sub">B</span> ≥ a ).</div>
+  <p>The equality holds because all released sets of size 255 are interchangeable: by symmetry of the uniform draw, <span class="mono">Y<span class="sub">B</span></span> has the same distribution for every one of them, so the bound of step 2 applies to each with the same right-hand side.</p>
 
   <p>This is the step that buys the strong quantifier noted above — after it, no assumption whatsoever is made about how the attacker picks <span class="mono">B</span> — and it is by far the most expensive thing in the note. In the exponent it costs the logarithm of that binomial coefficient.</p>
 
@@ -441,21 +445,25 @@ details .tw { margin: 10px 0 2px; }
 
   <p>Adding the security target itself, which asks for a further 9 orders of magnitude, gives a single budget:</p>
 
-  <div class="eq">log C(512, 255) = <b>351.542 nats</b>;   L = log C(512, 255) + 9 log 10 = <b>372.265 nats</b>.<div class="why">94% of the budget <span class="mono">L</span> buys the freedom to choose <span class="mono">B</span>; only 6% pays for the 10<sup>−9</sup> that was actually asked for. §07 discusses why much of that 94% is slack.</div></div>
+  <div class="eq">log C(512, 255) = <b>351.542 nats</b>;   L = log C(512, 255) + 9 log 10 = <b>372.265 nats</b>.</div>
+  <p>94% of the budget <span class="mono">L</span> buys the freedom to choose <span class="mono">B</span>; only 6% pays for the 10<sup>−9</sup> that was actually asked for. §07 discusses why much of that 94% is slack.</p>
 
   <p>Combining the bounds of steps 2 and 3 at <span class="mono">a = T − x<span class="sub">M</span></span>, the requirement of the opening line becomes a plain inequality between real numbers — no probabilities left:</p>
 
-  <div class="eq">θ(T − x<span class="sub">M</span>) − Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ≥ L.<div class="why">Read: the threshold, scaled by <span class="mono">θ</span>, must cover the dishonest stake, the honest leak, and the whole budget <span class="mono">L</span>.</div></div>
+  <div class="eq">θ(T − x<span class="sub">M</span>) − Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ≥ L.</div>
+  <p>Read: the threshold, scaled by <span class="mono">θ</span>, must cover the dishonest stake, the honest leak, and the whole budget <span class="mono">L</span>.</p>
 
   <h4>Step 4 — Pay for the worst coalition, and it is a knapsack</h4>
 
   <p>The coalition is still in the way, in two places at once: it raises the bar through <span class="mono">x<span class="sub">M</span></span>, and it shrinks the honest sum by removing its own members from it. Making that visible is a one-line rewrite — split the honest sum as "all bakers, minus the corrupted ones" — after which every occurrence of <span class="mono">M</span> is collected in a single place:</p>
 
-  <div class="eq">θT ≥ L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).<div class="why">Corrupting baker <span class="mono">i</span> gains the attacker <span class="mono">θs<span class="sub">i</span></span> — its stake, now handed over outright — and costs it <span class="mono">f<span class="sub">i</span>(θ)</span>, the random leak that baker was already providing for free. The net, <span class="mono">g<span class="sub">i</span>(θ) = θs<span class="sub">i</span> − f<span class="sub">i</span>(θ)</span>, is what corruption is worth.</div></div>
+  <div class="eq">θT ≥ L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).</div>
+  <p>Corrupting baker <span class="mono">i</span> gains the attacker <span class="mono">θs<span class="sub">i</span></span> — its stake, now handed over outright — and costs it <span class="mono">f<span class="sub">i</span>(θ)</span>, the random leak that baker was already providing for free. The net, <span class="mono">g<span class="sub">i</span>(θ) = θs<span class="sub">i</span> − f<span class="sub">i</span>(θ)</span>, is what corruption is worth.</p>
 
   <p>Now the shape of the problem is clear. The attacker must choose a set of bakers to corrupt; each baker <span class="mono">i</span> has a <em class="term">cost</em> <span class="mono">s<span class="sub">i</span></span>, drawn against a total budget of ⅓ of the stake, and a <em class="term">value</em> <span class="mono">g<span class="sub">i</span>(θ)</span>; the attacker wants maximum value within budget. That is a binary knapsack, and — with a few hundred items — it is solved exactly by dynamic programming rather than heuristically. Call the answer</p>
 
-  <div class="eq">V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).<div class="why">Solved on a discretised weight grid, with stakes rounded so that the adversary is granted marginally more than ⅓ rather than marginally less — an error in the conservative direction. See §07.</div></div>
+  <div class="eq">V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).</div>
+  <p>Solved on a discretised weight grid, with stakes rounded so that the adversary is granted marginally more than ⅓ rather than marginally less — an error in the conservative direction. See §07.</p>
 
   <p>Since <span class="mono">V(θ)</span> is by construction at least as large as the last sum for any admissible <span class="mono">M</span>, requiring</p>
 
@@ -481,11 +489,13 @@ details .tw { margin: 10px 0 2px; }
 
   <p><strong>As <span class="mono">θ → ∞</span></strong>, <span class="mono">T(θ)</span> climbs to 100%, and the reason sits in <span class="mono">f<span class="sub">i</span></span>. That term charges baker <span class="mono">i</span> a price, and <span class="mono">f<span class="sub">i</span>(θ)/θ</span> is that price expressed in stake. For any baker that can be fooled at all — <span class="mono">p<span class="sub">i</span> &gt; 0</span> — the term <span class="mono">p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span></span> eventually swamps the <span class="mono">1 − p<span class="sub">i</span></span> beside it:</p>
 
-  <div class="eq">f<span class="sub">i</span>(θ) = log( 1 − p<span class="sub">i</span> + p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span> ) ⟶ θs<span class="sub">i</span> + log p<span class="sub">i</span>,   so   f<span class="sub">i</span>(θ)/θ ⟶ s<span class="sub">i</span>.<div class="why">The <span class="mono">log p<span class="sub">i</span></span> is a constant, so dividing by a large <span class="mono">θ</span> washes it out. Compare a baker that is fooled <em class="term">every</em> time: <span class="mono">p<span class="sub">i</span> = 1</span> gives <span class="mono">f<span class="sub">i</span>(θ) = θs<span class="sub">i</span></span> exactly, a price of <span class="mono">s<span class="sub">i</span></span> in stake. In the limit, every baker with <span class="mono">p<span class="sub">i</span> &gt; 0</span> is charged that same price, whatever its <span class="mono">p<span class="sub">i</span></span> — the bound has forgotten the difference between leaking once in a million and leaking always.</div></div>
+  <div class="eq">f<span class="sub">i</span>(θ) = log( 1 − p<span class="sub">i</span> + p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span> ) ⟶ θs<span class="sub">i</span> + log p<span class="sub">i</span>,   so   f<span class="sub">i</span>(θ)/θ ⟶ s<span class="sub">i</span>.</div>
+  <p>The <span class="mono">log p<span class="sub">i</span></span> is a constant, so dividing by a large <span class="mono">θ</span> washes it out. Compare a baker that is fooled <em class="term">every</em> time: <span class="mono">p<span class="sub">i</span> = 1</span> gives <span class="mono">f<span class="sub">i</span>(θ) = θs<span class="sub">i</span></span> exactly, a price of <span class="mono">s<span class="sub">i</span></span> in stake. In the limit, every baker with <span class="mono">p<span class="sub">i</span> &gt; 0</span> is charged that same price, whatever its <span class="mono">p<span class="sub">i</span></span> — the bound has forgotten the difference between leaking once in a million and leaking always.</p>
 
   <p>Between the two the curve dips, and the dip is the answer: <span class="mono">T<span class="sub">★</span></span> is the cheapest threshold this chain of inequalities can buy. Finding it is a one-dimensional minimisation, and a well-behaved one, because the numerator is a maximum in disguise:</p>
 
-  <div class="eq">L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> [ L + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) + θx<span class="sub">M</span> ].<div class="why">Each bracket is a sum of logarithms of <a href="https://en.wikipedia.org/wiki/Moment-generating_function">moment generating functions</a>, which are convex, plus a linear term — so it is convex in <span class="mono">θ</span>; and a pointwise maximum of convex functions is convex. Dividing by <span class="mono">θ</span> then leaves a quasiconvex function, since <span class="mono">{ θ &gt; 0 : g(θ)/θ ≤ c }</span> is <span class="mono">{ g(θ) − cθ ≤ 0 }</span>, the sublevel set of a convex function, hence an interval.</div></div>
+  <div class="eq">L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> [ L + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) + θx<span class="sub">M</span> ].</div>
+  <p>Each bracket is a sum of logarithms of <a href="https://en.wikipedia.org/wiki/Moment-generating_function">moment generating functions</a>, which are convex, plus a linear term — so it is convex in <span class="mono">θ</span>; and a pointwise maximum of convex functions is convex. Dividing by <span class="mono">θ</span> then leaves a quasiconvex function, since <span class="mono">{ θ &gt; 0 : g(θ)/θ ≤ c }</span> is <span class="mono">{ g(θ) − cθ ≤ 0 }</span>, the sublevel set of a convex function, hence an interval.</p>
 
   <p>So <span class="mono">T(θ)</span> has a single basin and no local traps, and a <a href="https://en.wikipedia.org/wiki/Golden-section_search">golden-section search</a> would converge on the optimum in a handful of evaluations. The script scans a grid instead — 200 points over <span class="mono">[50, 30000]</span>, one knapsack each, under a second — for two practical reasons. Any finite set of <span class="mono">θ</span> yields a valid bound, so a coarse grid can only overstate the floor, never understate it; and the same scan is reused unchanged for every threshold of §06 and every scenario of §04, where the whole curve is wanted and not just its minimum.</p>
 
