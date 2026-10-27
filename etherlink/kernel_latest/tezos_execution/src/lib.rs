@@ -3671,6 +3671,61 @@ mod tests {
                 "the failure value should survive into the message: {err}"
             );
         }
+
+        /// The typechecker errors that carry an integer print it in decimal
+        /// only up to 64 bits (ENG-99), also in the error of `run_code`,
+        /// which renders the error through `Debug`.
+        #[test]
+        fn typechecker_errors_print_large_integers_as_their_size() {
+            let parser = Parser::new();
+            let storage = encode(parser.parse("Unit").expect("the storage parses"));
+
+            // The script itself is ill-typed.
+            let script = encode(
+                parser
+                    .parse_top_level(
+                        "parameter unit; storage unit; \
+                         code { DIG 18446744073709551616 }",
+                    )
+                    .expect("the script parses"),
+            );
+            let input = encode(parser.parse("Unit").expect("the parameter parses"));
+            let err = run(&params(script, storage.clone(), input, None, None))
+                .expect_err("the script is ill-typed");
+            assert!(
+                matches!(err, RunCodeError::Execution(_)),
+                "an ill-typed script is not a host failure: {err:?}"
+            );
+            assert_eq!(
+                err.to_string(),
+                "expected a natural between 0 and 1023, but got <65 bits>"
+            );
+
+            // The parameter is ill-typed.
+            let script = encode(
+                parser
+                    .parse_top_level(
+                        "parameter (lambda unit unit); storage unit; \
+                         code { CDR; NIL operation; PAIR }",
+                    )
+                    .expect("the script parses"),
+            );
+            let input = encode(
+                parser
+                    .parse("{ DIG 18446744073709551616 }")
+                    .expect("the parameter parses"),
+            );
+            let err = run(&params(script, storage, input, None, None))
+                .expect_err("the parameter is ill-typed");
+            assert!(
+                matches!(err, RunCodeError::Execution(_)),
+                "an ill-typed parameter is not a host failure: {err:?}"
+            );
+            assert_eq!(
+                err.to_string(),
+                "TcError(expected a natural between 0 and 1023, but got <65 bits>)"
+            );
+        }
     }
 
     /// Test-only SafeStorage roots matching [`test_root`], so the inner

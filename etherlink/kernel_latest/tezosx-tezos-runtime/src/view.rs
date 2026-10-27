@@ -577,6 +577,38 @@ mod tests {
         ));
     }
 
+    /// The typechecker errors that carry an integer print it in decimal only
+    /// up to 64 bits (ENG-99), also in the `BadRequest` body of the view
+    /// path, which renders the error through `Debug`.
+    #[test]
+    fn classify_errors_print_large_integers_as_their_size() {
+        let large = || num_bigint::BigInt::from(1) << 64_usize;
+        let body = |err: TezosXRuntimeError| match err {
+            TezosXRuntimeError::BadRequest(body) => body,
+            other => panic!("expected BadRequest, got {other:?}"),
+        };
+        assert_eq!(
+            body(classify_tc_error(TcError::ExpectedU10(large()))),
+            "expected a natural between 0 and 1023, but got <65 bits>"
+        );
+        assert_eq!(
+            body(classify_tc_error(TcError::ExpectedU11(large()))),
+            "expected a natural between 0 and 2047, but got <65 bits>"
+        );
+        assert_eq!(
+            body(classify_interpret_error(InterpretError::TcError(
+                TcError::ExpectedU10(large())
+            ))),
+            "TcError(expected a natural between 0 and 1023, but got <65 bits>)"
+        );
+        assert_eq!(
+            body(classify_interpret_error(InterpretError::TcError(
+                TcError::BigMapNotFound(large())
+            ))),
+            "TcError(big map with ID <65 bits> not found in the lazy storage)"
+        );
+    }
+
     #[test]
     fn classify_interpret_error_internal_error_is_bad_request() {
         use mir::interpreter::InterpretInvariant;
