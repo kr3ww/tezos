@@ -7335,7 +7335,7 @@ let test_michelson_address_registry_view_lambda () =
      than never having happened. Tezlink receipts flatten errors into a
      single {kind; id; error_message} object (L2-363), so unlike on L1 there
      is no structured "with" field to read the rejection value from: look for
-     the interpreter's "failed with: Nat(1)" rendering instead. *)
+     the interpreter's "failed with: Int(1)" rendering instead. *)
   let error_messages =
     JSON.(operation_result |-> "errors" |> as_list)
     |> List.map (fun err ->
@@ -7343,7 +7343,7 @@ let test_michelson_address_registry_view_lambda () =
            |> Option.value ~default:(JSON.encode err))
     |> String.concat "; "
   in
-  Check.(error_messages =~ rex "failed with: Nat\\(1\\)")
+  Check.(error_messages =~ rex "failed with: Int\\(1\\)")
     ~error_msg:"Expected the failure receipt (%L) to mention %R" ;
   (* The reverted registration left no durable trace: no entry for the
      address... *)
