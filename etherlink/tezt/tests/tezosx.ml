@@ -3371,6 +3371,148 @@ let test_evm_gateway_catch_revert () =
   let* () = assert_evm_balance_zero ~address:evm_gateway_address sandbox in
   unit
 
+(* A delayed EVM contract creation whose initcode exceeds the EIP-3860 limit
+   is invalid: the block that includes it is produced, the transaction leaves
+   the delayed inbox, and it is not included. Such a transaction does not fit
+   in an L1 operation, so it is stored piece by piece in an L1 contract, which
+   then sends it to the delayed transaction bridge. *)
+let test_delayed_creation_above_initcode_limit_dropped =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Delayed EVM creation above the initcode size limit is dropped"
+    ~tags:["evm"; "liveness"; "delayed_inbox"; "security"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let*@ nonce_before =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  (* One byte above the 49152-byte limit. *)
+  let initcode_size = 49_153 in
+  let* raw_tx =
+    Cast.craft_deploy_tx
+      ~source_private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int nonce_before)
+      ~gas:10_000_000
+      ~gas_price:1_000_000_000
+      ~data:("0x" ^ String.make (2 * initcode_size) '0')
+      ()
+  in
+  (* The delayed inbox tags each message with its runtime, 0x01 for the EVM,
+     and identifies the transaction by the hash of the tagged message. *)
+  let payload = "01" ^ raw_tx in
+  let tx_hash =
+    `Hex payload |> Hex.to_bytes |> Tezos_crypto.Hacl.Hash.Keccak_256.digest
+    |> Hex.of_bytes |> Hex.show
+  in
+  let relay_code =
+    {|
+parameter (or (bytes %append) (pair %send (address %rollup) (address %bridge))) ;
+storage bytes ;
+code {
+       UNPAIR ;
+       IF_LEFT
+         {
+           # Append the piece to the stored payload.
+           SWAP ;
+           CONCAT ;
+           NIL operation ;
+           PAIR
+         }
+         {
+           # Send the stored payload to the bridge, with the received amount.
+           UNPAIR ;                   # rollup : bridge : payload
+           DUP 3 ;
+           SWAP ;
+           PAIR ;                     # (rollup, payload) : bridge : payload
+           SWAP ;
+           CONTRACT (pair address bytes) ;
+           ASSERT_SOME ;              # bridge : (rollup, payload) : payload
+           AMOUNT ;
+           DIG 2 ;                    # (rollup, payload) : amount : bridge : payload
+           TRANSFER_TOKENS ;
+           NIL operation ;
+           SWAP ;
+           CONS ;
+           PAIR
+         }
+     }|}
+  in
+  let* relay =
+    Client.originate_contract
+      ~alias:"payload_relay"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap3.public_key_hash
+      ~init:"0x"
+      ~prg:relay_code
+      ~burn_cap:Tez.one
+      client
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  (* Pieces of 30000 bytes, each in its own L1 operation. *)
+  let piece_length = 2 * 30_000 in
+  let rec append offset =
+    if offset >= String.length payload then unit
+    else
+      let length = min piece_length (String.length payload - offset) in
+      let* () =
+        Client.transfer
+          ~entrypoint:"append"
+          ~arg:("0x" ^ String.sub payload offset length)
+          ~amount:Tez.zero
+          ~giver:Constant.bootstrap2.public_key_hash
+          ~receiver:relay
+          ~burn_cap:(Tez.of_int 10)
+          client
+      in
+      let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+      append (offset + length)
+  in
+  let* () = append 0 in
+  let* () =
+    Client.transfer
+      ~entrypoint:"send"
+      ~arg:
+        (sf
+           "Pair %S %S"
+           sc_rollup_address
+           l1_contracts.delayed_transaction_bridge)
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:relay
+      ~burn_cap:Tez.one
+      client
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    Delayed_inbox.wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let*@ receipt =
+    Rpc.get_transaction_receipt ~tx_hash:("0x" ^ tx_hash) sequencer
+  in
+  Check.is_true
+    (Option.is_none receipt)
+    ~error_msg:"The invalid transaction must not be included" ;
+  let*@ nonce_after =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  Check.((nonce_after = nonce_before) int64)
+    ~error_msg:
+      "The invalid transaction must not consume its sender's nonce: expected \
+       %R, got %L" ;
+  unit
+
 (** Test that EVM REVERT in cross-runtime calls from Michelson properly
     fails the Michelson operation and refunds the transfer amount.
 
@@ -7198,6 +7340,7 @@ let () =
   test_michelson_inter_contract_call () ;
   test_michelson_internal_call_revert () ;
   test_evm_gateway_catch_revert () ;
+  test_delayed_creation_above_initcode_limit_dropped [Alpha] ;
   test_eth_rpc_with_alias ~runtime:Tezos [Alpha] ;
   test_runtime_feature_flag ~runtime:Tezos () ;
   test_gas_refund_feature_flag () ;
