@@ -998,6 +998,27 @@ fn inject_context_headers_raw(
     Ok(())
 }
 
+/// Map a failed alias creation to the error of the gateway call.
+///
+/// An alias creation that runs out of gas used the whole budget it was given:
+/// the call is charged for it, not only for the lookups done before, so that
+/// the failed attempt can't be repeated for cheap.
+fn alias_creation_error(
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+    budget_milligas: u64,
+    error: TezosXRuntimeError,
+) -> TransferError {
+    match error {
+        TezosXRuntimeError::OutOfGas => TransferError::OutOfGas(
+            operation_gas
+                .cast_and_consume_milligas(budget_milligas)
+                .err()
+                .unwrap_or(OutOfGas),
+        ),
+        _ => TransferError::GatewayError(error.to_string()),
+    }
+}
+
 /// Inject trusted X-Tezos-* context headers derived from `ctx` into `request`.
 ///
 /// The target runtime is derived from the request URI host (e.g. `"ethereum"`,
@@ -1123,23 +1144,21 @@ where
         } else {
             None
         };
-        let (sender_alias, sender_resolution) = {
+        let sender_resolution = {
             let (host, journal, registry) = ctx.cross_runtime_split();
-            registry
-                .ensure_alias(
-                    host,
-                    journal,
-                    alias_info,
-                    sender_pubkey,
-                    target_runtime,
-                    context.clone(),
-                    target_budget,
-                )
-                .map_err(|e| match e {
-                    TezosXRuntimeError::OutOfGas => TransferError::OutOfGas(OutOfGas),
-                    _ => TransferError::GatewayError(e.to_string()),
-                })?
+            registry.ensure_alias(
+                host,
+                journal,
+                alias_info,
+                sender_pubkey,
+                target_runtime,
+                context.clone(),
+                target_budget,
+            )
         };
+        let (sender_alias, sender_resolution) = sender_resolution.map_err(|e| {
+            alias_creation_error(ctx.operation_gas(), remaining_milligas, e)
+        })?;
         if let Some(v) = sender_resolution.delegated_storage_cost {
             ctx.add_delegated_storage_cost(v);
         }
@@ -1186,20 +1205,21 @@ where
             let target_budget =
                 convert_gas(RuntimeId::Tezos, target_runtime, remaining_milligas)
                     .ok_or(OutOfGas)?;
-            let (source_alias, source_resolution) = {
+            let source_resolution = {
                 let (host, journal, registry) = ctx.cross_runtime_split();
-                registry
-                    .ensure_alias(
-                        host,
-                        journal,
-                        alias_info,
-                        Some(&source_public_key),
-                        target_runtime,
-                        context,
-                        target_budget,
-                    )
-                    .map_err(|e| TransferError::GatewayError(e.to_string()))?
+                registry.ensure_alias(
+                    host,
+                    journal,
+                    alias_info,
+                    Some(&source_public_key),
+                    target_runtime,
+                    context,
+                    target_budget,
+                )
             };
+            let (source_alias, source_resolution) = source_resolution.map_err(|e| {
+                alias_creation_error(ctx.operation_gas(), remaining_milligas, e)
+            })?;
             if let Some(v) = source_resolution.delegated_storage_cost {
                 ctx.add_delegated_storage_cost(v);
             }
