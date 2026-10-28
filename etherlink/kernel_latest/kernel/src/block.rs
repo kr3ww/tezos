@@ -2321,6 +2321,115 @@ mod tests {
     }
 
     /// A delayed transaction whose gas limit covers its intrinsic gas but not
+    /// its calldata floor is dropped without a receipt, and the next
+    /// transactions of the blueprint are applied.
+    #[test]
+    fn test_delayed_tx_below_calldata_floor_dropped() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        let mut below_floor = dummy_eth_gen_transaction(0, TransactionType::Eip1559);
+        // Non-zero calldata costs more in the floor than in the intrinsic gas, so
+        // that initial_gas < floor_gas.
+        below_floor.data = vec![1u8; 1000];
+        let gas = calculate_initial_tx_gas(
+            SpecId::default(),
+            &below_floor.data,
+            false,
+            0,
+            0,
+            0,
+        );
+        below_floor.gas_limit = gas.floor_gas - 1;
+        assert!(gas.initial_gas <= below_floor.gas_limit);
+        let below_hash = [1; TRANSACTION_HASH_SIZE];
+        let below_tx = Transaction {
+            tx_hash: below_hash,
+            content: EthereumDelayed(sign_transaction(below_floor)),
+        };
+        // Same nonce as the dropped transaction, which must not consume it.
+        let valid_hash = [2; TRANSACTION_HASH_SIZE];
+        let valid_tx = Transaction {
+            tx_hash: valid_hash,
+            content: Ethereum(make_dummy_transaction(0, TransactionType::Eip1559)),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![below_tx, valid_tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        assert!(
+            read_transaction_receipt_status(&mut host, &below_hash).is_err(),
+            "The transaction below its calldata floor must be dropped without a receipt"
+        );
+        let status = read_transaction_receipt_status(&mut host, &valid_hash)
+            .expect("The valid transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
+    }
+
+    /// Before Prague there is no calldata floor: a delayed transaction below
+    /// the floor Prague would set is applied.
+    #[test]
+    fn test_delayed_tx_below_calldata_floor_applied_before_prague() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        let mut below_floor = dummy_eth_gen_transaction(0, TransactionType::Eip1559);
+        below_floor.data = vec![1u8; 1000];
+        // The floor as Prague defines it, while the block runs Cancun.
+        let gas =
+            calculate_initial_tx_gas(SpecId::PRAGUE, &below_floor.data, false, 0, 0, 0);
+        below_floor.gas_limit = gas.floor_gas - 1;
+        let tx_hash = [1; TRANSACTION_HASH_SIZE];
+        let tx = Transaction {
+            tx_hash,
+            content: EthereumDelayed(sign_transaction(below_floor)),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::CANCUN),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        let status = read_transaction_receipt_status(&mut host, &tx_hash)
+            .expect("The transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
+    }
+
+    /// A delayed transaction whose gas limit covers its intrinsic gas but not
     /// its execution runs out of gas: it is included with a failed receipt.
     #[test]
     fn test_delayed_tx_at_intrinsic_gas_runs_out_of_gas() {
