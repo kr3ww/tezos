@@ -340,7 +340,8 @@ let job_rust_based_images_merge =
     ~extra_variables:
       [
         ("RELEASE", "trixie");
-        ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
+        ( "IMAGE_NAME",
+          "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/debian-rust" );
       ]
     ~script:["scripts/ci/docker-merge-base-images.sh"]
     ~__POS__
@@ -391,7 +392,10 @@ let job_debian_build_based_images =
 let job_debian_build_based_images_merge =
   docker_job
     ~extra_variables:
-      [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-build")]
+      [
+        ( "IMAGE_NAME",
+          "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/debian-build" );
+      ]
     ~script:["scripts/ci/docker-merge-base-images.sh"]
     ~__POS__
     ~description:"Merge debian-build base image manifests"
@@ -420,7 +424,10 @@ let job_ubuntu_build_based_images =
 let job_ubuntu_build_based_images_merge =
   docker_job
     ~extra_variables:
-      [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu-build")]
+      [
+        ( "IMAGE_NAME",
+          "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/ubuntu-build" );
+      ]
     ~script:["scripts/ci/docker-merge-base-images.sh"]
     ~__POS__
     ~description:"Merge ubuntu-build base image manifests"
