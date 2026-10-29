@@ -71,6 +71,7 @@ use tezosx_interfaces::{Origin, Registry};
 use tezosx_journal::TemporaryBigMapIdAllocator;
 use tezosx_journal::TezosXJournal;
 use tezosx_types::Mutez;
+use typed_arena::Arena;
 
 use crate::account_storage::{
     OriginatedContractInfo, StorageSpace, TezosImplicitAccount,
@@ -1600,7 +1601,9 @@ where
                             &mut ctx,
                             allow_forged_lazy_storage_id,
                         )
-                        .map_err(TransferError::from)?;
+                        .map_err(|err| {
+                            transfer_error_of_script_error(err, &parser.arena, ctx.gas())
+                        })?;
                         (iter.collect::<Vec<_>>(), new_storage)
                     }
                     Code::Enshrined(contract) => {
@@ -2843,6 +2846,31 @@ impl From<ScriptError<'_>> for TransferError {
             ScriptError::Unparse(e) => e.into(),
             ScriptError::Encode(e) => Self::MichelineSerializationError(e.to_string()),
         }
+    }
+}
+
+/// Converts the failure of a script called by a transfer. A `FAILWITH` is
+/// reported with the binary Micheline of its value, unparsed and encoded at
+/// the expense of the operation gas, as L1 does for `script_rejected`.
+fn transfer_error_of_script_error<'a>(
+    err: ScriptError<'a>,
+    arena: &'a Arena<Micheline<'a>>,
+    gas: &mut Gas,
+) -> TransferError {
+    let ScriptError::Interpret(ContractInterpretError::InterpretError(
+        InterpretError::FailedWith(_, value),
+    )) = &err
+    else {
+        return err.into();
+    };
+    let with = match value.clone_into_micheline_optimized_legacy(arena, gas, None) {
+        Ok(micheline) => micheline.encode(gas),
+        Err(err) => return err.into(),
+    };
+    match with {
+        Ok(Ok(with)) => TransferError::ScriptRejected { with },
+        Ok(Err(err)) => TransferError::MichelineSerializationError(err.to_string()),
+        Err(OutOfGas) => TransferError::OutOfGas(OutOfGas),
     }
 }
 
@@ -6329,26 +6357,32 @@ mod tests {
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Transfer(OperationResult {
-            balance_updates: vec![
-                BalanceUpdate {
-                    balance: Balance::Account(Contract::Implicit(src.pkh)),
-                    changes: -15,
-                    update_origin: UpdateOrigin::BlockApplication,
-                },
-                BalanceUpdate {
-                    balance: Balance::BlockFees,
-                    changes: 15,
-                    update_origin: UpdateOrigin::BlockApplication,
-                },
-            ],
-            result:  ContentResult::Failed(vec![
-                ApplyOperationError::Transfer(
-            TransferError::MichelsonContractInterpretError(
-                "runtime failure while running the script: failed with: String(\"This contract always fails\") of type String".into()
-            )
-        )].into()),
-            internal_operation_results: vec![],
-            })}];
+                balance_updates: vec![
+                    BalanceUpdate {
+                        balance: Balance::Account(Contract::Implicit(src.pkh)),
+                        changes: -15,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::BlockFees,
+                        changes: 15,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                ],
+                result: ContentResult::Failed(
+                    vec![ApplyOperationError::Transfer(
+                        TransferError::ScriptRejected {
+                            with: Micheline::from("This contract always fails")
+                                .encode(&mut Gas::default())
+                                .unwrap()
+                                .unwrap(),
+                        },
+                    )]
+                    .into(),
+                ),
+                internal_operation_results: vec![],
+            }),
+        }];
 
         // Verify that source and destination balances changed
         // Transfer should be free as it got reverted + 15 for fees, 5 should be left
@@ -13858,23 +13892,24 @@ mod tests {
         let (err_short, gas_short) = run_failwith_crac(N_SHORT, BUDGET);
         let (err_long, gas_long) = run_failwith_crac(N_LONG, BUDGET);
 
-        // Both should fail with an Operation-level error (MichelsonContractInterpretError).
-        assert!(
-            matches!(
-                err_short.error,
-                CracError::Operation(TransferError::MichelsonContractInterpretError(_))
-            ),
-            "expected interpret error (short), got: {:?}",
-            err_short.error
-        );
-        assert!(
-            matches!(
-                err_long.error,
-                CracError::Operation(TransferError::MichelsonContractInterpretError(_))
-            ),
-            "expected interpret error (long), got: {:?}",
-            err_long.error
-        );
+        // Both should fail with an Operation-level error carrying the
+        // encoded FAILWITH value.
+        let assert_rejected = |error: &CracError, n: usize| {
+            let expected = Micheline::from("x".repeat(n))
+                .encode(&mut Gas::default())
+                .unwrap()
+                .unwrap();
+            assert!(
+                matches!(
+                    error,
+                    CracError::Operation(TransferError::ScriptRejected { with })
+                        if *with == expected
+                ),
+                "expected the rejection of a {n}-byte string, got: {error:?}"
+            );
+        };
+        assert_rejected(&err_short.error, N_SHORT);
+        assert_rejected(&err_long.error, N_LONG);
 
         // Exact per-byte delta: encode both scripts to get their binary sizes,
         // then compute each contribution independently.
@@ -13922,13 +13957,33 @@ mod tests {
         let check_printable_delta = mir::gas::tc_cost::check_printable(N_LONG).unwrap()
             as u64
             - mir::gas::tc_cost::check_printable(N_SHORT).unwrap() as u64;
+        // Unparsing and encoding the FAILWITH value, charged on the operation
+        // as on L1.
+        let rejection_cost = |n: usize| {
+            let arena = Arena::new();
+            let mut gas = Gas::default();
+            let before = gas.milligas().unwrap();
+            TypedValue::String("x".repeat(n))
+                .clone_into_micheline_optimized_legacy(&arena, &mut gas, None)
+                .unwrap()
+                .encode(&mut gas)
+                .unwrap()
+                .unwrap();
+            u64::from(before - gas.milligas().unwrap())
+        };
+        let rejection_delta = rejection_cost(N_LONG) - rejection_cost(N_SHORT);
 
         assert_eq!(
             gas_long - gas_short,
-            storage_read_delta + decode_delta + metering_delta + check_printable_delta,
+            storage_read_delta
+                + decode_delta
+                + metering_delta
+                + check_printable_delta
+                + rejection_delta,
             "exact per-byte delta: storage_read({storage_read_delta}) \
              + decode({decode_delta}) + metering({metering_delta}) \
-             + check_printable({check_printable_delta})"
+             + check_printable({check_printable_delta}) \
+             + rejection({rejection_delta})"
         );
     }
 
