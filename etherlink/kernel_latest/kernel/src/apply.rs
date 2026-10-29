@@ -9,6 +9,7 @@
 use alloy_sol_types::{sol, SolCall};
 use evm_inspectors::TracerInput;
 use primitive_types::{H160, U256};
+use revm::interpreter::gas::calculate_initial_tx_gas;
 use revm::primitives::{eip3860::MAX_INITCODE_SIZE, Address, Bytes, B256};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
 use revm_etherlink::precompiles::constants::{
@@ -148,6 +149,7 @@ pub enum Validity {
     InvalidMaxBaseFee,
     InvalidNotEnoughGasForFees,
     InvalidInitcodeSize,
+    InvalidIntrinsicGas,
 }
 
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
@@ -239,6 +241,28 @@ where
         return Ok(Validity::InvalidNotEnoughGasForFees);
     };
     let capped_gas_limit = u64::min(gas_limit, limits.maximum_gas_limit);
+
+    // The gas limit covers the intrinsic gas.
+    let intrinsic_gas = calculate_initial_tx_gas(
+        block_constant.spec_id,
+        &transaction.data,
+        transaction.to.is_none(),
+        transaction.access_list.len() as u64,
+        transaction
+            .access_list
+            .iter()
+            .map(|item| item.storage_keys.len() as u64)
+            .sum(),
+        transaction
+            .authorization_list
+            .as_ref()
+            .map_or(0, |list| list.len() as u64),
+    );
+    if capped_gas_limit < intrinsic_gas.initial_gas {
+        log!(Benchmarking, "Transaction status: ERROR_INTRINSIC_GAS.");
+        return Ok(Validity::InvalidIntrinsicGas);
+    }
+
     Ok(Validity::Valid(caller, capped_gas_limit))
 }
 
@@ -1845,11 +1869,11 @@ pub(crate) mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
+        let balance = U256::from(21040) * gas_price;
         // fund account
         set_balance(&mut host, &address, balance);
 
-        let gas_limit = 21000; // gas limit is not enough to cover fees
+        let gas_limit = 21040; // gas limit is not enough to cover fees
         let mut transaction = valid_tx(gas_limit);
         transaction.data = vec![1u8];
         transaction = resign(transaction);
@@ -1883,6 +1907,71 @@ pub(crate) mod tests {
                 Validity::Valid(_, _)
             ),
             "Transaction should have been accepted through delayed inbox"
+        );
+    }
+
+    #[test]
+    fn test_delayed_tx_invalid_below_intrinsic_gas() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        set_balance(&mut host, &address, U256::from(21000) * gas_price);
+
+        for gas_limit in [0, 20999] {
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &valid_tx(gas_limit),
+                &block_constants,
+                gas_price,
+                true,
+                &EvmLimits::default(),
+            );
+            assert_eq!(
+                Validity::InvalidIntrinsicGas,
+                res.expect("Verification should not have raise an error"),
+                "Transaction with gas limit {gas_limit} should have been rejected"
+            );
+        }
+
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &valid_tx(21000),
+            &block_constants,
+            gas_price,
+            true,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, 21000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction covering its intrinsic gas should have been accepted"
+        );
+    }
+
+    #[test]
+    fn test_tx_invalid_below_intrinsic_gas() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
+        set_balance(&mut host, &address, U256::from(fee_gas + 21000) * gas_price);
+
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &valid_tx(fee_gas + 20999),
+            &block_constants,
+            gas_price,
+            false,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::InvalidIntrinsicGas,
+            res.expect("Verification should not have raise an error"),
+            "Transaction should have been rejected"
         );
     }
 
