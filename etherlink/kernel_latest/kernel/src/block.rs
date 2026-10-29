@@ -730,7 +730,7 @@ mod tests {
     use crate::transaction::TransactionContent::Ethereum;
     use crate::transaction::TransactionContent::EthereumDelayed;
     use primitive_types::{H160, U256};
-    use revm::primitives::hardfork::SpecId;
+    use revm::primitives::{eip3860::MAX_INITCODE_SIZE, hardfork::SpecId};
     use revm_etherlink::helpers::legacy::{alloy_to_u256, h160_to_alloy, u256_to_alloy};
     use revm_etherlink::storage::world_state_handler::StorageAccount;
     use sha3::{Digest, Keccak256};
@@ -2401,6 +2401,57 @@ mod tests {
                 safe_roots: vec![],
             },
         }
+    }
+
+    #[test]
+    fn test_delayed_creation_above_initcode_limit_does_not_abort_block() {
+        let mut host = MockKernelHost::default();
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
+        let mut creation = dummy_eth_gen_transaction(0, TransactionType::Legacy);
+        creation.to = None;
+        creation.value = U256::zero();
+        creation.gas_limit = 10_000_000;
+        creation.data = vec![0; MAX_INITCODE_SIZE + 1];
+        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let poison_tx = Transaction {
+            tx_hash,
+            content: EthereumDelayed(sign_transaction(creation)),
+        };
+        // Same nonce as the poison transaction, which must not consume it.
+        let valid_tx_hash = [1; TRANSACTION_HASH_SIZE];
+        let valid_tx = Transaction {
+            tx_hash: valid_tx_hash,
+            content: Ethereum(dummy_eth_transaction_zero()),
+        };
+
+        store_blueprints(&mut host, vec![blueprint(vec![poison_tx, valid_tx])]);
+
+        let sender = dummy_eth_caller();
+        set_balance(&mut host, &sender, U256::from(1_000_000_000_000_000_000u64));
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            &dummy_tezosx_config(SpecId::default()),
+            &mut dummy_configuration(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        assert!(
+            read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
+            "The poison delayed transaction must be skipped without a receipt"
+        );
+        // The block is produced: the next transaction is applied.
+        let status = read_transaction_receipt_status(&mut host, &valid_tx_hash)
+            .expect("The next transaction should have a receipt");
+        assert_eq!(TransactionStatus::Success, status);
     }
 
     #[test]
