@@ -201,10 +201,13 @@ where
     // The sender account balance contains at least the cost.
     let total_gas_limit = U256::from(transaction.gas_limit_with_fees());
     let cost = total_gas_limit.saturating_mul(effective_gas_price);
-    // The sender can afford the max gas fee he set, see EIP-1559
-    let max_fee = total_gas_limit.saturating_mul(transaction.max_fee_per_gas);
+    // The sender can afford the max gas fee he set, see EIP-1559, and the
+    // value he transfers.
+    let max_cost = total_gas_limit
+        .saturating_mul(transaction.max_fee_per_gas)
+        .saturating_add(transaction.value);
 
-    if info.balance < u256_to_alloy(&cost) || info.balance < u256_to_alloy(&max_fee) {
+    if info.balance < u256_to_alloy(&cost) || info.balance < u256_to_alloy(&max_cost) {
         log!(Benchmarking, "Transaction status: ERROR_PRE_PAY.");
         return Ok(Validity::InvalidPrePay);
     }
@@ -1509,6 +1512,80 @@ pub(crate) mod tests {
             Validity::InvalidPrePay,
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
+        );
+    }
+
+    #[test]
+    fn test_tx_is_invalid_value_above_balance() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        // setup
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
+        // account has enough funds for the gas, not for the value
+        let balance = U256::from(fee_gas + 21000) * gas_price;
+        let gas_limit = 21000 + fee_gas;
+        // fund account
+        set_balance(&mut host, &address, balance);
+
+        for value in [U256::one(), U256::MAX] {
+            let mut transaction = valid_tx(gas_limit);
+            transaction.value = value;
+            let transaction = resign(transaction);
+
+            // act
+            for is_delayed in [false, true] {
+                let res = is_valid_ethereum_transaction_common(
+                    &mut host,
+                    &transaction,
+                    &block_constants,
+                    gas_price,
+                    is_delayed,
+                    &EvmLimits::default(),
+                );
+                assert_eq!(
+                    Validity::InvalidPrePay,
+                    res.expect("Verification should not have raise an error"),
+                    "Transaction should have been rejected (value: {value}, delayed: {is_delayed})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_tx_is_valid_value_within_balance() {
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        // setup
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
+        let value = U256::from(1_000_000);
+        // account has exactly enough funds for the gas and the value
+        let balance = U256::from(fee_gas + 21000) * gas_price + value;
+        let gas_limit = 21000 + fee_gas;
+        let mut transaction = valid_tx(gas_limit);
+        transaction.value = value;
+        let transaction = resign(transaction);
+        // fund account
+        set_balance(&mut host, &address, balance);
+
+        // act
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &transaction,
+            &block_constants,
+            gas_price,
+            false,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, 21000),
+            res.expect("Verification should not have raise an error"),
+            "Transaction should have been accepted"
         );
     }
 

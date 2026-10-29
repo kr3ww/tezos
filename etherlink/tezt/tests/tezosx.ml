@@ -593,6 +593,77 @@ let test_delayed_inbox_transfer () =
       ~error_msg:"Expected %R mutez but got %L") ;
   unit
 
+(* A delayed EVM transaction whose value exceeds its sender's balance is
+   invalid: the block that includes it is produced, the transaction leaves the
+   delayed inbox, and it is not included. *)
+let test_delayed_value_above_balance_dropped =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Delayed EVM transaction whose value exceeds the balance is dropped"
+    ~tags:["evm"; "liveness"; "delayed_inbox"; "security"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let*@ nonce_before =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  (* The gas is covered by the sender's balance, the value by no balance. *)
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int nonce_before)
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ~value:(Wei.to_wei_z (Z.shift_left Z.one 200))
+      ()
+  in
+  (* The delayed inbox tags each message with its runtime, 0x01 for the EVM,
+     and identifies the transaction by the hash of the tagged message. *)
+  let payload = "01" ^ raw_tx in
+  let tx_hash =
+    `Hex payload |> Hex.to_bytes |> Tezos_crypto.Hacl.Hash.Keccak_256.digest
+    |> Hex.of_bytes |> Hex.show
+  in
+  let* () =
+    Client.transfer
+      ~arg:(sf "Pair %S 0x%s" sc_rollup_address payload)
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:l1_contracts.delayed_transaction_bridge
+      ~burn_cap:Tez.one
+      client
+  in
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    Delayed_inbox.wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let*@ receipt =
+    Rpc.get_transaction_receipt ~tx_hash:("0x" ^ tx_hash) sequencer
+  in
+  Check.is_true
+    (Option.is_none receipt)
+    ~error_msg:"The invalid transaction must not be included" ;
+  let*@ nonce_after =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  Check.((nonce_after = nonce_before) int64)
+    ~error_msg:
+      "The invalid transaction must not consume its sender's nonce: expected \
+       %R, got %L" ;
+  unit
+
 (** A Tezos manager operation whose fee does not cover the configured DA fee is
     refused by the sequencer's tezlink prevalidator ([insufficient_fees]) when
     injected directly, but the delayed inbox force-includes it without charging
@@ -7094,6 +7165,7 @@ let () =
   test_deposit [Alpha] ;
   test_reveal () ;
   test_delayed_inbox_transfer () ;
+  test_delayed_value_above_balance_dropped [Alpha] ;
   test_cross_runtime_transfer_from_evm_to_tz () ;
   test_cross_runtime_transfer_to_evm_via_call () ;
   test_evm_gateway_rejects_removed_transfer_selector () ;
