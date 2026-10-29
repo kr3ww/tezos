@@ -141,6 +141,10 @@ module type Tezlink_block_service = sig
   val mock_block_header_metadata :
     Tezos_types.level -> Proto.block_header_metadata tzresult
 
+  (** [deserialize_operations ~chain_id bytes] decodes the operations and
+      receipts of a block. The hex [with] field of the
+      [michelson_v1.script_rejected] errors is decoded into a Micheline
+      expression, see {!decode_script_rejected_values}. *)
   val deserialize_operations :
     chain_id:Chain_id.t -> bytes -> operation list tzresult
 
@@ -325,6 +329,86 @@ let () =
     (function Deserialize_operations_header error -> Some error | _ -> None)
     (fun error -> Deserialize_operations_header error)
 
+(* Suffix of the id of the error the kernel reports a [FAILWITH] with, since
+   storage version 67. Older kernels never emit it, so matching on it is enough
+   to leave their receipts untouched. *)
+let script_rejected_id_suffix = ".michelson_v1.script_rejected"
+
+(* [may_contain_script_rejected bytes] is [false] when the binary operation and
+   receipt [bytes] holds no script rejection. Errors are encoded in binary as
+   BSON, which writes strings as they are, so the id of a script rejection
+   always appears in [bytes]. A false positive only costs a useless JSON
+   round-trip in {!decode_script_rejected_values}. *)
+let may_contain_script_rejected bytes =
+  let suffix = script_rejected_id_suffix in
+  let suffix_length = String.length suffix in
+  let rec matches_at offset index =
+    index >= suffix_length
+    || Char.equal (Bytes.get bytes (offset + index)) suffix.[index]
+       && matches_at offset (index + 1)
+  in
+  let rec search offset =
+    offset <= Bytes.length bytes - suffix_length
+    && (matches_at offset 0 || search (offset + 1))
+  in
+  search 0
+
+(* Replaces the [with] field of a script rejection, the hex of the binary
+   Micheline of the failed value, by its Micheline expression, which makes the
+   error the L1 one. A [with] field that is not a string, as in the errors
+   already in the L1 shape, or that cannot be decoded is kept unchanged. *)
+let decode_script_rejected_value fields =
+  match List.assoc ~equal:String.equal "with" fields with
+  | Some (`String hex) -> (
+      let expr =
+        Option.bind
+          (Hex.to_bytes (`Hex hex))
+          (fun bytes ->
+            Data_encoding.Binary.of_bytes_opt
+              Imported_context.Script.expr_encoding
+              bytes)
+      in
+      match expr with
+      | None -> fields
+      | Some expr ->
+          let with_ =
+            Data_encoding.Json.construct
+              Imported_context.Script.expr_encoding
+              expr
+          in
+          List.map
+            (fun (key, value) ->
+              if String.equal key "with" then (key, with_) else (key, value))
+            fields)
+  | _ -> fields
+
+(** [decode_script_rejected_values json] decodes the failed value of every
+    script rejection in [json]. The kernel cannot write nested bson objects,
+    so it writes the failed value of a [FAILWITH] as the hex of its binary
+    Micheline; the node serves it as a Micheline expression, as the [with]
+    field of the L1 [script_rejected] error. Until then, the error does not
+    match the L1 encoding and is decoded as an unregistered error. *)
+let rec decode_script_rejected_values (json : Data_encoding.Json.t) :
+    Data_encoding.Json.t =
+  match json with
+  | `O fields ->
+      let fields =
+        List.map
+          (fun (key, value) -> (key, decode_script_rejected_values value))
+          fields
+      in
+      let is_script_rejected =
+        match List.assoc ~equal:String.equal "id" fields with
+        | Some (`String id) ->
+            String.ends_with ~suffix:script_rejected_id_suffix id
+        | _ -> false
+      in
+      `O
+        (if is_script_rejected then decode_script_rejected_value fields
+         else fields)
+  | `A items -> `A (List.map decode_script_rejected_values items)
+  | json -> json
+
 module Make_block_service
     (Proto : Tezlink_protocol)
     (Next_proto : Tezlink_protocol) :
@@ -364,6 +448,20 @@ module Make_block_service
                    Data_encoding.Binary.pp_read_error
                    read_error))
 
+  (* Decodes the failed values of the script rejections of an operation and its
+     receipt, through their JSON form. *)
+  let decode_script_rejected_receipt op_and_receipt =
+    let json =
+      Data_encoding.Json.construct
+        Proto.operation_data_and_receipt_encoding
+        op_and_receipt
+    in
+    try
+      Data_encoding.Json.destruct
+        Proto.operation_data_and_receipt_encoding
+        (decode_script_rejected_values json)
+    with Data_encoding.Json.Cannot_destruct _ -> op_and_receipt
+
   let deserialize_operations ~chain_id bytes =
     let open Result_syntax in
     let* operations = deserialize_operations_header bytes in
@@ -383,6 +481,11 @@ module Make_block_service
                           Data_encoding.Binary.pp_read_error
                           read_error,
                         Hex.show (Hex.of_bytes op_receipt) ))
+        in
+        let protocol_data, receipt =
+          if may_contain_script_rejected op_receipt then
+            decode_script_rejected_receipt (protocol_data, receipt)
+          else (protocol_data, receipt)
         in
         return
           ({
