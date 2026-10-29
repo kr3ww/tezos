@@ -563,11 +563,13 @@ let generate_transfer_ticket =
 
 let generate_dal_publish_commitment =
   let slot_index = Alpha_context.Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  (* A real ZODA publication bundle, ZODA-encoded once at module load (the
+     publish-time check is structural, so a single representative value suffices
+     for the operation-encoding generators). *)
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
     Alpha_context.Dal.Operations.Publish_commitment.
-      {slot_index; commitment; commitment_proof}
+      {slot_index; publication_commitment}
   in
   QCheck2.Gen.pure (Dal_publish_commitment slot_header)
 

@@ -70,6 +70,35 @@ fn ef_vec_to_bytes(v: &[EF]) -> Vec<u8> {
     out
 }
 
+/// Inverse of [`ef_vec_to_bytes`]: parse a concatenation of `DIM`-coefficient
+/// extension-field elements (each `EF_BYTES` little-endian bytes). Used to read
+/// the proof vectors `(u, u')` back from the wire for the proximity test.
+fn ef_vec_from_bytes(b: &[u8]) -> Result<Vec<EF>, String> {
+    if b.len() % EF_BYTES != 0 {
+        return Err(format!(
+            "extension-field byte length {} not a multiple of {EF_BYTES}",
+            b.len()
+        ));
+    }
+    b.chunks_exact(EF_BYTES)
+        .map(|chunk| {
+            let coeffs: Vec<F> = (0..DIM)
+                .map(|d| {
+                    let o = d * F_BYTES;
+                    f_from_raw(u32::from_le_bytes([
+                        chunk[o],
+                        chunk[o + 1],
+                        chunk[o + 2],
+                        chunk[o + 3],
+                    ]))
+                })
+                .collect();
+            EF::from_basis_coefficients_slice(&coeffs)
+                .ok_or_else(|| "invalid extension-field element".to_string())
+        })
+        .collect()
+}
+
 fn path_from_bytes(b: &[u8]) -> Result<Vec<Hash>, String> {
     if b.len() % HASH_LEN != 0 {
         return Err(format!("path byte length {} not a multiple of 32", b.len()));
@@ -131,20 +160,25 @@ pub fn starkdal_encode(
         ));
     }
     let m_prime = 2 * n_prime;
-    if !(cells_per_page.is_power_of_two() && cells_per_page <= m_prime && m_prime % cells_per_page == 0) {
+    if !(cells_per_page.is_power_of_two()
+        && cells_per_page <= m_prime
+        && m_prime % cells_per_page == 0)
+    {
         return Err(format!(
             "cells_per_page={cells_per_page} must be a power of two dividing m'={m_prime}"
         ));
     }
     let expected = n * n_prime * F_BYTES;
     if data.len() != expected {
-        return Err(format!(
-            "data length {} != n*n'*4 = {expected}",
-            data.len()
-        ));
+        return Err(format!("data length {} != n*n'*4 = {expected}", data.len()));
     }
     let x = f_vec_from_bytes(data)?;
-    Ok(Pointer::alloc_custom(Encoding(encode(&x, n, n_prime, cells_per_page))))
+    Ok(Pointer::alloc_custom(Encoding(encode(
+        &x,
+        n,
+        n_prime,
+        cells_per_page,
+    ))))
 }
 
 /// The row-root of `Z` (the durable slot commitment; 32 bytes).
@@ -202,7 +236,12 @@ pub fn starkdal_proof_digest(u: &[u8], u_prime: &[u8]) -> Value {
 #[ocaml::sig("encoding -> int * int * int * int")]
 pub fn starkdal_dims(enc: &Encoding) -> (ocaml::Int, ocaml::Int, ocaml::Int, ocaml::Int) {
     let e = &enc.0;
-    (e.n as ocaml::Int, e.n_prime as ocaml::Int, e.m as ocaml::Int, e.m_prime as ocaml::Int)
+    (
+        e.n as ocaml::Int,
+        e.n_prime as ocaml::Int,
+        e.m as ocaml::Int,
+        e.m_prime as ocaml::Int,
+    )
 }
 
 /// Open row `i` of `Z`: `(cells, merkle_path)`, the path authenticating it
@@ -237,6 +276,77 @@ pub fn starkdal_open_col(enc: &Encoding, j: ocaml::Int) -> Result<(Value, Value)
     Ok(unsafe { (Value::bytes(cells), Value::bytes(path)) })
 }
 
+// ── Attestation-time proximity test (design §3) ──────────────────────────────
+
+/// Per-line ROW proximity check (the encoding-correctness fold, not Merkle):
+/// fold the row `cells` against the Fiat–Shamir random vector re-derived from
+/// the two roots, and match the RS-extended proof vector `u` at `index`. `u` is
+/// the off-chain proof vector `z_r` in extension-field bytes (`EF_BYTES` per
+/// element). See `zoda::verify_row_proximity`.
+#[ocaml::func]
+#[ocaml::sig(
+    "root_rows:bytes -> root_cols:bytes -> u:bytes -> index:int -> cells:bytes -> (bool, string) result"
+)]
+pub fn starkdal_verify_row_proximity(
+    root_rows: &[u8],
+    root_cols: &[u8],
+    u: &[u8],
+    index: ocaml::Int,
+    cells: &[u8],
+) -> Result<bool, String> {
+    let rr = hash_from_bytes(root_rows)?;
+    let rc = hash_from_bytes(root_cols)?;
+    let u = ef_vec_from_bytes(u)?;
+    let cells = f_vec_from_bytes(cells)?;
+    Ok(verify_row_proximity(&rr, &rc, &u, index as usize, &cells))
+}
+
+/// As [`starkdal_verify_row_proximity`], for a COLUMN line against the proof
+/// vector `u_prime` (`z_r_prime`). See `zoda::verify_col_proximity`.
+#[ocaml::func]
+#[ocaml::sig(
+    "root_rows:bytes -> root_cols:bytes -> u_prime:bytes -> index:int -> cells:bytes -> (bool, string) result"
+)]
+pub fn starkdal_verify_col_proximity(
+    root_rows: &[u8],
+    root_cols: &[u8],
+    u_prime: &[u8],
+    index: ocaml::Int,
+    cells: &[u8],
+) -> Result<bool, String> {
+    let rr = hash_from_bytes(root_rows)?;
+    let rc = hash_from_bytes(root_cols)?;
+    let u_prime = ef_vec_from_bytes(u_prime)?;
+    let cells = f_vec_from_bytes(cells)?;
+    Ok(verify_col_proximity(
+        &rr,
+        &rc,
+        &u_prime,
+        index as usize,
+        &cells,
+    ))
+}
+
+/// The slot-global proof-vector cross-check binding `(u, u')` to each other and
+/// to the roots-derived randomness. Run once per slot before vouching. See
+/// `zoda::verify_proof_cross_check`.
+#[ocaml::func]
+#[ocaml::sig(
+    "root_rows:bytes -> root_cols:bytes -> u:bytes -> u_prime:bytes -> (bool, string) result"
+)]
+pub fn starkdal_verify_proof_cross_check(
+    root_rows: &[u8],
+    root_cols: &[u8],
+    u: &[u8],
+    u_prime: &[u8],
+) -> Result<bool, String> {
+    let rr = hash_from_bytes(root_rows)?;
+    let rc = hash_from_bytes(root_cols)?;
+    let u = ef_vec_from_bytes(u)?;
+    let u_prime = ef_vec_from_bytes(u_prime)?;
+    Ok(verify_proof_cross_check(&rr, &rc, &u, &u_prime))
+}
+
 // ── Stateless verification / reconstruction ──────────────────────────────────
 
 /// Check that `cells` is the row at `index` committed by `row_root`
@@ -244,7 +354,9 @@ pub fn starkdal_open_col(enc: &Encoding, j: ocaml::Int) -> Result<(Value, Value)
 /// test). The row tree is page-level, so `cells_per_page` must match the value
 /// used at encode time.
 #[ocaml::func]
-#[ocaml::sig("row_root:bytes -> index:int -> cells:bytes -> path:bytes -> cells_per_page:int -> (bool, string) result")]
+#[ocaml::sig(
+    "row_root:bytes -> index:int -> cells:bytes -> path:bytes -> cells_per_page:int -> (bool, string) result"
+)]
 pub fn starkdal_verify_row_line(
     row_root: &[u8],
     index: ocaml::Int,
@@ -255,7 +367,13 @@ pub fn starkdal_verify_row_line(
     let root = hash_from_bytes(row_root)?;
     let cells = f_vec_from_bytes(cells)?;
     let path = path_from_bytes(path)?;
-    Ok(verify_row_line(&root, index as usize, &cells, &path, cells_per_page as usize))
+    Ok(verify_row_line(
+        &root,
+        index as usize,
+        &cells,
+        &path,
+        cells_per_page as usize,
+    ))
 }
 
 /// As [`starkdal_verify_row_line`], for a column against `col_root`.
@@ -276,7 +394,9 @@ pub fn starkdal_verify_col_line(
 /// Reconstruct the original `n * n'` data matrix from all `m` rows of `Z`.
 /// `rows` is the row-major concatenation of the `m` rows, each of `m'` cells.
 #[ocaml::func]
-#[ocaml::sig("rows:bytes -> m:int -> m_prime:int -> n:int -> n_prime:int -> (bytes, string) result")]
+#[ocaml::sig(
+    "rows:bytes -> m:int -> m_prime:int -> n:int -> n_prime:int -> (bytes, string) result"
+)]
 pub fn starkdal_reconstruct_from_rows(
     rows: &[u8],
     m: ocaml::Int,
@@ -329,7 +449,9 @@ pub fn starkdal_decode_rows(
 ) -> Result<Value, String> {
     let (n, n_prime, m, m_prime) = (n as usize, n_prime as usize, m as usize, m_prime as usize);
     if n == 0 || n_prime > m_prime || n > m {
-        return Err(format!("bad dims: n={n}, n'={n_prime}, m={m}, m'={m_prime}"));
+        return Err(format!(
+            "bad dims: n={n}, n'={n_prime}, m={m}, m'={m_prime}"
+        ));
     }
     if indices.len() % 4 != 0 {
         return Err("indices length not a multiple of 4".to_string());
@@ -347,18 +469,17 @@ pub fn starkdal_decode_rows(
         None => return Err("rows too large".to_string()),
     };
     if rows.len() != total {
-        return Err(format!("rows length {} != n_lines*m'*4 = {total}", rows.len()));
+        return Err(format!(
+            "rows length {} != n_lines*m'*4 = {total}",
+            rows.len()
+        ));
     }
     // first n indices, validated distinct and in range
     let idx: Vec<usize> = (0..n)
         .map(|i| {
             let o = i * 4;
-            u32::from_le_bytes([
-                indices[o],
-                indices[o + 1],
-                indices[o + 2],
-                indices[o + 3],
-            ]) as usize
+            u32::from_le_bytes([indices[o], indices[o + 1], indices[o + 2], indices[o + 3]])
+                as usize
         })
         .collect();
     if idx.iter().any(|&x| x >= m) {
@@ -378,10 +499,81 @@ pub fn starkdal_decode_rows(
     Ok(unsafe { Value::bytes(f_vec_to_bytes(&data)) })
 }
 
+/// Erasure-decode the data matrix from ANY `n'` columns of `Z`. `indices` is the
+/// little-endian 4-byte column index per line; `cols` is the concatenation of
+/// those lines' cells (each a full column of `m` cells). The indices must be
+/// distinct and `< m'`; the first `n'` lines are used. Returns the `n*n'` data
+/// cells. Column-dimension mirror of [`starkdal_decode_rows`].
+#[ocaml::func]
+#[ocaml::sig(
+    "indices:bytes -> cols:bytes -> n:int -> n_prime:int -> m:int -> m_prime:int -> (bytes, string) result"
+)]
+pub fn starkdal_decode_cols(
+    indices: &[u8],
+    cols: &[u8],
+    n: ocaml::Int,
+    n_prime: ocaml::Int,
+    m: ocaml::Int,
+    m_prime: ocaml::Int,
+) -> Result<Value, String> {
+    let (n, n_prime, m, m_prime) = (n as usize, n_prime as usize, m as usize, m_prime as usize);
+    if n_prime == 0 || n_prime > m_prime || n > m {
+        return Err(format!(
+            "bad dims: n={n}, n'={n_prime}, m={m}, m'={m_prime}"
+        ));
+    }
+    if indices.len() % 4 != 0 {
+        return Err("indices length not a multiple of 4".to_string());
+    }
+    let n_lines = indices.len() / 4;
+    if n_lines < n_prime {
+        return Err(format!("not enough lines: {n_lines} < {n_prime}"));
+    }
+    let col_len = match m.checked_mul(F_BYTES) {
+        Some(x) => x,
+        None => return Err("m too large".to_string()),
+    };
+    let total = match n_lines.checked_mul(col_len) {
+        Some(x) => x,
+        None => return Err("cols too large".to_string()),
+    };
+    if cols.len() != total {
+        return Err(format!(
+            "cols length {} != n_lines*m*4 = {total}",
+            cols.len()
+        ));
+    }
+    // first n' indices, validated distinct and in range
+    let idx: Vec<usize> = (0..n_prime)
+        .map(|i| {
+            let o = i * 4;
+            u32::from_le_bytes([indices[o], indices[o + 1], indices[o + 2], indices[o + 3]])
+                as usize
+        })
+        .collect();
+    if idx.iter().any(|&x| x >= m_prime) {
+        return Err("column index out of range".to_string());
+    }
+    let mut sorted = idx.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    if sorted.len() != n_prime {
+        return Err("column indices must be distinct".to_string());
+    }
+    let col_vecs: Result<Vec<Vec<F>>, String> = (0..n_prime)
+        .map(|i| f_vec_from_bytes(&cols[i * col_len..(i + 1) * col_len]))
+        .collect();
+    let col_vecs = col_vecs?;
+    let data = decode_cols(&idx, &col_vecs, n, n_prime, m_prime);
+    Ok(unsafe { Value::bytes(f_vec_to_bytes(&data)) })
+}
+
 /// Sample `count` distinct indices in `[0, modulus)` deterministically from
 /// `root` via the Fiat–Shamir XOF (the same sampler the verifier uses).
 #[ocaml::func]
-#[ocaml::sig("root:bytes -> domain_sep:int -> count:int -> modulus:int -> (int array, string) result")]
+#[ocaml::sig(
+    "root:bytes -> domain_sep:int -> count:int -> modulus:int -> (int array, string) result"
+)]
 pub fn starkdal_sample_indices(
     root: &[u8],
     domain_sep: ocaml::Int,
@@ -436,7 +628,13 @@ pub fn starkdal_open_page(
     let cells = f_vec_to_bytes(&p.cells);
     let in_row = path_to_bytes(&p.in_row_path);
     let row_path = path_to_bytes(&p.row_path);
-    Ok(unsafe { (Value::bytes(cells), Value::bytes(in_row), Value::bytes(row_path)) })
+    Ok(unsafe {
+        (
+            Value::bytes(cells),
+            Value::bytes(in_row),
+            Value::bytes(row_path),
+        )
+    })
 }
 
 /// Verify a rollup page against `row_root` (design §2): rebuild the block's

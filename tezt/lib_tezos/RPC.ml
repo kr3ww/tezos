@@ -2042,6 +2042,39 @@ let get_chain_block_context_dal_shards ?(chain = "main") ?(block = "head")
     ~query_string
     Fun.id
 
+let get_chain_block_context_dal_topic_assignment ?(chain = "main")
+    ?(block = "head") ?level ?delegates () =
+  let query_string =
+    Query_arg.opt_list "delegates" (fun x y -> (x, y)) delegates
+    @ Query_arg.opt "level" Int.to_string level
+  in
+  make
+    GET
+    ["chains"; chain; "blocks"; block; "context"; "dal"; "topic_assignment"]
+    ~query_string
+    Fun.id
+
+let get_chain_block_context_dal_line_assignment ?(chain = "main")
+    ?(block = "head") ?level ?delegates ~slot_index () =
+  let query_string =
+    Query_arg.opt_list "delegates" (fun x y -> (x, y)) delegates
+    @ Query_arg.opt "level" Int.to_string level
+  in
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "dal";
+      "line_assignment";
+      string_of_int slot_index;
+    ]
+    ~query_string
+    Fun.id
+
 let get_monitor_applied_blocks = make GET ["monitor"; "applied_blocks"] Fun.id
 
 let get_monitor_heads_chain ?(chain = "main") () =
@@ -2236,8 +2269,11 @@ let get_chain_block_helpers_swrr_selected_bakers ?(chain = "main")
 
 type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
 
+(* [dimensions] selects the ZODA per-dimension attestation shape (row/col slot
+   indices, protocols >= 026) over the single-bitset KZG shape (slot_indices,
+   protocols = 025); callers pass [Protocol.number protocol >= 026]. *)
 let get_chain_block_helpers_decode_dal_attestation ?(chain = "main")
-    ?(block = "head") bitset =
+    ?(block = "head") ?(dimensions = false) bitset =
   make
     GET
     [
@@ -2253,26 +2289,62 @@ let get_chain_block_helpers_decode_dal_attestation ?(chain = "main")
   JSON.as_list json
   |> List.map (fun entry ->
          let lag_index = JSON.(entry |-> "lag_index" |> as_int) in
+         let ints field =
+           JSON.(entry |-> field |> as_list |> List.map as_int)
+         in
+         if dimensions then
+           (* The ZODA DAL attestation carries two bits per slot (a [row] and a
+              [col] dimension). Fold them back to the single "attested slot"
+              view used by the tezt helpers: a slot is attested iff it is
+              attested in both dimensions. *)
+           let row = ints "row_slot_indices"
+           and col = ints "col_slot_indices" in
+           let slot_indices = List.filter (fun s -> List.mem s col) row in
+           {lag_index; slot_indices}
+         else {lag_index; slot_indices = ints "slot_indices"})
+
+let get_chain_block_helpers_decode_dal_slot_availability ?(chain = "main")
+    ?(block = "head") bitset =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "decode_dal_slot_availability";
+      bitset;
+    ]
+  @@ fun json ->
+  JSON.as_list json
+  |> List.map (fun entry ->
+         let lag_index = JSON.(entry |-> "lag_index" |> as_int) in
          let slot_indices =
            JSON.(entry |-> "slot_indices" |> as_list |> List.map as_int)
          in
          {lag_index; slot_indices})
 
+(* See [dimensions] on [get_chain_block_helpers_decode_dal_attestation]. *)
 let post_chain_block_helpers_encode_dal_attestation ?(chain = "main")
-    ?(block = "head") attestations =
+    ?(block = "head") ?(dimensions = false) attestations =
   let data =
     RPC_core.Data
       (`A
          (List.map
             (fun {lag_index; slot_indices} ->
-              `O
-                [
-                  ("lag_index", `Float (Float.of_int lag_index));
-                  ( "slot_indices",
-                    `A
-                      (List.map (fun i -> `Float (Float.of_int i)) slot_indices)
-                  );
-                ])
+              let indices =
+                `A (List.map (fun i -> `Float (Float.of_int i)) slot_indices)
+              in
+              let fields =
+                if dimensions then
+                  (* The ZODA DAL attestation is per-dimension (row/col). A tezt
+                     attestation attests each slot fully, i.e. in both
+                     dimensions. *)
+                  [("row_slot_indices", indices); ("col_slot_indices", indices)]
+                else [("slot_indices", indices)]
+              in
+              `O (("lag_index", `Float (Float.of_int lag_index)) :: fields))
             attestations))
   in
   make

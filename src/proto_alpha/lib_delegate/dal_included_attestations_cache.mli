@@ -14,13 +14,16 @@
     this cache, a baker would include the same slot in every eligible
     attestation operation.
 
-    The cache is a three-level map:
-      [delegate_id -> published_level -> slot_index -> slot_attestation]
+    The cache is a four-level map:
+      [delegate_id -> published_level -> (slot_index, dimension) ->
+       slot_attestation]
 
-    where [slot_attestation] records the earliest on-chain attestation seen
-    for that (delegate, published_level, slot_index) triple: the level
-    at which it was attested ([attested_level]) and the hash(es) of
-    the block(s) that included it ([block_hashes]). *)
+    where [slot_attestation] records the earliest on-chain attestation seen for
+    that (delegate, published_level, slot_index, dimension) tuple: the level at
+    which it was attested ([attested_level]) and the hash(es) of the block(s)
+    that included it ([block_hashes]). A ZODA slot is attested in the [Row] and
+    [Col] dimensions independently (design §3), so each dimension is
+    deduplicated on its own. *)
 
 open Protocol.Alpha_context
 open Baking_state_types
@@ -28,6 +31,8 @@ open Baking_state_types
 type t
 
 module SlotSet : Set.S with type elt = int
+
+module SlotDimSet : Set.S with type elt = int * Dal.Attestations.dimension
 
 (** [create ~attestation_lags ~number_of_slots] creates a new empty cache. *)
 val create : attestation_lags:int list -> number_of_slots:int -> t
@@ -42,18 +47,19 @@ val set_committee :
   (Slot.t -> Protocol.Implicit_account_repr.t option) ->
   unit
 
-(** [filter_attestable_slots t ~delegate_id ~published_level ~attestable_slots
-    ~head_level ~head_hash ~predecessor_hash] filters out slots that have
-    already been attested on-chain from [~attestable_slots]. *)
-val filter_attestable_slots :
+(** [filter_attestable_pairs t ~delegate_id ~published_level ~attestable_pairs
+    ~head_level ~head_hash ~predecessor_hash] filters out the
+    [(slot_index, dimension)] pairs that have already been attested on-chain
+    from [~attestable_pairs]. *)
+val filter_attestable_pairs :
   t ->
   delegate_id:Delegate_id.t ->
   published_level:int32 ->
-  attestable_slots:SlotSet.t ->
+  attestable_pairs:SlotDimSet.t ->
   head_level:int32 ->
   head_hash:Block_hash.t ->
   predecessor_hash:Block_hash.t ->
-  SlotSet.t tzresult
+  SlotDimSet.t tzresult
 
 (** [update_from_proposal t ~attested_level ~block_hash ~predecessor_hash
     ~grandparent ~operations] extracts DAL attestations from the consensus
@@ -72,8 +78,8 @@ val update_from_proposal :
 module Internal_for_tests : sig
   (** [update_from_attested_slots] is a simplified [update_from_proposal] for
       tests: same interface except [operations] is replaced by
-      [attested_slots] (list of (published_level, slot indices)) and a
-      [delegate_id]. Updates the cache for that delegate only (call for
+      [attested_slots] (list of (published_level, (slot_index, dimension) list))
+      and a [delegate_id]. Updates the cache for that delegate only (call for
       each delegate as needed). *)
   val update_from_attested_slots :
     t ->
@@ -82,6 +88,6 @@ module Internal_for_tests : sig
     block_hash:Block_hash.t ->
     predecessor_hash:Block_hash.t ->
     grandparent:Block_hash.t ->
-    attested_slots:(int32 * int list) list ->
+    attested_slots:(int32 * (int * Dal.Attestations.dimension) list) list ->
     unit
 end

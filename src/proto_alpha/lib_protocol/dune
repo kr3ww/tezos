@@ -88,6 +88,8 @@
   Dal_slot_index_repr
   Dal_attestations_repr
   Dal_slot_repr
+  Zodal_slot_repr
+  Dal_committee_repr
   Michelson_v1_gas_costs_generated
   Michelson_v1_gas_costs
   Sc_rollup_repr
@@ -237,6 +239,7 @@
   Dal_storage
   Dal_attestations_storage
   Dal_slot_storage
+  Dal_committee_storage
   Sc_rollup_refutation_storage
   Zk_rollup_errors
   Address_registry_storage
@@ -400,6 +403,8 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
+  dal_committee_repr.ml dal_committee_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
@@ -553,6 +558,7 @@
   dal_storage.ml dal_storage.mli
   dal_attestations_storage.ml
   dal_slot_storage.ml dal_slot_storage.mli
+  dal_committee_storage.ml dal_committee_storage.mli
   sc_rollup_refutation_storage.ml sc_rollup_refutation_storage.mli
   zk_rollup_errors.ml
   address_registry_storage.ml address_registry_storage.mli
@@ -717,6 +723,8 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
+  dal_committee_repr.ml dal_committee_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
@@ -870,6 +878,7 @@
   dal_storage.ml dal_storage.mli
   dal_attestations_storage.ml
   dal_slot_storage.ml dal_slot_storage.mli
+  dal_committee_storage.ml dal_committee_storage.mli
   sc_rollup_refutation_storage.ml sc_rollup_refutation_storage.mli
   zk_rollup_errors.ml
   address_registry_storage.ml address_registry_storage.mli
@@ -1018,6 +1027,8 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
+  dal_committee_repr.ml dal_committee_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
@@ -1171,6 +1182,7 @@
   dal_storage.ml dal_storage.mli
   dal_attestations_storage.ml
   dal_slot_storage.ml dal_slot_storage.mli
+  dal_committee_storage.ml dal_committee_storage.mli
   sc_rollup_refutation_storage.ml sc_rollup_refutation_storage.mli
   zk_rollup_errors.ml
   address_registry_storage.ml address_registry_storage.mli

@@ -236,6 +236,26 @@ module Dal : sig
     ?delegates:Signature.public_key_hash list ->
     unit ->
     Plugin.RPC.Dal.S.shards_output tzresult Lwt.t
+
+  (** The ZODA per-cycle topic assignment: each delegate's assigned line-topic
+      indices (see {!Plugin.RPC.Dal.dal_topic_assignment}). *)
+  val topic_assignment :
+    t ->
+    ?level:Raw_level.t ->
+    ?delegates:Signature.public_key_hash list ->
+    unit ->
+    Plugin.RPC.Dal.S.topic_assignment list tzresult Lwt.t
+
+  (** The ZODA per-slot physical line assignment: each delegate's assigned
+      physical line indices for the slot published at [(level, slot_index)]
+      (see {!Plugin.RPC.Dal.dal_line_assignment}). *)
+  val line_assignment :
+    t ->
+    ?level:Raw_level.t ->
+    ?delegates:Signature.public_key_hash list ->
+    slot_index:int ->
+    unit ->
+    Plugin.RPC.Dal.S.topic_assignment list tzresult Lwt.t
 end
 
 module Contract : sig
@@ -455,6 +475,7 @@ type 'accounts init :=
   ?adaptive_issuance:Constants.Parametric.adaptive_issuance ->
   ?native_contracts_enable:bool ->
   ?tz5_account_enable:bool ->
+  ?quantum_resistance_enable:bool ->
   unit ->
   (Block.t * 'accounts) tzresult Lwt.t
 

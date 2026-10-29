@@ -6,7 +6,12 @@
 (*****************************************************************************)
 
 open Baking_state_types
-open Tezos_dal_node_services
+
+(* ZODA (HLP step 10, Track C): the attestable-slots stream comes from the ZODA
+   DAL node, whose [Attestable_event] reports a per-dimension {row; col} verdict
+   (and uses [No_assignment] / [published_level] / [no_assignment_committee_levels]
+   where the KZG node used [No_shards_assigned] / [slot_level] / shards). *)
+open Tezos_zodal_node_services
 
 module Profiler =
   (val Profiler.wrap Baking_profiler.dal_attestable_slots_worker_profiler)
@@ -62,6 +67,74 @@ module Events = struct
          {dal_endpoint}"
       ("automaton_name", Data_encoding.string)
       ("dal_endpoint", Data_encoding.string)
+
+  (* Debug observability for the attestable-slots stream (mirrors what the
+     [dal_slots_worker] profiler records, but as Internal_events so it is visible
+     with [TEZOS_LOG] without activating the profiler). *)
+
+  let dal_stream_attestable_slot_received =
+    declare_5
+      ~section
+      ~name:"dal_stream_attestable_slot_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: attestable_slot received for {delegate_id} at \
+         published_level {published_level}, slot_index {slot_index} \
+         (row={row}, col={col})"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+      ("row", Data_encoding.bool)
+      ("col", Data_encoding.bool)
+
+  let dal_stream_no_assignment_received =
+    declare_2
+      ~section
+      ~name:"dal_stream_no_assignment_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: no_assignment received for {delegate_id} at \
+         committee_level {committee_level}"
+      ("delegate_id", Delegate_id.encoding)
+      ("committee_level", Data_encoding.int32)
+
+  let dal_stream_trap_received =
+    declare_3
+      ~section
+      ~name:"dal_stream_trap_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: slot_has_trap received for {delegate_id} at \
+         published_level {published_level}, slot_index {slot_index}"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+
+  let dal_stream_backfill_received =
+    declare_4
+      ~section
+      ~name:"dal_stream_backfill_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: backfill received for {delegate_id} ({attestable_slots} \
+         attestable slots, {trap_slots} traps, {no_assignment_levels} \
+         no-assignment levels)"
+      ("delegate_id", Delegate_id.encoding)
+      ("attestable_slots", Data_encoding.int31)
+      ("trap_slots", Data_encoding.int31)
+      ("no_assignment_levels", Data_encoding.int31)
+
+  let dal_attestable_slots_lookup =
+    declare_3
+      ~section
+      ~name:"dal_attestable_slots_lookup"
+      ~level:Debug
+      ~msg:
+        "DAL cache lookup for {delegate_id} at published_level \
+         {published_level}: {result}"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("result", Data_encoding.string)
 end
 
 module DelegateSet = Set.Make (Delegate_id)
@@ -72,7 +145,13 @@ type stream_handle = {
   stopper : Tezos_rpc.Context.stopper;
 }
 
-type slot_attestation_status = Attestable | Trap | Unknown
+(* The node's per-dimension verdict for one slot (design §3): [Attestable
+   {row; col}] says whether the node can vouch for the row and/or the column
+   dimension. [Trap] (step 11) and [Unknown] (no verdict yet) are dimension-less. *)
+type slot_attestation_status =
+  | Attestable of Types.Attestable_event.dimension_attestation
+  | Trap
+  | Unknown
 
 type slots_by_delegate = slot_attestation_status array Delegate_id.Table.t
 
@@ -106,7 +185,7 @@ type t = {
 
 let create_delegate_table () = Delegate_id.Table.create 10
 
-(** [get_or_create_bit_array state ~published_level ~delegate_id] returns 
+(** [get_or_create_bit_array state ~published_level ~delegate_id] returns
     the bitset for the given [~delegate_id] at the given [~published_level],
     creating empty entries (all false) if needed. *)
 let get_or_create_bit_array state ~published_level ~delegate_id =
@@ -125,15 +204,13 @@ let get_or_create_bit_array state ~published_level ~delegate_id =
       Delegate_id.Table.replace slots_by_delegate delegate_id slots_array ;
       slots_array
 
-(** [update_slots_cache state ~delegate_id ~slot_id ~is_trap] adds [~slot_id] to the
-    cache, using the keys [published_level] = [slot_level] and [~delegate_id]. The bit
-    associated to [~slot_id] and [~delegate_id] is set to the opposite of [~is_trap]. *)
-let update_slots_cache state ~delegate_id ~slot_id ~is_trap =
-  let Types.Slot_id.{slot_level; slot_index} = slot_id in
-  let bitset =
-    get_or_create_bit_array state ~published_level:slot_level ~delegate_id
-  in
-  bitset.(slot_index) <- (if is_trap then Trap else Attestable)
+(** [update_slots_cache state ~delegate_id ~slot_id ~status] records [~status]
+    for [~slot_id] in the cache, keyed by the slot's [published_level] and
+    [~delegate_id]. *)
+let update_slots_cache state ~delegate_id ~slot_id ~status =
+  let Types.{published_level; slot_index} = slot_id in
+  let bitset = get_or_create_bit_array state ~published_level ~delegate_id in
+  bitset.(slot_index) <- status
 
 (** [update_committee_cache state ~delegate_id ~committee_level] records that
     the [~delegate_id] is NOT in the committee at the given [~committee_level]. *)
@@ -150,57 +227,34 @@ let update_committee_cache state ~delegate_id ~committee_level =
     merges a DAL [Backfill] event for [~delegate_id] into the in-memory cache. *)
 let update_cache_backfill_payload state ~delegate_id ~backfill_payload =
   let module E = Types.Attestable_event in
-  let E.{slot_ids; trap_slot_ids; no_shards_committee_levels} =
+  let E.{attestable_slots; trap_slot_ids; no_assignment_committee_levels} =
     backfill_payload
   in
+  (* The backfill carries the per-dimension verdict for each replayed slot, just
+     like a live [Attestable_slot]; we record it as-is so a slot the node can only
+     vouch for in one dimension is never promoted to both. *)
   List.iter
-    (fun slot_id ->
+    (fun (slot_id, dimensions) ->
       (update_slots_cache
          state
          ~delegate_id
          ~slot_id
-         ~is_trap:false
+         ~status:(Attestable dimensions)
        [@profiler.record_f {verbosity = Debug} "update_slots_cache"]))
-    slot_ids ;
+    attestable_slots ;
   List.iter
     (fun slot_id ->
       (update_slots_cache
          state
          ~delegate_id
          ~slot_id
-         ~is_trap:true
+         ~status:Trap
        [@profiler.record_f {verbosity = Debug} "update_slots_cache"]))
     trap_slot_ids ;
   List.iter
     (fun committee_level ->
       update_committee_cache state ~delegate_id ~committee_level)
-    no_shards_committee_levels
-
-(** [consume_backfill_stream state stream_handle ~delegate_id] consumes the initial [Backfill]
-    event from a freshly opened DAL monitoring stream. This function is meant to be called
-    immediatelly after subscribing to the DAL node stream for a [~delegate_id]
-    and before spawning the asynchronous consumer that handles live events. *)
-let consume_backfill_stream state stream_handle ~delegate_id =
-  let open Lwt_syntax in
-  let module E = Types.Attestable_event in
-  let* attestable_event_opt = Lwt_stream.get stream_handle.stream in
-  match attestable_event_opt with
-  | Some (E.Backfill {backfill_payload}) ->
-      update_cache_backfill_payload state ~delegate_id ~backfill_payload ;
-      let* () = Events.(emit consumed_backfill_stream delegate_id) in
-      return_unit
-  | None ->
-      let* () = Events.(emit stream_ended delegate_id) in
-      Lwt_mutex.with_lock state.subscriptions_lock @@ fun () ->
-      Delegate_id.Table.remove state.streams delegate_id ;
-      return_unit
-  | _ ->
-      Lwt.fail_with
-        (Format.asprintf
-           "The stream must always start properly with a Backfill event for \
-            delegate id: %a."
-           Delegate_id.pp
-           delegate_id)
+    no_assignment_committee_levels
 
 (** [consume_stream state stream_handler ~delegate_id] consumes [~delegate_id]'s stream
     continuously, updating the [state] cache accordingly. *)
@@ -217,26 +271,59 @@ let rec consume_stream state stream_handle ~delegate_id =
       Lwt_mutex.with_lock state.subscriptions_lock @@ fun () ->
       Delegate_id.Table.remove state.streams delegate_id ;
       return_unit
-  | Some (E.Attestable_slot {slot_id}) ->
+  | Some (E.Attestable_slot {slot_id; dimensions}) ->
       update_slots_cache
         state
         ~delegate_id
         ~slot_id
-        ~is_trap:false
+        ~status:(Attestable dimensions)
       [@profiler.aggregate_f {verbosity = Debug} "update_slots_cache"] ;
+      let Types.{published_level; slot_index} = slot_id in
+      let E.{row; col} = dimensions in
+      let* () =
+        Events.(
+          emit
+            dal_stream_attestable_slot_received
+            (delegate_id, published_level, slot_index, row, col))
+      in
       consume_stream state ~delegate_id stream_handle
-  | Some (No_shards_assigned {committee_level}) ->
+  | Some (No_assignment {committee_level}) ->
       update_committee_cache state ~delegate_id ~committee_level ;
+      let* () =
+        Events.(
+          emit dal_stream_no_assignment_received (delegate_id, committee_level))
+      in
       consume_stream state ~delegate_id stream_handle
   | Some (Slot_has_trap {slot_id}) ->
-      update_slots_cache state ~delegate_id ~slot_id ~is_trap:true ;
+      update_slots_cache state ~delegate_id ~slot_id ~status:Trap ;
+      let Types.{published_level; slot_index} = slot_id in
+      let* () =
+        Events.(
+          emit
+            dal_stream_trap_received
+            (delegate_id, published_level, slot_index))
+      in
       consume_stream state ~delegate_id stream_handle
-  | Some (Backfill _backfill_payload) ->
-      (* This case should never be reached as the [Backfill] is always the first element of the
-         stream, and is to be consumed in [consume_backfill_stream]. *)
-      Lwt.fail_with
-        "Backfill events should always be consumed synchronously at the \
-         beginning of a subscription."
+  | Some (Backfill {backfill_payload}) ->
+      (* The ZODA node does not (yet) prepend a [Backfill] to a fresh
+         subscription — it streams live [Attestable_slot] events — so, unlike the
+         KZG worker, we handle a [Backfill] wherever it appears rather than
+         requiring it first. *)
+      update_cache_backfill_payload state ~delegate_id ~backfill_payload ;
+      let E.{attestable_slots; trap_slot_ids; no_assignment_committee_levels} =
+        backfill_payload
+      in
+      let* () =
+        Events.(
+          emit
+            dal_stream_backfill_received
+            ( delegate_id,
+              List.length attestable_slots,
+              List.length trap_slot_ids,
+              List.length no_assignment_committee_levels ))
+      in
+      let* () = Events.(emit consumed_backfill_stream delegate_id) in
+      consume_stream state ~delegate_id stream_handle
 
 (** [subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add]
     opens new monitoring DAL streams for each entry in [~delegate_ids_to_add],
@@ -277,20 +364,7 @@ let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
   List.iter
     (fun (delegate_id, stream_handle) ->
       Lwt.dont_wait
-        (fun () ->
-          let* () =
-            (consume_backfill_stream
-               state
-               ~delegate_id
-               stream_handle
-             [@profiler.record_s
-               {verbosity = Info}
-                 (Format.asprintf
-                    "consume_backfill_stream : %a"
-                    Delegate_id.pp
-                    delegate_id)])
-          in
-          consume_stream state ~delegate_id stream_handle)
+        (fun () -> consume_stream state ~delegate_id stream_handle)
         (fun exn ->
           Events.(
             emit__dont_wait__use_with_care
@@ -320,11 +394,48 @@ let get_dal_attestable_slots state ~delegate_id ~published_level =
     {verbosity = Notice}
       (Format.sprintf "published_level : %ld" published_level)] ;
   match Level_map.find_opt state.slots_cache published_level with
-  | None -> return_none
+  | None ->
+      let* () =
+        Events.(
+          emit
+            dal_attestable_slots_lookup
+            ( delegate_id,
+              published_level,
+              "miss: no cache entry for this published_level" ))
+      in
+      return_none
   | Some slots_by_delegate -> (
       match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
-      | None -> return_none
-      | Some slots -> return_some @@ Array.to_list slots)
+      | None ->
+          let* () =
+            Events.(
+              emit
+                dal_attestable_slots_lookup
+                ( delegate_id,
+                  published_level,
+                  "miss: published_level present but no entry for this delegate"
+                ))
+          in
+          return_none
+      | Some slots ->
+          let attestable_count =
+            Array.fold_left
+              (fun acc s -> match s with Attestable _ -> acc + 1 | _ -> acc)
+              0
+              slots
+          in
+          let* () =
+            Events.(
+              emit
+                dal_attestable_slots_lookup
+                ( delegate_id,
+                  published_level,
+                  Format.asprintf
+                    "hit: %d attestable of %d slots"
+                    attestable_count
+                    (Array.length slots) ))
+          in
+          return_some @@ Array.to_list slots)
 
 let is_not_in_committee state ~delegate_id ~committee_level =
   match Delegate_id.Table.find_opt state.committee_cache delegate_id with
@@ -365,3 +476,7 @@ let get_automaton_name state = state.automaton_name
 
 let emit_dal_worker_started automaton_name dal_endpoint =
   Events.(emit dal_worker_started (automaton_name, dal_endpoint))
+
+module Internal_for_tests = struct
+  let update_cache_backfill_payload = update_cache_backfill_payload
+end

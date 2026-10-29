@@ -399,6 +399,16 @@ let estimated_own_pending_slashed_amount ctxt =
 
 module Dal = struct
   let shards ctxt = Plugin.RPC.Dal.dal_shards rpc_ctxt ctxt
+
+  let topic_assignment ctxt = Plugin.RPC.Dal.dal_topic_assignment rpc_ctxt ctxt
+
+  let line_assignment ctxt ?level ?delegates ~slot_index () =
+    Plugin.RPC.Dal.dal_line_assignment
+      rpc_ctxt
+      ctxt
+      ?level
+      ?delegates
+      slot_index
 end
 
 (* Voting *)
@@ -781,7 +791,7 @@ let init_gen tup ?rng_state ?commitments ?bootstrap_balances
     ?sc_rollup_private_enable ?sc_rollup_riscv_pvm_enable ?dal_enable
     ?dal_incentives_enable ?zk_rollup_enable ?hard_gas_limit_per_block
     ?nonce_revelation_threshold ?dal ?adaptive_issuance ?native_contracts_enable
-    ?tz5_account_enable () =
+    ?tz5_account_enable ?quantum_resistance_enable () =
   let open Lwt_result_syntax in
   let n = tup_n tup in
   let*? accounts = Account.generate_accounts ?rng_state n in
@@ -825,6 +835,7 @@ let init_gen tup ?rng_state ?commitments ?bootstrap_balances
       ?adaptive_issuance
       ?native_contracts_enable
       ?tz5_account_enable
+      ?quantum_resistance_enable
       bootstrap_accounts
   in
   (blk, tup_get tup contracts)

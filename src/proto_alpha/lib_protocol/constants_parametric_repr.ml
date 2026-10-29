@@ -50,9 +50,27 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
+  lines_per_topic : int;
+      (* Bucket size B: the number of physical lines a single line-topic
+         carries. The number of topics per dimension is then derived as
+         [number_of_topics = number_of_rows / lines_per_topic] (design §4
+         "Topic count & bucketing"). Default 1 (one line per topic; no
+         bucketing) for every near-term slot size. *)
+  dal_topic_coverage : int;
+      (* Coverage / redundancy factor k driving the per-cycle topic
+         assignment size [ceil (k * stake_fraction * number_of_topics)]. *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
+  attestation_threshold_rows : int;
+      (* T_row: the per-dimension availability threshold (percentage) for the
+         row dimension of the ZODA square (design §3). A slot is available IFF
+         the row attesters carry >= [attestation_threshold_rows]% of the total
+         committee stake AND the column attesters carry >=
+         [attestation_threshold_cols]% — the two dimensions are accounted
+         independently (stake-weighted sum, availability-accounting.md) and
+         combined with an AND. *)
+  attestation_threshold_cols : int; (* T_col: as above, column dimension. *)
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
   rewards_ratio : Q.t;
@@ -86,9 +104,13 @@ let dal_encoding =
            incentives_enable;
            dynamic_lag_enable;
            number_of_slots;
+           lines_per_topic;
+           dal_topic_coverage;
            attestation_lag;
            attestation_lags;
            attestation_threshold;
+           attestation_threshold_rows;
+           attestation_threshold_cols;
            cryptobox_parameters;
            minimal_participation_ratio;
            rewards_ratio;
@@ -105,7 +127,11 @@ let dal_encoding =
           minimal_participation_ratio,
           rewards_ratio,
           traps_fraction ),
-        cryptobox_parameters ))
+        ( ( lines_per_topic,
+            dal_topic_coverage,
+            attestation_threshold_rows,
+            attestation_threshold_cols ),
+          cryptobox_parameters ) ))
     (fun ( ( feature_enable,
              incentives_enable,
              dynamic_lag_enable,
@@ -116,16 +142,24 @@ let dal_encoding =
              minimal_participation_ratio,
              rewards_ratio,
              traps_fraction ),
-           cryptobox_parameters )
+           ( ( lines_per_topic,
+               dal_topic_coverage,
+               attestation_threshold_rows,
+               attestation_threshold_cols ),
+             cryptobox_parameters ) )
        ->
       {
         feature_enable;
         incentives_enable;
         dynamic_lag_enable;
         number_of_slots;
+        lines_per_topic;
+        dal_topic_coverage;
         attestation_lag;
         attestation_lags;
         attestation_threshold;
+        attestation_threshold_rows;
+        attestation_threshold_cols;
         cryptobox_parameters;
         minimal_participation_ratio;
         rewards_ratio;
@@ -145,7 +179,13 @@ let dal_encoding =
              minimal_participation_ratio_encoding)
           (req "rewards_ratio" rewards_ratio_encoding)
           (req "traps_fraction" traps_fraction_encoding))
-       Dal.parameters_encoding)
+       (merge_objs
+          (obj4
+             (req "lines_per_topic" uint16)
+             (req "dal_topic_coverage" uint8)
+             (req "attestation_threshold_rows" uint8)
+             (req "attestation_threshold_cols" uint8))
+          Dal.parameters_encoding))
 
 let past_dal_parameters_encoding =
   let open Data_encoding in
@@ -337,6 +377,7 @@ type t = {
   native_contracts_enable : bool;
   swrr_new_baker_lottery_enable : bool;
   tz5_account_enable : bool;
+  quantum_resistance_enable : bool;
 }
 
 let sc_rollup_encoding =
@@ -650,7 +691,8 @@ let encoding =
                         c.all_bakers_attest_activation_threshold,
                         c.native_contracts_enable,
                         c.swrr_new_baker_lottery_enable,
-                        c.tz5_account_enable ) ) ) ) ) ) ) ) ))
+                        c.tz5_account_enable,
+                        c.quantum_resistance_enable ) ) ) ) ) ) ) ) ))
     (fun ( ( ( consensus_rights_delay,
                blocks_preservation_cycles,
                delegate_parameters_activation_delay,
@@ -698,7 +740,8 @@ let encoding =
                            all_bakers_attest_activation_threshold,
                            native_contracts_enable,
                            swrr_new_baker_lottery_enable,
-                           tz5_account_enable ) ) ) ) ) ) ) ) )
+                           tz5_account_enable,
+                           quantum_resistance_enable ) ) ) ) ) ) ) ) )
        ->
       {
         consensus_rights_delay;
@@ -750,6 +793,7 @@ let encoding =
         native_contracts_enable;
         swrr_new_baker_lottery_enable;
         tz5_account_enable;
+        quantum_resistance_enable;
       })
     (merge_objs
        (merge_objs
@@ -815,14 +859,15 @@ let encoding =
                          (merge_objs sc_rollup_encoding zk_rollup_encoding)
                          (merge_objs
                             adaptive_issuance_encoding
-                            (obj5
+                            (obj6
                                (req "direct_ticket_spending_enable" bool)
                                (req
                                   "all_bakers_attest_activation_threshold"
                                   Ratio_repr.encoding)
                                (req "native_contracts_enable" bool)
                                (req "swrr_new_baker_lottery_enable" bool)
-                               (req "tz5_account_enable" bool))))))))))
+                               (req "tz5_account_enable" bool)
+                               (req "quantum_resistance_enable" bool))))))))))
 
 let update_sc_rollup_parameter ratio_i32 c =
   (* Constants remain small enough to fit in [int32] after update (as a

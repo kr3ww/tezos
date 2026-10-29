@@ -13,24 +13,10 @@ depends: [
   "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
-  "tezos-dal-node-lib" { = version }
-  "memtrace"
-  "octez-protocol-024-PtTALLiN-libs" { = version }
-]
-depopts: [
-  "octez-protocol-021-PsQuebec-libs"
-  "octez-protocol-022-PsRiotum-libs"
-  "octez-protocol-023-PtSeouLo-libs"
-  "octez-protocol-025-PsUshuai-libs"
-  "octez-protocol-alpha-libs"
-]
-conflicts: [
-  "checkseum" { = "0.5.0" }
-  "octez-protocol-021-PsQuebec-libs" { != version }
-  "octez-protocol-022-PsRiotum-libs" { != version }
-  "octez-protocol-023-PtSeouLo-libs" { != version }
-  "octez-protocol-025-PsUshuai-libs" { != version }
-  "octez-protocol-alpha-libs" { != version }
+  "tezos-zodal-node-lib" { = version }
+  "octez-version" { = version }
+  "cmdliner" { >= "1.1.0" }
+  "hex" { >= "1.3.0" }
 ]
 build: [
   ["rm" "-rf" "vendors" "contrib"]
@@ -38,4 +24,4 @@ build: [
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
 available: os-family != "windows"
-synopsis: "Tezos: `octez-dal-node` binary"
+synopsis: "Tezos: `octez-dal-node` binary (post-quantum ZODA DAL)"

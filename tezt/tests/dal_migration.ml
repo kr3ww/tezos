@@ -1562,14 +1562,15 @@ let test_start_dal_node_around_migration ~__FILE__ ~migrate_from ~migrate_to
   Test.register
     ~__FILE__
     ~tags:
-      [
-        Tag.tezos2;
-        "dal";
-        Protocol.tag migrate_from;
-        Protocol.tag migrate_to;
-        "migration";
-        "plugin";
-      ]
+      ([
+         Tag.tezos2;
+         "dal";
+         Protocol.tag migrate_from;
+         Protocol.tag migrate_to;
+         "migration";
+         "plugin";
+       ]
+      @ zoda_migration_ci_disabled migrate_to)
     ~uses:[Constant.octez_dal_node]
     ~title:
       (sf
@@ -1966,29 +1967,32 @@ let test_restart_dal_node_across_migration ~__FILE__ ~migrate_from ~migrate_to =
 
 let test_traps_fraction_uses_published_level ~__FILE__ ~migrate_from ~migrate_to
     =
-  (* Fail early if Mainnet traps_fraction differs between the two protocols.
+  let first_test () =
+    (* Fail early if Mainnet traps_fraction differs between the two protocols.
      If this triggers, the trap count assertions below may need updating. *)
-  let get_mainnet_traps_fraction protocol =
-    let params =
-      JSON.parse_file
-        (Protocol.parameter_file ~constants:Constants_mainnet protocol)
+    let get_mainnet_traps_fraction protocol =
+      let params =
+        JSON.parse_file
+          (Protocol.parameter_file ~constants:Constants_mainnet protocol)
+      in
+      let tf = JSON.(params |-> "dal_parametric" |-> "traps_fraction") in
+      let num = JSON.(tf |-> "numerator" |> as_string) in
+      let den = JSON.(tf |-> "denominator" |> as_string) in
+      sf "%s/%s" num den
     in
-    let tf = JSON.(params |-> "dal_parametric" |-> "traps_fraction") in
-    let num = JSON.(tf |-> "numerator" |> as_string) in
-    let den = JSON.(tf |-> "denominator" |> as_string) in
-    sf "%s/%s" num den
+    let from_tf = get_mainnet_traps_fraction migrate_from in
+    let to_tf = get_mainnet_traps_fraction migrate_to in
+    Check.(
+      (from_tf = to_tf)
+        string
+        ~__LOC__
+        ~error_msg:
+          "Mainnet traps_fraction changed across migration (%L != %R): update \
+           this test")
   in
-  let from_tf = get_mainnet_traps_fraction migrate_from in
-  let to_tf = get_mainnet_traps_fraction migrate_to in
-  Check.(
-    (from_tf = to_tf)
-      string
-      ~__LOC__
-      ~error_msg:
-        "Mainnet traps_fraction changed across migration (%L != %R): update \
-         this test") ;
   let slot_index = 0 in
   let scenario ~migration_level dal_parameters client _node dal_node =
+    first_test () ;
     let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
     let pkh = Constant.bootstrap1.public_key_hash in
     (* Publish a slot before migration *)

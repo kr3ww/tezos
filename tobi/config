@@ -67,7 +67,7 @@ octez-client: src/bin_client
 octez-codec: src/bin_codec
 octez-connpool: src/lib_connpool, src/lib_connpool/test
 octez-crawler: src/lib_crawler
-octez-dal-node: src/bin_dal_node
+octez-dal-node: src/bin_zodal_node
 octez-distributed-internal: src/lib_distributed_internal/src
 octez-distributed-lwt-internal: src/lib_distributed_internal/lwt
 octez-evm-node: etherlink/bin_node
@@ -78,6 +78,7 @@ octez-igd-next: src/rust_deps/rust_igd_next/ocaml-api
 octez-injector: src/lib_injector
 octez-injector-server: contrib/octez_injector_server
 octez-internal-libs: irmin/lib_irmin, irmin/lib_irmin/data, irmin/lib_irmin/mem, irmin/lib_irmin_pack, irmin/lib_irmin_pack/mem, irmin/lib_irmin_pack/unix, irmin/lib_irmin_tezos, irmin/lib_ppx_irmin, irmin/lib_ppx_irmin/internal, irmin/test/helpers
+octez-kzgdal-node: src/bin_dal_node
 octez-l2-libs: src/lib_layer2_irmin_context, src/lib_layer2_riscv_context, src/lib_layer2_shell, src/lib_layer2_store, src/lib_layer2_store/test/, src/lib_scoru_wasm/bench, src/lib_scoru_wasm/bench/executable, src/lib_scoru_wasm/fast, src/lib_scoru_wasm/fast/test, src/lib_scoru_wasm/helpers, src/lib_scoru_wasm/test, src/lib_scoru_wasm/test/durable_snapshot, src/lib_scoru_wasm/test/helpers, src/lib_smart_rollup, src/lib_smart_rollup_node, src/lib_smart_rollup_node/migrations, src/lib_sqlite, src/lib_sqlite_zstd, src/lib_sqlite_zstd/test, src/lib_wasmer, src/lib_wasmer/test, src/lib_webassembly/extra, src/lib_webassembly/tests
 octez-lean-multisig: src/lib_lean_multisig
 octez-lib-upnp: src/lib_upnp
@@ -222,6 +223,9 @@ tezos-smart-rollup-node-lib-test: src/lib_smart_rollup_node/test/
 tezos-tooling: devtools/benchmarks-tools/occupy_memory, devtools/benchmarks-tools/purge_disk_cache, devtools/gas_parameter_diff/bin, devtools/git-gas-diff/bin, src/tooling
 tezos-tps-evaluation: src/bin_tps_evaluation
 tezos-tree-encoding-test: src/lib_tree_encoding/test
+tezos-zodal-node-client: src/lib_zodal_node_client
+tezos-zodal-node-lib: src/lib_zodal_node, src/lib_zodal_node/gossipsub, src/lib_zodal_node/test
+tezos-zodal-node-services: src/lib_zodal_node_services, src/lib_zodal_node_services/test
 tezos_internal_brassaia_eio_tests: brassaia-eio/test, brassaia-eio/test/brassaia, brassaia-eio/test/brassaia-mem, brassaia-eio/test/brassaia-pack, brassaia-eio/test/brassaia-tezos, brassaia-eio/test/brassaia/data, brassaia-eio/test/brassaia/generic-key
 tezos_internal_brassaia_tests: brassaia/test, brassaia/test/brassaia, brassaia/test/brassaia-mem, brassaia/test/brassaia-pack, brassaia/test/brassaia-tezos, brassaia/test/brassaia/data, brassaia/test/brassaia/generic-key
 tezos_internal_irmin_tests: irmin/test, irmin/test/irmin, irmin/test/irmin-mem, irmin/test/irmin-pack, irmin/test/irmin-tezos, irmin/test/irmin/data, irmin/test/irmin/generic-key

@@ -29,7 +29,8 @@
  (modules
   test_key_value_store
   test_key_value_store_fuzzy
-  test_log_config_rules))
+  test_log_config_rules
+  test_event_on_stalling_promise))
 
 (executable
  (name main)

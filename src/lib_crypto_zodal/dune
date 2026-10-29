@@ -8,7 +8,9 @@
  (libraries
   octez-libs.data-encoding
   octez-libs.crypto-zodal.dal-config
-  octez-starkdal)
+  octez-starkdal
+  octez-libs.crypto
+  zarith)
  (flags
   (:standard)
   -open Data_encoding

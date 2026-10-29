@@ -59,7 +59,7 @@
     previously. Returns an error if the slot is invalid. *)
 val register_slot_header :
   Raw_context.t ->
-  Dal_slot_repr.Header.t ->
+  Zodal_slot_repr.Header.t ->
   source:Contract_repr.t ->
   Raw_context.t tzresult
 
@@ -71,7 +71,7 @@ val register_slot_header :
 val find_slot_headers :
   Raw_context.t ->
   Raw_level_repr.t ->
-  (Dal_slot_repr.Header.t * Contract_repr.t) list option tzresult Lwt.t
+  (Zodal_slot_repr.Header.t * Contract_repr.t) list option tzresult Lwt.t
 
 (** [find_level_histories ctxt] returns the cells of the DAL skip list produced
     at the current level alongside their hashes. Returns [None] if no entry is
@@ -79,7 +79,8 @@ val find_slot_headers :
     context fails. *)
 val find_level_histories :
   Raw_context.t ->
-  (Dal_slot_repr.History.Pointer_hash.t * Dal_slot_repr.History.t) list option
+  (Zodal_slot_repr.History.Pointer_hash.t * Zodal_slot_repr.History.t) list
+  option
   tzresult
   Lwt.t
 
@@ -100,7 +101,7 @@ val finalize_pending_slot_headers :
 (** [get_slot_headers_history ctxt] returns the current value of slots_history stored
    in [ctxt], or Slots_history.genesis if no value is stored yet. *)
 val get_slot_headers_history :
-  Raw_context.t -> Dal_slot_repr.History.t tzresult Lwt.t
+  Raw_context.t -> Zodal_slot_repr.History.t tzresult Lwt.t
 
 module Internal_for_tests : sig
   val get_delegate_ordering :

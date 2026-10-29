@@ -41,8 +41,13 @@ type t =
     }
   | Publish_dal_commitment of {
       slot_index : Dal.Slot_index.t;
-      commitment : Dal.Commitment.t;
-      commitment_proof : Dal.Commitment_proof.t;
+      (* The serialized on-chain publish argument (the active protocol's own
+         [Publish_commitment] payload), held opaquely: the rollup node obtains it
+         from the DAL node and never interprets it — each protocol plugin
+         (de)serializes it in [sc_rollup_proto_types]/[sc_rollup_injector]. This
+         keeps the shell crypto-agnostic (KZG commitment+proof for frozen protos,
+         a ZODA publication_commitment bundle for alpha). *)
+      publish_payload : bytes;
     }
 
 let encoding : t Data_encoding.t =
@@ -133,17 +138,15 @@ let encoding : t Data_encoding.t =
          case
            7
            "publish_dal_commitment"
-           (obj3
+           (obj2
               (req "slot_index" Dal.Slot_index.encoding)
-              (req "commitment" Dal.Commitment.encoding)
-              (req "commitment_proof" Dal.Commitment_proof.encoding))
+              (req "publish_payload" bytes))
            (function
-             | Publish_dal_commitment {slot_index; commitment; commitment_proof}
-               ->
-                 Some (slot_index, commitment, commitment_proof)
+             | Publish_dal_commitment {slot_index; publish_payload} ->
+                 Some (slot_index, publish_payload)
              | _ -> None)
-           (fun (slot_index, commitment, commitment_proof) ->
-             Publish_dal_commitment {slot_index; commitment; commitment_proof});
+           (fun (slot_index, publish_payload) ->
+             Publish_dal_commitment {slot_index; publish_payload});
        ]
 
 let pp ppf = function
@@ -202,12 +205,11 @@ let pp ppf = function
   | Execute_outbox_message
       {rollup = _; cemented_commitment = _; output_proof = _} ->
       Format.fprintf ppf "execute outbox message"
-  | Publish_dal_commitment {slot_index; commitment; commitment_proof = _} ->
+  | Publish_dal_commitment {slot_index; publish_payload} ->
       Format.fprintf
         ppf
-        "publishing DAL commitment %a at slot index %d@."
-        Dal.Commitment.pp
-        commitment
+        "publishing DAL commitment (%d bytes) at slot index %d@."
+        (Bytes.length publish_payload)
         slot_index
 
 let unique = function

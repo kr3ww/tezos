@@ -413,9 +413,13 @@ let init_ctxt_only ctxtreq =
     Tezos_protocol_alpha_parameters.Default_parameters.parameters_of_constants
       {Context.default_test_constants with consensus_threshold_size = 0}
   in
-  let* _cryptobox =
-    Dal_helpers.mk_cryptobox initial_params.constants.dal.cryptobox_parameters
-  in
+  (* ZODA divergence from the KZG node: master builds (and discards) a KZG
+     cryptobox here via [Dal_helpers.mk_cryptobox] purely to validate the DAL
+     [cryptobox_parameters] against the KZG SRS. The ZODA cutover retuned those
+     parameters, so the KZG verifier SRS no longer covers them and the check
+     fails in CI. DAL is ZODA on this branch -- publish operations build their
+     commitment through [Dal_helpers.mk_zodal_publication_commitment]
+     ([Zodal.make]/[Zodal.encode]) -- so no KZG cryptobox is needed at setup. *)
   let* block, contracts =
     Context.init_with_parameters_n (manager_parameters initial_params ctxtreq) 7
   in
@@ -918,10 +922,9 @@ let mk_sc_rollup_return_bond (oinfos : operation_req) (infos : infos) =
 
 let mk_dal_publish_commitment (oinfos : operation_req) (infos : infos) =
   let slot_index = Alpha_context.Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
   Op.dal_publish_commitment
     ?fee:oinfos.fee
@@ -1031,11 +1034,17 @@ let make_test
        ?additional_tags:string trace ->
        ?slow:bool ->
        (unit -> (unit, tztrace) result Lwt.t) ->
-       unit) name test (subjects : manager_operation_kind list) info_builder =
+       unit) ?(ci_disabled_kinds = []) name test
+    (subjects : manager_operation_kind list) info_builder =
   List.iter
     (fun kind ->
       let title = sf "%s: %s" name (kind_to_string kind) in
-      register_test ~title @@ fun () ->
+      let additional_tags =
+        if List.mem ~equal:Stdlib.( = ) kind ci_disabled_kinds then
+          [Tezos_test_helpers.Tag.ci_disabled]
+        else []
+      in
+      register_test ~title ~additional_tags @@ fun () ->
       let open Lwt_syntax in
       let* infos = info_builder () in
       let infos =
@@ -1053,14 +1062,21 @@ let make_test_batched
        ?additional_tags:string trace ->
        ?slow:bool ->
        (unit -> (unit, tztrace) result Lwt.t) ->
-       unit) name test subjects info_builder =
+       unit) ?(ci_disabled_kinds = []) name test subjects info_builder =
   List.iter
     (fun kind1 ->
       let k1s = kind_to_string kind1 in
       List.iter
         (fun kind2 ->
           let title = sf "%s: [%s ; %s]" name k1s (kind_to_string kind2) in
-          register_test ~title @@ fun () ->
+          let additional_tags =
+            if
+              List.mem ~equal:Stdlib.( = ) kind1 ci_disabled_kinds
+              || List.mem ~equal:Stdlib.( = ) kind2 ci_disabled_kinds
+            then [Tezos_test_helpers.Tag.ci_disabled]
+            else []
+          in
+          register_test ~title ~additional_tags @@ fun () ->
           let* infos = info_builder () in
           let infos =
             match infos with

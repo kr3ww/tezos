@@ -75,9 +75,13 @@ let parameters_for_a_level () =
         incentives_enable;
         dynamic_lag_enable;
         number_of_slots;
+        lines_per_topic = 1;
+        dal_topic_coverage = 8;
         attestation_lag;
         attestation_lags;
         attestation_threshold;
+        attestation_threshold_rows = attestation_threshold;
+        attestation_threshold_cols = attestation_threshold;
         cryptobox_parameters;
         minimal_participation_ratio;
         rewards_ratio;

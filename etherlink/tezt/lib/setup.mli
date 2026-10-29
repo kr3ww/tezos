@@ -28,6 +28,10 @@ type sequencer_setup = {
   boot_sector : string;
   kernel : Kernel.t;
   enable_dal : bool;
+  zodal_node : Zodal_node.t option;
+      (** The post-quantum (ZODA) DAL node, on ZODA protocols (Alpha) with DAL;
+          [None] on frozen protocols (KZG [Dal_node]) or without DAL. Exposed so
+          DAL tests can pace baking to it (see {!bake_until_sync}'s [?dal_node]). *)
   evm_version : Evm_version.t;
   l2_chain : Evm_node.l2_setup;
 }
@@ -249,6 +253,10 @@ type feature_test_registration =
    MR CI. *)
 
 val ci_enabled_dal_registration : feature_test_registration
+
+(** Default registration: run the "without dal" variant in the CI and tag the
+    "with dal" variant with [Tag.ci_disabled] so it does not run in MR CI. *)
+val default_dal_registration : feature_test_registration
 
 val register_all :
   __FILE__:string ->

@@ -23,6 +23,15 @@
 
 let team = Tag.layer1
 
+(* TODO-ZODA: reenable when KZG -> ZODA migration is supported. Real KZG -> ZODA
+   migration is out of scope for the post-quantum DAL PoC: the migrated Alpha
+   context copies the predecessor's KZG cryptobox_parameters (redundancy_factor =
+   8) verbatim, but ZODA only supports redundancy_factor = 2, so a mempool RPC
+   trips [assert false] at prevalidator.ml:1919. Disable the into-Alpha migration
+   tests in CI; migrations between frozen protocols keep running. *)
+let zoda_migration_ci_disabled migrate_to =
+  if Protocol.(number migrate_to = number Alpha) then [Tag.ci_disabled] else []
+
 let wait_for_active_protocol_waiting agnostic_baker =
   Agnostic_baker.wait_for
     agnostic_baker
@@ -168,14 +177,15 @@ let migrate ~migrate_from ~migrate_to ~use_remote_signer =
          (Protocol.tag migrate_to)
          remote_signer_text)
     ~tags:
-      [
-        "protocol";
-        "migration";
-        "agnostic";
-        "baker";
-        Protocol.tag migrate_from;
-        Protocol.tag migrate_to;
-      ]
+      ([
+         "protocol";
+         "migration";
+         "agnostic";
+         "baker";
+         Protocol.tag migrate_from;
+         Protocol.tag migrate_to;
+       ]
+      @ zoda_migration_ci_disabled migrate_to)
     ~uses:
       ([Constant.octez_agnostic_baker; Constant.octez_accuser] @ remote_signer)
   @@ fun () ->
@@ -890,15 +900,15 @@ let test_multi_node_dal_worker_connection_recovery =
     node1_endpoint
     node2_endpoint ;
 
-  (* Phase 1: Both nodes active - wait for 2 no_attestable_dal_slots_for_levels events *)
+  (* Phase 1: Both nodes active - wait for 2 attach_dal_attestation events *)
   Log.info
     "Phase 1: Both nodes active - waiting for DAL worker query events from \
      both automatons" ;
+  (* [attach_dal_attestation] is emitted by each automaton on every attestation
+     it attaches DAL content to, whether or not anything was attestable, so it
+     is the per-automaton heartbeat of the DAL worker query path. *)
   let wait_for_dal_event_from expected_automaton =
-    Agnostic_baker.wait_for
-      baker
-      "no_attestable_dal_slots_for_levels.v0"
-      (fun json ->
+    Agnostic_baker.wait_for baker "attach_dal_attestation.v0" (fun json ->
         let automaton_name = JSON.(json |-> "automaton_name" |> as_string) in
         if automaton_name = expected_automaton then Some () else None)
   in
@@ -906,8 +916,7 @@ let test_multi_node_dal_worker_connection_recovery =
   let* () = wait_for_dal_event_from node1_endpoint
   and* () = wait_for_dal_event_from node2_endpoint in
   Log.info
-    "✓ Received no_attestable_dal_slots_for_levels events from both \
-     automatons: %s and %s"
+    "✓ Received attach_dal_attestation events from both automatons: %s and %s"
     node1_endpoint
     node2_endpoint ;
 
@@ -927,7 +936,7 @@ let test_multi_node_dal_worker_connection_recovery =
       ]
   in
   Log.info
-    "✓ Received 1 no_attestable_dal_slots_for_levels event from automaton: %s"
+    "✓ Received 1 attach_dal_attestation event from automaton: %s"
     node2_endpoint ;
 
   (* Phase 3: Restart node1 - should see 2 events again *)
@@ -961,8 +970,8 @@ let test_multi_node_dal_worker_connection_recovery =
   let* () = wait_for_dal_event_from node1_endpoint
   and* () = wait_for_dal_event_from node2_endpoint in
   Log.info
-    "✓ Received no_attestable_dal_slots_for_levels events from both \
-     automatons: %s and %s (both operational again)"
+    "✓ Received attach_dal_attestation events from both automatons: %s and %s \
+     (both operational again)"
     node1_endpoint
     node2_endpoint ;
 

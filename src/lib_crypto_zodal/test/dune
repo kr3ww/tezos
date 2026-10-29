@@ -24,7 +24,7 @@
   -open Data_encoding
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives)
- (modules test_cryptobox))
+ (modules test_cryptobox test_trap))
 
 (executable
  (name main)

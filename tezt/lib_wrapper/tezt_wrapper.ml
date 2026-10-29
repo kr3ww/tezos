@@ -59,7 +59,9 @@ module Uses = struct
 
   let octez_agnostic_baker = make ~tag:"agnostic_baker" ~path:"./octez-baker" ()
 
-  let octez_dal_node = make ~tag:"dal_node" ~path:"./octez-dal-node" ()
+  (* The legacy KZG DAL node, renamed from [octez-dal-node]; the new
+     post-quantum node took over that name. *)
+  let octez_dal_node = make ~tag:"dal_node" ~path:"./octez-kzgdal-node" ()
 
   let register_meta_test () =
     Regression.register

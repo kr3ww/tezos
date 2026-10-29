@@ -54,6 +54,7 @@ __pycache__
 /octez-evm-node
 /tezos-dal-node
 /octez-dal-node
+/octez-kzgdal-node
 /octez-binaries
 /octez-injector-server
 /octez-dsn-node

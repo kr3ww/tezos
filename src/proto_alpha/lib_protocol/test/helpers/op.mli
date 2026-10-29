@@ -542,7 +542,7 @@ val dal_entrapment :
   consensus_slot:Slot.t ->
   Dal.Slot_index.t ->
   lag_index:int ->
-  Dal.Shard_with_proof.t ->
+  Environment.Dal_zodal.line ->
   Operation.packed
 
 val activation :

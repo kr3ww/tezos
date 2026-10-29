@@ -38,7 +38,7 @@ inside the `Publish_commitment` operation. The split:
 | | carried where | persistent? |
 |---|---|---|
 | `row_root` | on-chain (`Publish_commitment`); slot identity + page anchor | **yes** (skip-list) |
-| `col_root` | on-chain (`Publish_commitment`) | attestation window only |
+| `col_root` | on-chain (`Publish_commitment`); part of the durable commitment | **yes** (skip-list) — anchors column-line trap denunciations (§ denunciation) |
 | `(u, u')` proof vectors | **off-chain**, disseminated on the DAL layer (§4) | attestation window only |
 | `proof_digest = H(u ‖ u')` | on-chain (`Publish_commitment`); pins the vectors | attestation window only |
 
@@ -54,29 +54,38 @@ Two types reflecting the two lifecycles (names bikeshed-able):
 
 ```ocaml
 module Commitment = struct
-  (* The slot's persistent identity: the row-root, 32 B. *)
-  type t = Merkle.root
+  (* The slot's persistent identity: both Merkle roots of `Z`, 64 B. Both are
+     durable so page proofs (against `row_root`) and column-line trap
+     denunciations (against `col_root`) verify against trusted state. *)
+  type t = {
+    row_root : Merkle.root;
+    col_root : Merkle.root;
+  }
 end
 
 module Publication_commitment = struct
-  (* On-chain bundle, attestation window only. The proof vectors `(u, u')`
+  (* On-chain bundle carried by `Publish_commitment`: the durable `commitment`
+     (both roots) plus the transient `proof_digest`. The proof vectors `(u, u')`
      of the ZodaCommitment travel off-chain via the DAL gossip layer (§4);
      `proof_digest` pins them in the publish op so the encoder cannot
      equivocate different `(u, u')` to different attesters. *)
   type t = {
-    row          : Commitment.t;  (* = row_root *)
-    col_root     : Merkle.root;
+    commitment   : Commitment.t;  (* = (row_root, col_root) *)
     proof_digest : Hash.t;        (* = H(u ‖ u') *)
   }
 end
 ```
 
 The `Publish_commitment` operation carries the full `Publication_commitment.t`;
-everything *durable* keeps only `Commitment.t = row_root` — the slot's block
-`Header`, the skip-list cells, the rollup `Dal_page_proof`, and attestation
-accounting. The type system enforces this: refutation and page-proof code can
-only obtain a `Commitment.t`, so they cannot accidentally depend on `col_root`
-or the proof vectors (which no longer exist post-attestation).
+everything *durable* keeps the whole `Commitment.t` (both roots) — the slot's
+block `Header`, the skip-list cells, the rollup `Dal_page_proof` (which opens
+against `row_root`), and attestation accounting. Only `proof_digest` and the
+off-chain proof vectors are transient: the type system enforces this —
+refutation and page-proof code obtain a `Commitment.t` and never see
+`proof_digest` or the proof vectors (which no longer exist post-attestation).
+`col_root` is kept durable (rather than dropped after attestation) so
+column-line trap denunciations can verify a column against it during the
+denunciation window.
 
 **Hash function.** **BLAKE3 end-to-end** — `starkdal`'s default everywhere
 (trees, FS, `proof_digest`), and exposed in the **Tezos protocol
@@ -88,15 +97,16 @@ Blake2B — small in lines of code; §5 "Hash choice" lays out the trade-offs
 and records (a) a Blake2B-trees / BLAKE3-FS hybrid and (c) Blake2B
 end-to-end as alternatives.
 
-**Consequence of the transient fields:** once the publish block ages out,
-`col_root` and `proof_digest` are gone, so the skip list can no longer be used
-to re-run the proximity test (the encoding-correctness check of §3) for an old
-slot — but that check is a one-time gate at attestation, not an ongoing need.
-Refutation needs only `Commitment.t = row_root` — a page Merkle-includes
-against it (§2), and `col_root` plays no part — which the skip list keeps. A
-future late-audit wanting to re-run the proximity test would have to recover
-the transient fields from the publish-block operation index (still on-chain,
-just not in protocol state).
+**Consequence of the transient fields:** once the publish block ages out, only
+`proof_digest` and the off-chain proof vectors are gone, so the proximity test
+(the encoding-correctness check of §3) can no longer be re-run for an old slot —
+but that check is a one-time gate at attestation, not an ongoing need. Both
+Merkle roots survive in the durable commitment the skip list keeps: refutation
+Merkle-includes a page against `row_root` (§2), and column-line trap
+denunciations verify a column against `col_root` during the denunciation window.
+A future late-audit wanting to re-run the proximity test would still have to
+recover `proof_digest` and the proof vectors from the publish-block operation
+index (still on-chain, just not in protocol state).
 
 ### No on-chain validity check at publish
 
@@ -165,8 +175,11 @@ availability (§3 "Encoding-validity is established here").
   per proof); `row_root` is "buried." The extra binding isn't needed
   post-attestation.
 - **(c) `Commitment.t = (row_root, col_root)`** (tuple, 64 B) — both roots
-  directly accessible. **Con:** 2× the bytes in every durable reference to a
-  slot (header, skip-list cells, refutation proofs).
+  directly accessible. **This is the design adopted:** the durable commitment
+  bundles both roots, so column-line trap denunciations (which verify a column
+  against `col_root`) have trusted on-chain state through the denunciation
+  window without a re-hash. **Con:** 2× the bytes in every durable reference to
+  a slot (header, skip-list cells, refutation proofs).
 - **(d) Carry `(u, u')` on-chain by chunking across operations** — rejected:
   hundreds of KB per slot is the wrong place for an on-chain operation; the
   DAL layer already disseminates line-sized objects (§4).
@@ -193,7 +206,7 @@ pairings or SRS.
 | Tree | per-row Merkle trees with **page-level leaves** (one leaf per aligned `cells_per_page` block); `row_root` = root over the `m` per-row roots; BLAKE3 (per §5 "Hash choice") |
 | Row alignment | yes — page index = `(row, offset_within_row)` |
 | Page proof | page cells + in-row path (`O(log m')`) + row-to-`Z` path (`O(log m)`) — ≈ 1 KB at typical sizes |
-| Binds against | `Commitment.t = row_root` (§1) |
+| Binds against | the `row_root` of `Commitment.t` (§1) |
 | Page granularity | `Dal.parameters.page_size` (runtime/protocol parameter, as today); default **≈ 4 KiB** (1024 cells at KoalaBear) |
 | Structural constraints | multiple of `b`; `cells_per_page \| n'` (divides data-row length); `page_size + proof + skip-list path ≤ 32 KiB`. Enforced in [`lib_protocol/constants.ml`](../src/proto_alpha/lib_protocol/constants.ml) alongside today's DAL parameter checks. |
 
@@ -330,17 +343,55 @@ thresholds, below).
 
 ### Threshold — split per dimension
 
-Slot availability requires both dimensions to clear their thresholds:
+Slot availability requires **both** dimensions to clear their thresholds, and
+each dimension's tally is a **stake-weighted sum of its attesters**: every
+attesting delegate contributes its committee **stake** `σ_a`, and the threshold is
+a fraction of the total committee stake.
 
 ```
-attested_rows[slot] = Σ_{a : row_bit set}  rows_assigned(a, slot)
-attested_cols[slot] = Σ_{a : col_bit set}  cols_assigned(a, slot)
+count_rows[slot] = Σ_{a : row_bit set}  σ_a
+count_cols[slot] = Σ_{a : col_bit set}  σ_a
 
-slot_available[slot] ⇔  attested_rows ≥ T_row · m
-                    AND attested_cols ≥ T_col · m'
+slot_available[slot] ⇔  count_rows ≥ T_row · Σ_a σ_a
+                    AND count_cols ≥ T_col · Σ_a σ_a
 ```
 
-A combined-threshold design (`(attested_rows + attested_cols)/(m + m') ≥ T`)
+`σ_a` is the delegate's committee stake weight — the same weight the committee
+already uses to size the assignment (`|assigned(a)| = ⌈k·σ_a·m⌉`, §4) — and
+`Σ_a σ_a` is the total committee stake. This is the rule of
+[availability-accounting.md](availability-accounting.md): it counts each delegate
+at **≈ its stake**, so no delegate can vouch for more than its stake, `T ≈ 80 %`
+is sound against a Byzantine minority `β ≤ 25 %` (deterministic window `[ρ+β, f]`,
+no soundness parameter `λ`), and it needs **only the committee stake weights the
+protocol already holds** — no per-line owner map (simpler than the KZG
+single-accountable sibling, [current-dal.md](current-dal.md)).
+
+**Implemented.** `Dal_attestations_repr.Accountability` sums the attesters'
+committee stake (`stake_sum`, per dimension) against `T · Σσ` (`stake_threshold_reached`,
+over `Z`); the per-committee-level stake weights and total flow from
+`Delegate_sampler.stake_info` through `dal_slot_storage.ml`. The skip-list cell's
+`attested_shards`/`total_shards` are repurposed as an informational
+stake-coverage summary in basis points.
+
+> **Not a line-count tally — neither the raw sum nor the distinct union.**
+> [availability-accounting.md](availability-accounting.md) settles why counting
+> *lines* (rather than stake) fails:
+> - the **raw sum** `Σ_a |assigned(a)|` over-counts by ≈`k`× — the committee
+>   assigns each line to ≈`k` delegates (`k = dal_topic_coverage`, §4) — so
+>   `Σ ≥ T·m` would fire at only ≈`T/k` of a dimension actually attested;
+> - the **distinct union** `|⋃_a assigned(a)|` deduplicates that `k`-fold overlap
+>   but is **unsound**: a delegate of stake `σ` is assigned `min(1, k·σ)` of the
+>   lines, so a single Byzantine **whale** (`σ ≥ 1/k`, ≥ 12.5 % at `k = 8`) is
+>   assigned *every* line and forges availability alone — **no `T < 1` is safe**,
+>   and a larger `k` only lowers the whale bar. `k` must stay out of the tally; it
+>   still earns its keep in dissemination, honest liveness and `f^k` fault
+>   detection (§4).
+>
+> Both are avoided: an earlier version of the code (and of this section)
+> implemented the distinct union (`covered_count`, denominator
+> `number_of_topics`); it was replaced by the stake-weighted sum above.
+
+A combined-threshold design (`(count_rows + count_cols)/(2 · Σ_a σ_a) ≥ T`)
 would admit 90 %-rows + 10 %-cols as "available" — reconstruction would be fine
 from the rows alone, but the column dimension is then essentially **unverified**
 (the AND, above), so the slot's encoding correctness isn't established. Split
@@ -368,17 +419,28 @@ Recovery options:
   per-sampler bandwidth scales the same way) at the same `D`. Cleaner to
   keep rate ½ for the shownet and bump the threshold.
 
-**Default for the shownet:** rate ½ with `T_row = T_col ≈ 80 %`. Revisit if
-operational data shows the honest cohort routinely under 80 % for
-legitimate reasons.
+**Default for the shownet:** rate ½ with `T_row = T_col = 80 %` (shipped in
+`default_parameters.ml`; the percentage is a fraction of **stake**, not of covered
+lines). Revisit if operational data shows the honest cohort routinely under 80 %
+for legitimate reasons.
 
 ### Trap mechanism
 
 Same mechanism as today's trap shards (`src/lib_crypto_dal/trap.ml`), with
 lines substituted for shards: a line is a **trap** for attester `pkh` iff
-`Blake2B(pkh ‖ line) < traps_fraction · 2^|hash|` (Blake2B here, matching the
+`Blake2B(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (Blake2B here, matching the
 existing `trap.ml` entrapment mechanism — distinct from the ZODA primitives'
-BLAKE3, §5). The predicate is
+BLAKE3, §5; the code compares with `≤`/`Z.leq`, following the KZG `trap.ml`).
+The serialized `line` in the preimage is **slot- and position-bound** —
+`row_root ‖ col_root ‖ kind ‖ index ‖ cells` (the slot commitment's two 32-byte
+roots, a 1-byte row/col tag, a 4-byte little-endian line index, then the cells),
+**not** the bare cells: without the tag+index, distinct lines with identical
+content (e.g. all-zero padding lines) would share a trap verdict and break
+per-line independence; without the commitment, the same line at the same
+position in another slot would give the same draw, i.e. a permanent trap. This
+layout is load-bearing — the protocol denunciation
+check (`Dal.Trap.line_is_trap`, via the shared `lib_crypto_zodal` code) must
+reproduce it byte-for-byte. The predicate is
 deterministic and publicly checkable, but evaluating it requires the line's
 *content* — so an attester only learns which of its assigned lines are traps
 by actually downloading them. The protocol rule carries over unchanged: a
@@ -448,7 +510,7 @@ type content_id =
   | Proof_vecs_id                                   (* the slot's (u, u'); no index *)
 
 type message_id = {
-  commitment : Commitment.t;   (* = row_root *)
+  commitment : Commitment.t;   (* = (row_root, col_root) *)
   level      : int32;
   slot_index : int;
   content    : content_id;     (* a Line_id already carries (kind, index) = the topic *)
@@ -479,8 +541,9 @@ so the extra subscription is cheap.
 
 Gossipsub validates each message before relaying it. The DAL node can do this
 from on-chain data alone: it observes the chain, so it holds every slot's
-`Publication_commitment` (`row_root`, `col_root`, `proof_digest`) from the
-`Publish_commitment` operation. A message is accepted only if it corresponds to
+`Publication_commitment` (`commitment = (row_root, col_root)`, `proof_digest`)
+from the `Publish_commitment` operation. A message is accepted only if it
+corresponds to
 a **published** slot — one referred to by a `Publish_commitment` at that
 `(level, slot_index)` — and:
 
@@ -517,6 +580,15 @@ Per slot per delegate: `|S|` rows + `|S|` columns. At `m ≈ 32K`,
 same order as today's per-delegate shard count. The proof vectors `(u, u')`
 arrive once per slot and are shared across all of a delegate's assigned
 lines.
+
+**Proportionality regime.** `|S_pkh| = ⌈k · stake_fraction · m⌉`, capped at `m`
+(`k = dal_topic_coverage`). A delegate's line-bandwidth is proportional to its
+stake while `stake_fraction < 1/k`, and saturates at the whole slot above it:
+whales (`stake_fraction ≥ 1/k`, i.e. ≥ 12.5% at `k=8`), and committees with
+`≤ k` delegates, hold *every* line. So proportionality assumes a committee with
+many sub-`1/k` delegates (`committee_size ≫ k`); the cap threshold depends only
+on `k`, not on `m` / `lines_per_topic`. See
+[step-9a-topic-assignment.md](step-9a-topic-assignment.md) §2.
 
 **Doesn't sharing one index set restrict cross-checking to diagonal cells?**
 The premise doesn't bite, twice over. First, nothing is checked at

@@ -2805,12 +2805,6 @@ module Anonymous = struct
     in
     {vs with anonymous_state}
 
-  let check_shard_index_is_in_range ~number_of_shards shard_index =
-    error_unless
-      Compare.Int.(shard_index >= 0 && shard_index < number_of_shards)
-      (Invalid_shard_index
-         {given = shard_index; min = 0; max = number_of_shards - 1})
-
   let check_lag_index_is_in_range ~number_of_lags = function
     | None -> Result_syntax.return_unit
     | Some lag_index ->
@@ -2819,17 +2813,41 @@ module Anonymous = struct
           (Invalid_lag_index
              {given = lag_index; min = 0; max = number_of_lags - 1})
 
-  (* This function validates an entrapment evidence by doing the following checks:
-     - the included attestation is either a standalone attestation for
-       the included consensus_slot, or an attestations_aggregate whose
-       committee contains the included consensus_slot
-     - the included attestation contains a dal_content for
-       consensus_slot, in which the included slot index is attested
-     - the included slot index, lag_index, and shard index are within bounds
+  (* ZODA sibling of the KZG [check_shard_index_is_in_range]: a denounced line
+     index must be within its dimension ([number_of_rows] for a [Row],
+     [number_of_columns] for a [Col]). The Merkle fold in [verify_line] also
+     rejects out-of-range indices, but this gives a precise error first. *)
+  let check_line_index_is_in_range ~number_of_rows ~number_of_columns line =
+    let bound =
+      match Dal_zodal.line_kind line with
+      | Dal_zodal.Row -> number_of_rows
+      | Dal_zodal.Col -> number_of_columns
+    in
+    let line_index = Dal_zodal.line_index line in
+    error_unless
+      Compare.Int.(line_index >= 0 && line_index < bound)
+      (Invalid_line_index {given = line_index; min = 0; max = bound - 1})
+
+  (* This function validates a ZODA entrapment evidence by doing the following
+     checks (the sibling of the KZG shard-based path, substituting a whole
+     row/column [line] of [Z] for a shard-with-proof):
+     - the included attestation is either a standalone attestation for the
+       included consensus_slot, or an attestations_aggregate whose committee
+       contains the included consensus_slot
+     - the included attestation contains a dal_content for consensus_slot, in
+       which the included slot index is attested {e in the dimension of the
+       denounced line} (rows/columns are attested independently under ZODA, so a
+       row-line trap only convicts a delegate that vouched for the row dimension;
+       this matches the node's per-dimension abstention, step 11)
+     - the included slot index, lag_index, and line index are within bounds
      - the level of the faulty attestation is within the slashing period
-     - the included shard is a trap
-     - the delegate has not already been denounced for the same level and slot index
-     - the delegate that signed the included attestation is assigned to the included shard
+     - the delegate has not already been denounced for the same level and slot
+       index
+     - the denounced line verifies against the slot's on-chain commitment
+       (the correct row/column root — [verify_line])
+     - the denounced line is a trap for the delegate ([line_is_trap])
+     - the delegate is assigned the denounced line for this slot (its physical
+       line index is among the committee's [line_assignment] for the delegate)
      - the signature verification of the included attestation succeeds
   *)
   let check_dal_entrapment_evidence vi
@@ -2837,13 +2855,7 @@ module Anonymous = struct
     let open Lwt_result_syntax in
     let (Single
            (Dal_entrapment_evidence
-              {
-                attestation;
-                consensus_slot;
-                slot_index;
-                lag_index_opt;
-                shard_with_proof;
-              })) =
+              {attestation; consensus_slot; slot_index; lag_index_opt; line})) =
       operation.protocol_data.contents
     in
     let*? raw_level, dal_content =
@@ -2908,6 +2920,7 @@ module Anonymous = struct
             consensus_slot
         in
         let delegate = consensus_key.delegate in
+        let delegate_pkh = Implicit_account_repr.Forbidden.to_pkh delegate in
         let* published_level =
           match Raw_level.(sub (succ raw_level) attestation_lag) with
           | None ->
@@ -2917,10 +2930,9 @@ module Anonymous = struct
                    {delegate; level = raw_level; slot_index; lag_index_opt})
           | Some level -> return level
         in
-        (* The parameters at attestation time are used to compute the committee level. *)
-        let committee_level =
-          Raw_level.(add published_level (dal_params.attestation_lag - 1))
-        in
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/8065
+           Trap denunciation across dynamic lag activation. *)
+        let attestation_with_dynamic_lag = dal_params.dynamic_lag_enable in
         let* dal_params =
           Dal.Past_parameters.parameters vi.ctxt published_level
         in
@@ -2928,35 +2940,57 @@ module Anonymous = struct
         let*? () =
           Dal.Slot_index.check_is_in_range ~number_of_slots slot_index
         in
-        let number_of_shards =
-          dal_params.cryptobox_parameters.number_of_shards
-        in
-        let shard_index = shard_with_proof.shard.index in
-        let*? () =
-          check_shard_index_is_in_range ~number_of_shards shard_index
-        in
         let number_of_lags = List.length dal_params.attestation_lags in
         let*? () = check_lag_index_is_in_range ~number_of_lags lag_index_opt in
+        let dimension =
+          match Dal_zodal.line_kind line with
+          | Dal_zodal.Row -> Dal.Attestations.Row
+          | Dal_zodal.Col -> Dal.Attestations.Col
+        in
         let* () =
           let* is_attested =
-            match lag_index_opt with
-            | None ->
-                tzfail
-                  (Invalid_accusation_unexpected_lag_index
-                     {
-                       tb_slot = consensus_slot;
-                       level = raw_level;
-                       slot_index;
-                       lag_index_opt;
-                     })
-            | Some lag_index ->
-                return
-                @@ Dal.Attestations.is_attested
-                     dal_content.attestations
-                     ~number_of_slots
-                     ~number_of_lags
-                     ~lag_index
-                     slot_index
+            if attestation_with_dynamic_lag then
+              match lag_index_opt with
+              | None ->
+                  tzfail
+                    (Invalid_accusation_unexpected_lag_index
+                       {
+                         tb_slot = consensus_slot;
+                         level = raw_level;
+                         slot_index;
+                         lag_index_opt;
+                       })
+              | Some lag_index ->
+                  return
+                  @@ Dal.Attestations.is_attested
+                       dal_content.attestations
+                       ~number_of_slots
+                       ~number_of_lags
+                       ~lag_index
+                       ~dimension
+                       slot_index
+            else
+              let* () =
+                match lag_index_opt with
+                | None -> return_unit
+                | Some _ ->
+                    tzfail
+                      (Invalid_accusation_unexpected_lag_index
+                         {
+                           tb_slot = consensus_slot;
+                           level = raw_level;
+                           slot_index;
+                           lag_index_opt;
+                         })
+              in
+              return
+              @@ Dal.Attestations.is_attested
+                   dal_content.attestations
+                   ~number_of_slots
+                   ~number_of_lags
+                   ~lag_index:0
+                   ~dimension
+                   slot_index
           in
           fail_unless
             is_attested
@@ -2976,54 +3010,13 @@ module Anonymous = struct
             (not already_denounced)
             (Dal_already_denounced {delegate; level = level.level})
         in
-        let traps_fraction = dal_params.traps_fraction in
-        let*? is_trap =
-          (* FIXME-PA *)
-          Dal.Shard_with_proof.share_is_trap
-            (Implicit_account_repr.Forbidden.to_pkh delegate)
-            shard_with_proof.shard.share
-            ~traps_fraction
-        in
-        let*? () =
-          error_unless
-            is_trap
-            (Invalid_accusation_shard_is_not_trap
-               {
-                 delegate;
-                 level = level.level;
-                 slot_index;
-                 lag_index_opt;
-                 shard_index = shard_with_proof.shard.index;
-               })
-        in
-        let* _ctxt, _, shard_owner =
-          let*? tb_round = Round.of_int shard_index in
-          let committee_level = Level.from_raw vi.ctxt committee_level in
-          Stake_distribution.baking_rights_owner
-            vi.ctxt
-            committee_level
-            ~round:tb_round
-        in
-        let*? () =
-          error_unless
-            Implicit_account_repr.(delegate = shard_owner.delegate)
-            (Invalid_accusation_wrong_shard_owner
-               {
-                 delegate;
-                 level = level.level;
-                 slot_index;
-                 lag_index_opt;
-                 shard_index = shard_with_proof.shard.index;
-                 shard_owner = shard_owner.delegate;
-               })
-        in
         let* slot_headers_opt =
           Dal.Slot.find_slot_headers ctxt published_level
         in
         match slot_headers_opt with
         | None ->
-            (* It should not happen if 1) the denunciation age is correct, and 2) \
-               the storage is updated correctly *)
+            (* Should not happen if the denunciation age is correct and storage
+               is updated correctly. *)
             tzfail
               (Accusation_validity_error_cannot_get_slot_headers
                  {delegate; level = level.level; slot_index; lag_index_opt})
@@ -3044,20 +3037,92 @@ module Anonymous = struct
                       (Constants.parametric ctxt).dal.cryptobox_parameters
                       dal_params.cryptobox_parameters
                   then
-                    let* _ctxt, cryptobox = Dal.make ctxt in
+                    let* _ctxt, cryptobox = Dal.make_zodal ctxt in
                     return cryptobox
-                  else Dal.make_cryptobox dal_params.cryptobox_parameters
+                  else Dal.make_cryptobox_zodal dal_params.cryptobox_parameters
+                in
+                let number_of_rows = Dal_zodal.number_of_rows cryptobox in
+                let number_of_columns = Dal_zodal.number_of_columns cryptobox in
+                let*? () =
+                  check_line_index_is_in_range
+                    ~number_of_rows
+                    ~number_of_columns
+                    line
+                in
+                let line_index = Dal_zodal.line_index line in
+                (* The denounced line must be the committed one (Merkle
+                   inclusion against the slot's on-chain row/column root). *)
+                let*? () =
+                  error_unless
+                    (Dal_zodal.verify_line cryptobox header.commitment line)
+                    (Invalid_accusation_line_not_committed
+                       {
+                         delegate;
+                         level = level.level;
+                         slot_index;
+                         lag_index_opt;
+                         line_index;
+                       })
+                in
+                (* ... and a trap for the denounced delegate. *)
+                let traps_fraction = dal_params.traps_fraction in
+                let*? is_trap =
+                  Dal.Trap.line_is_trap
+                    delegate_pkh
+                    ~commitment:header.commitment
+                    line
+                    ~traps_fraction
                 in
                 let*? () =
-                  Dal.Shard_with_proof.verify
-                    cryptobox
-                    header.commitment
-                    shard_with_proof
+                  error_unless
+                    is_trap
+                    (Invalid_accusation_line_is_not_trap
+                       {
+                         delegate;
+                         level = level.level;
+                         slot_index;
+                         lag_index_opt;
+                         line_index;
+                       })
                 in
+                (* ... and assigned to the delegate for this slot: its physical
+                   line index is among the committee's line assignment (the same
+                   [line_assignment] backing the node's subscription RPC, so the
+                   two agree, step 9-c). *)
+                let* ctxt, line_assignment =
+                  Dal.Committee.line_assignment
+                    ctxt
+                    ~level:(Level.from_raw ctxt published_level)
+                    ~slot_index:(Dal.Slot_index.to_int slot_index)
+                in
+                let assigned_indices =
+                  Option.value
+                    ~default:[]
+                    (List.assoc
+                       ~equal:Signature.Public_key_hash.equal
+                       delegate_pkh
+                       line_assignment)
+                in
+                let*? () =
+                  error_unless
+                    (List.mem
+                       ~equal:Compare.Int.equal
+                       line_index
+                       assigned_indices)
+                    (Invalid_accusation_delegate_not_assigned_line
+                       {
+                         delegate;
+                         level = level.level;
+                         slot_index;
+                         lag_index_opt;
+                         line_index;
+                       })
+                in
+                let (_ : context) = ctxt in
                 check_consensus_operation_signature vi consensus_key attestation
             | Some (header, _publisher) ->
-                (* mismatch between published levels in \
-                   storage versus in evidence; it should not happen *)
+                (* Mismatch between published levels in storage versus in
+                   evidence; should not happen. *)
                 tzfail
                   (Accusation_validity_error_levels_mismatch
                      {

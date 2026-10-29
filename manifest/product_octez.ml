@@ -1696,6 +1696,7 @@ let _octez_stdlib_unix_test =
       "test_key_value_store";
       "test_key_value_store_fuzzy";
       "test_log_config_rules";
+      "test_event_on_stalling_promise";
     ]
     ~path:"src/lib_stdlib_unix/test/"
     ~opam:"octez-libs"
@@ -2367,11 +2368,16 @@ let octez_crypto_zodal =
         data_encoding |> open_;
         octez_dal_config_zodal |> open_;
         octez_rust_starkdal;
+        octez_crypto;
+        zarith;
       ]
 
+(* Post-quantum (ZODA) DAL node library. At M2 this is the publish/inject slice
+   only (a sibling of [octez_dal_node_lib], which stays on KZG); the data plane
+   reusing [octez_gossipsub]/[octez_p2p] is built out in M3. *)
 let _octez_crypto_zodal_tests =
   tezt
-    ["test_cryptobox"]
+    ["test_cryptobox"; "test_trap"]
     ~path:"src/lib_crypto_zodal/test"
     ~opam:"octez-libs"
     ~deps:
@@ -6019,6 +6025,141 @@ let octez_crawler =
         octez_telemetry;
       ]
 
+let octez_zodal_node_services =
+  public_lib
+    "tezos-zodal-node-services"
+    ~internal_name:"tezos_zodal_node_services"
+    ~path:"src/lib_zodal_node_services"
+    ~opam:"tezos-zodal-node-services"
+    ~synopsis:"Tezos: gossip data model of the post-quantum (ZODA) DAL node"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_crypto_zodal;
+        octez_rpc;
+      ]
+
+let _octez_zodal_node_services_tests =
+  tezt
+    ["test_types"]
+    ~path:"src/lib_zodal_node_services/test"
+    ~opam:"tezos-zodal-node-services"
+    ~deps:
+      [
+        octez_zodal_node_services |> open_;
+        octez_crypto_zodal |> open_;
+        data_encoding |> open_;
+        alcotezt;
+        octez_base |> open_ ~m:"TzPervasives";
+      ]
+
+(* Minimal RPC client for the ZODA DAL node, consumed by the smart rollup node
+   to fetch a ZODA page proof for a refutation reveal (ZODA step 14). Kept
+   separate from [tezos-zodal-node-lib] on purpose: that lib links the ZODA
+   gossipsub, whose internal-event names ([dal.gs]) are a faithful sibling of —
+   and therefore collide with — the KZG DAL gossipsub already linked into the
+   rollup node. The client needs only the RPC surface (services + crypto), so it
+   links neither gossipsub nor p2p. *)
+let octez_zodal_node_client =
+  public_lib
+    "tezos-zodal-node-client"
+    ~internal_name:"tezos_zodal_node_client"
+    ~path:"src/lib_zodal_node_client"
+    ~opam:"tezos-zodal-node-client"
+    ~synopsis:
+      "Tezos: RPC client for the post-quantum (ZODA) DAL node (rollup consumer)"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_zodal_node_services |> open_;
+        octez_crypto_zodal;
+        octez_rpc;
+        octez_rpc_http;
+        octez_rpc_http_client_unix;
+      ]
+
+let octez_zodal_node_gossipsub_lib =
+  public_lib
+    "tezos-zodal-node-lib.gossipsub"
+    ~internal_name:"tezos_zodal_node_gossipsub_lib"
+    ~path:"src/lib_zodal_node/gossipsub"
+    ~opam:"tezos-zodal-node-lib"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_crypto_zodal |> open_;
+        octez_gossipsub |> open_;
+        octez_p2p |> open_;
+        octez_p2p_services |> open_;
+        octez_zodal_node_services |> open_;
+        octez_crypto |> open_;
+        octez_workers |> open_;
+      ]
+
+let octez_zodal_node_lib =
+  public_lib
+    "tezos-zodal-node-lib"
+    ~internal_name:"tezos_zodal_node_lib"
+    ~path:"src/lib_zodal_node"
+    ~opam:"tezos-zodal-node-lib"
+    ~synopsis:"Tezos: `octez-dal-node` library (post-quantum ZODA DAL)"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
+        octez_bees;
+        octez_stdlib_unix |> open_;
+        octez_crypto_zodal;
+        octez_crypto |> open_;
+        octez_p2p |> open_;
+        octez_p2p_services |> open_;
+        octez_base_p2p_identity_file |> open_;
+        octez_zodal_node_services |> open_;
+        octez_zodal_node_gossipsub_lib |> open_;
+        octez_crawler |> open_;
+        octez_rpc_http;
+        octez_rpc_http_client_unix;
+        octez_rpc_http_server;
+        octez_shell_services |> open_;
+        lwt_watcher;
+        hex;
+        zarith;
+        (* Prometheus metrics server ([Metrics] / [Dal_metrics]). The KZG node
+           gets Cohttp/Conduit/Ipaddr transitively via opentelemetry; the ZODA
+           node does not link opentelemetry, so they are listed explicitly. *)
+        prometheus;
+        prometheus_app;
+        cohttp_lwt_unix;
+        conduit_lwt_unix;
+        ipaddr;
+      ]
+
+let _octez_zodal_node_lib_tests =
+  tezt
+    [
+      "test_store";
+      "test_slot_payload_store";
+      "test_window";
+      "test_message_validation";
+      "test_attestable";
+      "test_topic_permutation";
+      "test_configuration";
+      "test_l1_tracker";
+    ]
+    ~path:"src/lib_zodal_node/test"
+    ~opam:"tezos-zodal-node-lib"
+    ~deps:
+      [
+        octez_zodal_node_lib |> open_;
+        octez_zodal_node_gossipsub_lib;
+        octez_zodal_node_services |> open_;
+        octez_crypto_zodal |> open_;
+        octez_stdlib_unix |> open_;
+        data_encoding |> open_;
+        alcotezt;
+        octez_base |> open_ ~m:"TzPervasives";
+      ]
+
 let octez_dal_node_lib =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_lib
@@ -6266,6 +6407,9 @@ let octez_smart_rollup_node_lib =
         octez_node_config;
         prometheus_app;
         octez_dal_node_lib;
+        (* For the ZODA [POST /slots] contract the DAL injector calls when the
+           rollup node publishes DAL commitments (producer port, M4). *)
+        octez_zodal_node_services;
         octez_injector_lib |> open_;
         octez_version_value |> open_;
         octez_layer2_store |> open_;
@@ -6890,6 +7034,8 @@ end = struct
           ("test_preendorsement", N.(number <= 017));
           ("test_seed", true);
           ("test_aggregate", N.(number >= 022));
+          (* Frozen (KZG) protocols run the shard-based accusation test; alpha
+             runs the ZODA line-based rewrite (HLP step 12). *)
           ("test_dal_entrapment", N.(number >= 022));
           ("test_companion_key", N.(number >= 023));
           ("test_scenario_attestation", N.(number >= 023));
@@ -6916,6 +7062,7 @@ end = struct
               octez_base_test_helpers |> open_;
               parameters |> if_some |> open_;
               plugin |> if_some |> open_;
+              octez_crypto_zodal;
             ]
       in
       let _integration_gas =
@@ -7205,6 +7352,13 @@ end = struct
             ("test_dal_past_parameters_storage", N.(number >= 025));
             ("test_dal_attestations_repr", N.(number >= 025));
             ("test_dal_slot_storage_bitset", N.(number >= 025));
+            (* ZODA committee rebalance (step 9-a, Option B); alpha-only. *)
+            ("test_dal_committee_rebalance", String.equal name_dash "alpha");
+            ( "test_dal_committee_rebalance_mainnet",
+              String.equal name_dash "alpha" );
+            ( "test_dal_committee_rebalance_consensus",
+              String.equal name_dash "alpha" );
+            ("topic_assignment_mainnet_data", String.equal name_dash "alpha");
             ("test_adaptive_issuance", N.(number >= 018));
             ("test_adaptive_issuance_ema", N.(number <= 023));
             ("test_percentage", N.(number >= 019));
@@ -7958,6 +8112,10 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_shell_services |> open_;
             octez_plompiler |> if_ N.(number >= 015);
             octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+            (* ZODA crypto, used by the alpha test helpers to mint real
+               publication-commitment bundles (kept open-free to avoid clashing
+               with the KZG [Cryptobox]). Alpha-only, like the ZODA protocol. *)
+            octez_crypto_zodal |> if_ (String.equal name_underscore "alpha");
             octez_sc_rollup |> if_some |> if_ N.(number >= 018) |> open_;
           ]
         ~dune:[dune_signatures_version_rule]
@@ -7988,13 +8146,23 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
       opt_map (both plugin test_helpers) @@ fun (plugin, test_helpers) ->
       only_if active @@ fun () ->
       tezt
-        [
-          "helpers";
-          "test_conflict_handler";
-          "test_consensus_filter";
-          "test_fee_needed_to_overtake";
-          "test_fee_needed_to_replace_by_fee";
-        ]
+        ([
+           "helpers";
+           "test_conflict_handler";
+           "test_consensus_filter";
+           "test_fee_needed_to_overtake";
+           "test_fee_needed_to_replace_by_fee";
+         ]
+        (* ZODA per-cycle line-topic assignment (step 9-a); alpha-only, like the
+           ZODA protocol. *)
+        @
+        if String.equal name_underscore "alpha" then
+          [
+            "test_topic_assignment";
+            "test_topic_assignment_mainnet";
+            "topic_assignment_mainnet_data";
+          ]
+        else [])
         ~path:(path // "lib_plugin/test")
         ~with_macos_security_framework:true
         ~opam:(sf "octez-protocol-%s-libs" name_dash)
@@ -8013,6 +8181,10 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             main |> open_ |> open_ ~m:"Protocol";
             parameters |> if_some |> open_;
             test_helpers |> open_;
+            (* ZODA crypto, used by test_topic_assignment_mainnet to derive
+               number_of_topics from the committed cryptobox geometry;
+               alpha-only, like the ZODA protocol. *)
+            octez_crypto_zodal |> if_ (String.equal name_underscore "alpha");
           ]
     in
     let _client_tests =
@@ -8169,7 +8341,12 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_rpc;
             octez_rpc_http |> open_;
             octez_crypto_dal |> open_;
-            octez_dal_node_services |> if_ N.(number >= 017);
+            (* KZG protocols couple to the legacy DAL node's services; alpha
+               (ZODA) uses its own [octez_zodal_node_services] for the whole DAL
+               node contract instead (HLP step 10, Track C). *)
+            octez_dal_node_services
+            |> if_ (N.(number >= 017) && not (String.equal name_dash "alpha"));
+            octez_zodal_node_services |> if_ (String.equal name_dash "alpha");
             lwt_canceler;
             lwt_exit;
             uri;
@@ -8258,8 +8435,11 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
       only_if active @@ fun () ->
       tezt
         (["test_scenario"]
+        @ (if N.(number >= 025) then ["test_dal_included_attestations_cache"]
+           else [])
         @
-        if N.(number >= 025) then ["test_dal_included_attestations_cache"]
+        if String.equal name_dash "alpha" then
+          ["test_dal_attestable_slots_worker"]
         else [])
         ~path:(path // "lib_delegate/test")
         ~with_macos_security_framework:true
@@ -8282,6 +8462,7 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_crypto |> if_ N.(number >= 012);
             octez_event_logging_test_helpers |> open_;
             qcheck_tezt |> if_ N.(number >= 025);
+            octez_zodal_node_services |> if_ (String.equal name_dash "alpha");
             uri;
           ]
     in
@@ -8549,6 +8730,18 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_workers |> open_;
             octez_dal_node_services;
             octez_dal_node_lib |> open_;
+            (* ZODA DAL node client, used by alpha's [refutation_game_helpers]
+               to fetch a ZODA page proof for a rollup refutation reveal (M5,
+               dal-pq-notes/step-14-rollup-page-proof.md). Alpha-only, like the
+               ZODA protocol. The dedicated client lib (not the full
+               [tezos-zodal-node-lib]) is deliberate: that lib links the ZODA
+               gossipsub, whose internal-event names ([dal.gs]) are a faithful
+               sibling of — and so collide with — the KZG DAL gossipsub already
+               linked here (duplicate [Internal_event] registration crashes the
+               rollup node at startup). The client links no gossipsub. Left
+               unopened so its [Dal_node_client] does not shadow the KZG one. *)
+            octez_zodal_node_client
+            |> if_ (String.equal name_underscore "alpha");
             octez_shell_services |> open_;
             octez_smart_rollup_lib |> open_;
             octez_sc_rollup |> if_some |> open_;
@@ -9910,7 +10103,7 @@ let _octez_tps_evaluation =
               ];
         ]
 
-let _octez_dal_node =
+let _octez_kzgdal_node =
   let protocol_deps =
     let deps_for_protocol protocol =
       let is_optional =
@@ -9933,11 +10126,14 @@ let _octez_dal_node =
     List.map deps_for_protocol Protocol.all |> List.flatten
   in
   public_exe
-    "octez-dal-node"
+    "octez-kzgdal-node"
     ~path:"src/bin_dal_node"
     ~internal_name:"main"
-    ~synopsis:"Tezos: `octez-dal-node` binary"
-    ~release_status:Released
+    ~synopsis:"Tezos: `octez-kzgdal-node` binary (legacy KZG DAL)"
+      (* Experimental, not Released: the legacy KZG node is decommissioned, so it
+         is no longer shipped in release packages. [octez-dal-node] (the ZODA
+         node below) is the released DAL node now. *)
+    ~release_status:Experimental
     ~with_macos_security_framework:true
     ~deps:
       ([
@@ -9951,6 +10147,33 @@ let _octez_dal_node =
        ]
       @ protocol_deps)
     ~conflicts:[Conflicts.checkseum]
+
+(* Post-quantum (ZODA) DAL node binary. At M2 this is a skeleton linking the
+   publish/inject slice and the ZODA crypto; the data plane lands in M3. It
+   takes over the [octez-dal-node] name (so external tooling keeps working); the
+   legacy KZG node is renamed to [octez-kzgdal-node] and is no longer used. *)
+let _octez_dal_node =
+  public_exe
+    "octez-dal-node"
+    ~path:"src/bin_zodal_node"
+    ~internal_name:"main"
+    ~synopsis:"Tezos: `octez-dal-node` binary (post-quantum ZODA DAL)"
+      (* Released: this is the DAL node now (external tooling calls
+         [octez-dal-node]), so it is the one shipped in release packages. At M2
+         it is still a skeleton; the data plane lands in M3. *)
+    ~release_status:Released
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
+        octez_stdlib_unix |> open_;
+        octez_zodal_node_lib |> open_;
+        octez_version_value;
+        cmdliner;
+        hex;
+      ]
 
 let _octez_smart_rollup_node =
   let protocol_deps =

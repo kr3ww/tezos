@@ -61,7 +61,7 @@ type inbox_message = {
 type reveal_data =
   | Raw_data of string
   | Metadata of Sc_rollup_metadata_repr.t
-  | Dal_page of Dal_slot_repr.Page.content option
+  | Dal_page of Zodal_slot_repr.Page.content option
   | Dal_parameters of Sc_rollup_dal_parameters_repr.t
 
 type input = Inbox_message of inbox_message | Reveal of reveal_data
@@ -238,9 +238,9 @@ module Input_hash =
 type reveal =
   | Reveal_raw_data of Sc_rollup_reveal_hash.t
   | Reveal_metadata
-  | Request_dal_page of Dal_slot_repr.Page.t
+  | Request_dal_page of Zodal_slot_repr.Page.t
   | Request_adal_page of {
-      page_id : Dal_slot_repr.Page.t;
+      page_id : Zodal_slot_repr.Page.t;
           (* The id of the DAL page we want to import. *)
       attestation_threshold_percent : int;
           (* The required attestation ratio expressed as percentage . *)
@@ -277,7 +277,7 @@ let reveal_encoding =
       (Tag 2)
       (obj2
          (kind "request_dal_page")
-         (req "page_id" Dal_slot_repr.Page.encoding))
+         (req "page_id" Zodal_slot_repr.Page.encoding))
       (function Request_dal_page s -> Some ((), s) | _ -> None)
       (fun ((), s) -> Request_dal_page s)
   in
@@ -295,7 +295,7 @@ let reveal_encoding =
       (Tag 4)
       (obj4
          (kind "request_adaptive_dal_page")
-         (req "page_id" Dal_slot_repr.Page.encoding)
+         (req "page_id" Zodal_slot_repr.Page.encoding)
          (req "attestation_threshold_percent" Data_encoding.uint8)
          (dft
             "restricted_commitments_publishers"
@@ -419,7 +419,8 @@ let input_request_encoding =
 let pp_reveal fmt = function
   | Reveal_raw_data hash -> Sc_rollup_reveal_hash.pp fmt hash
   | Reveal_metadata -> Format.pp_print_string fmt "Reveal metadata"
-  | Request_dal_page id -> Format.fprintf fmt "DAL:%a" Dal_slot_repr.Page.pp id
+  | Request_dal_page id ->
+      Format.fprintf fmt "DAL:%a" Zodal_slot_repr.Page.pp id
   | Request_adal_page
       {
         page_id;
@@ -429,7 +430,7 @@ let pp_reveal fmt = function
       Format.fprintf
         fmt
         "ADAL:{page:%a; attestation_threshold_percent:%d; publishers:%a}"
-        Dal_slot_repr.Page.pp
+        Zodal_slot_repr.Page.pp
         page_id
         attestation_threshold_percent
         (Format.pp_print_option
@@ -463,7 +464,7 @@ let reveal_equal p1 p2 =
   | Reveal_raw_data _, _ -> false
   | Reveal_metadata, Reveal_metadata -> true
   | Reveal_metadata, _ -> false
-  | Request_dal_page a, Request_dal_page b -> Dal_slot_repr.Page.equal a b
+  | Request_dal_page a, Request_dal_page b -> Zodal_slot_repr.Page.equal a b
   | Request_dal_page _, _ -> false
   | ( Request_adal_page
         {
@@ -472,7 +473,7 @@ let reveal_equal p1 p2 =
           restricted_commitments_publishers;
         },
       Request_adal_page b ) ->
-      Dal_slot_repr.Page.equal page_id b.page_id
+      Zodal_slot_repr.Page.equal page_id b.page_id
       && Compare.Int.equal
            attestation_threshold_percent
            b.attestation_threshold_percent

@@ -98,29 +98,44 @@ val is_empty : t -> bool
     is empty. *)
 val is_empty_at_lag_index : t -> lag_index:int -> bool
 
-(** [is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index] returns
-    [true] if the attestation at [lag_index] commits that the slot at
-    [slot_index] is available. [lag_index] must satisfy [0 <= lag_index <
-    number_of_lags], and [slot_index] must satisfy [0 <= slot_index <
-    number_of_slots]. *)
+(** The two dimensions of the encoded square [Z] a delegate attests
+    independently (ZODA, design §3): [Row] (its assigned rows verified against
+    [row_root]) and [Col] (its assigned columns verified against [col_root]). A
+    DAL attestation carries one bit per slot per dimension. *)
+type dimension = Row | Col
+
+val dimension_encoding : dimension Data_encoding.t
+
+(** [is_attested t ~number_of_slots ~number_of_lags ~lag_index ~dimension
+    slot_index] returns [true] if the attestation at [lag_index] commits that
+    the [dimension] of the slot at [slot_index] is available. [lag_index] must
+    satisfy [0 <= lag_index < number_of_lags], and [slot_index] must satisfy
+    [0 <= slot_index < number_of_slots]. *)
 val is_attested :
   t ->
   number_of_slots:int ->
   number_of_lags:int ->
   lag_index:int ->
+  dimension:dimension ->
   Dal_slot_index_repr.t ->
   bool
 
-(** The decoded representation of the slots attested for a given lag_index. *)
-type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+(** The decoded representation of the slots attested for a given lag_index,
+    split per dimension. *)
+type unfolded_lag_attestation = {
+  lag_index : int;
+  row_slot_indices : int list;
+  col_slot_indices : int list;
+}
 
 val unfolded_lag_attestation_encoding : unfolded_lag_attestation Data_encoding.t
 
 (** [decode t ~number_of_slots ~number_of_lags] decodes the attestation bitset
     [t] into an explicit representation. Returns a list of
     [unfolded_lag_attestation], one entry per non-empty lag, in increasing lag
-    order. [slot_indices] contains the attested slot indices for that lag, in
-    increasing order. Empty lags are omitted from the result.
+    order. [row_slot_indices] (resp. [col_slot_indices]) contains the slot
+    indices whose row (resp. column) bit is set for that lag, in increasing
+    order. Empty lags are omitted from the result.
     Fails with [Dal_invalid_attestation_bitset] if [t] is malformed. *)
 val decode :
   t ->
@@ -128,15 +143,17 @@ val decode :
   number_of_lags:int ->
   unfolded_lag_attestation list tzresult
 
-(** [commit t ~number_of_slots ~number_of_lags ~lag_index slot_index] commits into
-    the attestation at [lag_index] that the slot [slot_index] is available.
-    [lag_index] must satisfy [0 <= lag_index < number_of_lags], and [slot_index]
-    must satisfy [0 <= slot_index < number_of_slots]. *)
+(** [commit t ~number_of_slots ~number_of_lags ~lag_index ~dimension slot_index]
+    commits into the attestation at [lag_index] that the [dimension] of the slot
+    [slot_index] is available. [lag_index] must satisfy [0 <= lag_index <
+    number_of_lags], and [slot_index] must satisfy [0 <= slot_index <
+    number_of_slots]. *)
 val commit :
   t ->
   number_of_slots:int ->
   number_of_lags:int ->
   lag_index:int ->
+  dimension:dimension ->
   Dal_slot_index_repr.t ->
   t
 
@@ -167,6 +184,10 @@ module Slot_availability : sig
   (** [encoding] is the data encoding for slot availability (bitset). *)
   val encoding : t Data_encoding.t
 
+  (** [rpc_arg] parses a slot-availability bitset from a decimal integer in an
+      RPC path. *)
+  val rpc_arg : t RPC_arg.t
+
   (** [is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index]
       returns [true] if the attestation at [lag_index] commits that the slot at
       [slot_index] is available. [lag_index] must satisfy [0 <= lag_index <
@@ -191,49 +212,114 @@ module Slot_availability : sig
     lag_index:int ->
     Dal_slot_index_repr.t ->
     t
+
+  (** The decoded representation of the available slots for a given [lag_index].
+      Unlike {!unfolded_lag_attestation}, availability is a single bitset (one
+      bit per slot), so there is no per-dimension split. *)
+  type unfolded_lag_slot_availability = {
+    lag_index : int;
+    slot_indices : int list;
+  }
+
+  val unfolded_lag_slot_availability_encoding :
+    unfolded_lag_slot_availability Data_encoding.t
+
+  (** [decode t ~number_of_slots ~number_of_lags] decodes the slot-availability
+      bitset into the list of {!unfolded_lag_slot_availability}, one entry per
+      non-empty lag, in increasing lag order. *)
+  val decode :
+    t ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    unfolded_lag_slot_availability list tzresult
 end
 
-(** This module is used to record the shard attestations.
+(** This module records the per-dimension line attestations (ZODA, design §3).
 
-    For each attester, a number of shards is associated. For each slot (see
-    {!type:t}) we record that that number of shards were deemed available.
+    For each attester, a number of lines is associated (the same in each
+    dimension, by the symmetric committee assignment). For each slot (see
+    {!type:t}) we record, independently for the row and the column dimension,
+    which attesters deemed that dimension available and the total number of
+    lines they cover.
 
-    This information will be used at the end of block finalisation to have the
-    protocol declaring whether the slot is available. *)
+    This information is used at the end of block finalisation to have the
+    protocol declare a slot available IFF *both* dimensions clear their
+    thresholds (the AND of design §3). *)
 module Accountability : sig
   type attested_slots = t
 
-  (** The data-structure used to record the shards attestations. *)
+  (** The data-structure used to record the line attestations. *)
   type t
 
-  (** The recorded information for one slot: who attested, and the current total
-      shard count (the sum of the shards assigned to these attesters). *)
+  (** The recorded information for one slot during a single block: the
+      delegates that set the row bit and those that set the column bit, tracked
+      independently. *)
   type slot_attestation_info = {
+    row_attesters : Implicit_account_repr.Set.t;
+    col_attesters : Implicit_account_repr.Set.t;
+  }
+
+  (** The recorded information for one dimension of one slot: who attested that
+      dimension, and the total committee {e stake} they carry between them
+      ([attested_stake] = Σ σ_a over the attesters — see {!stake_sum}). Each
+      delegate counts at its stake, not its ~k·σ assigned-line coverage
+      (availability-accounting.md). *)
+  type dimension_status = {
     attesters : Implicit_account_repr.Set.t;
-    attested_shards_count : int;
+    attested_stake : int64;
   }
 
   type attestation_status = {
-    total_shards : int;  (** The total number of (attestable) shards. *)
-    attested_shards : int;
-        (** The total number of shards that have been attested. *)
-    attesters : Implicit_account_repr.Set.t;  (** Who attested the shards. *)
+    rows : dimension_status;  (** Row dimension. *)
+    cols : dimension_status;  (** Column dimension. *)
     is_proto_attested : bool;
-        (** The boolean is set to [true] IFF the [attestation_ratio] is below or
-            equal to the threshold defined by the protocol. *)
+        (** [true] IFF *both* dimensions cleared their stake threshold (the AND of
+            design §3: availability requires both row and column coverage). *)
+    attesters : Implicit_account_repr.Set.t;
+        (** Union of the row and column attesters (DAL participation and the
+            skip-list cell). *)
+    attested_shards : int;
+        (** Informational stake-coverage summary (skip-list cell): the two
+            dimensions' attested-stake fractions in basis points, summed. Name
+            kept from the KZG cell for shape parity; no longer counts shards. *)
+    total_shards : int;
+        (** The denominator of [attested_shards] (skip-list cell,
+            informational). *)
   }
+
+  val empty_dimension_status : dimension_status
+
+  (** [mk_status ~threshold_rows ~threshold_cols ~total_stake ~rows ~cols] builds
+      an {!attestation_status}, computing [is_proto_attested] as
+      [rows.attested_stake >= threshold_rows * total_stake / 100 AND
+       cols.attested_stake >= threshold_cols * total_stake / 100] and the derived
+      ([attesters], [attested_shards], [total_shards]) fields. [total_stake] is
+      the total committee stake (the threshold denominator). *)
+  val mk_status :
+    threshold_rows:int ->
+    threshold_cols:int ->
+    total_stake:int64 ->
+    rows:dimension_status ->
+    cols:dimension_status ->
+    attestation_status
+
+  (** [empty_status] is the status of a slot no one has attested:
+      [is_proto_attested = false]. *)
+  val empty_status : attestation_status
 
   (** [init ~number_of_slots ~number_of_lags] initialises a new accountability
       data-structure with [number_of_slots] slots and [number_of_lags] lags, and
-      where for every slot and lag, no shard is available. *)
+      where for every slot and lag, no line is available. *)
   val init : number_of_slots:int -> number_of_lags:int -> t
 
   (** [record_number_of_attested_shards t ~number_of_slots ~attestation_lag
-      ~lags ~attested_level attested_slots powers] records that, for all slots
-      declared available in [attested_slots], a number of shard indices are
-      deemed available, this number being given by the [powers] map. This
-      function must be called at most once for a given attester; otherwise the
-      count will be flawed. *)
+      ~lags ~attested_level attested_slots line_counts] records, for all slots
+      and dimensions declared available in [attested_slots], the attester among
+      that (slot, dimension)'s attesters, gated on the attester having a positive
+      line count at the committee level in [line_counts]. The attesters are
+      accumulated into per-dimension sets, so calling this more than once for the
+      same attester is idempotent; the attested stake is computed later from those
+      sets (see {!stake_sum}). *)
   val record_number_of_attested_shards :
     t ->
     number_of_slots:int ->
@@ -245,17 +331,23 @@ module Accountability : sig
     int Raw_level_repr.Map.t ->
     t tzresult
 
-  (** [attestation_status t ~threshold ~number_of_shards ~published_level
-      ~slot_index] returns the current attestation status of a slot; a slot is
-      attested if the number of shards recorded in [t] for the [slot] is above
-      the [threshold] with respect to the total number of shards specified by
-      [number_of_shards]. *)
-
   (** [is_threshold_reached ~threshold ~number_of_shards ~attested_shards]
       returns [true] if [attested_shards] is sufficient to meet the attestation
-      threshold. The threshold is a percentage (e.g., 50 for 50%). *)
+      threshold for one dimension. The threshold is a percentage (e.g., 50 for
+      50%) and [number_of_shards] is the total assigned lines for that
+      dimension. *)
   val is_threshold_reached :
     threshold:int -> number_of_shards:int -> attested_shards:int -> bool
+
+  (** [stake_sum ~delegate_to_stake ~attesters] is the total committee stake
+      carried by [attesters] together — Σ_{a∈attesters} delegate_to_stake[a] (0
+      for a delegate absent from the map). The per-dimension threshold numerator
+      (availability-accounting.md): each delegate counts at its stake, so no
+      delegate can vouch beyond its stake. *)
+  val stake_sum :
+    delegate_to_stake:int64 Implicit_account_repr.Map.t ->
+    attesters:Implicit_account_repr.Set.t ->
+    int64
 
   (** [get_shard_attestations t] returns the internal level map from the accountability
       data structure. The map is indexed by published level, and for each level
@@ -292,35 +384,38 @@ module Accountability : sig
       relied on. *)
   val levels_of_packed_history : packed_history -> Raw_level_repr.t list
 
-  (** [unpack_history ~delegate_to_shard_count ~ordered_delegates_for_level
-      ~threshold ~number_of_shards ~committee_level_map packed_history]
-      converts a compact bitset-based [packed_history] into the full map-based
-      [history] representation.
+  (** [unpack_history ~delegate_to_stake ~total_stake
+      ~ordered_delegates_for_level ~threshold_rows ~threshold_cols
+      ~committee_level_map packed_history] converts a compact bitset-based
+      [packed_history] into the full map-based [history] representation,
+      recomputing each dimension's attested stake from the committee's
+      per-delegate stake weights.
 
       For each published level in the [packed_history]:
-      - Looks up the shard assignment level in [committee_level_map]
+      - Looks up the committee level in [committee_level_map]
       - Retrieves the ordered list of delegates for that level
-      - Converts each slot's bitset back to a full [attestation_status]
-        structure by expanding the bitset using the delegate ordering
+      - Converts each slot's attester bitsets back to a full [attestation_status]
 
       Parameters:
-      - [delegate_to_shard_count]: Maps shard assignment levels to delegate
-        shard counts
+      - [delegate_to_stake]: Maps committee levels to per-delegate stake weights
+      - [total_stake]: Maps committee levels to the total committee stake (the
+        per-dimension threshold denominator; varies per cycle)
       - [ordered_delegates_for_level]: Lookup function returning the ordered
-        list of delegates for a given shard assignment level
-      - [threshold]: Attestation threshold percentage (e.g., 50 for 50%)
-      - [number_of_shards]: Total number of shards in the system
+        list of delegates for a given committee level
+      - [threshold_rows] / [threshold_cols]: Per-dimension attestation threshold
+        percentages (e.g., 50 for 50%)
       - [committee_level_map]: Map from published levels to the corresponding
-        shard assignment levels (committee levels)
+        committee levels
 
       Precondition: all levels in [packed_history] must have an entry in
       [ordered_delegates_for_level]. *)
   val unpack_history :
-    delegate_to_shard_count:int Implicit_account_repr.Map.t Raw_level_repr.Map.t ->
+    delegate_to_stake:int64 Implicit_account_repr.Map.t Raw_level_repr.Map.t ->
+    total_stake:int64 Raw_level_repr.Map.t ->
     ordered_delegates_for_level:
       (committee_level:Raw_level_repr.t -> Implicit_account_repr.t list option) ->
-    threshold:int ->
-    number_of_shards:int ->
+    threshold_rows:int ->
+    threshold_cols:int ->
     committee_level_map:Raw_level_repr.t Raw_level_repr.Map.t ->
     packed_history ->
     history
@@ -412,4 +507,17 @@ module Internal_for_tests : sig
     delegate_to_shard_count:int Implicit_account_repr.Map.t ->
     attesters:Implicit_account_repr.Set.t ->
     int
+
+  (** Builds an {!Accountability.attestation_status} with the legacy derived
+      fields ([is_proto_attested], [attested_shards], [total_shards],
+      [attesters]) set explicitly. For tests that only read those fields. *)
+  val make_attestation_status :
+    is_proto_attested:bool ->
+    attested_shards:int ->
+    total_shards:int ->
+    attesters:Implicit_account_repr.Set.t ->
+    Accountability.attestation_status
+
+  (** The raw integer representation of an attestation bitset. *)
+  val to_z : t -> Z.t
 end

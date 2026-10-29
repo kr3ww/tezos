@@ -124,18 +124,18 @@ let pack_slots_headers_by_level list =
   let module ML = Map.Make (Raw_level_repr) in
   let module SSH = Set.Make (struct
     type t =
-      Dal_slot_repr.Header.t
+      Zodal_slot_repr.Header.t
       * Contract_repr.t
       * Dal_attestations_repr.Accountability.attestation_status
 
     let compare (a, _, _) (b, _, _) =
-      let open Dal_slot_repr.Header in
+      let open Zodal_slot_repr.Header in
       Dal_slot_index_repr.compare a.id.index b.id.index
   end) in
   let map =
     List.fold_left
       (fun map
-           (( Dal_slot_repr.Header.{id = {published_level; _}; _},
+           (( Zodal_slot_repr.Header.{id = {published_level; _}; _},
               _publisher,
               _status ) as sh)
          ->
@@ -169,7 +169,7 @@ let gen_pkh =
 
 let gen_dal_slots_history () =
   let open Gen in
-  let open Dal_slot_repr in
+  let open Zodal_slot_repr in
   let constants : Alpha_context.Constants.Parametric.t =
     Tezos_protocol_alpha_parameters.Default_parameters.constants_test
   in
@@ -181,13 +181,11 @@ let gen_dal_slots_history () =
     List.rev_map
       (fun (level, slot_index, publisher, is_proto_attested) ->
         let attestation_status =
-          Dal_attestations_repr.Accountability.
-            {
-              attested_shards = (if is_proto_attested then 1 else 0);
-              total_shards = 1;
-              is_proto_attested;
-              attesters = Implicit_account_repr.Set.empty;
-            }
+          Dal_attestations_repr.Internal_for_tests.make_attestation_status
+            ~attested_shards:(if is_proto_attested then 1 else 0)
+            ~total_shards:1
+            ~is_proto_attested
+            ~attesters:Implicit_account_repr.Set.empty
         in
         let published_level =
           Raw_level_repr.(

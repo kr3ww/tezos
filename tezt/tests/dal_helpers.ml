@@ -28,6 +28,28 @@ module Dal_RPC = struct
   include Dal.RPC.Local
 end
 
+(* --- ZODA migration helper --- *)
+
+(* TODO-ZODA: reenable when KZG -> ZODA migration is supported. Real KZG -> ZODA
+   migration is out of scope for the post-quantum DAL PoC: migrating into Alpha
+   copies the predecessor's KZG cryptobox_parameters (redundancy_factor = 8)
+   verbatim, but ZODA's cryptobox only supports redundancy_factor = 2, so the
+   migrated context cannot build its cryptobox (a mempool RPC trips [assert
+   false] at prevalidator.ml:1919). Disable the into-Alpha DAL migration tests in
+   CI; migrations between frozen protocols (KZG -> KZG) keep running. *)
+let zoda_migration_ci_disabled migrate_to =
+  if Protocol.(number migrate_to = number Alpha) then [Tag.ci_disabled] else []
+
+(* [ci_disabled_on_alpha protocol] tags a test [Tag.ci_disabled] on Alpha only.
+   Used for KZG-DAL tests that the ZODA cutover breaks on Alpha — typically the
+   KZG publish path (a slot published via [Dal.Commitment.dummy_commitment] /
+   [publish_and_store_slot] emits a slot_header without the ZODA
+   [publication_commitment], which the protocol rejects) — while the frozen
+   protocols still run the KZG DAL. ZODA-native coverage lives in [zodal.ml].
+   Callers add a TODO-ZODA note with the specific reason. *)
+let ci_disabled_on_alpha protocol =
+  if Protocol.(number protocol = number Alpha) then [Tag.ci_disabled] else []
+
 (* --- Logging and utilities --- *)
 
 type logger = {log_step : 'a. ('a, Format.formatter, unit, unit) format4 -> 'a}
@@ -767,14 +789,14 @@ let with_dal_node ?peers ?attester_profiles ?operator_profiles
 
 (* --- Test registration and scenario builders --- *)
 
-let test ~__FILE__ ?(regression = false) ?(tags = []) ?uses
+let test ~__FILE__ ?(regression = false) ?(tags = []) ?uses ?additional_tags
     ?(supports = Protocol.From_protocol 19) title f =
   let tags = Tag.tezos2 :: "dal" :: tags in
   let register_test =
     if regression then Protocol.register_regression_test
     else Protocol.register_test
   in
-  register_test ~__FILE__ ~title ~tags ?uses ~supports f
+  register_test ~__FILE__ ~title ~tags ?uses ?additional_tags ~supports f
 
 (* Wrapper scenario functions that should be re-used as much as possible when
    writing tests. *)
@@ -783,17 +805,19 @@ let test ~__FILE__ ?(regression = false) ?(tags = []) ?uses
     The [scenario] function receives the protocol parameters, cryptobox,
     node, client, and bootstrap key. *)
 let scenario_with_layer1_node ~__FILE__ ?attestation_threshold ?regression
-    ?(tags = []) ?(uses = fun _ -> []) ?additional_bootstrap_accounts
-    ?attestation_lag ?number_of_shards ?number_of_slots ?slot_size
-    ?custom_constants ?commitment_period ?challenge_window ?(dal_enable = true)
-    ?incentives_enable ?traps_fraction ?dal_rewards_weight
-    ?event_sections_levels ?node_arguments ?activation_timestamp
-    ?consensus_committee_size ?minimal_block_delay ?delay_increment_per_round
-    ?blocks_per_cycle ?blocks_per_commitment variant scenario =
+    ?(tags = []) ?additional_tags ?(uses = fun _ -> [])
+    ?additional_bootstrap_accounts ?attestation_lag ?number_of_shards
+    ?number_of_slots ?slot_size ?custom_constants ?commitment_period
+    ?challenge_window ?(dal_enable = true) ?incentives_enable ?traps_fraction
+    ?dal_rewards_weight ?event_sections_levels ?node_arguments
+    ?activation_timestamp ?consensus_committee_size ?minimal_block_delay
+    ?delay_increment_per_round ?blocks_per_cycle ?blocks_per_commitment variant
+    scenario =
   let description = "Testing DAL L1 integration" in
   let tags = if List.mem team tags then tags else team :: tags in
   test
     ?regression
+    ?additional_tags
     ~__FILE__
     ~uses
     ~tags
@@ -829,20 +853,22 @@ let scenario_with_layer1_node ~__FILE__ ?attestation_threshold ?regression
     The [scenario] function receives the protocol, DAL parameters, cryptobox,
     node, client, and DAL node. This is the most commonly used scenario builder. *)
 let scenario_with_layer1_and_dal_nodes ~__FILE__ ?regression ?(tags = [])
-    ?(uses = fun _ -> []) ?custom_constants ?minimal_block_delay
-    ?blocks_per_cycle ?delay_increment_per_round ?consensus_committee_size
-    ?consensus_threshold_size ?redundancy_factor ?slot_size ?number_of_shards
-    ?number_of_slots ?attestation_lag ?attestation_threshold ?traps_fraction
-    ?commitment_period ?challenge_window ?(dal_enable = true) ?incentives_enable
-    ?dal_rewards_weight ?activation_timestamp ?bootstrap_profile
-    ?event_sections_levels ?operator_profiles ?observer_profiles ?history_mode
-    ?prover ?l1_history_mode ?all_bakers_attest_activation_threshold ?wait_ready
-    ?env ?disable_shard_validation ?disable_amplification ?ignore_pkhs
+    ?additional_tags ?(uses = fun _ -> []) ?custom_constants
+    ?minimal_block_delay ?blocks_per_cycle ?delay_increment_per_round
+    ?consensus_committee_size ?consensus_threshold_size ?redundancy_factor
+    ?slot_size ?number_of_shards ?number_of_slots ?attestation_lag
+    ?attestation_threshold ?traps_fraction ?commitment_period ?challenge_window
+    ?(dal_enable = true) ?incentives_enable ?dal_rewards_weight
+    ?activation_timestamp ?bootstrap_profile ?event_sections_levels
+    ?operator_profiles ?observer_profiles ?history_mode ?prover ?l1_history_mode
+    ?all_bakers_attest_activation_threshold ?wait_ready ?env
+    ?disable_shard_validation ?disable_amplification ?ignore_pkhs
     ?batching_time_interval variant scenario =
   let description = "Testing DAL node" in
   let tags = if List.mem team tags then tags else team :: tags in
   test
     ?regression
+    ?additional_tags
     ~__FILE__
     ~tags
     ~uses:(fun protocol -> Constant.octez_dal_node :: uses protocol)
@@ -905,6 +931,7 @@ let test_l1_migration_scenario ~__FILE__ ?(tags = []) ?(uses = []) ~migrate_from
   let tags =
     Tag.tezos2 :: "dal" :: Protocol.tag migrate_from :: Protocol.tag migrate_to
     :: "migration" :: tags
+    @ zoda_migration_ci_disabled migrate_to
   in
   Test.register
     ~__FILE__

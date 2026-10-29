@@ -59,19 +59,13 @@ module Publish_commitment : Benchmark.S = struct
 
   let models = [("dal", model)]
 
-  let operation_generator cryptobox rng_state =
-    let open Result_syntax in
-    let open Alpha_context in
-    let module Crypto = Tezos_crypto_dal.Cryptobox in
-    let config = Crypto.parameters cryptobox in
-    let slot_index = Dal.Slot_index.zero in
-    let slot = Base_samplers.uniform_bytes ~nbytes:config.slot_size rng_state in
-    let* polynomial = Crypto.polynomial_from_slot cryptobox slot in
-    let* commitment = Crypto.commit cryptobox polynomial in
-    let* commitment_proof = Crypto.prove_commitment cryptobox polynomial in
-    return
-    @@ Dal.Operations.Publish_commitment.
-         {slot_index; commitment; commitment_proof}
+  let operation_generator _cryptobox _rng_state =
+    (* ZODA migration (M2): the publish operation now carries a ZODA publication
+       bundle produced by the ZODA encoder, not a KZG commitment + proof.
+       Benchmarking the ZODA publish path is deferred; the generator fails only
+       when the benchmark is actually run, keeping the benchmark library
+       compiling. *)
+    Stdlib.failwith "Not_yet_implemented: ZODA Dal publish-commitment benchmark"
 
   let make_bench rng_state (config : config) () : workload Generator.benchmark =
     let open Lwt_result_wrap_syntax in
@@ -88,23 +82,10 @@ module Publish_commitment : Benchmark.S = struct
       in
       (* Memoize the cryptobox in the context *)
       let*?@ ctxt, _abstract_cryptobox = Alpha_context.Dal.make ctxt in
-      let* op =
-        match operation_generator cryptobox rng_state with
-        | Ok op -> return op
-        | Error err ->
-            let msg =
-              match err with
-              | `Slot_wrong_size s -> Format.asprintf "Slot_wrong_size(%s)" s
-              | `Invalid_degree_strictly_less_than_expected {given; expected} ->
-                  Format.asprintf
-                    "Invalid_degree_strictly_less_than_expected {given=%d, \
-                     expected=%d}"
-                    given
-                    expected
-              | `Prover_SRS_not_loaded -> "Prover_SRS_not_loaded"
-            in
-            failwith "Dal_benchmarks: failed to generate operation (%s)" msg
-      in
+      (* ZODA migration (M2): [operation_generator] is Not_yet_implemented (the
+         publish op now carries a ZODA bundle); evaluating it raises, so the
+         benchmark fails fast only when actually run. *)
+      let* op = return (operation_generator cryptobox rng_state) in
       let workload = () in
       let closure () =
         match

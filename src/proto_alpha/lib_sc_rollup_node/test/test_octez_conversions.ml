@@ -205,9 +205,20 @@ let gen_page_index =
 
 let gen_slot_header_commitment =
   let open QCheck2.Gen in
+  (* The shell DAL commitment is opaque bytes carrying the protocol's own (ZODA)
+     commitment serialization; the rollup node never interprets it. A ZODA
+     commitment serialises to two fixed-size roots, so a random blob of that size
+     is a valid serialization for the roundtrip. *)
+  let commitment_size =
+    Bytes.length
+      (Data_encoding.Binary.to_bytes_exn
+         Protocol.Alpha_context.Dal.Slot.Commitment.encoding
+         Protocol.Alpha_context.Dal.Slot.Commitment.zero)
+  in
   make_primitive
     ~gen:(fun state ->
-      Tezos_crypto_dal.Cryptobox.Internal_for_tests.dummy_commitment ~state ())
+      Bytes.init commitment_size (fun _ ->
+          Char.chr (Random.State.int state 0x100)))
     ~shrink:(fun _ -> Seq.empty)
 
 let gen_slot_header =
@@ -239,8 +250,11 @@ let gen_slot_header_with_status =
         (total_shards, Protocol.Implicit_account_repr.Set.singleton attester)
       else (0, Protocol.Implicit_account_repr.Set.empty)
     in
-    Dal.Attestations.
-      {total_shards; attested_shards; is_proto_attested = status; attesters}
+    Dal.Attestations.Internal_for_tests.make_attestation_status
+      ~total_shards
+      ~attested_shards
+      ~is_proto_attested:status
+      ~attesters
   in
   let* publisher = gen_pkh in
   let+ header = gen_slot_header in
@@ -543,6 +557,9 @@ let tests =
     test_inbox;
     test_slot_index;
     test_page_index;
+    (* Re-enabled by the ZODA rollup-node DAL port (KZG->ZODA, M3): the shell
+       [Octez_smart_rollup.Dal.Commitment] is now a crypto-agnostic opaque byte
+       blob, so these roundtrips no longer choke on the ZODA commitment size. *)
     test_slot_header;
     test_slot_history;
     test_slot_history_cache;

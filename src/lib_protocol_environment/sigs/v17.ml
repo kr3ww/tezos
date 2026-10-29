@@ -12653,11 +12653,11 @@ end
 (** A precomputed set of constants. *)
 type t
 
-(** Parameters to build a value of type {!t}: [redundancy_factor], [page_size]
-    and [slot_size]. Unlike the KZG {!Dal.parameters} there is no
-    [number_of_shards] (ZODA disseminates rows/columns, not shards). Manifested
-    to the concrete record by the environment. *)
-type parameters
+(** Parameters to build a value of type {!t}. Unlike the KZG {!Dal.parameters}
+    there is no [number_of_shards] (ZODA disseminates rows/columns, not shards);
+    [redundancy_factor] is the per-dimension inverse rate ([1/ρ]) and the square
+    geometry ([n], [m = redundancy_factor·n], …) is derived by {!make}. *)
+type parameters = {redundancy_factor : int; page_size : int; slot_size : int}
 
 (** An encoding for values of type {!type-parameters}. *)
 val parameters_encoding : parameters Data_encoding.t
@@ -12669,39 +12669,63 @@ val make : parameters -> (t, [> `Fail of string]) result
 (** [parameters t] returns the parameters [t] was initialised with. *)
 val parameters : t -> parameters
 
-(** The durable commitment: the row-root of [Z]. This is the only part of a
-    published commitment that durable (post-attestation) code retains. *)
-type commitment
+(** [number_of_rows t] is the number of rows [m = redundancy_factor·n] of the
+    extended square [Z] — the count of row-lines per slot (and, for square data,
+    the topic-index space size per dimension before bucketing). *)
+val number_of_rows : t -> int
+
+(** [number_of_columns t] is the number of columns [m'] of the extended square
+    [Z] — the count of column-lines per slot. *)
+val number_of_columns : t -> int
+
+(** A Merkle root of [Z] — the row-root or the column-root. *)
+type line_root
+
+module Line_root : sig
+  (** An encoding for a line-root. *)
+  val encoding : line_root Data_encoding.t
+
+  val to_bytes : line_root -> bytes
+
+  val of_bytes_opt : bytes -> line_root option
+
+  val zero : line_root
+
+  val equal : line_root -> line_root -> bool
+
+  val compare : line_root -> line_root -> int
+
+  val pp : Format.formatter -> line_root -> unit
+end
+
+(** The durable commitment: both Merkle roots of [Z], the [row_root] and the
+    [col_root]. Both are retained on-chain so page proofs (against [row_root])
+    and column-line trap denunciations (against [col_root]) verify against
+    durable state during the attestation and denunciation windows. *)
+type commitment = {row_root : line_root; col_root : line_root}
 
 module Commitment : sig
   (** An encoding for a commitment. *)
   val encoding : commitment Data_encoding.t
 
-  val to_bytes : commitment -> bytes
-
-  val of_bytes_opt : bytes -> commitment option
-
   val zero : commitment
 
   val equal : commitment -> commitment -> bool
 
-  val compare : commitment -> commitment -> int
-
   val pp : Format.formatter -> commitment -> unit
 end
-
-(** The column-root of [Z] (transient; attestation window only). *)
-type col_root
 
 (** [proof_digest = H(u ‖ u')], pinning the off-chain proof vectors on-chain so
     the encoder cannot equivocate (transient; attestation window only). *)
 type proof_digest
 
 (** The on-chain bundle carried by the publish operation during the attestation
-    window — a record [{commitment; col_root; proof_digest}] (the [commitment] is
-    the row-root). Durable code never holds this; only its [commitment] field
-    survives. Manifested to the concrete record by the environment. *)
-type publication_commitment
+    window. Durable code never holds the bundle itself; only its [commitment]
+    (both roots) survives, copied into the slot header. *)
+type publication_commitment = {
+  commitment : commitment;
+  proof_digest : proof_digest;
+}
 
 (** An encoding for a {!type-publication_commitment}. *)
 val publication_commitment_encoding : publication_commitment Data_encoding.t
@@ -12713,7 +12737,10 @@ val publication_commitment_encoding : publication_commitment Data_encoding.t
     attestation). *)
 val verify_publication_commitment : t -> publication_commitment -> bool
 
-(** A rollup page: a contiguous chunk of [X̃] cells from one data row of [Z]. *)
+(** A rollup page: [page_size] contiguous raw slot bytes (the [page_index]-th
+    [page_size]-byte chunk of the slot), exactly as a rollup reveals it. These
+    bytes correspond to an aligned block of cells from one data row of [Z]; the
+    byte↔cell packing is internal to {!val:verify_page}. *)
 type page = bytes
 
 (** A page proof: the in-row Merkle path to the row's inner cell-tree root, plus
@@ -12727,11 +12754,12 @@ val page_proof_encoding : page_proof Data_encoding.t
 val pages_per_slot : t -> int
 
 (** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff [page]
-    is the [page_index]-th page of the slot committed by [commitment] (a Merkle
-    inclusion of [X̃] cells against the row-root; design §2).
+    (the [page_size] raw slot bytes) is the [page_index]-th page of the slot
+    committed by [commitment]: the raw bytes are packed into their cells and
+    Merkle-included against the row-root (design §2).
 
-    Fails if the page index is out of range or the page is not of the expected
-    length. *)
+    Fails if the page index is out of range or [page] is not [page_size] bytes
+    long. *)
 val verify_page :
   t ->
   commitment ->
@@ -12741,8 +12769,52 @@ val verify_page :
   ( unit,
     [> `Invalid_page | `Page_index_out_of_range | `Page_length_mismatch] )
   result
+
+(** {2 Lines & trap denunciation (design §3)} — the sibling of the KZG
+    [verify_shard] / [share_is_trap] pair, substituting a whole row/column of
+    [Z] for a shard. This is the verifier subset the protocol needs to slash a
+    baker that attested a slot one of whose assigned lines is a trap for it
+    (step 12): given the durable on-chain {!type:commitment}, confirm the
+    denounced line is the committed one and that it is a trap for the attester. *)
+
+(** Whether a {!type:line} is a row or a column of [Z]. *)
+type line_kind = Row | Col
+
+(** A whole row or column of [Z] with the Merkle path to the corresponding root
+    in the {!type:commitment} — the on-the-wire unit (design §4) and the payload
+    of a trap denunciation. *)
+type line
+
+(** An encoding for a {!type:line} (used by the denunciation operation). *)
+val line_encoding : line Data_encoding.t
+
+(** [line_kind line] is whether [line] is a [Row] or a [Col]. *)
+val line_kind : line -> line_kind
+
+(** [line_index line] is [line]'s index within its dimension. *)
+val line_index : line -> int
+
+(** [verify_line t commitment line] is [true] iff [line]'s cells verify against
+    [commitment]'s [row_root] (for a [Row]) or [col_root] (for a [Col]) via its
+    Merkle path — the Merkle-inclusion check confirming [line] is the committed
+    one. Not the proximity test (which needs the off-chain proof vectors and is
+    established at attestation, design §3). Mirrors the KZG [verify_shard]. *)
+val verify_line : t -> commitment -> line -> bool
+
+(** [line_is_trap delegate ~commitment line ~traps_fraction] is [true] iff
+    [line] of the slot committed by [commitment] is a trap for [delegate], i.e.
+    [Blake2B(delegate ‖ line_preimage ~commitment line)] read as a
+    big-endian natural is [<= traps_fraction * 2 ^ |hash|]. Byte-for-byte the
+    predicate the node uses to abstain (step 11), so the protocol slashes on
+    exactly the traps a baker can see. Mirrors the KZG [share_is_trap]. *)
+val line_is_trap :
+  Signature.Public_key_hash.t ->
+  commitment:commitment ->
+  line ->
+  traps_fraction:Q.t ->
+  (bool, [> `Decoding_error]) result
 end
-# 144 "v17.in.ml"
+# 146 "v17.in.ml"
 
 
   module Skip_list : sig
@@ -12974,7 +13046,7 @@ module Make (_ : sig
   val basis : int
 end) : S
 end
-# 146 "v17.in.ml"
+# 148 "v17.in.ml"
 
 
   module Smart_rollup : sig
@@ -13031,7 +13103,7 @@ module Inbox_hash : S.HASH
 (** Smart rollup merkelized payload hashes' hash *)
 module Merkelized_payload_hashes_hash : S.HASH
 end
-# 148 "v17.in.ml"
+# 150 "v17.in.ml"
 
 
   module Wasm_2_0_0 : sig
@@ -13144,7 +13216,7 @@ val wasm_pvm_machine :
       and type state = wasm_pvm_machine_state
       and type proof = wasm_pvm_machine_proof)
 end
-# 150 "v17.in.ml"
+# 152 "v17.in.ml"
 
 
   module Riscv : sig
@@ -13207,6 +13279,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
 
 val get_current_level : state -> int32 option Lwt.t
 end
-# 152 "v17.in.ml"
+# 154 "v17.in.ml"
 
 end

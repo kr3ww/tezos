@@ -420,15 +420,22 @@ History).
    verified), set **independently**. Update `dal_attestations_repr.{ml,mli}`:
    bitset width per slot doubles; `Accountability.attestation_status` tracks
    `attested_rows`/`attested_cols` against `m`/`m'`.
-3. **Split per-dimension threshold (design §3):**
-   `slot_available ⇔ attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`
-   (not a combined ratio — closes the 90%-rows/10%-cols gap). Defaults rate ½,
-   `T_row=T_col≈80%` (from Phase 2). Update `is_threshold_reached` /
-   `is_commitment_attested`.
+3. **Split per-dimension threshold (design §3), stake-weighted:**
+   `slot_available ⇔ Σ_{row-attesters} σ_a ≥ T_row·Σσ AND Σ_{col-attesters} σ_a ≥ T_col·Σσ`
+   — each attester counts at its committee **stake** `σ_a` (not its covered-line
+   count), `Σσ` the total committee stake; a combined ratio is rejected (closes the
+   90%-rows/10%-cols gap). Defaults rate ½, `T_row=T_col=80%`. **Implemented:**
+   `Accountability.stake_sum` / `stake_threshold_reached` (over `Z`), stake fed from
+   `Delegate_sampler.stake_info` via `dal_slot_storage.ml`; see
+   [availability-accounting.md](availability-accounting.md) "Migrating the
+   implementation to the stake-sum". Replaced the unsound distinct-union tally
+   (`covered_count`).
 4. **Trap mechanism → trap rows/columns (design §3):** same predicate as
    today's trap shards (`src/lib_crypto_dal/trap.ml`), lines substituted for
-   shards — `hash(pkh ‖ line) < traps_fraction · 2^|hash|`; denounced via the
-   same `Dal_entrapment_evidence` path.
+   shards — `hash(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (the serialized `line`
+   in the preimage is slot- and position-bound
+   `row_root ‖ col_root ‖ kind ‖ index ‖ cells`, see design §3 "Trap
+   mechanism"); denounced via the same `Dal_entrapment_evidence` path.
 5. **Encoding-correctness now lives at attestation** — note in the MR that the
    quorum + slashing path carries more weight than today (design §3 final note).
 
@@ -513,7 +520,11 @@ plus the RPC `services.ml` page/line endpoints.
 4. **Symmetric committee assignment (design §4):** committee outputs one index
    set `S_pkh ⊆ {1..m}` per delegate per slot, used as *both* row and column
    index set (square data, `m=m'`); it now drives *topic subscription*, not topic
-   identity.
+   identity. This protocol-driven `S_pkh` is what **closes the step-8
+   fixed-subscription security debt** (HLP steps 8→9): until it lands, subscription
+   is fixed/deterministic, and a *knowable* assignment lets a coalition concentrate
+   on a topic and beat the `f^k` availability bound — so the assignment must be
+   unpredictable and fixed only *after* publication.
 5. **Proof-vector dissemination:** producer publishes the single `Proof_vecs`
    message to the slot's **`{ slot_index }`-only topic** (slot-global object);
    every attester of the slot subscribes to it.
@@ -627,18 +638,40 @@ own different parts. They are **not** a delivery order: a single feature (the
 commitment split, say) spans several phases at once.
 
 Deliver instead in **vertical capability slices**, each cutting through the
-component-phases but ending in a compilable, demoable increment. This is the
-milestone structure in the HLP (`HLP-pq-dal-zoda.md`):
+component-phases but ending in a compilable, demoable increment.
 
-| Slice | Capability / demo | Component-phases it draws on |
-|---|---|---|
-| **M1 Foundation** | type vocabulary + crypto seam (incl. the commitment split, defined once as a type) | 0, 1 (iface), 3 (additive `Dal_zodal` seam) |
-| **M2 Publish** | two-root+digest header on L1 | 4 (Commitment/Header/op), 7 (slot_production) |
-| **M3 Disseminate** | lines + proof-vecs propagate & self-validate; **`encode` wired into the node hot path (de-risk: real crypto at volume)** | 1 (encode/line), 7 (manager/store/amplificator), 8 (gossip) |
-| **M4 Attest** | a slot reaches "available" | 5 (attestation), 4 (History accounting) |
-| **M5 Refute** | a page proof validates in refutation (real page-level openings) | 6, 4 (Page/History proof), 1 (open/verify_page) |
-| **M6 Launch** | full publish→attest→refute on shownet | 2 (params), 8b (network), 9 (tests + perf) |
-| **MR Repair** (≈8 eng-wk · ~4–5w wall-clock) | per-line repair: a missing line rebuilt from orthogonal cells + rebroadcast (targeted peer-pull) | 10, 0 (page-level column trees) — *additional workstream, not in the M1–M6 critical path* |
+**The HLP (`HLP-pq-dal-zoda.md`) is the authoritative sequencing, and it is now a
+flat sequence of thin steps** — steps **1–15** (in scope) plus **16–19**
+(off-scope extensions), each named by the user-facing capability it unlocks. The
+**M1–M6 milestones below are a coarser grouping of those steps** — a batching for
+the ≈10-week critical-path estimate and for review, **not a separate plan**. The
+HLP and this doc were re-keyed when the HLP moved to the flat-step form; the table
+below is the crosswalk that binds the three views. **The code comments and recent
+commits track the HLP _step_ numbers** (e.g. `step 6 - part c`); the **Phase**
+numbers are the component blast-radius map; the **M**-numbers survive in older
+code comments (e.g. `M3 step 6a`, `M4 (Phase 5)`) and are kept here so those stay
+legible.
+
+| Milestone (slice) | HLP steps | Capability / demo | Component-phases |
+|---|---|---|---|
+| **M1 Foundation** | 1–3 | type vocabulary + crypto seam (incl. the commitment split, defined once as a type) | 0, 1 (iface), 3 (additive `Dal_zodal` seam) |
+| **M2 Publish** | 4–5 | two-root+digest header on L1; **step 5 is the mechanical `Dal_*→Zodal_*` cutover** (its own named step in the HLP). The M2 demo also stood up a *thin* node inject path; step 6 builds it out. | 4 (Commitment/Header/op), 7 (slot_production); the cutover spans the storage/rollup layers (see Verification) |
+| **M3 Disseminate** | 6–9 | node encode + inject + `(u,u')` (6), lines on their topics + store (7), `verify_line` (8 — **fixed subscription = explicit security debt**), protocol-driven subscription (9 — **closes the debt**); **`encode` wired into the node hot path (de-risk: real crypto at volume)** | 1 (encode/line), 7 (manager/store/message_validation), 8 (gossip + committee) |
+| **M4 Attest** | 10–12 | slot reaches "available" (10); honest baker with a trap line abstains (11); denounce a trap-attester (12) | 5 (attestation/traps), 4 (History accounting) |
+| *(branch off step 8)* | 13 | **amplification** — observer rebuilds the square and re-publishes missing lines; **independent of the attest chain** | 7 (amplificator) |
+| **M5 Refute** | 14–15 | `open_page`/`verify_page` against `row_root` (14); `Dal_page_proof` accepted in a refutation game (15) — parity with today's DAL | 6, 4 (Page/History proof), 1 (open/verify_page) |
+| **M6 Launch** | — *(cross-cutting)* | params + shownet network + full test/perf pass; full publish→attest→refute on the shownet | 2 (params), 8b (network), 9 (tests + perf) |
+| **MR Repair** (≈8 eng-wk · ~4–5w wall-clock) | 16–18 | per-line repair: a missing line rebuilt from orthogonal cells + rebroadcast (targeted peer-pull) — *additional workstream, off the M1–M6 critical path* | 10, 0 (page-level column trees) |
+| *(iteration 2)* | 19 | light-client sampling readiness (no schema change) | — |
+
+> **Sequencing-level framings live in the HLP, not here.** Three things the HLP
+> carries that this component view deliberately does *not* duplicate: the **day-1
+> stub ledger** (every DAL-touching protocol surface is `NotYetImplemented` from
+> the first network, each step removing one named stub), the **step-8
+> fixed-subscription security debt** (a knowable subscription lets a coalition
+> stack a topic and beat the `f^k` availability bound; closed at step 9), and the
+> **day-1 hard constraint** that the gossip `topic_nb` is abstract and never
+> re-keyed. See the HLP "Hard constraints", the day-1 stub note, and steps 8–9.
 
 Component-level dependency/parallelism within and across slices:
 
@@ -742,6 +775,8 @@ Two claims above proved over-optimistic when the duplicate M2 was actually built
   `Shard_with_proof.verify`) no longer type-checks. The KZG `Shard_with_proof`
   code stays physically in `Dal_slot_repr`, but the *validation* must be stubbed
   in `validate.ml` (returns via the incentives gate, like the spike) until M4.
+  (**Lifted at step 12 / M4:** `check_dal_entrapment_evidence` is now a full
+  line-based validation.)
   `alpha_context.Dal` re-exports `Dal_slot_repr.Shard_with_proof` so the
   `Dal_entrapment_evidence` operation still serialises.
 

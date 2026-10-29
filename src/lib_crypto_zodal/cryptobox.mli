@@ -26,15 +26,14 @@
     is the vendored [starkdal]/[zoda] crate, reached over FFI
     ([Tezos_starkdal], i.e. [octez-starkdal]).
 
-    {2 The commitment split}
+    {2 The commitment}
 
-    The commitment has two lifecycles ({!section:design} §1). The {b durable}
-    identity of a slot is the row-root alone ({!type:commitment}); the transient
-    on-chain {!type:publication_commitment} additionally carries [col_root] and
-    the {!type:proof_digest} for the attestation window only. The type system
-    enforces this: durable code (block header, skip list, rollup page proof) can
-    only obtain a {!type:commitment}, never [col_root]/[proof_digest], which no
-    longer exist post-attestation. *)
+    The durable {!type:commitment} bundles both Merkle roots of [Z] (the
+    [row_root] and the [col_root]); both are retained on-chain so page proofs
+    (against [row_root]) and column-line trap denunciations (against [col_root])
+    verify against durable state. Only the {!type:proof_digest} is transient: it
+    lives in the on-chain {!type:publication_commitment} for the attestation
+    window and is dropped from the durable header afterwards. *)
 
 type parameters = Dal_config.parameters = {
   redundancy_factor : int;
@@ -50,8 +49,11 @@ val parameters_encoding : parameters Data_encoding.t
 
 (** [make parameters] validates [parameters] and derives the square geometry
     ([n], [n'], [m = redundancy_factor·n], [m'], cells-per-page). Fails with
-    [`Fail msg] if the parameters are inconsistent (e.g. the page size does not
-    yield a power-of-two cell count dividing [n']). There is {b no SRS} to load. *)
+    [`Fail msg] if the parameters are inconsistent: e.g. the page size does not
+    yield a power-of-two cell count dividing [n'], or it violates the page-byte
+    alignment [page_size*8 = cells_per_page*30] required for a raw page to map
+    losslessly to its committed cells (so valid page sizes are {15, 30, 60, …}).
+    There is {b no SRS} to load. *)
 val make : parameters -> (t, [> `Fail of string]) result
 
 val parameters : t -> parameters
@@ -116,21 +118,40 @@ module type DIGEST = sig
   val compare : t -> t -> int
 end
 
-(** The {b durable} slot commitment: the row-root of [Z] ([Commitment.t =
-    Merkle.root]). This — and only this — is what the block header, skip-list
-    cells, and the rollup {!type:page_proof} carry. *)
-type commitment
+(** A Merkle root of the extended square [Z] — the row-root or the column-root.
+    Both are 32-byte BLAKE3 digests. *)
+type line_root
 
-module Commitment : sig
-  include DIGEST with type t = commitment
+module Line_root : sig
+  include DIGEST with type t = line_root
 
-  val zero : commitment
+  val zero : line_root
 end
 
-(** The column-root of [Z] (transient; attestation window only). *)
-type col_root
+(** The slot commitment: both Merkle roots of [Z], the [row_root] and the
+    [col_root]. Both are durable — retained on-chain past the structural publish
+    check — so page proofs (against [row_root]) and column-line trap
+    denunciations (against [col_root]) verify against trusted state during the
+    attestation and denunciation windows. This is what the block header and the
+    skip-list cells carry; the rollup {!type:page_proof} opens against
+    [row_root]. *)
+type commitment = {row_root : line_root; col_root : line_root}
 
-module Col_root : DIGEST with type t = col_root
+module Commitment : sig
+  type t = commitment
+
+  val encoding : t Data_encoding.t
+
+  (** A dummy value (both roots zero); it does not correspond to any valid
+      pre-image. *)
+  val zero : t
+
+  val equal : t -> t -> bool
+
+  val compare : t -> t -> int
+
+  val pp : Format.formatter -> t -> unit
+end
 
 (** [proof_digest = H(len(u) ‖ u ‖ len(u') ‖ u')], pinning the off-chain proof
     vectors on-chain so the encoder cannot equivocate different [(u, u')] to
@@ -141,11 +162,10 @@ type proof_digest
 module Proof_digest : DIGEST with type t = proof_digest
 
 (** The on-chain bundle carried by the [Publish_commitment] operation during the
-    attestation window. Durable code never holds this — only its [commitment]
-    field survives. *)
+    attestation window: the durable {!type:commitment} (both roots) plus the
+    transient [proof_digest]. Durable code keeps only the {!type:commitment}. *)
 type publication_commitment = {
-  commitment : commitment;  (** = [row_root] *)
-  col_root : col_root;
+  commitment : commitment;
   proof_digest : proof_digest;
 }
 
@@ -189,18 +209,57 @@ val line_kind : line -> line_kind
 
 val line_index : line -> int
 
-(** [verify_line t pc line] checks [line]'s cells against [row_root] (a [Row]) or
-    [col_root] (a [Col]) via its Merkle path. This is the per-line
-    gossip-validation check (design §4): it confirms the line is the {e committed}
-    one — it is {b not} the proximity test (which folds whole lines against
-    [(u, u')] at attestation). *)
-val verify_line : t -> publication_commitment -> line -> bool
+(** [line_cells line] is [line]'s data payload — the base-field cells of the
+    row/column, {b without} the Merkle [path]. The trap predicate hashes these
+    cells {e together with} the slot commitment and the line position; see
+    {!Trap.line_preimage}. *)
+val line_cells : line -> bytes
+
+(** [verify_line t commitment line] checks [line]'s cells against [row_root]
+    (a [Row]) or [col_root] (a [Col]) of [commitment] via its Merkle path. This
+    is the per-line gossip-validation check (design §4): it confirms the line is
+    the {e committed} one — it is {b not} the proximity test (which folds whole
+    lines against [(u, u')] at attestation).
+
+    Takes the durable {!type:commitment} (both roots), not the transient
+    {!type:publication_commitment}: the proof digest is irrelevant to a Merkle
+    inclusion, and the on-chain state a trap denunciation checks against is the
+    commitment alone (design §3). Mirrors the KZG [verify_shard], which likewise
+    takes the durable commitment. *)
+val verify_line : t -> commitment -> line -> bool
+
+(** {2 Proximity test (attestation; design §3)} — the encoding-correctness check
+    a delegate runs over the lines it holds before vouching for a dimension. It
+    folds whole lines against the proof vectors [(u, u')], distinct from the
+    Merkle-only {!verify_line}: a line can be the committed one yet [Z] still not
+    be a genuine tensor codeword. The Fiat–Shamir random vectors are re-derived
+    from the two roots in [pc] (not trusted from the prover). *)
+
+(** [verify_line_proximity t pc pv line] folds [line]'s cells against the proof
+    vector — [u] for a [Row] (matched against the row-RS-extension at
+    [line_index]), [u'] for a [Col] — and is [true] iff they agree. This is the
+    per-line slice of the proximity test (design §3); it must be combined with
+    {!verify_proof_vectors}, which binds [u] and [u'] together. Returns [false]
+    on an out-of-range index. *)
+val verify_line_proximity :
+  t -> publication_commitment -> proof_vectors -> line -> bool
+
+(** [verify_proof_vectors t pc pv] is the slot-global proof-vector cross-check
+    (design §3): it binds [u] and [u'] to each other and to the roots-derived
+    randomness, catching an encoder that ships mutually-inconsistent proof
+    vectors. Run once per slot; a delegate vouches for a dimension only if this
+    holds {e and} every line it is accountable for passes
+    {!verify_line_proximity}. *)
+val verify_proof_vectors : t -> publication_commitment -> proof_vectors -> bool
 
 (** {2 Pages (rollup refutation) — design §2} *)
 
-(** A page: a contiguous, aligned block of [cells_per_page] [X̃] cells from one
-    data row of [Z], as packed field bytes (4 bytes per cell) — i.e.
-    [cells_per_page * 4] bytes, not [page_size] bytes of raw slot data. *)
+(** A page: [page_size] contiguous raw slot bytes — the [page_index]-th
+    [page_size]-byte chunk of the slot, exactly the form a rollup consumes and
+    reveals. Internally these bytes correspond to an aligned block of
+    [cells_per_page] [X̃] cells of one data row of [Z]; the byte↔cell packing is
+    hidden behind {!val:open_page}/{!val:verify_page} and made lossless by the
+    [make] alignment constraint (design §2 "page bytes <-> slot bytes"). *)
 type page = bytes
 
 (** A page proof: the in-row Merkle path (block node → the row's inner cell-tree
@@ -234,15 +293,19 @@ val extract_line :
   index:int ->
   (line, [> `Index_out_of_range of string]) result
 
-(** [reconstruct_from_lines t lines] rebuilds the slot from enough lines of one
-    dimension (≈ [n] of them at rate ½). *)
+(** [reconstruct_from_lines t lines] rebuilds the slot from enough lines of
+    {e either} dimension: any [n] distinct rows {b or} any [n'] distinct columns
+    of [Z] (≈ half a dimension at rate ½). Rows are tried first; column-only
+    input decodes through the column-dimension path. Wrong-length, out-of-range
+    or duplicate lines are ignored. *)
 val reconstruct_from_lines :
   t ->
   line list ->
   (slot, [> `Not_enough_lines of string | `Fail of string]) result
 
-(** [open_page encoding ~page_index] opens the [page_index]-th rollup page (a
-    contiguous block of [X̃] cells) with its proof against [row_root]. *)
+(** [open_page encoding ~page_index] opens the [page_index]-th rollup page — the
+    [page_size] raw slot bytes [slot.[page_index*page_size .. +page_size)] — with
+    its proof against [row_root]. *)
 val open_page :
   encoding ->
   page_index:int ->
@@ -263,8 +326,10 @@ module type VERIFIER = sig
   type page_proof
 
   (** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff
-      [page] is the [page_index]-th page of the slot committed by [commitment]
-      (a Merkle inclusion of [X̃] cells against [row_root]; design §2). *)
+      [page] (the [page_size] raw slot bytes) is the [page_index]-th page of the
+      slot committed by [commitment]: the raw bytes are packed into their
+      [cells_per_page] cells and Merkle-included against [row_root] (design §2).
+      [`Page_length_mismatch] if [page] is not [page_size] bytes long. *)
   val verify_page :
     t ->
     commitment ->

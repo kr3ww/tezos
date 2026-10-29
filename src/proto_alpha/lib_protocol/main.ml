@@ -148,7 +148,13 @@ let delegate_to_shard_count ctxt ~attested_levels =
   in
   Level.Set.fold_es
     (fun committee_level (ctxt, dal_map) ->
-      let* ctxt, counts = Baking.delegate_to_shard_count ctxt committee_level in
+      (* ZODA (HLP step 10): the per-delegate weight is the committee's line
+         count per dimension (symmetric across rows/columns), replacing the KZG
+         shard count. Downstream accountability sums these and compares the sum
+         against the total assigned lines (the denominator). *)
+      let* ctxt, counts =
+        Dal.Committee.delegate_to_line_count ctxt ~level:committee_level
+      in
       return (ctxt, Raw_level.Map.add committee_level.level counts dal_map))
     committee_levels
     (ctxt, Raw_level.Map.empty)

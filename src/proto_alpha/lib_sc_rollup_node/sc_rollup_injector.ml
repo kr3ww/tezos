@@ -73,24 +73,23 @@ let injector_operation_to_manager :
       Manager
         (Sc_rollup_execute_outbox_message
            {rollup; cemented_commitment; output_proof})
-  | Publish_dal_commitment {slot_index; commitment; commitment_proof} ->
-      let open Sc_rollup_proto_types.Dal in
-      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7319
-
-         commitment and commitment_proof should be versionned in
-         Sc_rollup_proto_types.Dal *)
-
-      (* Below we use number_of_slots = slot_index + 1, because we don't have
-         access to number_of_slots parameters.  We could add it to
-         [Publish_dal_commitment], but then, we'll not be able to set it
-         correctly in function {!injector_operation_of_manager} below. *)
+  | Publish_dal_commitment {slot_index; publish_payload} ->
+      (* The shell [publish_payload] is the ZODA [publication_commitment] bundle
+         the DAL node returned (opaque bytes); decode it and combine with
+         [slot_index]. We use number_of_slots = slot_index + 1 (as the frozen
+         plugins do) since number_of_slots is not available here. *)
       let number_of_slots = slot_index + 1 in
       Manager
         (Dal_publish_commitment
            {
-             slot_index = Slot_index.of_octez ~number_of_slots slot_index;
-             commitment;
-             commitment_proof;
+             slot_index =
+               Sc_rollup_proto_types.Dal.Slot_index.of_octez
+                 ~number_of_slots
+                 slot_index;
+             publication_commitment =
+               Data_encoding.Binary.of_bytes_exn
+                 Alpha_context.Dal.Slot.Publication_commitment.encoding
+                 publish_payload;
            })
 
 let injector_operation_of_manager : type kind.
@@ -128,14 +127,16 @@ let injector_operation_of_manager : type kind.
         Sc_rollup_proto_types.Commitment_hash.to_octez cemented_commitment
       in
       Some (Execute_outbox_message {rollup; cemented_commitment; output_proof})
-  | Dal_publish_commitment {slot_index; commitment; commitment_proof} ->
+  | Dal_publish_commitment {slot_index; publication_commitment} ->
       Some
         (Publish_dal_commitment
            {
              slot_index =
                Sc_rollup_proto_types.Dal.Slot_index.to_octez slot_index;
-             commitment;
-             commitment_proof;
+             publish_payload =
+               Data_encoding.Binary.to_bytes_exn
+                 Alpha_context.Dal.Slot.Publication_commitment.encoding
+                 publication_commitment;
            })
   | _ -> None
 

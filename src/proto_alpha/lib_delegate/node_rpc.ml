@@ -88,6 +88,14 @@ let extract_prequorum (preattestations : packed_operation list) =
               block_payload_hash = consensus_content.block_payload_hash;
               preattestations;
             }
+      | Single (Xmss_preattestations_aggregate {consensus_content; _}) ->
+          Some
+            {
+              level = Raw_level.to_int32 consensus_content.level;
+              round = consensus_content.round;
+              block_payload_hash = consensus_content.block_payload_hash;
+              preattestations;
+            }
       | _ -> None)
   | _ -> None
 
@@ -521,8 +529,10 @@ let monitor_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
   let open Lwt_syntax in
   let pkh = Delegate_id.to_pkh delegate_id in
   let* result =
+    (* ZODA (HLP step 10, Track C): consume the ZODA DAL node's per-dimension
+       attestable-slots stream ({row; col}), not the KZG single-bit one. *)
     Tezos_rpc.Context.make_streamed_call
-      Tezos_dal_node_services.Services.monitor_attestable_slots
+      Tezos_zodal_node_services.Services.monitor_attestable_slots
       dal_node_rpc_ctxt
       ((), Tezos_crypto.Signature.Of_V4.public_key_hash pkh)
       ()
@@ -535,7 +545,7 @@ let monitor_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
 let get_dal_profiles dal_node_rpc_ctxt =
   warn_on_stalling_rpc ~rpc_name:"get_dal_profiles"
   @@ Tezos_rpc.Context.make_call
-       Tezos_dal_node_services.Services.get_profiles
+       Tezos_zodal_node_services.Services.get_profiles
        dal_node_rpc_ctxt
        ()
        ()
@@ -545,7 +555,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
   warn_on_stalling_rpc ~rpc_name:"register_dal_profiles"
   @@
   let profiles =
-    Tezos_dal_node_services.Controller_profiles.make
+    Tezos_zodal_node_services.Controller_profiles.make
       ~attesters:
         (List.map
            (fun pkh ->
@@ -556,7 +566,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
       ()
   in
   Tezos_rpc.Context.make_call
-    Tezos_dal_node_services.Services.patch_profiles
+    Tezos_zodal_node_services.Services.patch_profiles
     dal_node_rpc_ctxt
     ()
     ()
@@ -565,7 +575,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
 let get_dal_health dal_node_rpc_ctxt =
   warn_on_stalling_rpc ~rpc_name:"get_dal_health"
   @@ Tezos_rpc.Context.make_call
-       Tezos_dal_node_services.Services.health
+       Tezos_zodal_node_services.Services.health
        dal_node_rpc_ctxt
        ()
        ()

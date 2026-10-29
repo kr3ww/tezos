@@ -84,15 +84,29 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
       match page_content_opt with
       | None -> return_none (* The slot is not confirmed. *)
       | Some content ->
+          (* ZODA migration (M5, dal-pq-notes/step-14-rollup-page-proof.md):
+             fetch the ZODA page proof from the ZODA DAL node. Faithful sibling
+             of the KZG anchor ([git show master:...refutation_game_helpers.ml]),
+             which used [node_ctxt.dal_cctxt] directly; here the cctxt is
+             ZODA-typed, so we build one from the same DAL endpoint. The proof
+             returned by the ZODA node's [open_page] {e is}
+             [Alpha_context.Dal.Page.proof] — no conversion (see the type-identity
+             check in the step-14 note). *)
           let* page_proof =
+            let dal_node_endpoint =
+              WithExceptions.Option.get
+                ~loc:__LOC__
+                node_ctxt.config.dal_node_endpoint
+            in
             let dal_cctxt =
-              WithExceptions.Option.get ~loc:__LOC__ node_ctxt.dal_cctxt
+              Tezos_zodal_node_client.Dal_node_client.make_unix_cctxt
+                dal_node_endpoint
             in
             let Dal.Slot.Header.{published_level; index} = slot_id in
-            Dal_node_client.get_slot_page_proof
+            Tezos_zodal_node_client.Dal_node_client.get_slot_page_proof
               dal_cctxt
               {
-                slot_level = published_level |> Raw_level.to_int32;
+                published_level = published_level |> Raw_level.to_int32;
                 slot_index = index |> Alpha_context.Dal.Slot_index.to_int;
               }
               page_index

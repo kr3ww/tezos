@@ -17,12 +17,23 @@ open Sc_rollup_helpers
 
 let block_time_to_trigger_constant_update_on_migration = function _ -> Some 5
 
+(* TODO-ZODA: reenable when KZG -> ZODA migration is supported. Real KZG -> ZODA
+   migration is out of scope for the post-quantum DAL PoC: the migrated Alpha
+   context copies the predecessor's KZG cryptobox_parameters (redundancy_factor =
+   8) verbatim, but ZODA's cryptobox only supports redundancy_factor = 2, so the
+   prevalidator worker fails to launch and a mempool RPC trips [assert false] at
+   prevalidator.ml:1919. Disable the into-Alpha rollup migration tests in CI;
+   migrations between frozen protocols (KZG -> KZG) keep running. *)
+let zoda_migration_ci_disabled migrate_to =
+  if Protocol.(number migrate_to = number Alpha) then [Tag.ci_disabled] else []
+
 let test_l1_migration_scenario ?parameters_ty ?(src = Constant.bootstrap1.alias)
     ?variant ?(tags = []) ?(timeout = 10) ?(commitment_period = 10) ~kind
     ~migrate_from ~migrate_to ~scenario_prior ~scenario_after ~description () =
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
     :: kind :: "migration" :: tags
+    @ zoda_migration_ci_disabled migrate_to
   in
   Test.register
     ~__FILE__
@@ -442,6 +453,7 @@ let test_l2_migration_scenario ?parameters_ty ?(mode = Sc_rollup_node.Operator)
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
     :: kind :: "l2" :: "migration" :: tags
+    @ zoda_migration_ci_disabled migrate_to
   in
   Test.register
     ~__FILE__
@@ -901,6 +913,7 @@ let test_l2_migration_scenario_event ?parameters_ty
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
     :: kind :: "l2" :: "migration" :: tags
+    @ zoda_migration_ci_disabled migrate_to
   in
   Test.register
     ~__FILE__

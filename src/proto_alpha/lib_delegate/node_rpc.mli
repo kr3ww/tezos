@@ -157,7 +157,7 @@ val forge_double_baking_evidence :
 val monitor_attestable_slots :
   Tezos_rpc.Context.generic ->
   delegate_id:Delegate_id.t ->
-  ( Tezos_dal_node_services.Types.Attestable_event.t Lwt_stream.t
+  ( Tezos_zodal_node_services.Types.Attestable_event.t Lwt_stream.t
     * Tezos_rpc.Context.stopper,
     Error_monad.tztrace )
   result
@@ -167,7 +167,7 @@ val monitor_attestable_slots :
     /profiles/ to retrieve the DAL node's profiles. *)
 val get_dal_profiles :
   Tezos_rpc.Context.generic ->
-  Tezos_dal_node_services.Types.profile tzresult Lwt.t
+  Tezos_zodal_node_services.Types.profile tzresult Lwt.t
 
 (** [register_dal_profiles ctxt delegates] calls the DAL node RPC PATCH
     /profiles/ to register each profile corresponding to a delegate in
@@ -180,7 +180,7 @@ val register_dal_profiles :
 (** [get_dal_health ctxt] calls the DAL node RPC 'GET /health' *)
 val get_dal_health :
   Tezos_rpc.Context.generic ->
-  Tezos_dal_node_services.Types.Health.t tzresult Lwt.t
+  Tezos_zodal_node_services.Types.Health.t tzresult Lwt.t
 
 val get_nonce :
   #Protocol_client_context.rpc_context ->

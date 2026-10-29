@@ -28,8 +28,9 @@ client: octez-client
 codec: octez-codec
 dac_client: octez-dac-client
 dac_node: octez-dac-node
-dal_node: octez-dal-node
+zodal_node: octez-dal-node
 evm_node: octez-evm-node
+dal_node: octez-kzgdal-node
 node: octez-node
 protocol_compiler: octez-protocol-compiler
 signer: octez-signer

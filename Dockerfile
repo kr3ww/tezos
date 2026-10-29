@@ -1,3 +1,5 @@
+# Triggers arm64 build
+
 # check=skip=InvalidDefaultArgInFrom
 # Note: `check=skip` is file-global (BuildKit cannot scope it per line), so this
 # also suppresses InvalidDefaultArgInFrom on any FROM added later. The only

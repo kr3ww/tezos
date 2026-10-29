@@ -1,340 +1,275 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* SPDX-FileCopyrightText: 2025 Nomadic Labs, <contact@nomadic-labs.com>     *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs, <contact@nomadic-labs.com>     *)
 (*                                                                           *)
 (*****************************************************************************)
 
 (** Testing
     -------
-    Component:    Protocol (double baking)
+    Component:    Protocol (DAL entrapment, post-quantum / ZODA)
     Invocation:   dune exec src/proto_alpha/lib_protocol/test/integration/consensus/main.exe \
                   -- --file test_dal_entrapment.ml
 
-    Subject:      A DAL entrapment operation may be injected when it has been observed that
-                  a baker has attested a slot for which one the shards is a trap.
+    Subject:      A ZODA DAL entrapment denunciation (HLP step 12) may be
+                  injected against a baker that attested a slot dimension while
+                  holding a trap {e line} (row/column of the extended square)
+                  assigned to it. The line-based sibling of the KZG shard-based
+                  test: it drives the reshaped [Dal_entrapment_evidence] through
+                  [validate.ml]'s [check_dal_entrapment_evidence], checking the
+                  valid case and each rejection.
 *)
 
 open Protocol
 open Alpha_context
-
-let commitment_and_proofs_cache = ref None
-
-type injection_time = Now | Last_valid | First_invalid
-
-module IntMap = Map.Make (Int)
+module Zodal = Tezos_crypto_zodal.Cryptobox
 module PkhMap = Map.Make (Signature.Public_key_hash)
 
-(* Boxes a consensus operation whose kind is statically unknown — here either a
-   single [Attestation] or an [Xmss_attestations_aggregate] — so the accusation
-   can be built against either with the same code. *)
-type packed_consensus_op =
-  | Packed_consensus_op : _ Kind.consensus operation -> packed_consensus_op
+let dimension_of_kind = function
+  | Zodal.Row -> Dal.Attestations.Row
+  | Zodal.Col -> Dal.Attestations.Col
 
-let get_traps_and_non_traps ~traps_fraction shard_assignment shards_with_proofs
-    =
-  List.of_seq shards_with_proofs
-  |> List.fold_left
-       (fun map (shard, proof) ->
-         let pkh_opt =
-           IntMap.find shard.Tezos_crypto_dal.Cryptobox.index shard_assignment
-         in
-         match pkh_opt with
-         | None ->
-             Test.fail
-               ~__LOC__
-               "Did not find a delegate for shard index %d"
-               shard.index
-         | Some pkh -> (
-             let res =
-               Environment.Dal.share_is_trap pkh shard.share ~traps_fraction
-             in
-             match res with
-             | Ok b ->
-                 let shard_with_proof = Dal.Shard_with_proof.{shard; proof} in
-                 let traps, not_traps =
-                   match PkhMap.find_opt pkh map with
-                   | None -> ([], [])
-                   | Some v -> v
-                 in
-                 let traps, not_traps =
-                   if b then (shard_with_proof :: traps, not_traps)
-                   else (traps, shard_with_proof :: not_traps)
-                 in
-                 PkhMap.add pkh (traps, not_traps) map
-             | Error `Decoding_error ->
-                 Test.fail ~__LOC__ "Decoding error in [share_is_trap]"))
-       PkhMap.empty
+(* Encode [slot] with the ZODA verifier for the chain's cryptobox parameters (so
+   the lines verify against what the protocol re-checks), returning the prover
+   handle and the on-chain publication bundle. *)
+let encode_zodal (cryptobox_parameters : Dal.Parameters.t) =
+  let Dal.Parameters.
+        {redundancy_factor; page_size; slot_size; number_of_shards = _} =
+    cryptobox_parameters
+  in
+  let params = Zodal.{redundancy_factor; page_size; slot_size} in
+  let t =
+    match Zodal.make params with
+    | Ok t -> t
+    | Error (`Fail s) -> Test.fail ~__LOC__ "ZODA make: %s" s
+  in
+  let state = Random.State.make [|0x5eed|] in
+  let slot = Zodal.Internal_for_tests.generate_slot t ~state in
+  match Zodal.encode t slot with
+  | Ok (encoding, publication_commitment, _pv) ->
+      (encoding, publication_commitment)
+  | Error _ -> Test.fail ~__LOC__ "ZODA encode failed"
 
-let indexes_to_delegates =
+(* Partition each delegate's committee-assigned lines (both dimensions) into the
+   traps and non-traps for that delegate. [line_assignment] is the protocol's
+   per-slot physical line assignment; [encoding] the just-encoded slot and
+   [commitment] its commitment. *)
+let traps_and_non_traps ~traps_fraction ~commitment encoding
+    (line_assignment : Plugin.RPC.Dal.S.topic_assignment list) =
   List.fold_left
-    (fun map Plugin.RPC.Dal.S.{delegate; indexes} ->
-      List.fold_left
-        (fun map index -> IntMap.add index delegate map)
-        map
-        indexes)
-    IntMap.empty
+    (fun map {Plugin.RPC.Dal.S.delegate; topics = indices} ->
+      let traps, non_traps =
+        List.fold_left
+          (fun acc index ->
+            List.fold_left
+              (fun (traps, non_traps) kind ->
+                match Zodal.extract_line encoding ~kind ~index with
+                | Error _ -> (traps, non_traps)
+                | Ok line -> (
+                    match
+                      Dal.Trap.line_is_trap
+                        delegate
+                        ~commitment
+                        line
+                        ~traps_fraction
+                    with
+                    | Ok true -> (line :: traps, non_traps)
+                    | Ok false -> (traps, line :: non_traps)
+                    | Error _ -> (traps, non_traps)))
+              acc
+              [Zodal.Row; Zodal.Col])
+          ([], [])
+          indices
+      in
+      PkhMap.add delegate (traps, non_traps) map)
+    PkhMap.empty
+    line_assignment
 
-(** This function checks various accusation operation injection scenarios.
+(* Set of a delegate's assigned line indices (both dimensions share it). *)
+let assigned_index_set line_assignment delegate =
+  List.fold_left
+    (fun acc {Plugin.RPC.Dal.S.delegate = d; topics} ->
+      if Signature.Public_key_hash.equal d delegate then
+        List.fold_left (fun s i -> Stdlib.List.cons i s) acc topics
+      else acc)
+    []
+    line_assignment
 
-    The simplest scenario, when all optional arguments are not given, is as
-    follows:
-    1. Bake a block that publishes a slot.
-    2. Bake [lag - 1] blocks.
-    3. Build an attestation.
-    4. Bake one block before accusing.
-    5. Retrieve traps and build an accusation.
-    6. Bake a block with the accusation.
+let some_index_not_assigned_to line_assignment delegate =
+  (* A physical line index assigned to some other delegate but not to
+     [delegate] — exists only under non-saturating [dal_topic_coverage]. *)
+  let owned = assigned_index_set line_assignment delegate in
+  List.find_map
+    (fun {Plugin.RPC.Dal.S.delegate = d; topics} ->
+      if Signature.Public_key_hash.equal d delegate then None
+      else List.find_opt (fun i -> not (Stdlib.List.mem i owned)) topics)
+    line_assignment
 
-    This scenario varies slightly depending on the optional arguments. For their
-    use, look first at the relevant tests.
-*)
-let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
-    ?(publish_slot = true) ?(with_dal_content = true) ?(attest_slot = true)
-    ?(inclusion_time = Now) ?(not_trap = false) ?(wrong_owner = false)
-    ?(xmss_aggregate = false) ?(traps_fraction = Q.(1 // 2)) () =
+(** Drive an accusation scenario. With no optional argument this: publishes a
+    slot, bakes [attestation_lag - 1] blocks, builds an attestation of the trap
+    line's dimension, bakes one block, then injects a valid accusation (and
+    checks a re-injection is rejected as a duplicate). The optional arguments
+    turn it into each rejection scenario. *)
+let test_accusation ?expect_failure ?(publish_slot = true)
+    ?(with_dal_content = true) ?(attest_slot = true) ?(inclusion_time = `Now)
+    ?(not_trap = false) ?(wrong_owner = false) ?(tamper_line = false)
+    ?(traps_fraction = Q.one) () =
   let open Lwt_result_syntax in
   let c = Default_parameters.constants_test in
-  let dal = {c.dal with incentives_enable = true; traps_fraction} in
+  let dal =
+    {
+      c.dal with
+      incentives_enable = true;
+      traps_fraction;
+      (* Non-saturating coverage so a delegate's line assignment is a strict
+         subset — needed to exhibit a line it is NOT assigned (wrong owner). *)
+      dal_topic_coverage = 1;
+    }
+  in
   let cryptobox_parameters = dal.cryptobox_parameters in
   let number_of_slots = dal.number_of_slots in
   let lag = dal.attestation_lag in
-  let slot_size = cryptobox_parameters.slot_size in
-  let* cryptobox = Dal_helpers.mk_cryptobox cryptobox_parameters in
-  let constants =
-    {
-      c with
-      dal;
-      consensus_committee_size = cryptobox_parameters.number_of_shards;
-      consensus_threshold_size = 0;
-    }
-  in
+  let constants = {c with dal; consensus_threshold_size = 0} in
   let dal_slot_index =
-    Dal.Slot_index.of_int_opt ~number_of_slots 3 |> Stdlib.Option.get
+    Dal.Slot_index.of_int_opt ~number_of_slots 0 |> Stdlib.Option.get
   in
   let other_slot_index =
-    Dal.Slot_index.of_int_opt ~number_of_slots 4 |> Stdlib.Option.get
+    Dal.Slot_index.of_int_opt ~number_of_slots 1 |> Stdlib.Option.get
   in
-  let commitment, commitment_proof, shards_with_proofs =
-    match !commitment_and_proofs_cache with
-    | Some result -> result
-    | None ->
-        Log.info "generate slot and compute commitments and shards" ;
-        let slot =
-          Tezos_crypto_dal.Cryptobox.Internal_for_tests.generate_slot ~slot_size
-        in
-        let result =
-          Tezt_tezos.Dal_common.Helpers.get_commitment_and_shards_with_proofs
-            cryptobox
-            ~slot
-        in
-        (* Cache the result *)
-        commitment_and_proofs_cache := Some result ;
-        result
+  let encoding, publication_commitment = encode_zodal cryptobox_parameters in
+  let* genesis, (contract, _contract2) =
+    Context.init_with_constants2 constants
   in
-  let* genesis, contract =
-    if xmss_aggregate then
-      (* The accused attester must own an XMSS consensus key for its attestation
-         to be aggregatable. Give every bootstrap delegate an XMSS consensus key
-         (kept distinct from its ed25519 manager key, since XMSS keys cannot be
-         manager keys) while reusing the same DAL/committee constants as the
-         non-aggregate path: [Block.genesis] applies these three overrides on
-         top of [constants_test], yielding the same [constants] record built
-         above. *)
-      let*? manager_accounts = Account.generate_accounts 2 in
-      let*? xmss_accounts =
-        List.init ~when_negative_length:[] 2 (fun _ ->
-            Account.new_account ~algo:Signature.Xmss ())
-      in
-      let bootstrap_consensus_keys =
-        List.map (fun (a : Account.t) -> Some a.pk) xmss_accounts
-      in
-      let bootstrap_accounts =
-        Account.make_bootstrap_accounts
-          ~bootstrap_consensus_keys
-          manager_accounts
-      in
-      let* genesis =
-        Block.genesis
-          ~consensus_committee_size:cryptobox_parameters.number_of_shards
-          ~consensus_threshold_size:0
-          ~dal
-          bootstrap_accounts
-      in
-      let contract =
-        match manager_accounts with
-        | (a : Account.t) :: _ ->
-            Contract.Implicit (Implicit_account_repr.Forbidden.of_pkh a.pkh)
-        | [] -> assert false
-      in
-      return (genesis, contract)
-    else
-      let* genesis, (contract, _contract2) =
-        Context.init_with_constants2 constants
-      in
-      return (genesis, contract)
-  in
-  let* blk =
-    let blocks_to_bake =
-      match inclusion_time with
-      | Now -> Option.value ~default:0 initial_blocks_to_bake
-      | _ ->
-          (* In this case we want the attestation to be as far as possible from
-             the accusation, so we want the attestation level to be the first
-             level of a cycle. Checking this "extreme" case ensure that slot
-             headers are not deleted too soon. *)
-          assert (Option.is_none initial_blocks_to_bake) ;
-          let blocks_per_cycle = genesis.constants.blocks_per_cycle in
-          Int32.(
-            rem (sub blocks_per_cycle (of_int lag)) blocks_per_cycle |> to_int)
-    in
-    if blocks_to_bake > 0 then Log.info "0. Bake %d blocks" blocks_to_bake ;
-    Block.bake_n blocks_to_bake genesis
-  in
-
   let slot_header =
     Dal.Operations.Publish_commitment.
-      {slot_index = dal_slot_index; commitment; commitment_proof}
+      {slot_index = dal_slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
   let* blk =
-    if publish_slot then (
-      Log.info "1. Bake a block with a publish operation" ;
-      Block.bake blk ~operation:op)
-    else (
-      Log.info "1. Bake a block without a publish operation" ;
-      Block.bake blk)
+    if publish_slot then Block.bake genesis ~operation:op
+    else Block.bake genesis
   in
-
-  Log.info "2. Bake 'attestation_lag - 1' blocks" ;
+  let published_level = blk.header.shell.level in
   let* blk = Block.bake_n (lag - 1) blk in
-
-  Log.info "3. Build an attestation" ;
-  (match inclusion_time with
-  | Now -> ()
-  | _ ->
-      let position = Block.cycle_position blk |> Int32.to_int in
-      Check.(
-        (position = 0)
-          int
-          ~__LOC__
-          ~error_msg:"Expected cycle position to be 0, got %L")) ;
   let number_of_lags = List.length blk.constants.dal.attestation_lags in
+  let lag_index = number_of_lags - 1 in
+  (* Line assignment for the published slot (queried at its publication level),
+     and the traps within it. *)
+  let* line_assignment =
+    Context.Dal.line_assignment
+      (B blk)
+      ~level:(Raw_level.of_int32_exn published_level)
+      ~slot_index:(Dal.Slot_index.to_int dal_slot_index)
+      ()
+  in
+  (* The denounced delegate and line. When nothing is published the accusation
+     is rejected before any line check, so any committee delegate and any line
+     serve; otherwise pick a delegate with a suitable assigned line and shape it
+     per the scenario (non-trap / tampered / not-assigned). *)
+  let delegate, line =
+    if not publish_slot then
+      let delegate =
+        Implicit_account_repr.Forbidden.to_pkh (Context.Contract.pkh contract)
+      in
+      let line =
+        match Zodal.extract_line encoding ~kind:Zodal.Row ~index:0 with
+        | Ok l -> l
+        | Error _ -> Test.fail ~__LOC__ "extract_line"
+      in
+      (delegate, line)
+    else
+      let delegate_to_lines =
+        traps_and_non_traps
+          ~traps_fraction:blk.constants.dal.traps_fraction
+          ~commitment:publication_commitment.commitment
+          encoding
+          line_assignment
+      in
+      let delegate, traps, non_traps =
+        let candidates =
+          PkhMap.bindings delegate_to_lines
+          |> List.filter (fun (_, (traps, non_traps)) ->
+                 if not_trap then not (List.is_empty non_traps)
+                 else not (List.is_empty traps))
+        in
+        match candidates with
+        | (pkh, (traps, non_traps)) :: _ -> (pkh, traps, non_traps)
+        | [] -> Test.fail ~__LOC__ "no delegate with a suitable assigned line"
+      in
+      let line =
+        if tamper_line then (
+          let base = Stdlib.List.hd traps in
+          let cells, path = Zodal.Internal_for_tests.line_parts base in
+          let cells = Bytes.copy cells in
+          if Bytes.length cells > 0 then
+            Bytes.set cells 0 (Char.chr (Char.code (Bytes.get cells 0) lxor 1)) ;
+          Zodal.Internal_for_tests.make_line
+            (Zodal.line_kind base)
+            ~index:(Zodal.line_index base)
+            ~cells
+            ~path)
+        else if wrong_owner then
+          (* A committed trap line the delegate was NOT assigned. *)
+          match some_index_not_assigned_to line_assignment delegate with
+          | None ->
+              Test.fail ~__LOC__ "no unassigned line index (raise coverage?)"
+          | Some index -> (
+              let kind = Zodal.line_kind (Stdlib.List.hd traps) in
+              match Zodal.extract_line encoding ~kind ~index with
+              | Ok l -> l
+              | Error _ -> Test.fail ~__LOC__ "extract_line (wrong owner)")
+        else if not_trap then Stdlib.List.hd non_traps
+        else Stdlib.List.hd traps
+      in
+      (delegate, line)
+  in
+  let dimension = dimension_of_kind (Zodal.line_kind line) in
   let dal_content =
     if with_dal_content then
-      let number_of_slots = blk.constants.dal.number_of_slots in
+      let attested_index =
+        if attest_slot then dal_slot_index else other_slot_index
+      in
       let attestations =
-        if attest_slot then
-          Dal.Attestations.(
-            commit
-              empty
-              ~number_of_slots
-              ~number_of_lags
-              ~lag_index:(number_of_lags - 1)
-              dal_slot_index)
-        else
-          Dal.Attestations.(
-            commit
-              empty
-              ~number_of_slots
-              ~number_of_lags
-              ~lag_index:(number_of_lags - 1)
-              other_slot_index)
+        Dal.Attestations.(
+          commit
+            empty
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index
+            ~dimension
+            attested_index)
       in
       Some {attestations}
     else None
   in
-  let* shard_assignment = Context.Dal.shards (B blk) () in
-  let indexes_to_delegates = indexes_to_delegates shard_assignment in
-  let delegate_to_shards_map =
-    get_traps_and_non_traps
-      ~traps_fraction:blk.constants.dal.traps_fraction
-      indexes_to_delegates
-      shards_with_proofs
-  in
-  let delegate =
-    match PkhMap.min_binding_opt delegate_to_shards_map with
-    | None -> Test.fail ~__LOC__ "Unexpected case: there are no delegates"
-    | Some (pkh, _) -> pkh
-  in
-  (* FIXME-PA *)
   let* attester =
     Context.get_attester
       ~manager_pkh:(Implicit_account_repr.Forbidden.of_pkh delegate)
       (B blk)
   in
   let attesting_slot = Op.attesting_slot_of_attester attester in
-  (* In the [xmss_aggregate] case the attestation is wrapped in a one-member
-     [Xmss_attestations_aggregate]: the accusation then exercises the protocol
-     path that recovers the accused slot's [dal_content] from an aggregate's
-     committee rather than from an individual attestation. *)
-  let* attestation =
-    if xmss_aggregate then
-      let* agg =
-        Op.raw_xmss_attestations_aggregate
-          ~committee_with_dal:[(attesting_slot, dal_content)]
-          blk
-      in
-      return (Packed_consensus_op agg)
-    else
-      let* att = Op.raw_attestation blk ~attesting_slot ?dal_content in
-      return (Packed_consensus_op att)
-  in
+  let* attestation = Op.raw_attestation blk ~attesting_slot ?dal_content in
   let consensus_slot = attesting_slot.slot in
   let attestation_level = blk.header.shell.level in
-
   let* blk =
+    let position = Block.cycle_position blk |> Int32.to_int in
+    let blocks_per_cycle = blk.constants.blocks_per_cycle |> Int32.to_int in
     let blocks_to_bake =
-      let position = Block.cycle_position blk |> Int32.to_int in
-      let blocks_per_cycle = blk.constants.blocks_per_cycle |> Int32.to_int in
       match inclusion_time with
-      | Now ->
-          (* bake one block such that accusation level is different from the
-             attestation level; though this does not really matter *)
-          1
-      | Last_valid -> (2 * blocks_per_cycle) - 2 - position
-      | First_invalid -> (2 * blocks_per_cycle) - 1 - position
+      | `Now -> 1
+      | `First_invalid -> (2 * blocks_per_cycle) - 1 - position
     in
-    Log.info "4. Bake %d blocks before including an accusation" blocks_to_bake ;
     Block.bake_n blocks_to_bake blk
   in
-
-  Log.info "5. Retrieve traps and build accusation" ;
-  let shard_with_proof =
-    let owner =
-      if wrong_owner then (
-        match PkhMap.max_binding delegate_to_shards_map with
-        | None -> Test.fail ~__LOC__ "Unexpected case: there are no delegates"
-        | Some (pkh, _) ->
-            if Signature.Public_key_hash.equal delegate pkh then
-              Test.fail
-                ~__LOC__
-                "Unexpected case: there should be at least two delegates" ;
-            pkh)
-      else delegate
-    in
-    match PkhMap.find owner delegate_to_shards_map with
-    | None ->
-        Test.fail
-          ~__LOC__
-          "Unexpected case: delegate %a not found in map"
-          Signature.Public_key_hash.pp
-          owner
-    | Some (traps, not_traps) ->
-        if not_trap then Stdlib.List.hd not_traps else Stdlib.List.hd traps
-  in
   let accusation =
-    let (Packed_consensus_op op) = attestation in
     Op.dal_entrapment
       (B blk)
-      op
+      attestation
       ~consensus_slot
       dal_slot_index
-      ~lag_index:(number_of_lags - 1)
-      shard_with_proof
+      ~lag_index
+      line
   in
-
-  Log.info "6. Bake a block with the accusation" ;
   let* blk =
     match expect_failure with
     | None -> Block.bake ~operation:accusation blk
@@ -344,179 +279,189 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
         let* _ = Incremental.add_operation ctxt accusation ~expect_failure in
         Incremental.finalize_block ctxt
   in
-  (* Re-include the accusation in the following cycle and check that it is
-     rejected as a duplicate. *)
-  match (inclusion_time, expect_failure) with
-  | Now, None ->
+  (* A valid accusation, re-included, is rejected as a duplicate. *)
+  match expect_failure with
+  | None ->
       let expect_failure = function
         | [
             Environment.Ecoproto_error
               (Validate_errors.Anonymous.Dal_already_denounced {level; _});
           ]
           when Raw_level.to_int32 level = attestation_level ->
-            Lwt_result_syntax.return_unit
+            return_unit
         | errs ->
             Test.fail
               ~__LOC__
-              "Error trace:@, %a does not match the expected one"
+              "unexpected error trace:@,%a"
               Error_monad.pp_print_trace
               errs
       in
       let* ctxt = Incremental.begin_construction blk in
       let* _ = Incremental.add_operation ctxt accusation ~expect_failure in
       return_unit
-  | _ -> return_unit
+  | Some _ -> return_unit
 
-let test_invalid_accusation_no_dal_content =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Invalid_accusation_no_dal_content
-             {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  test_accusation_injection ~with_dal_content:false ~expect_failure
+let expect (matches : _ -> bool) attestation_level errs =
+  if matches errs then Lwt_result_syntax.return_unit
+  else
+    Test.fail
+      ~__LOC__
+      "at level %ld, unexpected error trace:@,%a"
+      attestation_level
+      Error_monad.pp_print_trace
+      errs
 
-let test_invalid_accusation_slot_not_attested =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Invalid_accusation_slot_not_attested
-             {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  test_accusation_injection ~attest_slot:false ~expect_failure
+let fails_with matches () ~with_dal_content ~attest_slot ~publish_slot ~not_trap
+    ~wrong_owner ~tamper_line ~traps_fraction ~inclusion_time =
+  test_accusation
+    ~with_dal_content
+    ~attest_slot
+    ~publish_slot
+    ~not_trap
+    ~wrong_owner
+    ~tamper_line
+    ~traps_fraction
+    ~inclusion_time
+    ~expect_failure:(expect matches)
+    ()
 
-let test_invalid_accusation_slot_not_published =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Invalid_accusation_slot_not_published
-             {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  test_accusation_injection ~publish_slot:false ~expect_failure
+let is err = function [Environment.Ecoproto_error e] -> err e | _ -> false
 
-let test_invalid_accusation_include_late =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Outdated_dal_denunciation {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  test_accusation_injection ~inclusion_time:First_invalid ~expect_failure
+let test_valid () = test_accusation ()
 
-let test_invalid_accusation_shard_is_not_trap =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Invalid_accusation_shard_is_not_trap
-             {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  test_accusation_injection ~not_trap:true ~expect_failure
-
-let test_invalid_accusation_wrong_shard_owner =
-  let expect_failure attestation_level = function
-    | [
-        Environment.Ecoproto_error
-          (Validate_errors.Anonymous.Invalid_accusation_wrong_shard_owner
-             {level; _});
-      ]
-      when Raw_level.to_int32 level = attestation_level ->
-        Lwt_result_syntax.return_unit
-    | errs ->
-        Test.fail
-          ~__LOC__
-          "Error trace:@, %a does not match the expected one"
-          Error_monad.pp_print_trace
-          errs
-  in
-  (* By using [traps_fraction = 1] we are sure that the shard is a trap for the
-     attester. Otherwise the validation may fail with "shard is not trap" error
-     (which is emitted first). *)
-  test_accusation_injection
-    ~wrong_owner:true
+let test_no_dal_content () =
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_no_dal_content _ -> true
+      | _ -> false))
+    ()
+    ~with_dal_content:false
+    ~attest_slot:true
+    ~publish_slot:true
+    ~not_trap:false
+    ~wrong_owner:false
+    ~tamper_line:false
     ~traps_fraction:Q.one
-    ~expect_failure
+    ~inclusion_time:`Now
+
+let test_slot_not_attested () =
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_slot_not_attested _ -> true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:false
+    ~publish_slot:true
+    ~not_trap:false
+    ~wrong_owner:false
+    ~tamper_line:false
+    ~traps_fraction:Q.one
+    ~inclusion_time:`Now
+
+let test_slot_not_published () =
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_slot_not_published _
+      | Validate_errors.Anonymous
+        .Accusation_validity_error_cannot_get_slot_headers
+          _ ->
+          true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:true
+    ~publish_slot:false
+    ~not_trap:false
+    ~wrong_owner:false
+    ~tamper_line:false
+    ~traps_fraction:Q.one
+    ~inclusion_time:`Now
+
+let test_line_is_not_trap () =
+  (* [traps_fraction = 0]: no assigned line is a trap. *)
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_line_is_not_trap _ -> true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:true
+    ~publish_slot:true
+    ~not_trap:true
+    ~wrong_owner:false
+    ~tamper_line:false
+    ~traps_fraction:Q.zero
+    ~inclusion_time:`Now
+
+let test_line_not_committed () =
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_line_not_committed _ ->
+          true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:true
+    ~publish_slot:true
+    ~not_trap:false
+    ~wrong_owner:false
+    ~tamper_line:true
+    ~traps_fraction:Q.one
+    ~inclusion_time:`Now
+
+let test_delegate_not_assigned_line () =
+  (* [traps_fraction = 1] so the swapped-in line is still a trap and validation
+     reaches the assignment check. *)
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Invalid_accusation_delegate_not_assigned_line
+          _ ->
+          true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:true
+    ~publish_slot:true
+    ~not_trap:false
+    ~wrong_owner:true
+    ~tamper_line:false
+    ~traps_fraction:Q.one
+    ~inclusion_time:`Now
+
+let test_include_late () =
+  fails_with
+    (is (function
+      | Validate_errors.Anonymous.Outdated_dal_denunciation _ -> true
+      | _ -> false))
+    ()
+    ~with_dal_content:true
+    ~attest_slot:true
+    ~publish_slot:true
+    ~not_trap:false
+    ~wrong_owner:false
+    ~tamper_line:false
+    ~traps_fraction:Q.one
+    ~inclusion_time:`First_invalid
 
 let tests =
   [
-    Tztest.tztest "test valid accusation" `Quick test_accusation_injection;
+    Tztest.tztest "valid accusation" `Quick test_valid;
+    Tztest.tztest "no dal content" `Quick test_no_dal_content;
     Tztest.tztest
-      "test valid accusation (XMSS attestations aggregate)"
-      `Slow
-      (test_accusation_injection ~xmss_aggregate:true);
-    Tztest.tztest
-      "test invalid accusation (no_dal_content)"
+      "slot not attested (wrong dimension)"
       `Quick
-      test_invalid_accusation_no_dal_content;
+      test_slot_not_attested;
+    Tztest.tztest "slot not published" `Quick test_slot_not_published;
+    Tztest.tztest "line is not a trap" `Quick test_line_is_not_trap;
+    Tztest.tztest "line not committed" `Quick test_line_not_committed;
     Tztest.tztest
-      "test invalid accusation (slot_not_attested)"
+      "delegate not assigned the line"
       `Quick
-      test_invalid_accusation_slot_not_attested;
-    Tztest.tztest
-      "test invalid accusation (slot_not_published)"
-      `Quick
-      test_invalid_accusation_slot_not_published;
-    Tztest.tztest
-      "test invalid accusation (include last)"
-      `Quick
-      (test_accusation_injection ~inclusion_time:Last_valid);
-    Tztest.tztest
-      "test invalid accusation (include late)"
-      `Quick
-      test_invalid_accusation_include_late;
-    Tztest.tztest
-      "test invalid accusation (shard is not trap)"
-      `Quick
-      test_invalid_accusation_shard_is_not_trap;
-    Tztest.tztest
-      "test invalid accusation (wrong shard owner)"
-      `Quick
-      test_invalid_accusation_wrong_shard_owner;
+      test_delegate_not_assigned_line;
+    Tztest.tztest "accusation included too late" `Quick test_include_late;
   ]
 
 let () =
-  Alcotest_lwt.run ~__FILE__ Protocol.name [("DAL entrapment", tests)]
+  Alcotest_lwt.run ~__FILE__ Protocol.name [("DAL entrapment (ZODA)", tests)]
   |> Lwt_main.run

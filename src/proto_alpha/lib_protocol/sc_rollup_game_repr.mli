@@ -231,7 +231,7 @@ module V1 : sig
   type t = {
     turn : player;
     inbox_snapshot : Sc_rollup_inbox_repr.history_proof;
-    dal_snapshot : Dal_slot_repr.History.t;
+    dal_snapshot : Zodal_slot_repr.History.t;
     start_level : Raw_level_repr.t;
     inbox_level : Raw_level_repr.t;
     game_state : game_state;
@@ -312,7 +312,7 @@ end
     increment from that state to its successor. *)
 val initial :
   Sc_rollup_inbox_repr.history_proof ->
-  Dal_slot_repr.History.t ->
+  Zodal_slot_repr.History.t ->
   start_level:Raw_level_repr.t ->
   parent_commitment:Sc_rollup_commitment_repr.t ->
   defender_commitment:Sc_rollup_commitment_repr.t ->

@@ -68,6 +68,8 @@
   src_proto_024_PtTALLiN_lib_delegate_test_tezt_lib
   src_proto_024_PtTALLiN_lib_dal_test_tezt_lib
   src_proto_024_PtTALLiN_lib_client_test_tezt_lib
+  src_lib_zodal_node_services_test_tezt_lib
+  src_lib_zodal_node_test_tezt_lib
   src_lib_workers_test_tezt_lib
   src_lib_webassembly_tests_tezt_lib
   src_lib_wasmer_test_tezt_lib

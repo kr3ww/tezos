@@ -274,7 +274,12 @@ end
 module Raw_dal = struct
   type t = {
     cryptobox : Dal.t option;
-    slot_fee_market : Dal_slot_repr.Slot_market.t;
+    cryptobox_zodal : Dal_zodal.t option;
+        (** ZODA verifier, built lazily from the (KZG-shaped) cryptobox
+            parameters; memoized like {!cryptobox}. Used by the post-quantum
+            DAL publish/refutation checks while the legacy KZG [cryptobox]
+            coexists (the parameters-shape flip is a later milestone). *)
+    slot_fee_market : Zodal_slot_repr.Slot_market.t;
         (** records the published slot headers *)
     slot_accountability : Dal_attestations_repr.Accountability.t;
         (** records attested shards, in order to determine protocol-attested slots *)
@@ -285,7 +290,8 @@ module Raw_dal = struct
   let init ~number_of_slots ~number_of_lags =
     {
       cryptobox = None;
-      slot_fee_market = Dal_slot_repr.Slot_market.init ~length:number_of_slots;
+      cryptobox_zodal = None;
+      slot_fee_market = Zodal_slot_repr.Slot_market.init ~length:number_of_slots;
       slot_accountability =
         Dal_attestations_repr.Accountability.init
           ~number_of_slots
@@ -1081,9 +1087,13 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  incentives_enable;
                  dynamic_lag_enable;
                  number_of_slots;
+                 lines_per_topic;
+                 dal_topic_coverage;
                  attestation_lag;
                  attestation_lags;
                  attestation_threshold;
+                 attestation_threshold_rows;
+                 attestation_threshold_cols;
                  cryptobox_parameters;
                  minimal_participation_ratio;
                  rewards_ratio;
@@ -1097,9 +1107,13 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             dynamic_lag_enable;
             number_of_slots;
+            lines_per_topic;
+            dal_topic_coverage;
             attestation_lag;
             attestation_lags;
             attestation_threshold;
+            attestation_threshold_rows;
+            attestation_threshold_cols;
             cryptobox_parameters;
             minimal_participation_ratio;
             rewards_ratio;
@@ -1309,6 +1323,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  native_contracts_enable;
                  swrr_new_baker_lottery_enable;
                  tz5_account_enable;
+                 quantum_resistance_enable;
                }
                 : Previous.t) =
             c
@@ -1364,6 +1379,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             native_contracts_enable;
             swrr_new_baker_lottery_enable;
             tz5_account_enable;
+            quantum_resistance_enable;
           }
         in
         let*! ctxt = add_constants ctxt constants in
@@ -1404,9 +1420,17 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             dynamic_lag_enable;
             number_of_slots;
+            (* New ZODA DAL per-cycle topic-assignment constants, absent from
+               the previous protocol; migrated to defaults. *)
+            lines_per_topic = 1;
+            dal_topic_coverage = 8;
             attestation_lag;
             attestation_lags;
             attestation_threshold;
+            (* Per-dimension thresholds absent from the previous protocol;
+               migrated to the (single) legacy threshold. *)
+            attestation_threshold_rows = attestation_threshold;
+            attestation_threshold_cols = attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio;
             rewards_ratio;
@@ -1673,6 +1697,9 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             native_contracts_enable;
             swrr_new_baker_lottery_enable;
             tz5_account_enable = true;
+            (* Absent from the predecessor protocol: default the quantum
+               resistance feature flag to disabled on migration. *)
+            quantum_resistance_enable = false;
           }
         in
         let*! ctxt = add_constants ctxt constants in
@@ -2268,6 +2295,45 @@ module Dal = struct
         match Dal.make (constants ctxt).dal.cryptobox_parameters with
         | Ok cryptobox ->
             let ctxt = update_dal ctxt {dal with cryptobox = Some cryptobox} in
+            return (ctxt, cryptobox)
+        | Error (`Fail explanation) ->
+            tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
+
+  type cryptobox_zodal = Dal_zodal.t
+
+  (* The ZODA verifier from explicit parameters — sibling of [make_cryptobox]
+     for the KZG verifier. Used to rebuild the verifier for a {e past} level's
+     parameters (e.g. a trap denunciation that must verify a line against the
+     parameters in force when the slot was published). *)
+  let make_cryptobox_zodal params =
+    let open Result_syntax in
+    let {Dal.redundancy_factor; page_size; slot_size; number_of_shards = _} =
+      params
+    in
+    match Dal_zodal.make {redundancy_factor; page_size; slot_size} with
+    | Ok cryptobox -> return cryptobox
+    | Error (`Fail explanation) ->
+        tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation})
+
+  (* The ZODA verifier is built from the same stored parameters as the KZG
+     [cryptobox], minus [number_of_shards] (ZODA disseminates rows/columns).
+     The parameters-shape flip in the protocol constants is a later milestone;
+     until then we derive the ZODA parameters here. *)
+  let make_zodal ctxt =
+    let open Result_syntax in
+    let dal = dal ctxt in
+    match dal.cryptobox_zodal with
+    | Some cryptobox -> return (ctxt, cryptobox)
+    | None -> (
+        let {Dal.redundancy_factor; page_size; slot_size; number_of_shards = _}
+            =
+          (constants ctxt).dal.cryptobox_parameters
+        in
+        match Dal_zodal.make {redundancy_factor; page_size; slot_size} with
+        | Ok cryptobox ->
+            let ctxt =
+              update_dal ctxt {dal with cryptobox_zodal = Some cryptobox}
+            in
             return (ctxt, cryptobox)
         | Error (`Fail explanation) ->
             tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))

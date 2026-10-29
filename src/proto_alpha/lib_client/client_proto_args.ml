@@ -1023,38 +1023,31 @@ module Zk_rollup_params = struct
 end
 
 module Dal = struct
-  let commitment_parameter =
-    let open Lwt_result_syntax in
-    Tezos_clic.parameter (fun (cctxt : #Client_context.full) commitment_hash ->
-        match Dal_slot_repr.Commitment.of_b58check_opt commitment_hash with
-        | None ->
-            cctxt#error
-              "Parameter '%s' is not a valid B58-encoded DAL commitment"
-              commitment_hash
-        | Some commitment -> return commitment)
-
-  let commitment_proof_parameter =
+  (* The ZODA publication commitment is the on-chain bundle (row-root,
+     column-root, proof-vector digest); it is passed as the hexadecimal of its
+     binary encoding (there is no separate commitment proof anymore). *)
+  let publication_commitment_parameter =
     let open Lwt_result_syntax in
     Tezos_clic.parameter
-      (fun (cctxt : #Client_context.full) commitment_proof_hex ->
-        match Hex.to_string (`Hex commitment_proof_hex) with
+      (fun (cctxt : #Client_context.full) publication_commitment_hex ->
+        match Hex.to_string (`Hex publication_commitment_hex) with
         | None ->
             cctxt#error
-              "Commitment proof parameter '%s' is not a valid hexadecimal \
-               string"
-              commitment_proof_hex
-        | Some commitment_proof_bin -> (
+              "Publication commitment parameter '%s' is not a valid \
+               hexadecimal string"
+              publication_commitment_hex
+        | Some publication_commitment_bin -> (
             match
               Data_encoding.Binary.of_string_opt
-                Dal_slot_repr.Commitment_proof.encoding
-                commitment_proof_bin
+                Zodal_slot_repr.Publication_commitment.encoding
+                publication_commitment_bin
             with
             | None ->
                 cctxt#error
-                  "Commitment proof parameter '%s' is not a valid DAL \
-                   commitment proof"
-                  commitment_proof_hex
-            | Some commitment_proof -> return commitment_proof))
+                  "Publication commitment parameter '%s' is not a valid DAL \
+                   publication commitment"
+                  publication_commitment_hex
+            | Some publication_commitment -> return publication_commitment))
 end
 
 let fee_parameter_args =

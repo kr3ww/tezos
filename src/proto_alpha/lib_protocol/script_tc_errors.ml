@@ -204,6 +204,11 @@ type error += Ill_typed_contract : Script.expr * type_map -> error
 (* Deprecation errors *)
 type error += Deprecated_instruction of prim
 
+(* Quantum resistance: raised when a signature produced by a
+   non-quantum-resistant algorithm is used (the string is the algorithm name)
+   while the quantum-resistance feature flag is enabled. *)
+type error += Non_quantum_resistant_signature_algorithm of string
+
 (* Stackoverflow errors *)
 type error += Typechecking_too_many_recursive_calls
 

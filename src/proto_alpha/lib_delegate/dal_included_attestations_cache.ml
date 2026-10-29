@@ -89,7 +89,27 @@ module Level_map =
     end)
 
 module SlotSet = Set.Make (Int)
-module SlotMap = Map.Make (Int)
+
+(* The dedup cache is keyed by [(slot_index, dimension)] rather than by
+   [slot_index] alone: a ZODA slot is attested in the [Row] and [Col]
+   dimensions independently (design §3), so each dimension must be deduplicated
+   separately — otherwise a slot attested in one dimension at an early lag
+   would suppress the other dimension at later lags. *)
+let dimension_to_int = function
+  | Dal.Attestations.Row -> 0
+  | Dal.Attestations.Col -> 1
+
+module SlotDim = struct
+  type t = int * Dal.Attestations.dimension
+
+  let compare (s1, d1) (s2, d2) =
+    let c = Int.compare s1 s2 in
+    if c <> 0 then c
+    else Int.compare (dimension_to_int d1) (dimension_to_int d2)
+end
+
+module SlotDimSet = Set.Make (SlotDim)
+module SlotDimMap = Map.Make (SlotDim)
 
 type slot_attestation = {
   attested_level : int32;
@@ -100,8 +120,8 @@ type slot_attestation = {
           attestation. *)
 }
 
-(** Published level indexed map of per-slot attestation info. *)
-type published_level_cache = slot_attestation SlotMap.t Level_map.t
+(** Published level indexed map of per-(slot, dimension) attestation info. *)
+type published_level_cache = slot_attestation SlotDimMap.t Level_map.t
 
 (** Committee lookup function: given a slot, returns the delegate address. *)
 type committee_lookup = Slot.t -> Protocol.Implicit_account_repr.t option
@@ -133,8 +153,8 @@ let set_committee t ~level lookup_fn =
     given level from the cache. *)
 let get_committee t ~level = Level_map.find_opt t.committees level
 
-(** For each slot, the decision depends on how "deep" the attesting block is
-    relative to [~head_level]:
+(** For each (slot, dimension) pair, the decision depends on how "deep" the
+    attesting block is relative to [~head_level]:
 
     - depth >= 2: check [block_hashes]:
       - empty -> not on canonical chain -> allow
@@ -143,29 +163,29 @@ let get_committee t ~level = Level_map.find_opt t.committees level
       entries at depth 2 (and larger) from the current head have [block_hashes]
       already filtered by grandparent.
 
-    - depth 0 or 1: filter the slot out only if one of the recorded block
+    - depth 0 or 1: filter the pair out only if one of the recorded block
       hashes sits on the current chain (matched against [~head_hash] or
       [~predecessor_hash]), respectively;
 
     - depth < 0 (attested_level > head_level): returns an error. *)
-let filter_attestable_slots t ~delegate_id ~published_level ~attestable_slots
+let filter_attestable_pairs t ~delegate_id ~published_level ~attestable_pairs
     ~head_level ~head_hash ~predecessor_hash =
   let open Result_syntax in
   match Delegate_id.Table.find_opt t.cache delegate_id with
-  | None -> return attestable_slots
+  | None -> return attestable_pairs
   | Some published_level_cache -> (
       match Level_map.find_opt published_level_cache published_level with
-      | None -> return attestable_slots
+      | None -> return attestable_pairs
       | Some slot_map ->
-          SlotSet.fold_e
-            (fun slot_index acc ->
-              match SlotMap.find_opt slot_index slot_map with
-              | None -> return @@ SlotSet.add slot_index acc
+          SlotDimSet.fold_e
+            (fun pair acc ->
+              match SlotDimMap.find_opt pair slot_map with
+              | None -> return @@ SlotDimSet.add pair acc
               | Some {attested_level; block_hashes} ->
                   let level_diff = Int32.sub head_level attested_level in
                   if level_diff >= 2l then
                     if block_hashes <> [] then return acc
-                    else return @@ SlotSet.add slot_index acc
+                    else return @@ SlotDimSet.add pair acc
                   else if level_diff < 0l then
                     tzfail
                       (Attestation_deduplication_cache_internal_error
@@ -185,14 +205,14 @@ let filter_attestable_slots t ~delegate_id ~published_level ~attestable_slots
                         (Block_hash.equal target_block_hash)
                         block_hashes
                     then acc
-                    else SlotSet.add slot_index acc)
-            attestable_slots
-            SlotSet.empty)
+                    else SlotDimSet.add pair acc)
+            attestable_pairs
+            SlotDimSet.empty)
 
 (** [extract_attested_pairs] decodes the attestation bitset and returns one
-    entry per [published_level] with the set of all slot indices attested at
-    that level. Entries for lag positions where no slots are attested are
-    omitted. *)
+    entry per [published_level] with the set of all [(slot_index, dimension)]
+    pairs attested at that level. Entries for lag positions where no pairs are
+    attested are omitted. *)
 let extract_attested_pairs ~attestation_lags ~number_of_slots ~number_of_lags
     ~attested_level dal_content =
   let open Result_syntax in
@@ -202,14 +222,22 @@ let extract_attested_pairs ~attestation_lags ~number_of_slots ~number_of_lags
   in
   let attestation_lags_array = Array.of_list attestation_lags in
   List.filter_map
-    (fun Dal.Attestations.{lag_index; slot_indices} ->
+    (fun Dal.Attestations.{lag_index; row_slot_indices; col_slot_indices} ->
       match attestation_lags_array.(lag_index) with
       | attestation_lag ->
           let published_level =
             Int32.(sub attested_level (of_int attestation_lag))
           in
-          let slots = SlotSet.of_list slot_indices in
-          if SlotSet.is_empty slots then None else Some (published_level, slots)
+          (* One entry per attested (slot, dimension): the two dimensions are
+             deduplicated independently, so an attested column is recorded even
+             when the row of the same slot was attested at another lag. *)
+          let pairs =
+            List.map (fun i -> (i, Dal.Attestations.Row)) row_slot_indices
+            @ List.map (fun i -> (i, Dal.Attestations.Col)) col_slot_indices
+          in
+          let pairs = SlotDimSet.of_list pairs in
+          if SlotDimSet.is_empty pairs then None
+          else Some (published_level, pairs)
       | exception Invalid_argument _ -> None)
     decoded
 
@@ -225,8 +253,50 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
   let committee_level = Int32.pred attested_level in
   (* Get the committee lookup function for this level *)
   match get_committee t ~level:committee_level with
-  | None -> tzfail (Committee_not_found {committee_level})
+  | None ->
+      (* The committee for [committee_level] is outside the cached window (e.g. a
+         block from before the baker started, or a level the automaton has not
+         populated yet). The dedup cache is best-effort: skip this block rather
+         than failing. The only consequence is that a slot attested here may be
+         re-attested by the same delegate at a later lag — a redundant but valid
+         DAL attestation, never a correctness issue. *)
+      return acc
   | Some slot_to_pkh ->
+      (* Record one signer's DAL attestation: resolve its [slot] to the delegate
+         that owns it, decode the attested (slot, dimension) pairs and store them
+         under that delegate. *)
+      let record slot attestations =
+        match slot_to_pkh slot with
+        | None ->
+            tzfail (Slot_to_delegate_lookup_failed {slot; committee_level})
+        | Some delegate_pkh ->
+            (* FIXME-PA *)
+            let delegate_pkh =
+              Protocol.Implicit_account_repr.Forbidden.to_pkh delegate_pkh
+            in
+            let delegate_id = Delegate_id.of_pkh delegate_pkh in
+            let* attested_pairs =
+              extract_attested_pairs
+                ~attestation_lags:t.attestation_lags
+                ~number_of_slots
+                ~number_of_lags
+                ~attested_level
+                attestations
+            in
+            Delegate_id.Table.replace acc delegate_id attested_pairs ;
+            return_unit
+      in
+      (* An aggregate carries one [(slot, dal_content option)] entry per signer.
+         BLS ([Attestations_aggregate]) and XMSS ([Xmss_attestations_aggregate])
+         share this shape, so both are deduplicated identically. *)
+      let record_committee committee =
+        List.iter_e
+          (fun (slot, dal_content_opt) ->
+            match dal_content_opt with
+            | None -> return_unit
+            | Some {attestations} -> record slot attestations)
+          committee
+      in
       let* () =
         List.iter_e
           (fun op ->
@@ -242,63 +312,18 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
                            _;
                          });
                   _;
-                } -> (
-                match slot_to_pkh consensus_content.slot with
-                | None ->
-                    tzfail
-                      (Slot_to_delegate_lookup_failed
-                         {slot = consensus_content.slot; committee_level})
-                | Some delegate_pkh ->
-                    (* FIXME-PA *)
-                    let delegate_pkh =
-                      Protocol.Implicit_account_repr.Forbidden.to_pkh
-                        delegate_pkh
-                    in
-                    let delegate_id = Delegate_id.of_pkh delegate_pkh in
-                    let* attested_pairs =
-                      extract_attested_pairs
-                        ~attestation_lags:t.attestation_lags
-                        ~number_of_slots
-                        ~number_of_lags
-                        ~attested_level
-                        attestations
-                    in
-                    Delegate_id.Table.replace acc delegate_id attested_pairs ;
-                    return_unit)
+                } ->
+                record consensus_content.slot attestations
             | Operation_data
                 {contents = Single (Attestations_aggregate {committee; _}); _}
               ->
-                List.iter_e
-                  (fun (slot, dal_content_opt) ->
-                    match dal_content_opt with
-                    | None -> return_unit
-                    | Some {attestations} -> (
-                        match slot_to_pkh slot with
-                        | None ->
-                            tzfail
-                              (Slot_to_delegate_lookup_failed
-                                 {slot; committee_level})
-                        | Some delegate_pkh ->
-                            (* FIXME-PA *)
-                            let delegate_pkh =
-                              Protocol.Implicit_account_repr.Forbidden.to_pkh
-                                delegate_pkh
-                            in
-                            let delegate_id = Delegate_id.of_pkh delegate_pkh in
-                            let* attested_pairs =
-                              extract_attested_pairs
-                                ~attestation_lags:t.attestation_lags
-                                ~number_of_slots
-                                ~number_of_lags
-                                ~attested_level
-                                attestations
-                            in
-                            Delegate_id.Table.replace
-                              acc
-                              delegate_id
-                              attested_pairs ;
-                            return_unit))
-                  committee
+                record_committee committee
+            | Operation_data
+                {
+                  contents = Single (Xmss_attestations_aggregate {committee; _});
+                  _;
+                } ->
+                record_committee committee
             | _ -> return_unit)
           operations
       in
@@ -367,18 +392,18 @@ let apply_depth2_filter t ~block_level ~grandparent =
       Level_map.fold
         (fun published_level slot_map () ->
           let updated_slot_map =
-            SlotMap.fold
-              (fun slot_index slot_att acc ->
+            SlotDimMap.fold
+              (fun key slot_att acc ->
                 if slot_att.attested_level = level_at_depth_2 then
                   let block_hashes =
                     List.filter
                       (Block_hash.equal grandparent)
                       slot_att.block_hashes
                   in
-                  SlotMap.add slot_index {slot_att with block_hashes} acc
-                else SlotMap.add slot_index slot_att acc)
+                  SlotDimMap.add key {slot_att with block_hashes} acc
+                else SlotDimMap.add key slot_att acc)
               slot_map
-              SlotMap.empty
+              SlotDimMap.empty
           in
           Level_map.replace
             published_level_cache
@@ -400,17 +425,17 @@ let update_slot_attestations t ~attested_level ~block_hash ~predecessor_hash
         get_or_create_published_level_cache t ~delegate_id
       in
       List.iter
-        (fun (published_level, slots) ->
+        (fun (published_level, pairs) ->
           let existing_slot_map =
             match Level_map.find_opt published_level_cache published_level with
-            | None -> SlotMap.empty
+            | None -> SlotDimMap.empty
             | Some slot_map -> slot_map
           in
           let updated_slot_map =
-            SlotSet.fold
-              (fun slot_index slot_map ->
+            SlotDimSet.fold
+              (fun pair slot_map ->
                 let existing_slot_attestation_opt =
-                  SlotMap.find_opt slot_index slot_map
+                  SlotDimMap.find_opt pair slot_map
                 in
                 let updated_slot_attestation =
                   update_slot_attestation
@@ -419,8 +444,8 @@ let update_slot_attestations t ~attested_level ~block_hash ~predecessor_hash
                     ~predecessor_hash
                     existing_slot_attestation_opt
                 in
-                SlotMap.add slot_index updated_slot_attestation slot_map)
-              slots
+                SlotDimMap.add pair updated_slot_attestation slot_map)
+              pairs
               existing_slot_map
           in
           Level_map.replace
@@ -458,8 +483,8 @@ module Internal_for_tests = struct
       ~predecessor_hash ~grandparent ~attested_slots =
     let attested_pairs =
       List.map
-        (fun (published_level, indices) ->
-          (published_level, SlotSet.of_list indices))
+        (fun (published_level, pairs) ->
+          (published_level, SlotDimSet.of_list pairs))
         attested_slots
     in
     let attestations = create_delegate_table () in

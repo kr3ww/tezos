@@ -866,9 +866,13 @@ module Constants : sig
       incentives_enable : bool;
       dynamic_lag_enable : bool;
       number_of_slots : int;
+      lines_per_topic : int;
+      dal_topic_coverage : int;
       attestation_lag : int;
       attestation_lags : int list;
       attestation_threshold : int;
+      attestation_threshold_rows : int;
+      attestation_threshold_cols : int;
       cryptobox_parameters : Dal.parameters;
       minimal_participation_ratio : Q.t;
       rewards_ratio : Q.t;
@@ -992,6 +996,7 @@ module Constants : sig
       native_contracts_enable : bool;
       swrr_new_baker_lottery_enable : bool;
       tz5_account_enable : bool;
+      quantum_resistance_enable : bool;
     }
 
     val encoding : t Data_encoding.t
@@ -1101,6 +1106,10 @@ module Constants : sig
 
   val dal_number_of_shards : context -> int
 
+  val dal_lines_per_topic : context -> int
+
+  val dal_topic_coverage : context -> int
+
   val dal_attestation_lag : context -> int
 
   val dal_attestation_lags : context -> int list
@@ -1143,6 +1152,8 @@ module Constants : sig
   val direct_ticket_spending_enable : context -> bool
 
   val tz5_account_enable : context -> bool
+
+  val quantum_resistance_enable : context -> bool
 
   val native_contracts_enable : context -> bool
 
@@ -2944,6 +2955,19 @@ module Dal : sig
 
   val make_cryptobox : Parameters.t -> cryptobox tzresult
 
+  (** The post-quantum (ZODA) verifier, derived from the same stored parameters
+      as {!make} (minus [number_of_shards]). Used by the ZODA publish and
+      refutation checks while the legacy KZG verifier coexists.
+
+      Revealed as {!Dal_zodal.t} (unlike the abstract KZG {!cryptobox}) so the
+      protocol can call the ZODA env verifier primitives ([verify_line],
+      [number_of_rows], …) directly on it — e.g. in the trap denunciation. *)
+  type cryptobox_zodal = Dal_zodal.t
+
+  val make_cryptobox_zodal : Parameters.t -> cryptobox_zodal tzresult
+
+  val make_zodal : context -> (context * cryptobox_zodal) tzresult
+
   val assert_feature_enabled : t -> unit tzresult
 
   val only_if_feature_enabled : t -> default:(t -> 'a) -> (t -> 'a) -> 'a
@@ -2995,11 +3019,25 @@ module Dal : sig
   module Attestations : sig
     type t = private Bitset.t
 
-    type attestation_status = {
-      total_shards : int;
-      attested_shards : int;
+    (** See {!Dal_attestations_repr.dimension}. *)
+    type dimension = Row | Col
+
+    val dimension_encoding : dimension Data_encoding.t
+
+    (** See {!Dal_attestations_repr.Accountability.dimension_status}. *)
+    type dimension_status = {
       attesters : Implicit_account_repr.Set.t;
+      attested_stake : int64;
+    }
+
+    (** See {!Dal_attestations_repr.Accountability.attestation_status}. *)
+    type attestation_status = {
+      rows : dimension_status;
+      cols : dimension_status;
       is_proto_attested : bool;
+      attesters : Implicit_account_repr.Set.t;
+      attested_shards : int;
+      total_shards : int;
     }
 
     val encoding : t Data_encoding.t
@@ -3017,6 +3055,7 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      dimension:dimension ->
       Slot_index.t ->
       t
 
@@ -3025,10 +3064,15 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      dimension:dimension ->
       Slot_index.t ->
       bool
 
-    type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+    type unfolded_lag_attestation = {
+      lag_index : int;
+      row_slot_indices : int list;
+      col_slot_indices : int list;
+    }
 
     val unfolded_lag_attestation_encoding :
       unfolded_lag_attestation Data_encoding.t
@@ -3091,6 +3135,14 @@ module Dal : sig
     module Internal_for_tests : sig
       (** See {!Dal_attestations_repr.Internal_for_tests.of_z}. *)
       val of_z : Z.t -> t tzresult
+
+      (** See {!Dal_attestations_repr.Internal_for_tests.make_attestation_status}. *)
+      val make_attestation_status :
+        is_proto_attested:bool ->
+        attested_shards:int ->
+        total_shards:int ->
+        attesters:Implicit_account_repr.Set.t ->
+        attestation_status
     end
   end
 
@@ -3101,6 +3153,8 @@ module Dal : sig
     val empty : t
 
     val encoding : t Data_encoding.t
+
+    val rpc_arg : t RPC_arg.t
 
     val is_attested :
       t ->
@@ -3117,6 +3171,20 @@ module Dal : sig
       lag_index:int ->
       Slot_index.t ->
       t
+
+    type unfolded_lag_slot_availability = {
+      lag_index : int;
+      slot_indices : int list;
+    }
+
+    val unfolded_lag_slot_availability_encoding :
+      unfolded_lag_slot_availability Data_encoding.t
+
+    val decode :
+      t ->
+      number_of_slots:int ->
+      number_of_lags:int ->
+      unfolded_lag_slot_availability list tzresult
   end
 
   type slot_id = {published_level : Raw_level.t; index : Slot_index.t}
@@ -3146,7 +3214,7 @@ module Dal : sig
 
     val content_encoding : content Data_encoding.t
 
-    type proof = Dal.page_proof
+    type proof = Dal_zodal.page_proof
 
     val encoding : t Data_encoding.t
 
@@ -3155,24 +3223,46 @@ module Dal : sig
     val equal : t -> t -> bool
   end
 
-  (** This module re-exports definitions from {!Dal_slot_repr},
+  (** This module re-exports definitions from {!Zodal_slot_repr.Trap} — the ZODA
+      trap predicate over whole rows/columns (sibling of the KZG
+      [Shard_with_proof.share_is_trap]). *)
+  module Trap : sig
+    type error += Dal_encoding_error_in_line_is_trap
+
+    val line_is_trap :
+      Signature.Public_key_hash.t ->
+      commitment:Dal_zodal.commitment ->
+      Dal_zodal.line ->
+      traps_fraction:Q.t ->
+      bool tzresult
+  end
+
+  (** This module re-exports definitions from {!Zodal_slot_repr},
       {!Dal_slot_storage} and {!Raw_context.Dal}. *)
   module Slot : sig
-    (** This module re-exports definitions from {!Dal_slot_repr.Header}. *)
+    (** This module re-exports definitions from {!Zodal_slot_repr.Header}. *)
     module Commitment : sig
-      type t = Dal.commitment
+      type t = Zodal_slot_repr.Commitment.t = {
+        row_root : Dal_zodal.line_root;
+        col_root : Dal_zodal.line_root;
+      }
 
       val encoding : t Data_encoding.t
 
       val zero : t
+
+      val equal : t -> t -> bool
+
+      val pp : Format.formatter -> t -> unit
     end
 
-    module Commitment_proof : sig
-      type t = Dal.commitment_proof
+    module Publication_commitment : sig
+      type t = Dal_zodal.publication_commitment = {
+        commitment : Dal_zodal.commitment;
+        proof_digest : Dal_zodal.proof_digest;
+      }
 
       val encoding : t Data_encoding.t
-
-      val zero : t
     end
 
     module Header : sig
@@ -3207,24 +3297,11 @@ module Dal : sig
       context -> (context * Slot_availability.t) tzresult Lwt.t
   end
 
-  module Shard_with_proof : sig
-    type t = {shard : Dal.shard; proof : Dal.shard_proof}
-
-    val verify : cryptobox -> Slot.Commitment.t -> t -> unit tzresult
-
-    val share_is_trap :
-      Signature.Public_key_hash.t ->
-      Dal.share ->
-      traps_fraction:Q.t ->
-      bool tzresult
-  end
-
   module Operations : sig
     module Publish_commitment : sig
       type t = {
         slot_index : Slot_index.t;
-        commitment : Slot.Commitment.t;
-        commitment_proof : Slot.Commitment_proof.t;
+        publication_commitment : Slot.Publication_commitment.t;
       }
 
       val encoding : t Data_encoding.t
@@ -3232,7 +3309,7 @@ module Dal : sig
       val pp : Format.formatter -> t -> unit
 
       val slot_header :
-        cryptobox:cryptobox ->
+        cryptobox:cryptobox_zodal ->
         number_of_slots:int ->
         current_level:Raw_level.t ->
         t ->
@@ -3353,6 +3430,38 @@ module Dal : sig
     val parameters :
       context -> Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t
   end
+
+  (** ZODA DAL committee assignment (step 9). See
+      {!Dal_committee_repr} and {!Dal_committee_storage}. *)
+  module Committee : sig
+    val assign_topics :
+      number_of_topics:int ->
+      k:int ->
+      total_stake_weight:int64 ->
+      (Signature.Public_key_hash.t * int64) list ->
+      (Signature.Public_key_hash.t * int list) list
+
+    val topic_permutation :
+      Slot.Commitment.t -> number_of_topics:int -> int -> int
+
+    val number_of_topics : context -> (context * int) tzresult
+
+    val topic_assignment :
+      context ->
+      level:Level.t ->
+      (context * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
+
+    val line_assignment :
+      context ->
+      level:Level.t ->
+      slot_index:int ->
+      (context * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
+
+    val delegate_to_line_count :
+      context ->
+      level:Level.t ->
+      (context * int Implicit_account_repr.Map.t) tzresult Lwt.t
+  end
 end
 
 (** This module re-exports definitions from {!Dal_errors_repr}. *)
@@ -3372,7 +3481,6 @@ module Dal_errors : sig
     | Dal_publish_commitment_duplicate of {slot_header : Dal.Slot.Header.t}
     | Dal_publish_commitment_invalid_proof of {
         commitment : Dal.Slot.Commitment.t;
-        commitment_proof : Dal.Slot.Commitment_proof.t;
       }
     | Dal_data_availibility_attester_not_in_committee of {
         attester : Implicit_account_repr.t;
@@ -5175,7 +5283,7 @@ and _ contents =
       consensus_slot : Slot.t;
       slot_index : Dal.Slot_index.t;
       lag_index_opt : int option;
-      shard_with_proof : Dal.Shard_with_proof.t;
+      line : Dal_zodal.line;
     }
       -> Kind.dal_entrapment_evidence contents
   | Activate_account : {

@@ -656,8 +656,11 @@ let test_two_attestations_with_same_attester () =
   in
   Assert.proto_error ~loc:__LOC__ res error
 
-(* Check that if an attester includes some non-empty DAL content but they have
-   no assigned shards, then an error is returned at block validation.
+(* ZODA (HLP step 10): check that an attester that has no KZG shards is still a
+   valid DAL attester — under ZODA the committee is line-based and the
+   small-baker floor gives every staking delegate at least one line, so its DAL
+   attestation is accepted (whereas under the legacy KZG accounting it would
+   have been rejected as not in the committee).
 
    Note that we change the value of [consensus_committee_size] because with the
    default test parameters, [consensus_committee_size = 25 < 64 =
@@ -714,30 +717,20 @@ let test_attester_with_no_assigned_shards () =
             ~number_of_slots:dal.number_of_slots
             ~number_of_lags
             ~lag_index:(number_of_lags - 1)
+            ~dimension:Row
             slot_index)
       in
       let dal_content = {attestations} in
       let* op = Op.attestation ~manager_pkh:pkh ~dal_content b in
       let* ctxt = Incremental.begin_construction b in
-      let expect_apply_failure = function
-        | [
-            Environment.Ecoproto_error
-              (Alpha_context.Dal_errors
-               .Dal_data_availibility_attester_not_in_committee
-                 {attester; committee_level; attested_level; lag_index});
-          ]
-          when Implicit_account_repr.(attester = pkh)
-               && Raw_level.to_int32 committee_level = b.header.shell.level
-               && attested_level = Raw_level.succ committee_level
-               && lag_index = number_of_lags - 1 ->
-            return_unit
-        | errs ->
-            failwith
-              "Error trace:@, %a does not match the expected one"
-              Error_monad.pp_print_trace
-              errs
-      in
-      Incremental.add_operation ctxt op ~expect_failure:expect_apply_failure
+      (* ZODA (HLP step 10): DAL committee membership is driven by the line
+         assignment, whose small-baker floor gives every delegate with positive
+         stake at least one line. So even a delegate with no KZG shards is a
+         valid DAL (line) attester and its DAL attestation is accepted — the
+         legacy [Dal_data_availibility_attester_not_in_committee] rejection no
+         longer fires for a consensus-committee member. *)
+      let* (_ : Incremental.t) = Incremental.add_operation ctxt op in
+      return_unit
     else
       let* b = Block.bake b in
       if i = 100 then
@@ -753,10 +746,27 @@ let test_attester_with_no_assigned_shards () =
   let* _ = iter b 0 in
   return_unit
 
+(* ZODA (HLP step 10): availability is stake-weighted (design §3), not a count
+   of covered topics. A slot is available once its attesters carry
+   [attestation_threshold_rows]% of the committee stake in the row dimension AND
+   [attestation_threshold_cols]% in the column dimension. Each delegate counts at
+   its stake, never at its ~k·σ assigned-line coverage — the old distinct-topic
+   union was unsound (a whale of stake >= 1/k is assigned every line). Here
+   [Dal_helpers.dal_attestations] sets both dimensions and the row/column
+   thresholds are equal, so the AND reduces to a single stake check; we verify
+   the slot flips to available exactly when the cumulative attesting power
+   crosses it. We use a large consensus committee so most stake can attest at the
+   tested level. *)
 let test_dal_attestation_threshold () =
   let open Lwt_result_wrap_syntax in
   let n = 100 in
-  let* genesis, contracts = Context.init_n n ~consensus_threshold_size:0 () in
+  let* genesis, contracts =
+    Context.init_n
+      n
+      ~consensus_committee_size:(4 * n)
+      ~consensus_threshold_size:0
+      ()
+  in
   let contract = Stdlib.List.hd contracts in
   let* {
          parametric =
@@ -765,8 +775,7 @@ let test_dal_attestation_threshold () =
                {
                  attestation_lag;
                  attestation_lags;
-                 attestation_threshold;
-                 cryptobox_parameters = {number_of_shards; _};
+                 attestation_threshold_rows;
                  _;
                };
              _;
@@ -776,39 +785,75 @@ let test_dal_attestation_threshold () =
     Context.get_constants (B genesis)
   in
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
   let* b = Block.bake genesis ~operation:op in
   let* b = Block.bake_n (attestation_lag - 1) b in
-  let* dal_committee = Context.Dal.shards (B b) () in
   let attestations = Dal_helpers.dal_attestations [slot_index] in
   let dal_content = {attestations} in
-  let min_power = attestation_threshold * number_of_shards / 100 in
-  Log.info "Number of minimum required attested shards: %d" min_power ;
+  (* Only consensus attesters of [b] can carry DAL content; under ZODA they are
+     the DAL committee (every consensus member is assigned lines). We read each
+     one's committee stake weight — the exact quantity the availability tally
+     uses — via [stake_for_cycle], so the expected verdict mirrors the protocol
+     rather than approximating with (differently rounded) consensus power. *)
+  let* attesters = Context.get_attesters (B b) in
+  let cycle = Block.current_cycle b in
+  let stake_weight {Context.Delegate.frozen; weighted_delegated} =
+    Int64.add (Tez.to_mutez frozen) (Tez.to_mutez weighted_delegated)
+  in
+  let* weighted =
+    List.map_es
+      (fun (a : Context.attester) ->
+        let* stake = Context.Delegate.stake_for_cycle (B b) cycle a.delegate in
+        return (a, stake_weight stake))
+      attesters
+  in
+  (* The threshold denominator is the *whole* committee stake (design §3 /
+     [Dal_attestations_repr]), not just the stake that happens to attest, so we
+     sum over every delegate — not only [attesters]. *)
+  let* total_stake =
+    List.fold_left_es
+      (fun acc c ->
+        let* stake =
+          Context.Delegate.stake_for_cycle (B b) cycle (Context.Contract.pkh c)
+        in
+        return (Int64.add acc (stake_weight stake)))
+      0L
+      contracts
+  in
+  Log.info
+    "Attesters: %d/%d; total committee stake: %Ld; row/col threshold: %d%%"
+    (List.length attesters)
+    (List.length contracts)
+    total_stake
+    attestation_threshold_rows ;
+  let number_of_slots = genesis.constants.dal.number_of_slots in
+  let number_of_lags = List.length attestation_lags in
   let* _ =
     List.fold_left_es
-      (fun (acc_ops, acc_power)
-           ({delegate; indexes} : RPC.Dal.S.shards_assignment)
-         ->
-        (* FIXME-PA *)
+      (fun (acc_ops, acc_stake) ((attester : Context.attester), w) ->
         let* op =
-          Op.attestation
-            ~manager_pkh:(Implicit_account_repr.Forbidden.of_pkh delegate)
-            ~dal_content
-            b
+          Op.attestation ~manager_pkh:attester.delegate ~dal_content b
         in
         let ops = op :: acc_ops in
-        let power = acc_power + List.length indexes in
+        let acc_stake = Int64.add acc_stake w in
         let* _b, (metadata, _ops) =
           Block.bake_with_metadata ~operations:ops b
         in
-        let attested_expected = power >= min_power in
-        let number_of_slots = genesis.constants.dal.number_of_slots in
-        let number_of_lags = List.length attestation_lags in
+        (* Mirror [Dal_attestations_repr.stake_threshold_reached]: a dimension
+           clears IFF [100 * attested_stake >= threshold * total_stake]. Both
+           dimensions are set and the row/column thresholds are equal, so the AND
+           reduces to this single check. *)
+        let attested_expected =
+          Compare.Z.(
+            Z.mul (Z.of_int64 acc_stake) (Z.of_int 100)
+            >= Z.mul
+                 (Z.of_int attestation_threshold_rows)
+                 (Z.of_int64 total_stake))
+        in
         let attested =
           Dal.Slot_availability.is_attested
             metadata.dal_slot_availability
@@ -817,15 +862,146 @@ let test_dal_attestation_threshold () =
             ~lag_index:(number_of_lags - 1)
             slot_index
         in
-        Log.info "With %d power, the slot is attested: %b " power attested ;
+        Log.info
+          "With cumulative attested stake %Ld/%Ld, the slot is attested: %b"
+          acc_stake
+          total_stake
+          attested ;
         Check.(attested = attested_expected)
           Check.bool
           ~error_msg:
             "Unexpected attestation status for slot 0: got %L, expected %R " ;
-        return (ops, power))
-      ([], 0)
-      dal_committee
+        return (ops, acc_stake))
+      ([], 0L)
+      weighted
   in
+  return_unit
+
+(* ZODA (HLP step 10): the two per-dimension thresholds are ANDed (design §3) — a
+   slot is available IFF *both* the row and the column dimension clear their
+   threshold. This guards the AND end-to-end: even with the row dimension fully
+   covered (every consensus attester sets its row bit), the slot must stay
+   UNAVAILABLE as long as no column bit is ever set. A regression to an OR, or to
+   a rows-only rule, would flip the slot to available and fail this test. The
+   final non-vacuity check confirms the row dimension actually clears its
+   threshold, so the only reason for unavailability is the missing column
+   dimension. The symmetric column-only case and the both-dimensions-available
+   case are covered by the unit [test_split_threshold] and by
+   [test_dal_attestation_threshold] respectively. *)
+let test_dal_attestation_single_dimension () =
+  let open Lwt_result_wrap_syntax in
+  let module Topic_set = Set.Make (Compare.Int) in
+  let n = 100 in
+  let* genesis, contracts =
+    Context.init_n
+      n
+      ~consensus_committee_size:(4 * n)
+      ~consensus_threshold_size:0
+      ()
+  in
+  let contract = Stdlib.List.hd contracts in
+  let* {
+         parametric =
+           {
+             dal =
+               {
+                 attestation_lag;
+                 attestation_lags;
+                 attestation_threshold_rows;
+                 _;
+               };
+             _;
+           };
+         _;
+       } =
+    Context.get_constants (B genesis)
+  in
+  let slot_index = Dal.Slot_index.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
+  let slot_header =
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
+  in
+  let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
+  let* b = Block.bake genesis ~operation:op in
+  let* b = Block.bake_n (attestation_lag - 1) b in
+  let* topic_assignment = Context.Dal.topic_assignment (B b) () in
+  let topics_of =
+    List.fold_left
+      (fun acc ({delegate; topics} : RPC.Dal.S.topic_assignment) ->
+        Signature.Public_key_hash.Map.add delegate topics acc)
+      Signature.Public_key_hash.Map.empty
+      topic_assignment
+  in
+  let number_of_topics =
+    List.fold_left
+      (fun acc ({topics; _} : RPC.Dal.S.topic_assignment) ->
+        List.fold_left (fun acc t -> Topic_set.add t acc) acc topics)
+      Topic_set.empty
+      topic_assignment
+    |> Topic_set.cardinal
+  in
+  let number_of_slots = genesis.constants.dal.number_of_slots in
+  let number_of_lags = List.length attestation_lags in
+  (* Attest only the ROW dimension; the column bit is never set. *)
+  let row_only =
+    Dal.Attestations.commit
+      Dal.Attestations.empty
+      ~number_of_slots
+      ~number_of_lags
+      ~lag_index:(number_of_lags - 1)
+      ~dimension:Dal.Attestations.Row
+      slot_index
+  in
+  let dal_content = {attestations = row_only} in
+  let min_power = attestation_threshold_rows * number_of_topics / 100 in
+  let* attesters = Context.get_attesters (B b) in
+  let* _ops, covered =
+    List.fold_left_es
+      (fun (acc_ops, covered) ({delegate; _} : RPC.Validators.delegate) ->
+        let pkh = Implicit_account_repr.Forbidden.to_pkh delegate in
+        let topics =
+          Option.value
+            ~default:[]
+            (Signature.Public_key_hash.Map.find pkh topics_of)
+        in
+        let* op = Op.attestation ~manager_pkh:delegate ~dal_content b in
+        let ops = op :: acc_ops in
+        let* _b, (metadata, _ops) =
+          Block.bake_with_metadata ~operations:ops b
+        in
+        let attested =
+          Dal.Slot_availability.is_attested
+            metadata.dal_slot_availability
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index:(number_of_lags - 1)
+            slot_index
+        in
+        Check.(attested = false)
+          Check.bool
+          ~error_msg:
+            "row-only attestation must NOT make slot 0 available (got %L): the \
+             column dimension is never attested" ;
+        let covered =
+          List.fold_left (fun acc t -> Topic_set.add t acc) covered topics
+        in
+        return (ops, covered))
+      ([], Topic_set.empty)
+      attesters
+  in
+  (* Non-vacuity: with the whole committee attesting rows, the row dimension does
+     clear its threshold — so the slot is unavailable solely because the column
+     dimension was never attested (the AND), not because rows fell short. *)
+  let power = Topic_set.cardinal covered in
+  Log.info
+    "Row dimension covered %d distinct topics (threshold %d); slot remained \
+     unavailable as expected (no column attested)."
+    power
+    min_power ;
+  Check.((power >= min_power) int)
+    ~error_msg:
+      "row-only test would be vacuous: row coverage %L is below the threshold \
+       %R, so unavailability is not evidence of the AND" ;
   return_unit
 
 (** This test would catch a former a bug where a slot that becomes
@@ -865,10 +1041,9 @@ let test_dal_attestations_skip_list_insertion_scenario () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B b) contract slot_header in
   let* b_published = Block.bake b ~operation:op in
@@ -878,11 +1053,22 @@ let test_dal_attestations_skip_list_insertion_scenario () =
   let* b = Block.bake b_published in
 
   let attestations =
+    (* Attest both dimensions (ZODA step 10): availability is the AND. *)
+    let row =
+      Dal.Attestations.commit
+        Dal.Attestations.empty
+        ~number_of_slots
+        ~number_of_lags
+        ~lag_index:0
+        ~dimension:Dal.Attestations.Row
+        slot_index
+    in
     Dal.Attestations.commit
-      Dal.Attestations.empty
+      row
       ~number_of_slots
       ~number_of_lags
       ~lag_index:0
+      ~dimension:Dal.Attestations.Col
       slot_index
   in
   let dal_content = {attestations} in
@@ -1062,20 +1248,21 @@ let encoding_incompatibility () =
     We assume:
     - 3 attestation lags;
     - 1 published slot;
-    - 3 bakers
-    - [attestation_threshold = 50%]
-    So we need two bakers for the slot to be attested.
+    - 3 equal-stake bakers;
+    - [attestation_threshold = 50%].
 
     Scenario:
-    - Initialize with DAL enabled and 3 bakers
-    - Publish slots and have bakers attest with different participation rates:
-      * Baker 1: attests with 1st lag
-      * Baker 2: attests with 2nd lag (slot becomes attested)
-      * Baker 3: attests with 3rd lag
-    - At the end of the cycle, check DAL participation info for each baker
+    - Initialize with DAL enabled and 3 bakers.
+    - Publish a slot and have each baker attest it at a distinct lag (baker 1 at
+      lag 0, baker 2 at lag 1, baker 3 at lag 2).
+    - At the end of the cycle, check DAL participation info for each baker.
 
-    We should obtain that bakers 1-3 obtain their DAL rewards, even if the baker
-    1 and 3 attested before, respectively after the slot is attested.
+    ZODA availability is stake-weighted, so a single 1/3-stake baker attesting a
+    given lag never reaches the 50% threshold: the slot is not globally available
+    at any lag in this scenario. This is intentional — it isolates the reward
+    logic from the availability verdict. We check that all three bakers still
+    obtain their DAL rewards, because rewards track per-delegate participation
+    (each attested its one attestable slot), not global slot availability.
 *)
 let test_dal_rewards () =
   let open Lwt_result_wrap_syntax in
@@ -1118,10 +1305,9 @@ let test_dal_rewards () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
 
   Log.info "Level %ld: publishing slot" b.header.shell.level ;
@@ -1133,38 +1319,62 @@ let test_dal_rewards () =
   let* b = Block.bake b in
 
   let create_attestation_op block baker ~lag_index =
+    (* Attest both dimensions (ZODA step 10): availability is the AND. *)
     let attestations =
+      let row =
+        Dal.Attestations.commit
+          Dal.Attestations.empty
+          ~number_of_slots
+          ~number_of_lags
+          ~lag_index
+          ~dimension:Dal.Attestations.Row
+          slot_index
+      in
       Dal.Attestations.commit
-        Dal.Attestations.empty
+        row
         ~number_of_slots
         ~number_of_lags
         ~lag_index
+        ~dimension:Dal.Attestations.Col
         slot_index
     in
     let dal_content = {attestations} in
     Op.attestation ~manager_pkh:baker ~dal_content block
   in
 
+  (* ZODA availability is stake-weighted (design §3): a dimension clears only
+     once its attesters carry >= threshold% of the committee stake. Each of the
+     three equal-stake bakers carries 1/3 of the stake and attests a *distinct*
+     lag, so no single lag ever reaches the 50% threshold and the slot never
+     becomes globally available here. That is deliberate: DAL rewards are
+     per-delegate participation (each baker attested its one attestable slot),
+     earned independently of the global availability verdict — which is exactly
+     what this test checks below. *)
   Log.info "Attesting at level %ld" b.header.shell.level ;
   let* op = create_attestation_op b baker1 ~lag_index:0 in
-  let* b = Block.bake b ~operations:[op] in
-  Log.info "Attesting at level %ld" b.header.shell.level ;
-  let* op = create_attestation_op b baker2 ~lag_index:1 in
   let* b, (metadata, _) = Block.bake_with_metadata b ~operations:[op] in
-  Log.info "Attesting at level %ld" b.header.shell.level ;
-  let* op = create_attestation_op b baker3 ~lag_index:2 in
-  let* b = Block.bake b ~operations:[op] in
-
   let slot_attested =
     Dal.Slot_availability.is_attested
       metadata.dal_slot_availability
       ~number_of_slots
       ~number_of_lags
-      ~lag_index:1
+      ~lag_index:0
       slot_index
   in
+  (* baker1 alone carries 1/3 < 50% of the stake, so the slot is not available:
+     a single sub-threshold attester never vouches a slot (the stake-weighted
+     anti-whale property). *)
   Check.(
-    is_true slot_attested ~__LOC__ ~error_msg:"expected slot to be attested") ;
+    is_false
+      slot_attested
+      ~__LOC__
+      ~error_msg:"slot must not be attested by a single sub-threshold baker") ;
+  Log.info "Attesting at level %ld" b.header.shell.level ;
+  let* op = create_attestation_op b baker2 ~lag_index:1 in
+  let* b = Block.bake b ~operations:[op] in
+  Log.info "Attesting at level %ld" b.header.shell.level ;
+  let* op = create_attestation_op b baker3 ~lag_index:2 in
+  let* b = Block.bake b ~operations:[op] in
 
   Log.info "Level %ld: Attested" b.header.shell.level ;
 
@@ -1240,6 +1450,29 @@ let test_dal_rewards () =
 
   return_unit
 
+(* A post-quantum (ZODA) [Dal_publish_commitment] operation is applied in a
+   block: the publisher submits the publication-commitment bundle (row-root,
+   column-root, proof-vector digest) and it passes the structural publish-time
+   check (design §1). A strict {!Incremental.add_operation} (no
+   [~expect_apply_failure]/[~allow_manager_failure]) fails the test if the
+   manager operation fails after fees are taken, so a successful add asserts the
+   operation was {e applied}. [Dal.make_zodal] succeeds because the test
+   constants use [redundancy_factor = 2], which the ZODA backend requires. *)
+let test_dal_publish_commitment_applied () =
+  let open Lwt_result_syntax in
+  let* genesis, contracts = Context.init_n 5 ~consensus_threshold_size:0 () in
+  let contract = Stdlib.List.hd contracts in
+  let* inc = Incremental.begin_construction genesis in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
+  let slot_header =
+    Dal.Operations.Publish_commitment.
+      {slot_index = Dal.Slot_index.zero; publication_commitment}
+  in
+  let* op = Op.dal_publish_commitment (I inc) contract slot_header in
+  let* inc = Incremental.add_operation inc op in
+  let* (_ : Block.t) = Incremental.finalize_block inc in
+  return_unit
+
 let tests =
   [
     (* Positive tests *)
@@ -1295,13 +1528,21 @@ let tests =
       `Quick
       test_two_attestations_with_same_attester;
     Tztest.tztest
-      "attester without assigned shards"
+      "attester without KZG shards is a valid DAL line attester"
       `Quick
       test_attester_with_no_assigned_shards;
+    Tztest.tztest
+      "DAL publish commitment is applied"
+      `Quick
+      test_dal_publish_commitment_applied;
     Tztest.tztest
       "DAL attestation_threshold"
       `Quick
       test_dal_attestation_threshold;
+    Tztest.tztest
+      "DAL attestation single dimension (AND)"
+      `Quick
+      test_dal_attestation_single_dimension;
     Tztest.tztest
       "DAL attestations - skip-list insertion scenario"
       `Quick

@@ -44,7 +44,12 @@ let octez_snoop = Uses.make ~tag:"snoop" ~path:"./octez-snoop" ()
 let octez_protocol_compiler =
   Uses.make ~tag:"protocol_compiler" ~path:"./octez-protocol-compiler" ()
 
-let octez_dal_node = Uses.make ~tag:"dal_node" ~path:"./octez-dal-node" ()
+(* The post-quantum (ZODA) node took over the [octez-dal-node] name; the legacy
+   KZG node is now [octez-kzgdal-node] and is no longer used (its tests are
+   deselected in the CI via the [dal_node] tag, see [tests_tag_selector]). *)
+let octez_dal_node = Uses.make ~tag:"dal_node" ~path:"./octez-kzgdal-node" ()
+
+let octez_zodal_node = Uses.make ~tag:"zodal_node" ~path:"./octez-dal-node" ()
 
 let octez_dac_node = Uses.make ~tag:"dac_node" ~path:"./octez-dac-node" ()
 

@@ -40,6 +40,7 @@
   octez-node-config
   octez-libs.prometheus-app
   tezos-dal-node-lib
+  tezos-zodal-node-services
   octez-injector
   octez-version.value
   octez-l2-libs.layer2_store

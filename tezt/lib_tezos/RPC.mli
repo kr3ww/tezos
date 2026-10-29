@@ -1500,6 +1500,39 @@ val get_chain_block_context_dal_shards :
   unit ->
   JSON.t t
 
+(** RPC: [GET /chains/[chain]/blocks/[block]/context/dal/topic_assignment]
+
+    The per-cycle ZODA line-topic assignment (HLP step 9-a / 9-c). Returns a list
+    of [{delegate; topics}] objects, [topics] being the delegate's virtual
+    line-topic indices.
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_dal_topic_assignment :
+  ?chain:string ->
+  ?block:string ->
+  ?level:int ->
+  ?delegates:string list ->
+  unit ->
+  JSON.t t
+
+(** RPC: [GET /chains/[chain]/blocks/[block]/context/dal/line_assignment/[slot_index]]
+
+    The per-slot ZODA physical line assignment (HLP step 9-b): each delegate's
+    [topics] are the physical line indices [{π(t) : t ∈ T_A}] it holds for the
+    slot published at [level] (default current) with [slot_index].
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_dal_line_assignment :
+  ?chain:string ->
+  ?block:string ->
+  ?level:int ->
+  ?delegates:string list ->
+  slot_index:int ->
+  unit ->
+  JSON.t t
+
 (** RPC: [GET /monitor/applied_blocks] *)
 val get_monitor_applied_blocks : JSON.t t
 
@@ -1641,8 +1674,28 @@ type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
     representation of attested slots per lag.
 
     [chain] defaults to ["main"].
-    [block] defaults to ["head"]. *)
+    [block] defaults to ["head"].
+    [dimensions] (default [false]) selects the ZODA per-dimension shape
+    (row/col slot indices, protocols >= 026); when [false] the single-bitset
+    KZG shape ([slot_indices], protocol = 025) is used. *)
 val get_chain_block_helpers_decode_dal_attestation :
+  ?chain:string ->
+  ?block:string ->
+  ?dimensions:bool ->
+  string ->
+  unfolded_lag_attestation list t
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/helpers/decode_dal_slot_availability/<bitset>]
+
+    Decodes a DAL slot-availability bitset (as found in block metadata, a decimal
+    string) into an explicit representation of the available slots per lag.
+    Unlike {!get_chain_block_helpers_decode_dal_attestation}, this is a single
+    bitset (one bit per slot) with no per-dimension split; entries reuse the
+    {!unfolded_lag_attestation} shape ([lag_index] + [slot_indices]).
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_helpers_decode_dal_slot_availability :
   ?chain:string -> ?block:string -> string -> unfolded_lag_attestation list t
 
 (** RPC: [POST /chains/<chain>/blocks/<block>/helpers/encode_dal_attestation]
@@ -1651,6 +1704,13 @@ val get_chain_block_helpers_decode_dal_attestation :
     DAL attestation bitset (returned as a decimal string).
 
     [chain] defaults to ["main"].
-    [block] defaults to ["head"]. *)
+    [block] defaults to ["head"].
+    [dimensions] (default [false]) selects the ZODA per-dimension shape
+    (row/col slot indices, protocols >= 026); when [false] the single-bitset
+    KZG shape ([slot_indices], protocol = 025) is used. *)
 val post_chain_block_helpers_encode_dal_attestation :
-  ?chain:string -> ?block:string -> unfolded_lag_attestation list -> string t
+  ?chain:string ->
+  ?block:string ->
+  ?dimensions:bool ->
+  unfolded_lag_attestation list ->
+  string t

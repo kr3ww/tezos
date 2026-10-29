@@ -1051,7 +1051,7 @@ module Anonymous = struct
     | Invalid_accusation_of_preattestation
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
-    | Invalid_shard_index of {given : int; min : int; max : int}
+    | Invalid_line_index of {given : int; min : int; max : int}
     | Invalid_lag_index of {given : int; min : int; max : int}
     | Dal_already_denounced of {
         delegate : Implicit_account_repr.t;
@@ -1075,20 +1075,26 @@ module Anonymous = struct
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
       }
-    | Invalid_accusation_shard_is_not_trap of {
+    | Invalid_accusation_line_is_not_trap of {
         delegate : Implicit_account_repr.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
-        shard_index : int;
+        line_index : int;
       }
-    | Invalid_accusation_wrong_shard_owner of {
+    | Invalid_accusation_line_not_committed of {
         delegate : Implicit_account_repr.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
-        shard_index : int;
-        shard_owner : Implicit_account_repr.t;
+        line_index : int;
+      }
+    | Invalid_accusation_delegate_not_assigned_line of {
+        delegate : Implicit_account_repr.t;
+        level : Raw_level.t;
+        slot_index : Dal.Slot_index.t;
+        lag_index_opt : int option;
+        line_index : int;
       }
     | Invalid_accusation_slot_not_published of {
         delegate : Implicit_account_repr.t;
@@ -1177,23 +1183,23 @@ module Anonymous = struct
       (fun (level, last_cycle) -> Outdated_dal_denunciation {level; last_cycle}) ;
     register_error_kind
       `Permanent
-      ~id:"validate.operation.block.invalid_dal_shard_index"
-      ~title:"Invalid DAL shard index"
+      ~id:"validate.operation.block.invalid_dal_line_index"
+      ~title:"Invalid DAL line index"
       ~description:
-        "The given shard index is out of range of representable shard indices"
+        "The given line index is out of range of representable line indices"
       ~pp:(fun ppf (given, min, max) ->
         Format.fprintf
           ppf
-          "The given shard index %d is out of range of representable shard \
+          "The given line index %d is out of range of representable line \
            indices [%d, %d]"
           given
           min
           max)
       (obj3 (req "given" int31) (req "min" int31) (req "max" int31))
       (function
-        | Invalid_shard_index {given; min; max} -> Some (given, min, max)
+        | Invalid_line_index {given; min; max} -> Some (given, min, max)
         | _ -> None)
-      (fun (given, min, max) -> Invalid_shard_index {given; min; max}) ;
+      (fun (given, min, max) -> Invalid_line_index {given; min; max}) ;
     register_error_kind
       `Permanent
       ~id:"validate.operation.block.invalid_dal_lag_index"
@@ -1335,14 +1341,14 @@ module Anonymous = struct
           {tb_slot; level; slot_index; lag_index_opt}) ;
     register_error_kind
       `Permanent
-      ~id:"validate.operation.invalid_accusation_shard_is_not_trap"
-      ~title:"Invalid accusation: the provided shard is not a trap"
-      ~description:"Invalid accusation: the provided shard is not a trap."
-      ~pp:(fun ppf (delegate, level, slot_index, lag_index_opt, shard_index) ->
+      ~id:"validate.operation.invalid_accusation_line_is_not_trap"
+      ~title:"Invalid accusation: the provided line is not a trap"
+      ~description:"Invalid accusation: the provided line is not a trap."
+      ~pp:(fun ppf (delegate, level, slot_index, lag_index_opt, line_index) ->
         Format.fprintf
           ppf
           "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
-           lag_index %a, and shard index %d: the provided shard is not a trap."
+           lag_index %a, and line index %d: the provided line is not a trap."
           Implicit_account_repr.pp
           delegate
           Raw_level.pp
@@ -1351,38 +1357,36 @@ module Anonymous = struct
           slot_index
           (pp_option Format.pp_print_int)
           lag_index_opt
-          shard_index)
+          line_index)
       (obj5
          (req "delegate" Implicit_account_repr.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
          (opt "lag_index" Data_encoding.uint8)
-         (req "shard_index" int31))
+         (req "line_index" int31))
       (function
-        | Invalid_accusation_shard_is_not_trap
-            {delegate; level; slot_index; lag_index_opt; shard_index} ->
-            Some (delegate, level, slot_index, lag_index_opt, shard_index)
+        | Invalid_accusation_line_is_not_trap
+            {delegate; level; slot_index; lag_index_opt; line_index} ->
+            Some (delegate, level, slot_index, lag_index_opt, line_index)
         | _ -> None)
-      (fun (delegate, level, slot_index, lag_index_opt, shard_index) ->
-        Invalid_accusation_shard_is_not_trap
-          {delegate; level; slot_index; lag_index_opt; shard_index}) ;
+      (fun (delegate, level, slot_index, lag_index_opt, line_index) ->
+        Invalid_accusation_line_is_not_trap
+          {delegate; level; slot_index; lag_index_opt; line_index}) ;
     register_error_kind
       `Permanent
-      ~id:"validate.operation.invalid_accusation_wrong_shard_owner"
+      ~id:"validate.operation.invalid_accusation_line_not_committed"
       ~title:
-        "Invalid accusation: the provided shard is not assigned to the attester"
+        "Invalid accusation: the provided line does not match the on-chain \
+         commitment"
       ~description:
-        "Invalid accusation: the provided shard is not assigned to the \
-         attester."
-      ~pp:(fun
-          ppf
-          (delegate, level, slot_index, lag_index_opt, shard_index, shard_owner)
-        ->
+        "Invalid accusation: the provided line does not verify against the \
+         slot's on-chain commitment (row/column root)."
+      ~pp:(fun ppf (delegate, level, slot_index, lag_index_opt, line_index) ->
         Format.fprintf
           ppf
           "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
-           lag_index %a, and shard index %d: the shard is assigned to %a, not \
-           the attester."
+           lag_index %a, and line index %d: the provided line does not verify \
+           against the slot's on-chain commitment."
           Implicit_account_repr.pp
           delegate
           Raw_level.pp
@@ -1391,38 +1395,57 @@ module Anonymous = struct
           slot_index
           (pp_option Format.pp_print_int)
           lag_index_opt
-          shard_index
-          Implicit_account_repr.pp
-          shard_owner)
-      (obj6
+          line_index)
+      (obj5
          (req "delegate" Implicit_account_repr.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
          (opt "lag_index" Data_encoding.uint8)
-         (req "shard_index" Data_encoding.int31)
-         (req "shard_owner" Implicit_account_repr.encoding))
+         (req "line_index" Data_encoding.int31))
       (function
-        | Invalid_accusation_wrong_shard_owner
-            {
-              delegate;
-              level;
-              slot_index;
-              lag_index_opt;
-              shard_index;
-              shard_owner;
-            } ->
-            Some
-              ( delegate,
-                level,
-                slot_index,
-                lag_index_opt,
-                shard_index,
-                shard_owner )
+        | Invalid_accusation_line_not_committed
+            {delegate; level; slot_index; lag_index_opt; line_index} ->
+            Some (delegate, level, slot_index, lag_index_opt, line_index)
         | _ -> None)
-      (fun (delegate, level, slot_index, lag_index_opt, shard_index, shard_owner)
-         ->
-        Invalid_accusation_wrong_shard_owner
-          {delegate; level; slot_index; lag_index_opt; shard_index; shard_owner}) ;
+      (fun (delegate, level, slot_index, lag_index_opt, line_index) ->
+        Invalid_accusation_line_not_committed
+          {delegate; level; slot_index; lag_index_opt; line_index}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.invalid_accusation_delegate_not_assigned_line"
+      ~title:
+        "Invalid accusation: the provided line is not assigned to the attester"
+      ~description:
+        "Invalid accusation: the provided line is not assigned to the attester."
+      ~pp:(fun ppf (delegate, level, slot_index, lag_index_opt, line_index) ->
+        Format.fprintf
+          ppf
+          "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
+           lag_index %a, and line index %d: the line is not among the \
+           attester's committee-assigned lines for this slot."
+          Implicit_account_repr.pp
+          delegate
+          Raw_level.pp
+          level
+          Dal.Slot_index.pp
+          slot_index
+          (pp_option Format.pp_print_int)
+          lag_index_opt
+          line_index)
+      (obj5
+         (req "delegate" Implicit_account_repr.encoding)
+         (req "level" Raw_level.encoding)
+         (req "slot_index" Dal.Slot_index.encoding)
+         (opt "lag_index" Data_encoding.uint8)
+         (req "line_index" Data_encoding.int31))
+      (function
+        | Invalid_accusation_delegate_not_assigned_line
+            {delegate; level; slot_index; lag_index_opt; line_index} ->
+            Some (delegate, level, slot_index, lag_index_opt, line_index)
+        | _ -> None)
+      (fun (delegate, level, slot_index, lag_index_opt, line_index) ->
+        Invalid_accusation_delegate_not_assigned_line
+          {delegate; level; slot_index; lag_index_opt; line_index}) ;
     register_error_kind
       `Permanent
       ~id:"validate.operation.invalid_accusation_slot_not_published"

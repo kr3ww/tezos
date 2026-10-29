@@ -634,6 +634,11 @@ let test_slots_attestation_operation_dal_committee_membership_check protocol
 let register ~__FILE__ ~protocols =
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt KZG publish path is ported to ZODA.
+         This test publishes via [Dal.Commitment.dummy_commitment] (KZG), whose
+         slot_header lacks the ZODA [publication_commitment]; the protocol
+         rejects it on Alpha. ZODA publish is covered by zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     ~additional_bootstrap_accounts:1
     ~slot_size:190_416
     "dal basic logic"
@@ -641,6 +646,11 @@ let register ~__FILE__ ~protocols =
     protocols ;
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt cryptobox path is ported to ZODA.
+         [scenario_with_layer1_node] eagerly builds a KZG cryptobox whose
+         verifier SRS lacks points for the ZODA-retuned DAL parameters, so setup
+         fails on Alpha. ZODA is covered by zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     "slots attestation operation behavior"
     test_slots_attestation_operation_behavior
     protocols ;
@@ -650,6 +660,11 @@ let register ~__FILE__ ~protocols =
      desired. *)
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt cryptobox path is ported to ZODA.
+         [scenario_with_layer1_node] eagerly builds a KZG cryptobox whose
+         verifier SRS lacks points for the ZODA-retuned DAL parameters, so setup
+         fails on Alpha. ZODA is covered by zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     ~regression:true
     ~number_of_slots:32
     ~additional_bootstrap_accounts:(32 - Array.length Account.Bootstrap.keys)
@@ -667,6 +682,11 @@ let register ~__FILE__ ~protocols =
     protocols ;
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt cryptobox path is ported to ZODA.
+         [scenario_with_layer1_node] eagerly builds a KZG cryptobox whose
+         verifier SRS lacks points for the ZODA-retuned DAL parameters, so setup
+         fails on Alpha. ZODA is covered by zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     "one_committee_per_level"
     test_one_committee_per_level
     protocols

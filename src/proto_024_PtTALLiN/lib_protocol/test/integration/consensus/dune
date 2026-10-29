@@ -14,7 +14,8 @@
   octez-protocol-024-PtTALLiN-libs.test-helpers
   octez-libs.base-test-helpers
   tezos-protocol-024-PtTALLiN.parameters
-  octez-protocol-024-PtTALLiN-libs.plugin)
+  octez-protocol-024-PtTALLiN-libs.plugin
+  octez-libs.crypto-zodal)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

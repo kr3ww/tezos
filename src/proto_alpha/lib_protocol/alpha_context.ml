@@ -143,7 +143,7 @@ module Sc_rollup = struct
 end
 
 module Dal = struct
-  include Dal_slot_repr
+  include Zodal_slot_repr
   include Raw_context.Dal
 
   module Slot_index = struct
@@ -158,17 +158,17 @@ module Dal = struct
 
   module Slot_availability = Dal_attestations_repr.Slot_availability
 
-  type slot_id = Dal_slot_repr.Header.id = {
+  type slot_id = Zodal_slot_repr.Header.id = {
     published_level : Raw_level_repr.t;
     index : Dal_slot_index_repr.t;
   }
 
   module Page = struct
-    include Dal_slot_repr.Page
+    include Zodal_slot_repr.Page
   end
 
   module Slot = struct
-    include Dal_slot_repr
+    include Zodal_slot_repr
     include Dal_slot_storage
   end
 
@@ -176,10 +176,15 @@ module Dal = struct
     include Dal_operations_repr
   end
 
-  module Slots_history = Dal_slot_repr.History
+  module Slots_history = Zodal_slot_repr.History
   module Slots_storage = Dal_slot_storage
   module Delegate = Dal_already_denounced_storage
   module Past_parameters = Dal_storage
+
+  module Committee = struct
+    include Dal_committee_repr
+    include Dal_committee_storage
+  end
 end
 
 module Dal_errors = Dal_errors_repr

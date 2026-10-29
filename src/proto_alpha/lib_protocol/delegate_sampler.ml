@@ -438,6 +438,85 @@ let select_distribution_for_cycle ctxt cycle =
   let* ctxt =
     Delegate_stake_info.init ctxt cycle {total_stake_weight; delegates}
   in
+  (* ZODA per-cycle line-topic assignment (step 9-a, Option B): a stateful,
+     min-churn rebalance from the previous cycle's stored assignment. Computed
+     here so it covers both genesis ([init_first_cycles]) and every cycle-end,
+     alongside the stake info it reads. [number_of_topics] is derived inline (as
+     in {!Dal_slot_storage}) to avoid depending on {!Dal_committee_storage},
+     which is a higher module. A previous assignment may be absent (cycle 0, or
+     just after a protocol migration) — then we seed from scratch. *)
+  let* ctxt =
+    if Constants_storage.dal_enable ctxt then
+      let*? ctxt, cryptobox = Raw_context.Dal.make_zodal ctxt in
+      let number_of_rows = Dal_zodal.number_of_rows cryptobox in
+      let lines_per_topic = Constants_storage.dal_lines_per_topic ctxt in
+      (* Keep in sync with {!Dal_committee_storage.number_of_topics} and
+         {!Dal_slot_storage.number_of_topics} (duplicated to avoid depending on
+         the higher {!Dal_committee_storage}); see the divisibility / square-
+         geometry FIXME #3389 there before enabling bucketing or a rectangular
+         geometry. *)
+      let number_of_topics =
+        number_of_rows / Compare.Int.max 1 lines_per_topic
+      in
+      let dal_delegates =
+        List.map
+          (fun {Raw_context.consensus_pk; stake_weight} ->
+            (consensus_pk.Raw_context.delegate, stake_weight))
+          delegates
+      in
+      (* Coverage is clamped to the number of positive-stake delegates: exact
+         coverage [k] needs [k] distinct owners per topic, so with fewer than [k]
+         delegates the best achievable is [v] (every delegate owns every topic).
+         This matches what the stateless top-ceil scheme did via its per-delegate
+         cap, and keeps small committees (shownet / sandbox, where [v < k]) from
+         degenerating to an empty assignment. *)
+      let v =
+        List.length
+          (List.filter (fun (_, sw) -> Compare.Int64.(sw > 0L)) dal_delegates)
+      in
+      let k = Compare.Int.min (Constants_storage.dal_topic_coverage ctxt) v in
+      let* prev =
+        match Cycle_repr.pred cycle with
+        | None -> return []
+        | Some prev_cycle ->
+            let* prev_opt =
+              Storage.Dal_committee_assignment.find ctxt prev_cycle
+            in
+            return (Option.value ~default:[] prev_opt)
+      in
+      let* assignment =
+        if
+          Compare.Int.(number_of_topics <= 0)
+          || Compare.Int.(k <= 0)
+          || Compare.Int.(v > k * number_of_topics)
+        then
+          (* Expected, parameter-driven infeasibility: a degenerate geometry, or
+             more positive-stake delegates [v] than [k * number_of_topics]
+             owner-slots. Store an empty assignment rather than abort block
+             application — the committee is simply empty this cycle. These are the
+             benign {!Dal_committee_repr.target_sizes} preconditions ([k] is
+             already clamped to [min (k, v)], so [v < k] cannot arise). *)
+          return []
+        else
+          (* The preconditions above hold, so [rebalance_topics] can only fail
+             with an internal invariant violation
+             ([Dal_committee_repr.Dal_topic_rebalance_internal_error]): a logic
+             error, not a bad parameter. Propagate it (fail-stop) rather than
+             degrade to a silently-empty committee, which would be far harder to
+             diagnose than a visible block-application error
+             (dal-pq-notes/zoda-agents.md §4). *)
+          let*? assignment =
+            Dal_committee_repr.rebalance_topics
+              ~number_of_topics
+              ~k
+              ~prev
+              dal_delegates
+          in
+          return assignment
+      in
+      Storage.Dal_committee_assignment.init ctxt cycle assignment
+    else return ctxt
+  in
   (* Update all bakers attest activation level if tz4 stake
      is above activation threshold *)
   let*! ctxt =
@@ -485,6 +564,12 @@ let clear_outdated_sampling_data ctxt ~new_cycle =
       let* ctxt = Delegate_stake_info.remove ctxt outdated_cycle in
       let* ctxt = Seed_storage.remove_for_cycle ctxt outdated_cycle in
       let* ctxt = Swrr_sampler.remove_outdated_cycle ctxt outdated_cycle in
+      (* ZODA per-cycle line-topic assignment (step 9-a): [remove] (not
+         [remove_existing]) since it may be absent (DAL disabled, a cycle
+         predating the feature, or the migration in-flight window). *)
+      let*! ctxt =
+        Storage.Dal_committee_assignment.remove ctxt outdated_cycle
+      in
       return ctxt
 
 let attesting_power ~all_bakers_attest_enabled ctxt level =

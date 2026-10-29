@@ -107,6 +107,7 @@ type argument =
   | Gc_frequency of int
   | History_mode of history_mode
   | Dal_node of Dal_node.t
+  | Dal_node_endpoint of string
   | Mode of mode
   | Rollup of string
   | Pre_images_endpoint of string
@@ -130,6 +131,7 @@ let make_argument = function
   | Gc_frequency freq -> ["--gc-frequency"; string_of_int freq]
   | History_mode mode -> ["--history-mode"; string_of_history_mode mode]
   | Dal_node dal_node -> ["--dal-node"; Dal_node.rpc_endpoint dal_node]
+  | Dal_node_endpoint endpoint -> ["--dal-node"; endpoint]
   | Mode mode -> ["--mode"; string_of_mode mode]
   | Rollup addr -> ["--rollup"; addr]
   | Pre_images_endpoint addr -> ["--pre-images-endpoint"; addr]
@@ -153,6 +155,7 @@ let is_redundant = function
   | Gc_frequency _, Gc_frequency _
   | History_mode _, History_mode _
   | Dal_node _, Dal_node _
+  | Dal_node_endpoint _, Dal_node_endpoint _
   | Mode _, Mode _
   | Rollup _, Rollup _
   | Pre_images_endpoint _, Pre_images_endpoint _
@@ -176,6 +179,7 @@ let is_redundant = function
   | Gc_frequency _, _
   | History_mode _, _
   | Dal_node _, _
+  | Dal_node_endpoint _, _
   | Mode _, _
   | Rollup _, _
   | Pre_images_endpoint _, _
@@ -218,6 +222,7 @@ module Parameters = struct
     kind : string;
     mutable mode : mode;
     dal_node : Dal_node.t option;
+    dal_node_endpoint : string option;
     loser_mode : string option;
     allow_degraded : bool;
     gc_frequency : int;
@@ -392,6 +397,9 @@ let runlike_argument rollup_node =
   @ optional_arg (fun s -> Loser_mode s) rollup_node_state.loser_mode
   @ optional_switch No_degraded (not rollup_node_state.allow_degraded)
   @ optional_arg (fun n -> Dal_node n) rollup_node_state.dal_node
+  @ optional_arg
+      (fun e -> Dal_node_endpoint e)
+      rollup_node_state.dal_node_endpoint
   @ optional_arg (fun _ -> Acl_allow_all) rollup_node_state.runner
 
 let node_args rollup_node rollup_address =
@@ -600,9 +608,9 @@ let handle_event sc_node {name; value; timestamp = _} =
 let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
     ~base_dir ~kind ?remote_signer ?event_pipe ?metrics_addr ?metrics_port
     ?(rpc_host = Constant.default_host) ?rpc_port ?(operators = [])
-    ?default_operator ?(dal_node : Dal_node.t option) ?loser_mode
-    ?(allow_degraded = false) ?(gc_frequency = 1) ?(history_mode = Full)
-    ?password_file mode endpoint =
+    ?default_operator ?(dal_node : Dal_node.t option) ?dal_node_endpoint
+    ?loser_mode ?(allow_degraded = false) ?(gc_frequency = 1)
+    ?(history_mode = Full) ?password_file mode endpoint =
   let name = match name with None -> fresh_name () | Some name -> name in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
@@ -638,6 +646,7 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
         mode;
         endpoint;
         dal_node;
+        dal_node_endpoint;
         loser_mode;
         allow_degraded;
         gc_frequency;
@@ -653,8 +662,9 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
 
 let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir ~kind
     ?remote_signer ?event_pipe ?metrics_addr ?metrics_port ?rpc_host ?rpc_port
-    ?operators ?default_operator ?dal_node ?loser_mode ?allow_degraded
-    ?gc_frequency ?history_mode ?password_file mode (node : Node.t) =
+    ?operators ?default_operator ?dal_node ?dal_node_endpoint ?loser_mode
+    ?allow_degraded ?gc_frequency ?history_mode ?password_file mode
+    (node : Node.t) =
   create_with_endpoint
     ?runner
     ?path
@@ -673,6 +683,7 @@ let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir ~kind
     ?operators
     ?default_operator
     ?dal_node
+    ?dal_node_endpoint
     ?loser_mode
     ?allow_degraded
     ?gc_frequency

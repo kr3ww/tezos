@@ -109,9 +109,20 @@ module Plugin = struct
       incentives_enable;
       dynamic_lag_enable;
       number_of_slots;
+      (* ZODA committee/threshold parameters are not surfaced through this
+         (KZG-shaped) node-services constants type: the node-services
+         [attestation_threshold] is the legacy single threshold, whereas ZODA
+         uses the per-dimension [attestation_threshold_rows]/[_cols] and the
+         [lines_per_topic]/[dal_topic_coverage] committee knobs. The ZODA node
+         reads those from L1 directly (not via this plugin), so they are dropped
+         here. *)
+      lines_per_topic = _;
+      dal_topic_coverage = _;
       attestation_lag;
       attestation_lags;
       attestation_threshold;
+      attestation_threshold_rows = _;
+      attestation_threshold_cols = _;
       minimal_participation_ratio = _;
       rewards_ratio = _;
       traps_fraction;
@@ -153,106 +164,33 @@ module Plugin = struct
     if Compare.Int32.(level_with_offset >= 0l) then return (`Head offset)
     else return (`Head 0)
 
-  let inject_entrapment_evidence cctxt ~attested_level
-      (Op attestation : attestation_operation) ~slot_index ~lag_index ~shard
-      ~proof ~tb_slot =
-    let open Lwt_result_syntax in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context cctxt in
-    let chain = `Main in
-    let*? attested_level =
-      Raw_level.of_int32 attested_level |> Environment.wrap_tzresult
-    in
-    let*! block = get_block_offset ~offset:5 attested_level in
-    let* {dal = {number_of_slots; _}; _} =
-      (* Let's use Head. In practice the number of slots of `Head will
-         be greater. If the slot index is not valid, in any case it
-         will be caught by the forge or during the injection. *)
-      Plugin.Constants_services.parametric cpctxt (chain, `Head 0)
-    in
-    (* If the number of slots changes between two protocol, the call
-       could fail while it should succeed. This is a corner case to
-       solve in the future (or just apply a retry policy). *)
-    let*? slot_index =
-      Dal.Slot_index.of_int ~number_of_slots slot_index
-      |> Environment.wrap_tzresult
-    in
-    let* block_hash =
-      Protocol_client_context.Alpha_block_services.hash cctxt ~chain ~block ()
-    in
-    let shard_with_proof = Dal.Shard_with_proof.{shard; proof} in
-    let* bytes =
-      Plugin.RPC.Forge.dal_entrapment_evidence
-        cpctxt
-        (chain, block)
-        ~branch:block_hash
-        ~consensus_slot:tb_slot
-        ~attestation
-        ~slot_index
-        ~lag_index
-        ~shard_with_proof
-    in
-    let bytes = Signature.concat bytes Signature.zero in
-    let* _op_hash = Shell_services.Injection.operation cctxt ~chain bytes in
-    return_unit
+  (* ZODA migration (M3/M4): the entrapment denunciation now carries a ZODA
+     trap [line] (row/column of [Z] with its Merkle path), but this KZG
+     dal-node plugin's [inject_entrapment_evidence] signature (from the
+     untouched [Dal_plugin.T]) provides a KZG [shard]/[proof] from which the
+     ZODA line cannot be reconstructed. The ZODA accuser lives in
+     [octez-zodal-node] (step 12); this KZG entry is disabled. *)
+  let inject_entrapment_evidence _cctxt ~attested_level:_
+      (Op _ : attestation_operation) ~slot_index:_ ~lag_index:_ ~shard:_
+      ~proof:_ ~tb_slot:_ =
+    failwith
+      "DAL entrapment denunciation via the KZG dal-node plugin is disabled on \
+       this protocol (ZODA migration): the ZODA accuser lives in \
+       octez-zodal-node."
 
-  let publish cctxt ~block_level ~source ~slot_index ~commitment
-      ~commitment_proof ~src_sk () =
-    let open Lwt_result_syntax in
-    let chain = `Main in
-    let block = `Level block_level in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context cctxt in
-    let* {dal = {number_of_slots; _}; _} =
-      Plugin.Constants_services.parametric cpctxt (chain, block)
-    in
-    let*? slot_index =
-      Dal.Slot_index.of_int ~number_of_slots slot_index
-      |> Environment.wrap_tzresult
-    in
-    let* block_hash =
-      Protocol_client_context.Alpha_block_services.hash cctxt ~chain ~block ()
-    in
-    let*? source_sig = Signature.Of_V_latest.get_public_key_hash source in
-    (* FIXME-PA *)
-    let source = Implicit_account_repr.Forbidden.of_pkh source_sig in
-    let* counter =
-      let* pcounter =
-        Plugin.Alpha_services.Contract.counter cpctxt (chain, `Head 0) source
-      in
-      return (Manager_counter.succ pcounter)
-    in
-    let operation =
-      Dal_publish_commitment {slot_index; commitment; commitment_proof}
-    in
-    let operation =
-      (* A dry-run of the "publish dal commitment" command for each tz kinds outputs:
-         - tz1: fees of 513µtz and 1333 gas consumed
-         - tz2: fees of 514µtz and 1318 gas consumed
-         - tz3: fees of 543µtz and 1607 gas consumed
-         - tz4: fees of 700µtz and 2837 gas consumed
-         We added a margin to it.
-         The storage limit value has been selected purely arbitrarily
-         (it worked with this value when I experimented, so I did not change it). *)
-      Alpha_context.(
-        Manager_operation
-          {
-            source;
-            fee = Tez.of_mutez_exn (Int64.of_int 750);
-            counter;
-            operation;
-            gas_limit = Gas.Arith.integral_of_int_exn 3000;
-            storage_limit = Z.of_int 100;
-          })
-    in
-    let bytes =
-      Data_encoding.Binary.to_bytes_exn
-        Operation.unsigned_encoding
-        ({branch = block_hash}, Contents_list (Single operation))
-    in
-    let*? src_sk = Signature.Of_V_latest.get_secret_key src_sk in
-    let bytes =
-      Signature.append ~watermark:Signature.Generic_operation src_sk bytes
-    in
-    Shell_services.Injection.operation cctxt ~chain bytes
+  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+     ZODA migration (M2): the on-chain [Dal_publish_commitment] operation now
+     carries a ZODA [publication_commitment] bundle, but this KZG node plugin's
+     [publish] signature (from the untouched [Dal_plugin.T]) provides a KZG
+     [commitment]/[commitment_proof] from which the ZODA bundle cannot be
+     reconstructed. The ZODA publish path lives in [octez-dal-node]; this KZG
+     entry is disabled. Bridging the KZG node's slot tracking to ZODA is the
+     node migration milestone (M3). *)
+  let publish _cctxt ~block_level:_ ~source:_ ~slot_index:_ ~commitment:_
+      ~commitment_proof:_ ~src_sk:_ () =
+    failwith
+      "DAL publish via the KZG dal-node plugin is disabled on this protocol \
+       (ZODA migration, M2): publish through octez-dal-node instead."
 
   let block_info ?chain ?block ~operations_metadata ctxt =
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
@@ -276,25 +214,14 @@ module Plugin = struct
     | Protocol.Apply_operation_result.Applied _ -> Dal_plugin.Succeeded
     | _ -> Dal_plugin.Failed
 
-  let get_published_slot_headers ~block_level ctxt =
-    let open Lwt_result_syntax in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-    let* slot_headers =
-      Plugin.RPC.Dal.dal_published_slot_headers
-        cpctxt
-        (`Main, `Level block_level)
-        ()
-    in
-    return
-    @@ List.map
-         (fun Dal.Slot.Header.{id = {published_level; index}; commitment} ->
-           Dal_plugin.
-             {
-               published_level = Raw_level.to_int32 published_level;
-               slot_index = Dal.Slot_index.to_int index;
-               commitment;
-             })
-         slot_headers
+  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+     ZODA migration: on-chain slot commitments are now ZODA row-roots, whereas
+     the DAL node's slot-tracking type [Dal_plugin.slot_header] still carries a
+     KZG commitment. Bridging the node's slot tracking (and the dissemination it
+     feeds) to ZODA is the node migration milestone (M3). Until then this returns
+     no tracked headers: the M2 publish path does not depend on it, and
+     dissemination/attestation are out of scope for M2. *)
+  let get_published_slot_headers ~block_level:_ _ctxt = Lwt_result.return []
 
   let get_attestations ~block_level ctxt =
     let open Lwt_result_syntax in
@@ -426,16 +353,32 @@ module Plugin = struct
     match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
     | None -> false
     | Some slot_index ->
-        Dal.Attestations.is_attested
-          attestations
-          ~number_of_slots
-          ~number_of_lags
-          ~lag_index
-          slot_index
+        (* ZODA: a baker "attested" a slot when it vouched for *both* the row
+           and the column dimension (design §3, the AND). *)
+        let is_attested ~dimension =
+          Dal.Attestations.is_attested
+            attestations
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index
+            ~dimension
+            slot_index
+        in
+        is_attested ~dimension:Dal.Attestations.Row
+        && is_attested ~dimension:Dal.Attestations.Col
 
   let decode_baker_attestations attestations ~number_of_slots ~number_of_lags =
     Result.map
-      (List.map (fun Dal.Attestations.{lag_index; slot_indices} ->
+      (List.map
+         (fun
+           Dal.Attestations.{lag_index; row_slot_indices; col_slot_indices} ->
+           (* A slot is reported attested by the baker when both its row and
+              column dimensions are attested (the AND). *)
+           let slot_indices =
+             List.filter
+               (fun slot -> List.mem ~equal:Int.equal slot col_slot_indices)
+               row_slot_indices
+           in
            Dal_plugin.{lag_index; slot_indices}))
     @@ Dal.Attestations.decode attestations ~number_of_slots ~number_of_lags
     |> wrap
@@ -539,18 +482,15 @@ module Plugin = struct
           return (hash, cell, slot_index, attestation_lag))
         cells
 
+    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+       ZODA migration: the skip-list cell carries a ZODA row-root commitment,
+       but [Dal_plugin.slot_header] still carries a KZG commitment. Bridging the
+       node's slot tracking to ZODA is the node migration milestone (M3); until
+       then no header is derived from a cell (M2 publish does not need it). *)
     let slot_header_of_cell cell =
       match Dal.Slots_history.(content cell) with
-      | Dal.Slots_history.Unpublished _ ->
-          None (* Cannot get a header if nothing is published. *)
-      | Published {header = {id; commitment}; _} ->
-          Some
-            Dal_plugin.
-              {
-                published_level = Raw_level.to_int32 id.published_level;
-                slot_index = Dal.Slot_index.to_int id.index;
-                commitment;
-              }
+      | Dal.Slots_history.Unpublished _ -> None
+      | Published _ -> None
 
     let proto_attestation_status cell =
       Option.some

@@ -1056,7 +1056,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
      (slot_index, page_index) page. *)
   let next_dal_page dal_params ~target =
     let open Monad.Syntax in
-    let open Dal_slot_repr in
+    let open Zodal_slot_repr in
     let module Index = Dal_slot_index_repr in
     let* case =
       match (dal_params, target) with
@@ -1100,7 +1100,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
      [published_level] argument and on the content of the {Required_reveal.get}.
   *)
   let update_waiting_for_data_status =
-    let open Dal_slot_repr in
+    let open Zodal_slot_repr in
     let module Index = Dal_slot_index_repr in
     fun ?published_level () ->
       let open Monad.Syntax in

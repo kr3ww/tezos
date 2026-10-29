@@ -400,6 +400,15 @@ let check_constants constants =
          "The DAL committee must be a subset of the Tenderbake committee.")
   in
   let* () =
+    (* The post-quantum (ZODA) DAL encodes at rate 1/2 only; no other
+       redundancy factor is supported. *)
+    error_unless
+      Compare.Int.(constants.dal.cryptobox_parameters.redundancy_factor = 2)
+      (Invalid_protocol_constants
+         "The DAL redundancy_factor must be 2 (the only value supported by the \
+          post-quantum DAL).")
+  in
+  let* () =
     error_unless
       Q.(constants.dal.rewards_ratio < one)
       (Invalid_protocol_constants

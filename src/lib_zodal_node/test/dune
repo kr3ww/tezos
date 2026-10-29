@@ -1,0 +1,57 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name src_lib_zodal_node_test_tezt_lib)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  tezt.core
+  bls12-381.archive
+  tezos-zodal-node-lib
+  tezos-zodal-node-lib.gossipsub
+  tezos-zodal-node-services
+  octez-libs.crypto-zodal
+  octez-libs.stdlib-unix
+  octez-libs.data-encoding
+  octez-alcotezt
+  octez-libs.base)
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezt_core
+  -open Tezt_core.Base
+  -open Tezos_zodal_node_lib
+  -open Tezos_zodal_node_services
+  -open Tezos_crypto_zodal
+  -open Tezos_stdlib_unix
+  -open Data_encoding
+  -open Octez_alcotezt
+  -open Tezos_base.TzPervasives)
+ (modules
+  test_store
+  test_slot_payload_store
+  test_window
+  test_message_validation
+  test_attestable
+  test_topic_permutation
+  test_configuration
+  test_l1_tracker))
+
+(executable
+ (name main)
+ (instrumentation (backend bisect_ppx --bisect-sigterm))
+ (libraries
+  octez-rust-deps
+  src_lib_zodal_node_test_tezt_lib
+  tezt)
+ (modules main))
+
+(rule
+ (alias runtest)
+ (package tezos-zodal-node-lib)
+ (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
+ (action (run %{dep:./main.exe} /flaky /ci_disabled)))
+
+(rule
+ (targets main.ml)
+ (action (with-stdout-to %{targets} (echo "let () = Tezt.Test.run ()"))))

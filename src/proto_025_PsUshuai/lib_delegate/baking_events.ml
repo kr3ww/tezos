@@ -902,16 +902,18 @@ module Actions = struct
       ("operation_hash", Operation_hash.encoding)
 
   let attach_dal_attestation =
-    declare_5
+    declare_6
       ~section
       ~name:"attach_dal_attestation"
       ~level:Info
       ~msg:
-        "ready to attach DAL attestation for level {attestation_level}, round \
-         {round}, with bitset {bitset} for {delegate} to attest slots \
-         published at levels {published_levels}"
+        "[{automaton_name}] ready to attach DAL attestation for level \
+         {attestation_level}, round {round}, with bitset {bitset} for \
+         {delegate} to attest slots published at levels {published_levels}"
+      ~pp1:Format.pp_print_string
+      ("automaton_name", Data_encoding.string)
       ("delegate", Delegate_id.encoding)
-      ~pp2:pp_dal_content
+      ~pp3:pp_dal_content
       ("bitset", dal_content_encoding)
       ("published_levels", Data_encoding.(list int32))
       ("attestation_level", Data_encoding.int32)

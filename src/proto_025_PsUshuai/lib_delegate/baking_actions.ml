@@ -643,7 +643,7 @@ let emit_dal_attestation_logs ~automaton_name ~delegate_id ~attested_level
   Events.(
     emit
       attach_dal_attestation
-      (delegate_id, dal_content, published_levels, level, round))
+      (automaton_name, delegate_id, dal_content, published_levels, level, round))
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_syntax in

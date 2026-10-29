@@ -545,6 +545,17 @@ type ('ret, 'name) parse_ty_ret =
   | Parse_entrypoints :
       (ex_parameter_ty_and_entrypoints_node, Entrypoint.t option) parse_ty_ret
 
+(* Reject a Michelson primitive that relies on non-quantum-resistant
+   cryptography when the quantum-resistance feature flag is enabled. Types pass
+   the script's [legacy] flag so they are forbidden only in newly created
+   contracts; instructions omit it (defaulting to [false]) so they are rejected
+   for both legacy values, making existing contracts uncallable. *)
+let check_non_quantum_resistant_primitive ctxt ?(legacy = false) prim =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    tzfail (Deprecated_instruction prim)
+  else return_unit
+
 let rec parse_ty : type ret name.
     context ->
     stack_depth:int ->
@@ -619,9 +630,15 @@ let rec parse_ty : type ret name.
           let+ () = check_type_annot loc annot in
           return ctxt key_hash_t
       | Prim (loc, T_chest_key, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_chest_key
+          in
           let+ () = check_type_annot loc annot in
           return ctxt chest_key_t
       | Prim (loc, T_chest, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_chest
+          in
           let+ () = check_type_annot loc annot in
           return ctxt chest_t
       | Prim (loc, T_timestamp, [], annot) ->
@@ -644,13 +661,26 @@ let rec parse_ty : type ret name.
       | Prim (loc, T_never, [], annot) ->
           let+ () = check_type_annot loc annot in
           return ctxt never_t
+      (* BLS12-381 types belong to non-quantum-resistant pairing crypto.
+         Forbid them in new code (non-legacy) when the quantum-resistance
+         feature flag is enabled; still accept them when loading existing
+         contracts (legacy) so type-only contracts remain callable. *)
       | Prim (loc, T_bls12_381_g1, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_g1
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_g1_t
       | Prim (loc, T_bls12_381_g2, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_g2
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_g2_t
       | Prim (loc, T_bls12_381_fr, [], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_bls12_381_fr
+          in
           let+ () = check_type_annot loc annot in
           return ctxt bls12_381_fr_t
       | Prim (loc, T_contract, [utl], annot) ->
@@ -841,6 +871,12 @@ let rec parse_ty : type ret name.
           let+ ty = map_t loc ta tr in
           return ctxt ty
       | Prim (loc, T_sapling_transaction, [memo_size], annot) ->
+          let* () =
+            check_non_quantum_resistant_primitive
+              ctxt
+              ~legacy
+              T_sapling_transaction
+          in
           let* () = check_type_annot loc annot in
           let+ memo_size = parse_memo_size memo_size in
           return ctxt (sapling_transaction_t ~memo_size)
@@ -869,6 +905,9 @@ let rec parse_ty : type ret name.
           return ctxt ty
       | Prim (loc, T_sapling_state, [memo_size], annot) when allow_lazy_storage
         ->
+          let* () =
+            check_non_quantum_resistant_primitive ctxt ~legacy T_sapling_state
+          in
           let* () = check_type_annot loc annot in
           let+ memo_size = parse_memo_size memo_size in
           return ctxt (sapling_state_t ~memo_size)
@@ -2088,6 +2127,38 @@ let normalized_lam_rec ~unparse_code_rec ~stack_depth ctxt kdescr code_field =
              [allow_forged_lazy_storage_id] should be [false] but [allow_forged_tickets] should be [true] as users are allowed to transfer tickets. Checking ticket ownership is handled by the ticket table.
            *)
 
+(* Quantum resistance: returns [Some algorithm_name] when the public key uses a
+   non-quantum-resistant signature algorithm is used in a public-key literal,
+   when quantum resistance is enforced (feature flag on, non-legacy parsing).
+   The post-quantum Mldsa44 is allowed. *)
+let check_non_quantum_resistant_public_key ctxt ~legacy
+    (pk : Signature.public_key) =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    match pk with
+    | Ed25519 _ -> tzfail (Non_quantum_resistant_signature_algorithm "Ed25519")
+    | Secp256k1 _ ->
+        tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
+    | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
+    | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
+    | Mldsa44 _ | Xmss _ -> return_unit
+  else return_unit
+
+(* Same for a signature literal whose algorithm is known; a raw ([Unknown])
+   signature has no known algorithm yet and is left to the runtime check. *)
+let check_non_quantum_resistant_signature ctxt ~legacy
+    (s : Script_typed_ir.signature) =
+  let open Result_syntax in
+  if Constants.quantum_resistance_enable ctxt && not legacy then
+    match Script_signature.get s with
+    | Ed25519 _ -> tzfail (Non_quantum_resistant_signature_algorithm "Ed25519")
+    | Secp256k1 _ ->
+        tzfail (Non_quantum_resistant_signature_algorithm "Secp256k1")
+    | P256 _ -> tzfail (Non_quantum_resistant_signature_algorithm "P256")
+    | Bls _ -> tzfail (Non_quantum_resistant_signature_algorithm "Bls")
+    | Mldsa44 _ | Xmss _ | Unknown _ -> return_unit
+  else return_unit
+
 let rec parse_data : type a ac.
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
     elab_conf:elab_conf ->
@@ -2264,10 +2335,23 @@ let rec parse_data : type a ac.
   | Mutez_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_mutez ctxt expr
   | Timestamp_t, expr ->
       Lwt.return @@ traced_no_lwt @@ parse_timestamp ctxt expr
-  | Key_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_key ctxt expr
+  | Key_t, expr ->
+      Lwt.return @@ traced_no_lwt
+      @@
+      let open Result_syntax in
+      let* k, ctxt = parse_key ctxt expr in
+      (* Reject non-quantum-resistant public-key literals in new code. *)
+      let+ () = check_non_quantum_resistant_public_key ctxt ~legacy k in
+      (k, ctxt)
   | Key_hash_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_key_hash ctxt expr
   | Signature_t, expr ->
-      Lwt.return @@ traced_no_lwt @@ parse_signature ctxt expr
+      Lwt.return @@ traced_no_lwt
+      @@
+      let open Result_syntax in
+      let* s, ctxt = parse_signature ctxt expr in
+      (* Reject non-quantum-resistant signature literals in new code. *)
+      let+ () = check_non_quantum_resistant_signature ctxt ~legacy s in
+      (s, ctxt)
   | Operation_t, _ ->
       (* operations cannot appear in parameters or storage,
           the protocol should never parse the bytes of an operation *)
@@ -3543,6 +3627,13 @@ and parse_instr : type a s.
       let instr = {apply = (fun k -> IBig_map_get_and_update (loc, k))} in
       (typed ctxt loc instr stack : ((a, s) judgement * context) tzresult Lwt.t)
   (* Sapling *)
+  (* Sapling verification uses Groth16 zk-SNARKs over BLS12-381 pairings and is
+     not quantum resistant: reject the Sapling instructions (both stack shapes,
+     both legacy values) when the quantum-resistance feature flag is enabled. *)
+  | ( Prim (_, ((I_SAPLING_EMPTY_STATE | I_SAPLING_VERIFY_UPDATE) as prim), _, _),
+      _ )
+    when Constants.quantum_resistance_enable ctxt ->
+      tzfail (Deprecated_instruction prim)
   | Prim (loc, I_SAPLING_EMPTY_STATE, [memo_size], annot), rest ->
       let*? memo_size = parse_memo_size memo_size in
       let*? () = check_var_annot loc annot in
@@ -4535,6 +4626,19 @@ and parse_instr : type a s.
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> ISha3 (loc, k))} in
       typed ctxt loc instr stack
+  (* BLS12-381 group and field arithmetic is not quantum resistant: reject
+     these instructions when the quantum-resistance feature flag is enabled.
+     Matched on the BLS operand stack shapes so that the numeric forms of
+     ADD/MUL/NEG/INT are unaffected. When the flag is off this arm is skipped
+     and the regular BLS arms below apply. *)
+  | ( Prim (_, ((I_ADD | I_MUL | I_NEG | I_INT) as prim), [], _),
+      ( Item_t (Bls12_381_g1_t, _)
+      | Item_t (Bls12_381_g2_t, _)
+      | Item_t (Bls12_381_fr_t, _)
+      | Item_t (Nat_t, Item_t (Bls12_381_fr_t, _))
+      | Item_t (Int_t, Item_t (Bls12_381_fr_t, _)) ) )
+    when Constants.quantum_resistance_enable ctxt ->
+      tzfail (Deprecated_instruction prim)
   | ( Prim (loc, I_ADD, [], annot),
       Item_t (Bls12_381_g1_t, (Item_t (Bls12_381_g1_t, _) as stack)) ) ->
       let*? () = check_var_annot loc annot in
@@ -4609,6 +4713,8 @@ and parse_instr : type a s.
   | ( Prim (loc, I_PAIRING_CHECK, [], annot),
       Item_t (List_t (Pair_t (Bls12_381_g1_t, Bls12_381_g2_t, _, _), _), rest) )
     ->
+      (* BLS12-381 pairings are not quantum resistant. *)
+      let*? () = check_non_quantum_resistant_primitive ctxt I_PAIRING_CHECK in
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> IPairing_check_bls12_381 (loc, k))} in
       let stack = Item_t (bool_t, rest) in
@@ -4676,6 +4782,9 @@ and parse_instr : type a s.
   (* Timelocks *)
   | ( Prim (loc, I_OPEN_CHEST, [], _),
       Item_t (Chest_key_t, Item_t (Chest_t, Item_t (Nat_t, rest))) ) ->
+      (* Timelock relies on RSA-style assumptions broken by Shor's algorithm
+         and is not quantum resistant. *)
+      let*? () = check_non_quantum_resistant_primitive ctxt I_OPEN_CHEST in
       let instr = {apply = (fun k -> IOpen_chest (loc, k))} in
       typed ctxt loc instr (Item_t (option_bytes_t, rest))
   (* Events *)

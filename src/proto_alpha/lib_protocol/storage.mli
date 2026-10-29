@@ -707,6 +707,14 @@ module Delegate_stake_info :
      and type value = Raw_context.stake_info
      and type t := Raw_context.t
 
+(** Per-cycle ZODA DAL line-topic assignment (step 9-a, Option B): the sorted
+    virtual line-topic indices each delegate owns for the cycle. *)
+module Dal_committee_assignment :
+  Indexed_data_storage
+    with type key = Cycle_repr.t
+     and type value = (Implicit_account_repr.t * int list) list
+     and type t := Raw_context.t
+
 (** Compounding reward bonus for Adaptive Issuance *)
 module Issuance_bonus :
   Indexed_data_storage
@@ -1188,13 +1196,13 @@ module Dal : sig
       Non_iterable_indexed_data_storage
         with type t = Raw_context.t
          and type key = Raw_level_repr.t
-         and type value = (Dal_slot_repr.Header.t * Contract_repr.t) list
+         and type value = (Zodal_slot_repr.Header.t * Contract_repr.t) list
 
     (** This is a permanent storage for slot headers confirmed by the L1. *)
     module History :
       Single_data_storage
         with type t := Raw_context.t
-         and type value = Dal_slot_repr.History.t
+         and type value = Zodal_slot_repr.History.t
 
     (** This single entry stores the cells of the DAL skip list constructed
         during the block under validation. Its cells ordering is not specified
@@ -1216,7 +1224,8 @@ module Dal : sig
              convenient to have a "small" list of elements of the form (hash,
              cell) and search inside it when needed (e.g. to know if a slot is
              attested or to access its attestation ratio). *)
-          (Dal_slot_repr.History.Pointer_hash.t * Dal_slot_repr.History.t) list
+          (Zodal_slot_repr.History.Pointer_hash.t * Zodal_slot_repr.History.t)
+          list
   end
 
   (** Set of delegates denounced in the current cycle. It is used to not

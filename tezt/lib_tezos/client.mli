@@ -172,6 +172,12 @@ val get_dal_node : t -> Dal_node.t option
     Dal node updated to [dal_node]. *)
 val with_dal_node : ?dal_node:Dal_node.t -> t -> t
 
+(** [with_dal_node_endpoint t ~dal_node_endpoint] returns the client [t] with a
+    raw DAL-node RPC endpoint, used when the DAL node is not a {!Dal_node.t}
+    (e.g. the post-quantum ZODA node). Takes precedence over {!with_dal_node}
+    when baking with [--dal-node]. *)
+val with_dal_node_endpoint : ?dal_node_endpoint:string -> t -> t
+
 (** Write the [--sources] file used by the light mode. *)
 val write_sources_file :
   min_agreement:float -> uris:string list -> t -> unit Lwt.t

@@ -56,6 +56,19 @@ and beyond.
 > diffs; the cost is a **mechanical,
 > greppable cutover** (repoint the thin wiring `Dal_* → Zodal_*`) — which step 5
 > showed is broader than "thin wiring" (see step 5).
+>
+> **This applies to the node's *operational model*, not just types.** The
+> `octez-zodal-node` is a **faithful sibling of `src/lib_dal_node`** — profiles
+> (`Controller_profiles`, Bootstrap default), arrival-driven verdicts, window
+> sizing (`attestation_lag + slack`) — and the same holds for the remaining
+> hardening steps: traps/denunciation reuse the KZG `Dal_entrapment_evidence`
+> path (steps 11–12), amplification the KZG observer/reconstruction path
+> (step 13), page proofs the KZG `Dal_page_proof`/refutation path (steps 14–15).
+> Before building a capability, locate the KZG equivalent and either mirror it or
+> **name the divergence**. Re-inventing a mechanism the KZG side already has, in a
+> subtly different way, is what cost ~20 commits on the profile / subscription /
+> window-sizing path (the node had been treated as greenfield rather than a
+> sibling — "diverges from the KZG node" was the smell every time).
 
 > **Demo net — breaking changes are free.** The target is a standalone shownet
 > (`proto_alpha`): **no migration and no backwards-compatibility** with today's
@@ -158,28 +171,61 @@ defence per adversary.*
     committee machinery to the symmetric index set `S_pkh` that drives which
     line topics a delegate holds (`ceil(k · stake_fraction · nb_topics)`);
     new `nb_topics`, `k` constants; assignment unpredictable and fixed only
-    after publication.
+    after publication. Sub-parts:
+    - **9-a / 9-b (protocol)** — the committee emits the per-cycle, then
+      per-slot, line assignment `S_pkh`.
+    - **9-c (node)** — the node consumes `S_pkh` for the delegate(s) it serves
+      and subscribes them to exactly their assigned line topics, replacing the
+      fixed slot-0 subscription. Needs a new **attester profile**
+      (`--attester <pkh>`, currently absent from the ZODA node).
 
 - [ ] **Step 10 — "A slot becomes 'available' once enough of its rows and columns are attested."**
   - **Attestation → available** — two bits/slot (`row_bit`, `col_bit`) set
-    independently; split per-dimension threshold
-    (`attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`); `History`
+    independently; split per-dimension threshold, **stake-weighted**
+    (`Σ_{row-attesters} σ_a ≥ T_row·Σσ AND Σ_{col-attesters} σ_a ≥ T_col·Σσ`,
+    per availability-accounting.md — not a line-count); `History`
     skip-list accounting over rows/columns.
+  - **Node ↔ baker interface** — the two bits originate in the **DAL node**: it
+    runs the proximity test over its assigned lines and exposes per-dimension
+    attestability over an `attestable_slots` RPC. The **baker** is *not* forked
+    — it stays RPC-coupled via `--dal-node-endpoint` — but its per-protocol DAL
+    logic (`proto_alpha/lib_delegate`) must be adapted to the per-dimension RPC
+    and the doubled 2-bit attestation. RPC + bitset contract:
+    [attestation-interface.md](attestation-interface.md).
 
-- [ ] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
+- [x] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
   - **Traps (node-side)** — an honest baker holding a trap line
     (`hash(pkh‖line) < traps_fraction·2^|hash|`) abstains from attesting.
+  - **Carry-over from step 10:** wire the deferred `No_assignment {committee_level}`
+    emission (a served delegate not in the committee). Step 10 left a `TODO` in
+    `lib_zodal_node/daemon.ml` (`emit_attestable_event`); the trap path is the
+    first consumer that must tell "not in committee" from "lines still pending".
 
-- [ ] **Step 12 — "One can denounce a baker that attested while holding a trap line."**
+- [x] **Step 12 — "One can denounce a baker that attested while holding a trap line."**
   - **Denounce a trap-attester** — protocol denunciation reusing the
     `Dal_entrapment_evidence` path (lines for shards); lifts the step-5
     `validate.ml` stub. Encoding correctness now rests on the quorum + this
     slashing path.
 
-- [ ] **Step 13 — "An observer holding ≈ half a dimension rebuilds the square and re-publishes the missing lines."**
+- [x] **Step 13 — "An observer holding ≈ half a dimension rebuilds the square and re-publishes the missing lines."**
   - **Amplification (line-level)** — *branches off step 8, independent of the
     attest steps*: an observer holding ≈ half a dimension's lines reconstructs
     the square and re-publishes under-propagated lines.
+  - **Divergences from the KZG anchor (named per zoda-agents §1):**
+    - Crypto: `reconstruct_from_lines` now decodes from *either* dimension — a
+      new `decode_cols` was added to the vendored `zoda` crate rather than
+      assuming the square's row/column symmetry stays stable as the proto evolves.
+    - Node: the amplificator runs **in-process** (a single erasure-decode), not
+      in the KZG's separate reconstruction process; noted for a later move if the
+      decode latency ever blocks the daemon on large squares.
+    - Retention: unlike the KZG operator's long refutation-window storage, no
+      profile-dependent GC floor is needed — reconstruction fires on line arrival,
+      within the existing `bundle_retention` window (the `daemon.ml` TODO's floor
+      is for steps 14-15, not 13).
+  - **Test infra:** a P2P ban RPC (`PATCH /p2p/peers/by-id/<peer_id>`) was added
+    to the ZODA node so the amplification tezt can withhold part of a slot from
+    an observer under gossipsub peer-exchange; it also serves the repair steps
+    (16-18).
 
 - [ ] **Step 14 — "A rollup can open a page of a slot and prove it against the on-chain root."**
   - `open_page` / `verify_page` — contiguous data-row page, Merkle inclusion
@@ -278,7 +324,19 @@ Step 19 (sampling-readiness) reuses the same commitment & message format.
 > - **Stub ledger.** The day-1 stub table is tracked: each step must *remove* its
 >   named stub, checked mechanically (the `NotYetImplemented` / permissive marker
 >   is gone from the active path), so a passing test cannot hide a real path left
->   stubbed elsewhere.
+>   stubbed elsewhere. **The ledger also covers *permissive defaults*** — any
+>   behavior simpler or more permissive than production that passes only because
+>   the test setup is easy. These are more dangerous than `NotYetImplemented`
+>   because tests stay green: the "first-e2e shortcut" (full slot-0 subscription +
+>   node-global verdict, see attestation-interface.md) survived ~20 commits because
+>   at the default `dal_topic_coverage = 8` every delegate holds the *full* topic
+>   set, so a subscribe-to-everything node was indistinguishable from a correctly
+>   profiled attester. Each permissive default names the step that removes it, and
+>   — where possible — a test uses parameters under which the shortcut would
+>   **fail** if still active (e.g. low `dal_topic_coverage` so an assignment is a
+>   strict subset), driven through the **real** production path (the baker daemon
+>   worker, not synchronous `bake --dal-node-endpoint`, which bypasses it) whenever
+>   feasible.
 >
 
 - **Step 1 — (a).** `encode`, `extract_line`, the two roots and `(u,u')`: run the
@@ -324,9 +382,9 @@ Step 19 (sampling-readiness) reuses the same commitment & message format.
 
 - **Step 10 — (c), threshold + negative.** Attesting just below threshold leaves
   the slot unavailable; meeting *both* per-dimension thresholds
-  (`attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`) flips it to available;
-  rows-only or cols-only (a single bit set) must *not* — the two bits are
-  independent.
+  (stake-weighted `Σσ_a ≥ T·Σσ` over each dimension's attesters) flips it to
+  available; rows-only or cols-only (a single bit set) must *not* — the two bits
+  are independent.
 
 - **Steps 11–12 — (c), planted trap; positive + negative.** Plant a trap line for a
   known `pkh` (`hash(pkh‖line) < traps_fraction·2^|hash|`): the honest baker
@@ -374,7 +432,8 @@ The duplicate cutover is broader than "thin wiring" (step-5 finding)
   `Header`/`Commitment`/`Page`/`History` type must be repointed to
   `Zodal_slot_repr` (`dal_slot_storage`, `storage`, `raw_context`, the
   `sc_rollup_*` modules, `alpha_context`); the shard-based entrapment path is
-  stubbed in `validate.ml` until step 12; duplicated error-kinds are renamed. Mitigate
+  stubbed in `validate.ml` until step 12 (lifted there — `check_dal_entrapment_evidence`
+  is now a full line-based validation, not a stub); duplicated error-kinds are renamed. Mitigate
   with one mechanical, greppable cutover commit, then confirm the KZG leaf is
   unreferenced by the active path.
 

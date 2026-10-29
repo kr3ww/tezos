@@ -8,7 +8,7 @@
 (** The DAL attestable slots worker keeps per-delegate subscriptions to
     the DAL node's streaming RPC [GET /profiles/<pkh>/monitor/attestable_slots)].
     Each stream emits attestable slots events as soon as they are available from
-    the DAL node. Check {!Tezos_dal_node_services.Types.Attestable_event.t} for
+    the DAL node. Check {!Tezos_zodal_node_services.Types.Attestable_event.t} for
     the possible types of events available.
 
     Incoming events are folded into two caches:
@@ -27,8 +27,9 @@
     DAL information instantly.
 
     When a consumer asks for attestable slots at level L for a set of delegates,
-    the worker returns an immediate "snapshot" from the cache (defaulting to an all-false
-    bitset if nothing has been observed yet).
+    the worker returns an immediate "snapshot" from the cache (every slot
+    defaulting to [Unknown], treated as not attestable, if nothing has been
+    observed yet).
 *)
 
 type t
@@ -42,8 +43,14 @@ val update_streams_subscriptions :
   delegate_ids:Baking_state_types.Delegate_id.t list ->
   unit Lwt.t
 
-(** Status of a single DAL slot for a given delegate and published level. *)
-type slot_attestation_status = Attestable | Trap | Unknown
+(** Status of a single DAL slot for a given delegate and published level. ZODA
+    (HLP step 10): [Attestable] carries the node's per-dimension {row; col}
+    verdict (design §3). *)
+type slot_attestation_status =
+  | Attestable of
+      Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
+  | Trap
+  | Unknown
 
 (** [get_dal_attestable_slots t ctxt ~delegate_id ~published_level]
     returns for [~delegate_id], the current bitset for [~published_level], if
@@ -84,3 +91,16 @@ val get_automaton_name : t -> string
 (** [emit_dal_worker_started automaton_name dal_endpoint] emits an event indicating
     the DAL worker has started for the given automaton with the specified endpoint. *)
 val emit_dal_worker_started : string -> string -> unit Lwt.t
+
+module Internal_for_tests : sig
+  (** [update_cache_backfill_payload state ~delegate_id ~backfill_payload] folds a
+      [Backfill] event into the worker's cache exactly as the stream consumer
+      does, so tests can check the per-dimension verdict is recorded verbatim
+      (never promoted to both dimensions). *)
+  val update_cache_backfill_payload :
+    t ->
+    delegate_id:Baking_state_types.Delegate_id.t ->
+    backfill_payload:
+      Tezos_zodal_node_services.Types.Attestable_event.backfill_payload ->
+    unit
+end

@@ -39,9 +39,17 @@ let save_parameters ctxt
       incentives_enable;
       dynamic_lag_enable;
       number_of_slots;
+      (* New ZODA DAL topic-assignment constants, absent from the previous
+         protocol; migrated to defaults. *)
+      lines_per_topic = 1;
+      dal_topic_coverage = 8;
       attestation_lag;
       attestation_lags;
       attestation_threshold;
+      (* Per-dimension thresholds absent from the previous protocol; migrated to
+         the (single) legacy threshold. *)
+      attestation_threshold_rows = attestation_threshold;
+      attestation_threshold_cols = attestation_threshold;
       cryptobox_parameters;
       minimal_participation_ratio;
       rewards_ratio;

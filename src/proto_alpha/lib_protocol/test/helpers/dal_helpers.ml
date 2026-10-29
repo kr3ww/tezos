@@ -60,6 +60,37 @@ let mk_cryptobox dal_params =
   | Ok dal -> return dal
   | Error (`Fail s) -> fail [Test_failure s]
 
+module Zodal = Tezos_crypto_zodal.Cryptobox
+
+(* ZODA-valid default test parameters: the backend encodes at rate 1/2 only
+   ([redundancy_factor = 2]), and a small slot keeps test encoding fast. The
+   publish-time validity check is purely structural (three well-sized digests)
+   and parameter-independent, so a bundle minted with these parameters is
+   accepted by any rate-1/2 chain regardless of its page/slot sizes. *)
+let zodal_default_parameters =
+  Zodal.{redundancy_factor = 2; page_size = 15; slot_size = 1024}
+
+(* Mint a real ZODA publication-commitment bundle (row-root, column-root,
+   proof-vector digest) by ZODA-encoding [slot] (a zero slot of the parameters'
+   slot size by default). This is the value carried by a [Publish_commitment]
+   operation. *)
+let mk_zodal_publication_commitment ?(parameters = zodal_default_parameters)
+    ?slot () : Alpha_context.Dal.Slot.Publication_commitment.t =
+  let slot =
+    match slot with
+    | Some slot -> slot
+    | None -> Bytes.make parameters.Zodal.slot_size '\000'
+  in
+  match Zodal.make parameters with
+  | Error (`Fail s) ->
+      Stdlib.failwith ("mk_zodal_publication_commitment: make: " ^ s)
+  | Ok t -> (
+      match Zodal.encode t slot with
+      | Ok (_encoding, publication_commitment, _proof_vectors) ->
+          publication_commitment
+      | Error (`Fail s | `Slot_wrong_size s) ->
+          Stdlib.failwith ("mk_zodal_publication_commitment: encode: " ^ s))
+
 let derive_dal_parameters (reference : Cryptobox.parameters) ~redundancy_factor
     ~constants_divider =
   {
@@ -71,6 +102,10 @@ let derive_dal_parameters (reference : Cryptobox.parameters) ~redundancy_factor
 
 let content_slot_id cell = (Hist.content_id cell).header_id
 
+(* ZODA sibling of [content_slot_id], over [Zodal_slot_repr.History]. *)
+let zodal_content_slot_id cell =
+  (Zodal_slot_repr.History.content_id cell).Zodal_slot_repr.History.header_id
+
 let dal_attestations slot_indexes =
   let open Alpha_context.Dal in
   let number_of_slots = Default_parameters.constants_test.dal.number_of_slots in
@@ -79,11 +114,22 @@ let dal_attestations slot_indexes =
   in
   List.fold_left
     (fun acc slot_index ->
+      (* Attest both dimensions so the slot is fully attested (ZODA step 10). *)
+      let acc =
+        Attestations.commit
+          acc
+          ~number_of_slots
+          ~number_of_lags
+          ~lag_index:(number_of_lags - 1)
+          ~dimension:Attestations.Row
+          slot_index
+      in
       Attestations.commit
         acc
         ~number_of_slots
         ~number_of_lags
         ~lag_index:(number_of_lags - 1)
+        ~dimension:Attestations.Col
         slot_index)
     Attestations.empty
     slot_indexes
@@ -217,7 +263,7 @@ struct
     let*!@ res =
       Hist.produce_proof
         params
-        ~precheck_lag:(Lag_interval (0, Hist.legacy_attestation_lag))
+        ~precheck_lag:(Hist.Lag_interval (0, Hist.legacy_attestation_lag))
         ~page_id_is_valid:(fun ~lag_check:_ _page_id -> true)
         ~page_info
         ~attestation_threshold_percent:None
@@ -234,7 +280,7 @@ struct
         let@ res =
           Hist.verify_proof
             params
-            ~precheck_lag:(Lag_interval (0, Hist.legacy_attestation_lag))
+            ~precheck_lag:(Hist.Lag_interval (0, Hist.legacy_attestation_lag))
             ~page_id_is_valid:(fun ~lag_check:_ _page_id -> true)
             page_id
             skip_list
@@ -334,6 +380,233 @@ struct
             produce proofs are supposed to be in the skip list.")
 end
 
+(** ZODA sibling of {!Make} (duplicate, don't replace): the same skip-list /
+    page-proof scenario surface, but driving the {b active} [Zodal_slot_repr]
+    path — a slot is ZODA-encoded, a page is opened as raw [page_size] bytes via
+    [Cryptobox.open_page], and its proof is a Merkle inclusion against the
+    durable row-root, checked by [Dal_zodal.verify_page] (ZODA step 14). No SRS
+    and no KZG cryptobox: [Zodal.make] is cheap, so there is no lazy handle. *)
+module Make_zodal (Parameters : sig
+  val dal_parameters : Alpha_context.Constants.Parametric.dal
+end) =
+struct
+  module S = Zodal_slot_repr
+  module P = S.Page
+  module Hist = S.History
+
+  let params = Parameters.dal_parameters.cryptobox_parameters
+
+  (* The ZODA cryptobox derived from the chain's [cryptobox_parameters], dropping
+     the KZG-only [number_of_shards]. [page_size] must be ZODA-aligned
+     ([page_size*8 = cells_per_page*30]); [Zodal.make] enforces that. *)
+  let zodal_t =
+    match
+      Zodal.make
+        {
+          redundancy_factor = params.redundancy_factor;
+          page_size = params.page_size;
+          slot_size = params.slot_size;
+        }
+    with
+    | Ok t -> t
+    | Error (`Fail s) -> Stdlib.failwith ("Make_zodal: Zodal.make: " ^ s)
+
+  let genesis_history = Hist.genesis
+
+  let genesis_history_cache = Hist.History_cache.empty ~capacity:3000L
+
+  let level_one = Raw_level_repr.(succ root)
+
+  let get_history cache h =
+    Hist.History_cache.(Map.find h (view cache)) |> Lwt.return
+
+  (* [mk_slot] ZODA-encodes a slot and returns the prover [encoding] handle
+     (replacing the KZG polynomial) plus a header carrying the durable commitment
+     (both Merkle roots). The default fill is position-dependent (not a uniform
+     byte): a uniform slot makes the Merkle page proofs of two blocks in the same
+     row identical (identical leaves ⇒ identical sibling hashes), which would
+     defeat the negative "bad page proof" case — unlike KZG polynomial openings,
+     a ZODA page proof is a Merkle path over the actual bytes. *)
+  let mk_slot ?(level = level_one) ?(index = Slot_index.zero)
+      ?(fill_function = fun i -> Char.chr (i land 0xff)) () =
+    let open Lwt_result_syntax in
+    let slot_data = Bytes.init params.slot_size fill_function in
+    match Zodal.encode zodal_t slot_data with
+    | Error (`Fail s | `Slot_wrong_size s) -> fail [Test_failure s]
+    | Ok (handle, pc, _pv) ->
+        return
+          ( slot_data,
+            handle,
+            S.Header.
+              {
+                id = {published_level = level; index};
+                commitment = pc.commitment;
+              } )
+
+  let mk_page_id published_level slot_index page_index =
+    P.{slot_id = {published_level; index = slot_index}; page_index}
+
+  let no_data = Some (fun ~default_char:_ _ -> None)
+
+  (* [mk_page_info] opens the page's real raw bytes + proof via [open_page]; the
+     [custom_data] hook lets a test substitute forged/wrong-length page bytes
+     while keeping the honest proof (to drive the negative cases). *)
+  let mk_page_info ?(default_char = 'x') ?level ?slot_index
+      ?(page_index = P.Index.zero) ?(custom_data = None) (slot : S.Header.t)
+      (handle : Zodal.encoding) =
+    let open Lwt_result_syntax in
+    let level =
+      match level with None -> slot.id.published_level | Some level -> level
+    in
+    let slot_index =
+      match slot_index with None -> slot.id.index | Some index -> index
+    in
+    let page_id = mk_page_id level slot_index page_index in
+    match Zodal.open_page handle ~page_index with
+    | Error `Page_index_out_of_range ->
+        fail [Test_failure "open_page: Page_index_out_of_range"]
+    | Ok (real_page_data, page_proof) -> (
+        match custom_data with
+        | None -> return (Some (real_page_data, page_proof), page_id)
+        | Some mk_data -> (
+            match mk_data ~default_char params.page_size with
+            | None -> return (None, page_id)
+            | Some page_data -> return (Some (page_data, page_proof), page_id)))
+
+  let succ_slot_index index =
+    Option.value_f
+      Slot_index.(
+        of_int_opt
+          ~number_of_slots:Parameters.dal_parameters.number_of_slots
+          (to_int index + 1))
+      ~default:(fun () -> Slot_index.zero)
+
+  let next_char c = Char.(chr ((code c + 1) mod 255))
+
+  (** Produce a proof from the given information and verify the produced result.
+      The result of each step is checked with [check_produce] and [check_verify],
+      respectively. Mirror of {!Make.produce_and_verify_proof}. *)
+  let produce_and_verify_proof ~check_produce ?check_verify ~get_history
+      skip_list ~page_info ~page_id =
+    let open Lwt_result_wrap_syntax in
+    let*!@ res =
+      Hist.produce_proof
+        params
+        ~precheck_lag:(Hist.Lag_interval (0, Hist.legacy_attestation_lag))
+        ~page_id_is_valid:(fun ~lag_check:_ _page_id -> true)
+        ~page_info
+        ~attestation_threshold_percent:None
+        ~restricted_commitments_publishers:None
+        page_id
+        ~get_history
+        skip_list
+    in
+    let* () = check_produce res page_info in
+    match check_verify with
+    | None -> return_unit
+    | Some check_verify ->
+        let*? proof, _input_opt = res in
+        let@ res =
+          Hist.verify_proof
+            params
+            ~precheck_lag:(Hist.Lag_interval (0, Hist.legacy_attestation_lag))
+            ~page_id_is_valid:(fun ~lag_check:_ _page_id -> true)
+            page_id
+            skip_list
+            proof
+        in
+        check_verify res page_info
+
+  (* Check functions (crypto-agnostic; identical shape to {!Make}). *)
+
+  let assert_content_is ~__LOC__ ~expected returned =
+    Assert.equal
+      ~loc:__LOC__
+      (Option.equal Bytes.equal)
+      "Returned %s doesn't match the expected one"
+      (fun fmt opt ->
+        match opt with
+        | None -> Format.fprintf fmt "<None>"
+        | Some bs -> Format.fprintf fmt "<Some:%s>" (Bytes.to_string bs))
+      returned
+      expected
+
+  let expected_data page_info proof_status =
+    match (page_info, proof_status) with
+    | Some (d, _p), `Confirmed -> Some d
+    | None, `Confirmed -> assert false
+    | _ -> None
+
+  let proof_status_to_string = function
+    | `Confirmed -> "CONFIRMED"
+    | `Unconfirmed -> "UNCONFIRMED"
+
+  let successful_check_produce_result ~__LOC__ proof_status res page_info =
+    let open Lwt_result_syntax in
+    let* proof, input_opt = Assert.get_ok ~__LOC__ res in
+    let* () =
+      if Hist.Internal_for_tests.proof_statement_is proof proof_status then
+        return_unit
+      else
+        failwith
+          "Expected to have a %s page proof. Got %a@."
+          (proof_status_to_string proof_status)
+          (Hist.pp_proof ~serialized:false)
+          proof
+    in
+    assert_content_is
+      ~__LOC__
+      input_opt
+      ~expected:(expected_data page_info proof_status)
+
+  let failing_check_produce_result ~__LOC__ ~expected_error res _page_info =
+    Assert.proto_error ~loc:__LOC__ res (fun e ->
+        match (e, expected_error) with
+        | Hist.Dal_page_proof_error s, Hist.Dal_page_proof_error expected ->
+            String.equal s expected
+        | ( Hist.Unexpected_page_size {expected_size = e1; page_size = p1},
+            Hist.Unexpected_page_size {expected_size = e2; page_size = p2} ) ->
+            e1 = e2 && p1 = p2
+        | _ -> false)
+
+  let successful_check_verify_result ~__LOC__ proof_status res page_info =
+    let open Lwt_result_syntax in
+    let* content = Assert.get_ok ~__LOC__ res in
+    let expected = expected_data page_info proof_status in
+    assert_content_is ~__LOC__ ~expected content
+
+  let eq_page_proof =
+    let bytes_opt_of_proof page_proof =
+      Data_encoding.Binary.to_bytes_opt P.proof_encoding page_proof
+    in
+    fun pp1 pp2 ->
+      Option.equal Bytes.equal (bytes_opt_of_proof pp1) (bytes_opt_of_proof pp2)
+
+  let slot_confirmed_but_page_data_not_provided ~__LOC__ =
+    failing_check_produce_result
+      ~__LOC__
+      ~expected_error:
+        (Hist.Dal_page_proof_error
+           "The page ID's slot is confirmed, but no page content and proof are \
+            provided.")
+
+  let slot_not_confirmed_but_page_data_provided ~__LOC__ =
+    failing_check_produce_result
+      ~__LOC__
+      ~expected_error:
+        (Hist.Dal_page_proof_error
+           "The page ID's slot is not confirmed, but page content and proof \
+            are provided.")
+
+  let bad_history_cache ~__LOC__ =
+    failing_check_produce_result
+      ~__LOC__
+      ~expected_error:
+        (Hist.Dal_page_proof_error
+           "Skip_list.search returned Nearest', while all given levels to \
+            produce proofs are supposed to be in the skip list.")
+end
+
 let dal_content_of_z z =
   let open Lwt_result_wrap_syntax in
   let*?@ attestations =
@@ -353,11 +626,22 @@ let dal_content_of_int_list
       (fun dal_attestations slot ->
         match Dal.Slot_index.of_int ~number_of_slots slot with
         | Ok slot_index ->
+            (* Attest both dimensions so the slot is fully attested. *)
+            let dal_attestations =
+              Dal.Attestations.commit
+                dal_attestations
+                ~number_of_slots
+                ~number_of_lags
+                ~lag_index:(number_of_lags - 1)
+                ~dimension:Dal.Attestations.Row
+                slot_index
+            in
             Dal.Attestations.commit
               dal_attestations
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~dimension:Dal.Attestations.Col
               slot_index
         | Error err ->
             Test.fail ~__LOC__ "%a" Environment.Error_monad.pp_trace err)

@@ -160,6 +160,7 @@ val setup_l1 :
   ?dal_incentives:bool ->
   ?dal_rewards_weight:int ->
   ?dal_attested_slots_validity_lag:int ->
+  ?dal_parameters:Protocol.parameter_overrides ->
   Protocol.t ->
   (Node.t * Client.t) Lwt.t
 

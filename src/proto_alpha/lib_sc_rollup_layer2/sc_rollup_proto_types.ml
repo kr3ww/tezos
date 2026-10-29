@@ -178,6 +178,19 @@ module Dal = struct
   module Slot_header = struct
     type t = Dal.Slot.Header.t
 
+    (* The shell [Octez_smart_rollup.Dal.Commitment.t] is a crypto-agnostic
+       opaque byte blob (the rollup node never interprets the commitment
+       cryptographically). It carries this protocol's own commitment
+       serialization, so we simply (de)serialize the ZODA
+       [Dal.Slot.Commitment.encoding] to/from those bytes. *)
+    let commitment_of_octez (c : Octez_smart_rollup.Dal.Commitment.t) :
+        Dal.Slot.Commitment.t =
+      Data_encoding.Binary.of_bytes_exn Dal.Slot.Commitment.encoding c
+
+    let commitment_to_octez (c : Dal.Slot.Commitment.t) :
+        Octez_smart_rollup.Dal.Commitment.t =
+      Data_encoding.Binary.to_bytes_exn Dal.Slot.Commitment.encoding c
+
     let of_octez ~number_of_slots
         Octez_smart_rollup.Dal.Slot_header.
           {id = {published_level; index}; commitment} : t =
@@ -188,7 +201,7 @@ module Dal = struct
               published_level = Raw_level.of_int32_exn published_level;
               index = Slot_index.of_octez ~number_of_slots index;
             };
-          commitment;
+          commitment = commitment_of_octez commitment;
         }
 
     let to_octez Dal.Slot.Header.{id = {published_level; index}; commitment} :
@@ -200,7 +213,7 @@ module Dal = struct
               published_level = Raw_level.to_int32 published_level;
               index = Slot_index.to_octez index;
             };
-          commitment;
+          commitment = commitment_to_octez commitment;
         }
   end
 

@@ -1,2 +1,31 @@
 _site/
 my_comments.md
+
+# pdflatex build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.nav
+*.snm
+*.vrb
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.idx
+*.ilg
+*.ind
+*.xdv
+
+# Final output: uncomment to stop versioning the PDFs
+# *.pdf
+
+# python scratch (scripts/dal-threshold)
+venv/
+__pycache__/

@@ -26,34 +26,42 @@
 module Publish_commitment = struct
   type t = {
     slot_index : Dal_slot_index_repr.t;
-    commitment : Dal_slot_repr.Commitment.t;
-    commitment_proof : Dal_slot_repr.Commitment_proof.t;
+    publication_commitment : Zodal_slot_repr.Publication_commitment.t;
   }
 
   let encoding =
     let open Data_encoding in
     conv
-      (fun {slot_index; commitment; commitment_proof} ->
-        (slot_index, commitment, commitment_proof))
-      (fun (slot_index, commitment, commitment_proof) ->
-        {slot_index; commitment; commitment_proof})
-      (obj3
+      (fun {slot_index; publication_commitment} ->
+        (slot_index, publication_commitment))
+      (fun (slot_index, publication_commitment) ->
+        {slot_index; publication_commitment})
+      (obj2
          (req "slot_index" Dal_slot_index_repr.encoding)
-         (req "commitment" Dal_slot_repr.Commitment.encoding)
-         (req "commitment_proof" Dal_slot_repr.Commitment_proof.encoding))
+         (req
+            "publication_commitment"
+            Zodal_slot_repr.Publication_commitment.encoding))
 
-  let pp fmt {slot_index; commitment; commitment_proof = _} =
+  let pp fmt {slot_index; publication_commitment} =
     Format.fprintf
       fmt
       "slot_index: %a, commitment: %a"
       Dal_slot_index_repr.pp
       slot_index
-      Dal.Commitment.pp
-      commitment
+      Dal_zodal.Commitment.pp
+      publication_commitment.Zodal_slot_repr.Publication_commitment.commitment
 
+  (* The on-chain check is purely structural (design §1: no encoding proof at
+     publish); the durable header keeps the [commitment] (both roots, the
+     [col_root] being needed for column-line trap denunciations), dropping the
+     transient [proof_digest]. *)
   let slot_header ~cryptobox ~number_of_slots ~current_level
-      ({slot_index; commitment; commitment_proof} as operation) =
+      ({slot_index; publication_commitment} : t) =
     let open Result_syntax in
+    (* The durable commitment already bundles both roots retained on-chain. *)
+    let commitment =
+      publication_commitment.Zodal_slot_repr.Publication_commitment.commitment
+    in
     let* max_slot_index =
       Dal_slot_index_repr.of_int ~number_of_slots (number_of_slots - 1)
     in
@@ -66,19 +74,15 @@ module Publish_commitment = struct
         (Dal_errors_repr.Dal_publish_commitment_invalid_index
            {given = slot_index; maximum = max_slot_index})
     in
-    let* proof_ok =
-      Dal_slot_repr.Header.verify_commitment
-        cryptobox
-        operation.commitment
-        operation.commitment_proof
+    let* commitment_ok =
+      Zodal_slot_repr.Header.verify_commitment cryptobox publication_commitment
     in
     let* () =
       error_unless
-        proof_ok
-        (Dal_errors_repr.Dal_publish_commitment_invalid_proof
-           {commitment; commitment_proof})
+        commitment_ok
+        (Dal_errors_repr.Dal_publish_commitment_invalid_proof {commitment})
     in
     return
-      Dal_slot_repr.Header.
+      Zodal_slot_repr.Header.
         {id = {published_level = current_level; index = slot_index}; commitment}
 end

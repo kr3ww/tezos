@@ -144,9 +144,25 @@ let make_sc_rollup_parameter ?canonical_rollup ~dal_activation_level
 
 let default_cryptobox_parameters =
   {
-    Dal.Parameters.page_size = 3967;
-    slot_size = 380_832;
-    redundancy_factor = 8;
+    (* ZODA requires a page-byte–aligned [page_size]: [page_size*8 =
+       cells_per_page*30]. For this 512x512 square (slot_size 983_040 =
+       512*512*30/8 ⇒ n = n' = 512), cells_per_page = 512 gives page_size =
+       512*30/8 = 1920. A non-aligned page_size (e.g. the former KZG-era 3967)
+       makes [Dal_zodal.make] reject the parameters, since a raw page could not
+       map losslessly to its committed cells (design §2). *)
+    Dal.Parameters.page_size = 1920;
+    slot_size = 983_040;
+    (* The post-quantum (ZODA) DAL encodes at rate 1/2 only, so the protocol
+       requires [redundancy_factor = 2] (checked in [Constants_repr]). *)
+    redundancy_factor = 2;
+    (* Vestigial internal unit under ZODA. The ZODA line geometry (m = 2n rows +
+       2n columns) is derived from [slot_size]/[redundancy_factor] (see
+       {!Tezos_crypto_zodal.Cryptobox}), not from this field. [number_of_shards]
+       survives only as a protocol bookkeeping unit: it cancels out of the DAL
+       reward computation and is otherwise used only as a committee-membership
+       flag and for the [number_of_shards <= consensus_committee_size] bound.
+       Kept [= n]; not an independent ZODA knob. See dal-pq-notes/backlog.md §2
+       for the reward-path refactor this documents. *)
     number_of_shards = 512;
   }
 
@@ -156,7 +172,37 @@ let default_dal =
       feature_enable = true;
       incentives_enable = true;
       dynamic_lag_enable = true;
-      number_of_slots = 160;
+      (* Small ZODA shownet default: a handful of slots keeps the gossip topic
+         set and the attestation accounting easy to follow while debugging the
+         post-quantum DAL. (Mainnet-scale was 160.) *)
+      number_of_slots = 4;
+      (* Per-cycle line-topic assignment (ZODA DAL). [lines_per_topic] is the
+         bucket size B (physical lines per topic); the number of topics per
+         dimension is then derived as [number_of_topics = number_of_rows /
+         lines_per_topic]. B = 1 (no bucketing) for every near-term slot size
+         (design §4). *)
+      lines_per_topic = 1;
+      (* Coverage factor k of the per-cycle line-topic assignment (ZODA DAL,
+         step 9-a, Option B — the stateful min-churn rebalance). Every line-topic
+         is owned by *exactly* k distinct delegates (exact coverage — no holes
+         for any k), and each delegate is apportioned ~k times its stake share of
+         the [k * number_of_topics] owner-slots (largest-remainder, floored at one
+         topic for the smallest baker, capped at the whole slot). k is therefore
+         no longer floored by the stateless scheme's ~ln(number_of_topics)
+         no-holes threshold — that was an artefact of independent per-delegate
+         ~Poisson(k) coverage, which Option B eliminates. It is now chosen purely
+         from the fault-detection margin: a corrupted or withheld line is hidden
+         only if all k of its checkers collude, prob ~beta^k per line (design.md
+         §4; beta = Byzantine stake). With beta = 1/4 that is 6.3% (k=2), 0.39%
+         (k=4), 0.0015% (k=8). k = 4 is a shownet trade-off: it exercises k > 1
+         multi-owner subscription/detection while keeping attester bandwidth
+         (~ k * stake * number_of_rows lines) low; a production value would be set
+         from a stricter beta^k target. k also gates availability reconstruction
+         and dissemination redundancy (availability-accounting.md) and requires
+         v >= k positive-stake delegates (clamped to min (k, v) at the cycle
+         boundary for small committees). See
+         dal-pq-notes/step-9a-topic-assignment.md. *)
+      dal_topic_coverage = 4;
       attestation_lag = 5;
       attestation_lags = [1; 2; 3; 4; 5];
       (* The list of attestation lags at which an attester can attest a DAL
@@ -179,6 +225,28 @@ let default_dal =
 
          Introduced in protocol U. *)
       attestation_threshold = 66;
+      (* T_row / T_col: per-dimension availability thresholds (ZODA, design §3).
+         A slot is available IFF its row attesters carry at least
+         [attestation_threshold_rows]% of the total committee stake AND its column
+         attesters carry at least [attestation_threshold_cols]%, the two
+         dimensions being accounted independently (stake-weighted sum,
+         availability-accounting.md — not a covered-line count).
+
+         Choosing the value (rate 1/2, so reconstruction floor rho = 1/2): a valid
+         threshold lives in the window [rho+beta, f] with f = 1-beta, non-empty
+         IFF beta <= (1-rho)/2 = 25%. That 25% is the condition for *some* T to
+         exist — NOT the tolerance at a given T. At T = 80% specifically: safety
+         (T >= rho+beta) holds for beta <= T-rho = 30%, liveness (T <= f = 1-beta)
+         for beta <= 1-T = 20%; the binding bound is liveness, beta <= 20%. There
+         T = f, the liveness edge (design §3), so there is no headroom for honest
+         dropout — every honest delegate must attest *both* dimensions for the
+         slot to clear. Lowering T toward rho+beta = 75% buys dropout /
+         higher-beta headroom at the cost of the 30pp safety margin over the
+         floor. (We sit in the grinding-robust deterministic corner T >= rho+beta,
+         which a grindable pi = H(commitment) forces until an L1 post-inclusion
+         beacon lands; availability-accounting.md.) *)
+      attestation_threshold_rows = 80;
+      attestation_threshold_cols = 80;
       cryptobox_parameters = default_cryptobox_parameters;
       minimal_participation_ratio = Q.(64 // 100);
       (* Note that other values may make tests in tezt/tests/mockup.ml
@@ -197,7 +265,20 @@ let default_dal =
          [issuance_weights.dal_rewards_weight]. When computing the actual
          rewards, [dal_rewards_weight] is ignored when [incentives_enable =
          false]. *)
-      traps_fraction = Q.(5 // 10000);
+      (* Trap rate (ZODA). A line a baker holds is a trap for it with
+         probability [traps_fraction] (see {!Tezos_crypto_zodal.Trap}); an
+         honest baker holding a trap line abstains from attesting that
+         dimension. We size it so that, per dimension, about one slot in four
+         carries a trap across the whole network — matching the aggregate trap
+         tax of the KZG DAL. Per dimension a baker holds ~[k * stake *
+         number_of_rows] lines, so the network holds ~[k * number_of_rows]
+         baker-line pairs ([k = dal_topic_coverage], [number_of_rows = m]);
+         hence the target is
+         [traps_fraction ~= 1 / (4 * dal_topic_coverage * number_of_rows)].
+         With [dal_topic_coverage = 4] and [number_of_rows = 1024] (the default
+         geometry) that is ~1/16384, rounded here to 1/15000. Recompute if [k]
+         or the slot geometry (hence [m]) changes. *)
+      traps_fraction = Q.(1 // 15000);
     }
 
 let constants_mainnet : Constants.Parametric.t =
@@ -453,6 +534,7 @@ let constants_mainnet : Constants.Parametric.t =
     native_contracts_enable = false;
     swrr_new_baker_lottery_enable = false;
     tz5_account_enable = true;
+    quantum_resistance_enable = false;
   }
 
 let constants_sandbox =
@@ -510,11 +592,7 @@ let constants_test =
           constants_mainnet.dal with
           number_of_slots = 8;
           cryptobox_parameters =
-            {
-              default_cryptobox_parameters with
-              number_of_shards = 64;
-              redundancy_factor = 2;
-            };
+            {default_cryptobox_parameters with number_of_shards = 64};
         };
     issuance_weights;
     consensus_rights_delay = 2;

@@ -637,6 +637,7 @@ oc.build_arm64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
+    - octez-kzgdal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -872,6 +873,7 @@ oc.build_x86_64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
+    - octez-kzgdal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -1361,48 +1363,6 @@ oc.script:b58_prefix:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-
-oc.script:snapshot_alpha_and_link:
-  image: ${ci_image_name}/build:${ci_image_tag}
-  stage: test
-  tags:
-  - gcp_very_high_cpu
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
-  timeout: 60 minutes
-  cache:
-    key: cargo-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
-    - $CI_PROJECT_DIR/.cargo/registry/index
-    - $CI_PROJECT_DIR/.cargo/registry/src
-    policy: pull-push
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
-  script:
-  - ./scripts/ci/take_ownership.sh
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - ./scripts/ci/script:snapshot_alpha_and_link.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
-  variables:
-    CARGO_INCREMENTAL: "0"
-    CARGO_NET_OFFLINE: "false"
-    DUNE_BUILD_JOBS: -j 12
-    SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
-    SCCACHE_GCS_KEY_PREFIX: sccache
-    SCCACHE_GCS_RW_MODE: READ_ONLY
-    SCCACHE_IDLE_TIMEOUT: "0"
-    SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
 oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2223,7 +2183,8 @@ tezt:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "6"
     TEZT_RETRY: "1"
@@ -2287,7 +2248,8 @@ tezt-extra:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: extra && /ci_disabled && /time_sensitive && /slow && /cloud && /flaky
+    TESTS: extra && /ci_disabled && /dal_node && /time_sensitive && /slow && /cloud
+      && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "6"
     TEZT_RETRY: "1"
@@ -2351,7 +2313,8 @@ tezt-flaky:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "1"
     TEZT_RETRY: "3"
@@ -2478,7 +2441,7 @@ tezt-slow:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: slow && /ci_disabled && /time_sensitive && /extra && /cloud
+    TESTS: slow && /ci_disabled && /dal_node && /time_sensitive && /extra && /cloud
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "3"
     TEZT_RETRY: "1"
@@ -2543,8 +2506,8 @@ tezt-static-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && cli &&
-      /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && cli && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "3"
     TEZT_RETRY: "1"
@@ -2606,7 +2569,7 @@ tezt-time-sensitive:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: time_sensitive && /ci_disabled && /slow && /extra && /cloud
+    TESTS: time_sensitive && /ci_disabled && /dal_node && /slow && /extra && /cloud
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "1"
     TEZT_RETRY: "1"

@@ -1,0 +1,874 @@
+<title>The DAL Attestation Floor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+:root {
+  color-scheme: light;
+  --paper:   #f6f7f9;
+  --surface: #fdfdfe;
+  --sunk:    #eceef3;
+  --ink:     #161923;
+  --ink-2:   #4a5164;
+  --ink-3:   #767e91;
+  --rule:    #dde0e8;
+  --rule-2:  #c6cbd8;
+  --accent:  #3d43b0;
+  --accent-soft: #e7e8f7;
+  --amber:   #9a5c08;
+  --amber-soft: #f7eddc;
+  --s1: #2e3382;   /* real distribution      — most concentrated */
+  --s2: #5b60c4;   /* top 10 split ten ways                     */
+  --s3: #9498dd;   /* top 20 split ten ways  — most fragmented   */
+  --grid: #e4e7ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper:   #101319;
+    --surface: #171b23;
+    --sunk:    #1d222c;
+    --ink:     #e6e9f0;
+    --ink-2:   #a9b0c1;
+    --ink-3:   #798194;
+    --rule:    #262c38;
+    --rule-2:  #333a49;
+    --accent:  #9498dd;
+    --accent-soft: #1e2340;
+    --amber:   #d9a259;
+    --amber-soft: #2c2417;
+    --s1: #c3c6f2;
+    --s2: #8b90dc;
+    --s3: #5a5fbe;
+    --grid: #232935;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:   #101319;
+  --surface: #171b23;
+  --sunk:    #1d222c;
+  --ink:     #e6e9f0;
+  --ink-2:   #a9b0c1;
+  --ink-3:   #798194;
+  --rule:    #262c38;
+  --rule-2:  #333a49;
+  --accent:  #9498dd;
+  --accent-soft: #1e2340;
+  --amber:   #d9a259;
+  --amber-soft: #2c2417;
+  --s1: #c3c6f2;
+  --s2: #8b90dc;
+  --s3: #5a5fbe;
+  --grid: #232935;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 0 22px 110px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Newsreader, Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .eyebrow, .tag, .tile-k, figcaption, .fig-h, th, caption, .legend, .btag {
+  font-family: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+}
+.mono, code, .eq, td.num, th.num, .tile-v { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+
+.col  { max-width: 40rem; margin-inline: auto; }
+.band { max-width: 60rem; margin-inline: auto; }
+
+/* ---- masthead ---- */
+header { padding: 68px 0 0; }
+.eyebrow {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase;
+  color: var(--accent); margin: 0 0 20px;
+}
+h1 {
+  font-family: "Instrument Sans", sans-serif;
+  font-size: clamp(33px, 5.6vw, 52px); font-weight: 600; letter-spacing: -.028em;
+  line-height: 1.05; margin: 0 0 20px; text-wrap: balance;
+}
+.lede {
+  font-size: clamp(18px, 2.2vw, 20.5px); line-height: 1.55; color: var(--ink-2);
+  margin: 0;
+}
+.byline {
+  margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule);
+  font-family: "Instrument Sans", sans-serif; font-size: 12.5px; color: var(--ink-3);
+}
+
+/* ---- headline tiles ---- */
+.tiles {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1px; background: var(--rule); border: 1px solid var(--rule);
+  margin: 44px auto 0;
+}
+.tile { background: var(--surface); padding: 18px 18px 16px; }
+.tile-k {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-3); margin: 0 0 11px;
+}
+.tile-v {
+  font-size: 27px; font-weight: 600; letter-spacing: -.02em; line-height: 1;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.tile-v sup { font-size: 15px; }
+.tile-v .u { font-size: 16px; color: var(--ink-2); }
+.tile-d { font-size: 13px; line-height: 1.42; color: var(--ink-2); margin-top: 9px; }
+.tile.hi { background: var(--accent-soft); }
+.tile.hi .tile-v { color: var(--accent); }
+
+/* ---- structure ---- */
+section { margin-top: 66px; }
+h2 {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--ink-3); margin: 0 0 9px;
+}
+h2 .n { color: var(--accent); margin-right: 9px; font-variant-numeric: tabular-nums; }
+h3 {
+  font-family: "Instrument Sans", sans-serif;
+  font-size: clamp(22px, 3.1vw, 28px); font-weight: 600; letter-spacing: -.02em;
+  line-height: 1.18; margin: 0 0 20px; text-wrap: balance;
+}
+h4 {
+  font-family: "Instrument Sans", sans-serif; font-size: 15.5px; font-weight: 600;
+  margin: 34px 0 0; letter-spacing: -.004em;
+}
+p { margin: 1.05em 0; }
+.col > p:first-of-type, .col > h4 + p { margin-top: .55em; }
+strong { font-weight: 600; }
+em.term { font-style: normal; font-weight: 500; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+ul { padding-left: 1.15em; margin: 1em 0; }
+li { margin: .48em 0; }
+code { background: var(--sunk); padding: .08em .3em; font-size: .87em; }
+
+/* ---- equations ---- */
+.eq {
+  margin: 24px 0; padding: 15px 18px; background: var(--surface);
+  border-left: 2px solid var(--accent); overflow-x: auto;
+  font-size: 15.5px; line-height: 1.75; white-space: nowrap;
+}
+.sub { font-size: .78em; vertical-align: -.25em; }
+.sup { font-size: .78em; vertical-align: .42em; }
+
+/* ---- result tags ---- */
+.tag {
+  display: inline-block; font-size: 9.5px; font-weight: 600; letter-spacing: .11em;
+  text-transform: uppercase; padding: 2px 6px; border: 1px solid currentColor;
+  vertical-align: .18em; margin-right: 8px;
+}
+.tag.exact  { color: var(--accent); }
+.tag.bound  { color: var(--amber); }
+.tag.given  { color: var(--ink-3); }
+
+.result {
+  margin: 26px 0; padding: 16px 18px; background: var(--surface);
+  border: 1px solid var(--rule); border-left: 2px solid var(--amber);
+}
+.result p { margin: .5em 0 0; font-size: 16px; }
+.result p:first-of-type { margin-top: 0; }
+.result .big {
+  font-family: "IBM Plex Mono", monospace; font-size: 21px; font-weight: 600;
+  color: var(--ink); letter-spacing: -.01em;
+}
+
+.aside {
+  margin: 26px 0; padding: 15px 18px; background: var(--sunk); border: 1px solid var(--rule);
+  font-size: 15.5px; line-height: 1.55;
+}
+.aside p { margin: .5em 0 0; }
+.aside p:first-of-type { margin-top: 0; }
+.aside .note-h {
+  font-family: "Instrument Sans", sans-serif; font-size: 10.5px; font-weight: 600;
+  letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3);
+  margin: 0 0 8px;
+}
+
+/* ---- tables ---- */
+.tw { overflow-x: auto; margin: 28px 0; border: 1px solid var(--rule); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+caption {
+  caption-side: top; text-align: left; padding: 14px 16px 12px;
+  font-size: 12.5px; line-height: 1.45; color: var(--ink-2); border-bottom: 1px solid var(--rule);
+}
+caption b { color: var(--ink); font-weight: 600; }
+th, td { padding: 8px 14px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-3); border-bottom: 1px solid var(--rule-2);
+}
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+tbody tr + tr td { border-top: 1px solid var(--rule); }
+tbody tr.mark td { background: var(--accent-soft); }
+tbody tr.mark td:first-child { font-weight: 600; }
+td.dim { color: var(--ink-3); }
+td.warn { color: var(--amber); font-weight: 600; }
+.vars td:first-child { font-family: "IBM Plex Mono", monospace; font-weight: 500; color: var(--ink); }
+.vars td:nth-child(2) { text-align: left; white-space: normal; font-family: Newsreader, serif; font-size: 15px; }
+
+/* ---- figures ---- */
+figure { margin: 44px auto; padding: 20px 20px 14px; background: var(--surface); border: 1px solid var(--rule); }
+.fig-h { font-family: "Instrument Sans", sans-serif; font-weight: 600; font-size: 16px; margin: 0 0 3px; }
+figcaption { font-size: 12.5px; line-height: 1.5; color: var(--ink-3); margin: 0 0 16px; }
+.plot { width: 100%; height: auto; display: block; overflow: visible; }
+.legend {
+  display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px;
+  font-size: 12.5px; color: var(--ink-2);
+}
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.swatch { width: 15px; height: 3px; flex: none; }
+details { margin-top: 14px; }
+summary {
+  font-family: "Instrument Sans", sans-serif; font-size: 12.5px; color: var(--ink-3);
+  cursor: pointer; padding: 4px 0;
+}
+details .tw { margin: 10px 0 2px; }
+
+/* chart internals */
+.ax    { stroke: var(--rule-2); stroke-width: 1; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.axlab { font-family: "Instrument Sans", sans-serif; font-size: 11px; fill: var(--ink-3); }
+.axtitle { font-family: "Instrument Sans", sans-serif; font-size: 11px; fill: var(--ink-3); letter-spacing: .05em; text-transform: uppercase; }
+.dlab  { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; font-weight: 500; }
+.refline { stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.reflab { font-family: "Instrument Sans", sans-serif; font-size: 11px; fill: var(--amber); font-weight: 600; }
+.hit { fill: transparent; cursor: crosshair; }
+.tip {
+  position: fixed; pointer-events: none; z-index: 20; opacity: 0;
+  transition: opacity .1s; background: var(--ink); color: var(--paper);
+  font-family: "Instrument Sans", sans-serif; font-size: 12px; line-height: 1.45;
+  padding: 7px 10px; max-width: 250px;
+}
+.tip b { font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } * { animation: none !important; } }
+
+@media (max-width: 640px) {
+  body { font-size: 17px; padding: 0 16px 70px; }
+  header { padding-top: 42px; }
+  .eq { font-size: 14px; }
+  figure { padding: 14px 12px 10px; }
+}
+</style>
+
+<div class="tip" id="tip"></div>
+
+<header class="col">
+  <p class="eyebrow">Tezos Data Availability Layer · security analysis</p>
+  <h1>The DAL attestation floor</h1>
+  <p class="lede">The DAL declares a slot available once enough stake attests it. Below a certain threshold that verdict is not sound — a colluding minority can have unrecoverable data accepted. This note computes that threshold from the protocol parameters and the stake distribution, and shows what moves it.</p>
+</header>
+
+<!-- ==================================================================== -->
+<section class="col">
+  <h2><span class="n">01</span> The problem</h2>
+  <h3>What the DAL is for, and what must never happen</h3>
+
+  <h4>Why a data availability layer at all</h4>
+  <p>On the Tezos layer 1, every byte published is broadcast to every baker, validated by every baker, and stored by every baker. The cost of that is paid in bandwidth and in validation work, and it is paid by everyone — including the overwhelming majority of participants who will never read the data in question. For payloads that only a handful of consumers actually need, such as the transaction batches of a rollup, this is a poor trade.</p>
+
+  <p>The DAL is the alternative. Data is published once, off the consensus path, and the protocol records a verdict about it: <em class="term">this data is available</em>. Participants who need the data fetch it; participants who do not, never download it. What the chain carries is not the payload but the verdict.</p>
+
+  <h4>How the verdict is produced</h4>
+  <p>The publisher's data is first erasure-coded with a redundancy factor of 2, then cut into <span class="mono">N = 512</span> pieces called <em class="term">shards</em>. Redundancy 2 means any 256 of them suffice to rebuild the original — half the shards can be lost with no consequence.</p>
+
+  <p>No participant downloads all 512. A baker holding a share <span class="mono">s<span class="sub">i</span></span> of the total stake is assigned a random set <span class="mono">A<span class="sub">i</span></span> of</p>
+
+  <div class="eq">m<span class="sub">i</span> = ⌈ k · N · s<span class="sub">i</span> ⌉ = ⌈ 2048 · s<span class="sub">i</span> ⌉ shards</div>
+  <p>drawn uniformly, without replacement, from the 512. The assignment factor <span class="mono">k = 4</span> means each baker samples four times its proportional share of the data.</p>
+
+  <p>The rule the baker follows is strict, and its strictness is the whole point: it writes <em class="term">yes</em> in its attestation only if <strong>every single one</strong> of its assigned shards has arrived and verified. One missing or corrupt shard, and it attests nothing. The protocol then aggregates these attestations weighted by stake, and declares the data available once the attesting share reaches a threshold <span class="mono">T</span>.</p>
+
+  <div class="aside">
+    <p class="note-h">The square, and why one dimension is enough</p>
+    <p>The layout just described is a simplification. In ZODA the encoded slot is a <strong>square</strong>: it is arranged as an <span class="mono">N × N</span> grid, coded in both directions, and what a baker is given is a set of whole lines — <span class="mono">m<span class="sub">i</span> = ⌈k · N · s<span class="sub">i</span>⌉</span> <em class="term">rows</em> and just as many <em class="term">columns</em>. Being fooled therefore requires all of its rows <strong>and</strong> all of its columns to fall inside what the attacker released, which is a strictly harder condition to satisfy than the one-dimensional one.</p>
+    <p>The two draws are not independent, so that joint probability does not factorise into two terms of the kind computed in §02, and modelling the dependence exactly is more work than the answer is worth. Instead the analysis simply <strong>discards the column condition and keeps the rows</strong>, which recovers precisely the model above. Dropping a requirement can only make a baker easier to fool, so every <span class="mono">p<span class="sub">i</span></span> used here is an over-estimate, the honest leak is an over-estimate, and the floor that comes out is an upper bound on the floor ZODA actually needs — the direction a security argument must err in. Were the two directions independent the exponent would roughly double; that margin is real, and left unclaimed.</p>
+  </div>
+
+  <h4>The failure that matters</h4>
+  <p>Data that fails to be attested is a nuisance: the publisher retries. The damaging failure is the opposite one — <strong>data that cannot be retrieved by those who need it, yet which the protocol has recorded as attested</strong>.</p>
+
+  <p>Consider a rollup consuming the DAL. Its sequencer posts a state update to layer 1; anyone wishing to check that update must fetch the corresponding data from the DAL and replay it. If the protocol certifies the data as available and it is not, the verifiers cannot verify, and — decisively — they cannot challenge either, because a fraud proof requires exhibiting the data being disputed. The chain has certified a state transition that nobody can audit. The rollup's security rests entirely on that verdict being sound.</p>
+
+  <p>Such an event cannot be made impossible, only rare. So the requirement is quantitative:</p>
+
+  <div class="result">
+    <p><span class="tag given">Target</span> The probability that unavailable data is accepted must stay below <span class="big">p = 10<sup>−9</sup></span>.</p>
+  </div>
+
+  <h4>The strongest attack the model must survive</h4>
+  <p>The worst case is a coalition between a malicious data producer and a fraction of the stake. That fraction is capped at <strong>one third</strong>, and the cap is not arbitrary: beyond it the coalition can already stall or censor layer-1 consensus directly, which is a strictly more powerful attack than lying about a DAL slot. Below one third, DAL soundness is the binding constraint; above it, it is no longer the interesting question.</p>
+
+  <p>Such a coalition has three levers, and it uses all three at once.</p>
+  <ul>
+    <li>The producer <strong>chooses which shards to release</strong>. It publishes at most <span class="mono">N/2 − 1 = 255</span> of them — one more and anyone could reconstruct the data, defeating the purpose. Call the released set <span class="mono">B</span>; it is chosen adversarially.</li>
+    <li>The dishonest bakers, of total stake <span class="mono">x<span class="sub">M</span> ≤ ⅓</span>, <strong>attest yes without checking anything</strong>.</li>
+    <li>Some honest bakers <strong>also attest yes, in good faith</strong>, because all of the shards they happened to be assigned are among the 255 released. They followed the rule exactly and still voted for unavailable data.</li>
+  </ul>
+
+  <p>That third lever is what makes this a probability question rather than a counting one. It cannot be removed, only bounded — and how large it gets depends on how the stake is spread across bakers.</p>
+
+  <h4>What is to be computed</h4>
+  <div class="result">
+    <p><span class="tag given">Goal</span> Find a threshold</p>
+    <p class="big">T( p, N, k, (s<span class="sub">i</span>) )</p>
+    <p>such that whenever the attesting share of stake reaches <span class="mono">T</span>, the probability that the data is in fact unavailable is below <span class="mono">p</span>.</p>
+  </div>
+
+  <p>Note what <span class="mono">T</span> depends on. Two of the arguments are protocol parameters that can be set by a vote — the number of shards <span class="mono">N</span> and the assignment factor <span class="mono">k</span>. One is a policy choice — the target <span class="mono">p</span>. And the last, the stake distribution <span class="mono">(s<span class="sub">i</span>)</span>, is not chosen by anyone: it is an observation about the network, and it moves. How much that last dependency matters is the subject of §05.</p>
+
+  <div class="tw">
+    <table class="vars">
+      <caption><b>Everything introduced so far.</b> Later sections add quantities derived from these; nothing changes meaning afterwards.</caption>
+      <thead><tr><th>Symbol</th><th>Meaning</th><th class="num">Value here</th></tr></thead>
+      <tbody>
+        <tr><td>N</td><td>shards a slot is cut into</td><td class="num">512</td></tr>
+        <tr><td>k</td><td>assignment factor: a baker samples <span class="mono">k</span>× its proportional share</td><td class="num">4</td></tr>
+        <tr><td>r</td><td>shards the attacker may release while keeping the data unrecoverable, <span class="mono">N/2 − 1</span></td><td class="num">255</td></tr>
+        <tr><td>s<span class="sub">i</span></td><td>baker <span class="mono">i</span>'s share of the total stake</td><td class="num dim">196 values, 21 Aug 2026</td></tr>
+        <tr><td>m<span class="sub">i</span></td><td>shards assigned to baker <span class="mono">i</span>, <span class="mono">⌈kNs<span class="sub">i</span>⌉</span></td><td class="num dim">1 … 289</td></tr>
+        <tr><td>A<span class="sub">i</span></td><td>the random set of those <span class="mono">m<span class="sub">i</span></span> shards</td><td class="num dim">—</td></tr>
+        <tr><td>B</td><td>the set of shards the attacker actually releases, <span class="mono">|B| = r</span></td><td class="num dim">chosen adversarially</td></tr>
+        <tr><td>M</td><td>the dishonest coalition, of total stake <span class="mono">x<span class="sub">M</span></span></td><td class="num">x<span class="sub">M</span> ≤ ⅓</td></tr>
+        <tr><td>p</td><td>the soundness target</td><td class="num">10<sup>−9</sup></td></tr>
+        <tr><td>T</td><td>the attestation threshold, as a share of total stake</td><td class="num dim">to be computed</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Three modelling assumptions are load-bearing throughout, and each is revisited in §07. The sets <span class="mono">A<span class="sub">i</span></span> are uniform and independent across bakers. The coalition <span class="mono">M</span> is fixed before the assignment is drawn. And the attacker releases exactly <span class="mono">r = 255</span> shards, which is the worst case since releasing fewer only reduces the number of honest bakers fooled.</p>
+
+  <h4>What this note does not do</h4>
+  <p>It computes a <strong>floor</strong> — the smallest threshold this analysis can certify. It does not pick a protocol value. Choosing one also requires the opposing constraint, liveness: a threshold set too high leaves data unattested when honest bakers are merely offline or slow. That constraint is not treated here. Also outside the model: shard reconstruction and repair, denial of service against the publisher, manipulation of the assignment randomness, and anything about rewards or incentives.</p>
+</section>
+
+<!-- ==================================================================== -->
+<section class="col">
+  <h2><span class="n">02</span> The mechanism</h2>
+  <h3>Each baker is a detector, and its quality is exponential</h3>
+
+  <p>Fix a released set <span class="mono">B</span> of 255 shards. An honest baker fails to notice the problem exactly when all <span class="mono">m<span class="sub">i</span></span> of its shards fall inside <span class="mono">B</span>. Writing <span class="mono">C(n, j)</span> for the binomial coefficient, that probability is purely combinatorial:</p>
+
+  <div class="eq">p<span class="sub">i</span> = Pr( A<span class="sub">i</span> ⊆ B ) = C(255, m<span class="sub">i</span>) / C(512, m<span class="sub">i</span>) ≈ 2<span class="sup">−m<span class="sub">i</span></span>,</div>
+  <p>and exactly 0 as soon as m<span class="sub">i</span> &gt; 255 — such a baker cannot possibly be fooled.</p>
+
+  <p>Each shard a baker checks is close to an independent coin flip against the attacker. One shard, and the baker is wrong half the time. Ten shards, and it is wrong once in a thousand. Thirty-two shards, and it is a perfect detector for every practical purpose.</p>
+
+  <div class="tw">
+    <table>
+      <caption><b>The detector curve.</b> Probability that a baker assigned <span class="mono">m</span> shards attests an unrecoverable slot anyway, with the number of such bakers in the current distribution.</caption>
+      <thead><tr><th>Shards assigned <span class="mono">m</span></th><th class="num">1</th><th class="num">2</th><th class="num">4</th><th class="num">8</th><th class="num">16</th><th class="num">32</th></tr></thead>
+      <tbody>
+        <tr><td>False-attestation probability</td><td class="num">0.498</td><td class="num">0.248</td><td class="num">0.061</td><td class="num">3.6·10<sup>−3</sup></td><td class="num">1.1·10<sup>−5</sup></td><td class="num">7·10<sup>−11</sup></td></tr>
+        <tr><td>Bakers at that size</td><td class="num dim">110</td><td class="num dim">18</td><td class="num dim">9</td><td class="num dim">1</td><td class="num dim">1</td><td class="num dim">4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>So security does not come from every baker being careful. It comes from the large ones being <em class="term">incapable</em> of error, while the small ones are barely better than a coin. What makes that a workable arrangement is where the stake happens to sit: <strong>91.4% of it belongs to the 37 bakers assigned eight shards or more</strong>, each fooled at most once in 280 draws, while the 128 bakers on one or two shards hold 2.7% between them.</p>
+
+  <p>That concentration is a property of the ecosystem, not a protocol parameter, and it is what the floor really rests on — §05 asks what happens when it changes. Everything in between is an accounting of how much the small bakers can leak, and how much of it the threshold must absorb.</p>
+</section>
+
+
+<!-- ==================================================================== -->
+<section class="col">
+  <h2><span class="n">03</span> The computation</h2>
+  <h3>From the attack event to a number, one unknown at a time</h3>
+
+  <p>This section derives the floor. It uses two standard results — the <em class="term">Chernoff bound</em> and the <em class="term">union bound</em> — plus arithmetic and one dynamic program. There is no step that has to be taken on trust: each one replaces a quantity by something provably larger, so the chain can only overstate the danger, never understate it.</p>
+
+  <h4>What has to be proved</h4>
+
+  <p>Fix a coalition <span class="mono">M</span>. The dishonest bakers attest unconditionally, contributing their whole stake <span class="mono">x<span class="sub">M</span></span>. An honest baker <span class="mono">i</span> attests precisely when its assigned shards all lie in the released set, that is when <span class="mono">A<span class="sub">i</span> ⊆ B</span>. The slot is accepted when those two contributions together reach <span class="mono">T</span>. So what must be shown is:</p>
+
+  <div class="eq">Pr<span class="sub">A</span> [ ∃B, |B| = 255 :  x<span class="sub">M</span> + Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B} ≥ T ] ≤ 10<span class="sup">−9</span>,  for every M with x<span class="sub">M</span> ≤ ⅓.</div>
+  <p>The only randomness is the shard assignment <span class="mono">A = (A<span class="sub">1</span>, …, A<span class="sub">196</span>)</span>. Everything else in the line is either fixed by the protocol or chosen by the attacker.</p>
+
+  <p>Note that there is nothing to decide about <em class="term">which honest bakers attest</em>: that is not a lever the attacker holds, it is read off the draw. The attacker's two genuine choices are the released set <span class="mono">B</span> and the coalition <span class="mono">M</span> — and the two are quantified differently, which is worth reading carefully, because it is what the guarantee is worth:</p>
+
+  <ul>
+    <li><span class="mono">∃B</span> sits <strong>inside</strong> the probability. So <span class="mono">B</span> is allowed to depend on the realised assignment: the bound covers an attacker who waits until the assignment is public, sees exactly which baker was given which shard, and only then decides which 255 shards to release. That is the strongest possible release strategy.</li>
+    <li><span class="mono">M</span> sits <strong>outside</strong>, under a "for every". The coalition is fixed before the draw — an assumption, revisited in §07 — but within that, no coalition is excluded: the bound must hold for the worst one, whichever it is.</li>
+  </ul>
+
+  <p>Three things therefore stand between that line and a number, and the proof removes them one at a time. The randomness of the draw goes first (step 1–2), then the choice of <span class="mono">B</span> (step 3), then the choice of <span class="mono">M</span> (step 4). What survives is an inequality on <span class="mono">T</span> containing one free parameter, which step 5 optimises.</p>
+
+  <h4>Step 1 — Freeze <span class="mono">B</span>, and the leak becomes a weighted coin toss</h4>
+
+  <p>Suppose for a moment that the released set <span class="mono">B</span> is fixed and known. Give the stake that honest bakers contribute to the attack a name — the <em class="term">honest leak</em>, since it is stake the attacker collects for free, from bakers doing exactly what they were told:</p>
+
+  <div class="eq">Y<span class="sub">B</span> = Σ<span class="sub">i∉M</span> s<span class="sub">i</span> · 1{A<span class="sub">i</span> ⊆ B},   and the attack succeeds for this B ⟺ Y<span class="sub">B</span> ≥ T − x<span class="sub">M</span>.</div>
+  <p>The dishonest stake is a constant, so it simply lowers the bar the random part has to clear.</p>
+
+  <p>This <span class="mono">Y<span class="sub">B</span></span> is the whole problem, and it is an object of the simplest kind: a sum of independent terms, one per honest baker, where term <span class="mono">i</span> equals <span class="mono">s<span class="sub">i</span></span> with probability <span class="mono">p<span class="sub">i</span></span> and <span class="mono">0</span> otherwise. Independent, because the bakers' shard sets are drawn independently; and the <span class="mono">p<span class="sub">i</span></span> are the numbers already computed in §02, <span class="mono">C(255, m<span class="sub">i</span>)/C(512, m<span class="sub">i</span>) ≈ 2<span class="sup">−m<span class="sub">i</span></span></span>.</p>
+
+  <p>Its mean is easy — <span class="mono">Σ<span class="sub">i∉M</span> s<span class="sub">i</span>p<span class="sub">i</span></span>, which on the current distribution is 1.33% of the stake if nobody is corrupted, and less otherwise, since every baker the coalition takes is a term dropped from the sum. But the guarantee being sought is not about the average slot. It is not enough that a typical publication resist the attack; what is promised is that fewer than one publication in a billion fails to. So the quantity of interest is not where <span class="mono">Y<span class="sub">B</span></span> usually sits, but how far it reaches on its rarest draws — the tail of its distribution.</p>
+
+  <h4>Step 2 — Bound the tail of <span class="mono">Y<span class="sub">B</span></span></h4>
+
+  <p>The tail of <span class="mono">Y<span class="sub">B</span></span> is bounded by the <a href="https://en.wikipedia.org/wiki/Chernoff_bound">Chernoff bound</a>: for any real random variable <span class="mono">X</span>, any level <span class="mono">a</span>, and any <span class="mono">θ &gt; 0</span>,</p>
+
+  <div class="eq">Pr( X ≥ a ) ≤ E[ e<span class="sup">θX</span> ] · e<span class="sup">−θa</span>.</div>
+  <p>It trades the tail probability for the exponential moment <span class="mono">E[e<span class="sup">θX</span>]</span>, which for a sum of independent terms is computable exactly.</p>
+
+  <p>Applied to <span class="mono">Y<span class="sub">B</span></span>, the whole question becomes that exponential moment. It factorises over the independent terms, and each factor is an expectation over a single coin flip:</p>
+
+  <div class="eq">E[ e<span class="sup">θY<span class="sub">B</span></span> ] = Π<span class="sub">i∉M</span> E[ e<span class="sup">θs<span class="sub">i</span>1{A<span class="sub">i</span>⊆B}</span> ] = Π<span class="sub">i∉M</span> ( (1 − p)e<span class="sup">0</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>) = Π<span class="sub">i∉M</span> ( 1 − p<span class="sub">i</span> + p<span class="sub">i</span> e<span class="sup">θs<span class="sub">i</span></span>).</div>
+  <p>Baker <span class="mono">i</span> contributes the factor <span class="mono">e<span class="sup">θs<span class="sub">i</span></span></span> when it is fooled, with probability <span class="mono">p<span class="sub">i</span></span>, and the factor 1 otherwise.</p>
+
+  <p>Taking logarithms turns the product into a sum. Writing <span class="mono">f<span class="sub">i</span>(θ) = log(1 − p<span class="sub">i</span> + p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span>)</span> for the log of one factor, the bound reads:</p>
+
+  <div class="eq">Pr( Y<span class="sub">B</span> ≥ a ) ≤ exp( -θa + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ),  for every θ &gt; 0.</div>
+  <p>Two properties of <span class="mono">f<span class="sub">i</span></span> carry the whole result: <span class="mono">f<span class="sub">i</span>(θ) = 0</span> when <span class="mono">p<span class="sub">i</span> = 0</span> — a baker that cannot be fooled costs nothing — and <span class="mono">f<span class="sub">i</span>(θ) ≤ θs<span class="sub">i</span></span> always, so no baker can cost more than its own stake.</p>
+
+  <p><span class="mono">θ</span> is a knob, not a modelling choice: every positive value yields a valid bound, and the sharpest one is obtained by tuning it. That tuning is step 5; until then <span class="mono">θ</span> is simply carried along.</p>
+
+  <h4>Step 3 — Pay, once, for the attacker's choice of released set</h4>
+
+  <p>Step 2 handled one fixed <span class="mono">B</span>; the event to bound is a union over all of them. The crude move is the honest one: the probability of a union is at most the sum of the probabilities.</p>
+
+  <div class="eq">Pr( ∃B : Y<span class="sub">B</span> ≥ a ) ≤ Σ<span class="sub">B</span> Pr( Y<span class="sub">B</span> ≥ a ) = C(512, 255) · Pr( Y<span class="sub">B</span> ≥ a ).</div>
+  <p>The equality holds because all released sets of size 255 are interchangeable: by symmetry of the uniform draw, <span class="mono">Y<span class="sub">B</span></span> has the same distribution for every one of them, so the bound of step 2 applies to each with the same right-hand side.</p>
+
+  <p>This is the step that buys the strong quantifier noted above — after it, no assumption whatsoever is made about how the attacker picks <span class="mono">B</span> — and it is by far the most expensive thing in the note. In the exponent it costs the logarithm of that binomial coefficient.</p>
+
+  <p>Since everything from here on is bookkeeping inside that exponent, costs there are measured in <a href="https://en.wikipedia.org/wiki/Nat_(unit)">nats</a> — units of natural logarithm, one nat being one factor of <span class="mono">e ≈ 2.718</span>.</p>
+
+  <p>Adding the security target itself, which asks for a further 9 orders of magnitude, gives a single budget:</p>
+
+  <div class="eq">log C(512, 255) = <b>351.542 nats</b>;   L = log C(512, 255) + 9 log 10 = <b>372.265 nats</b>.</div>
+  <p>94% of the budget <span class="mono">L</span> buys the freedom to choose <span class="mono">B</span>; only 6% pays for the 10<sup>−9</sup> that was actually asked for. §07 discusses why much of that 94% is slack.</p>
+
+  <p>Combining the bounds of steps 2 and 3 at <span class="mono">a = T − x<span class="sub">M</span></span>, the requirement of the opening line becomes a plain inequality between real numbers — no probabilities left:</p>
+
+  <div class="eq">θ(T − x<span class="sub">M</span>) − Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) ≥ L.</div>
+  <p>Read: the threshold, scaled by <span class="mono">θ</span>, must cover the dishonest stake, the honest leak, and the whole budget <span class="mono">L</span>.</p>
+
+  <h4>Step 4 — Pay for the worst coalition, and it is a knapsack</h4>
+
+  <p>The coalition is still in the way, in two places at once: it raises the bar through <span class="mono">x<span class="sub">M</span></span>, and it shrinks the honest sum by removing its own members from it. Making that visible is a one-line rewrite — split the honest sum as "all bakers, minus the corrupted ones" — after which every occurrence of <span class="mono">M</span> is collected in a single place:</p>
+
+  <div class="eq">θT ≥ L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).</div>
+  <p>Corrupting baker <span class="mono">i</span> gains the attacker <span class="mono">θs<span class="sub">i</span></span> — its stake, now handed over outright — and costs it <span class="mono">f<span class="sub">i</span>(θ)</span>, the random leak that baker was already providing for free. The net, <span class="mono">g<span class="sub">i</span>(θ) = θs<span class="sub">i</span> − f<span class="sub">i</span>(θ)</span>, is what corruption is worth.</p>
+
+  <p>Now the shape of the problem is clear. The attacker must choose a set of bakers to corrupt; each baker <span class="mono">i</span> has a <em class="term">cost</em> <span class="mono">s<span class="sub">i</span></span>, drawn against a total budget of ⅓ of the stake, and a <em class="term">value</em> <span class="mono">g<span class="sub">i</span>(θ)</span>; the attacker wants maximum value within budget. That is a binary knapsack, and — with a few hundred items — it is solved exactly by dynamic programming rather than heuristically. Call the answer</p>
+
+  <div class="eq">V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> Σ<span class="sub">i∈M</span> ( θs<span class="sub">i</span> − f<span class="sub">i</span>(θ) ).</div>
+  <p>Solved on a discretised weight grid, with stakes rounded so that the adversary is granted marginally more than ⅓ rather than marginally less — an error in the conservative direction. See §07.</p>
+
+  <p>Since <span class="mono">V(θ)</span> is by construction at least as large as the last sum for any admissible <span class="mono">M</span>, requiring</p>
+
+  <div class="eq">θT ≥ L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ)</div>
+
+  <p>is enough for every coalition at once. The "for every <span class="mono">M</span>" of the opening line is discharged.</p>
+
+  <h4>Step 5 — Choose the <span class="mono">θ</span> that gives the smallest <span class="mono">T</span></h4>
+
+  <p>Dividing by <span class="mono">θ &gt; 0</span> gives a sufficient threshold for each value of the knob. All of them are valid, so the certified floor is the best of them:</p>
+
+  <div class="result">
+    <p><span class="tag bound">Upper bound</span> The floor certified by this chain is</p>
+    <p class="big">T<span class="sub">★</span> = inf<span class="sub">θ&gt;0</span> [ L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ) ] / θ</p>
+    <p>and symmetrically, at a threshold <span class="mono">T</span> fixed in advance, the certified probability is <span class="mono">min<span class="sub">θ&gt;0</span> exp( log C(512,255) − θT + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ) )</span> — the same expression, read off in the other direction. That is what §06 tabulates.</p>
+  </div>
+
+  <p>Every <span class="mono">θ &gt; 0</span> already gives a valid threshold, so why minimise at all? Because a threshold has a price, and it is paid in availability. The higher <span class="mono">T</span>, the more stake must attest before a slot counts as available, and the more easily an ordinary shortfall — bakers offline, slow, briefly out of sync — leaves perfectly good data unattested. What is wanted was never the <em class="term">safest</em> threshold; it is the <em class="term">smallest</em> one that is still safe enough. Minimising over <span class="mono">θ</span> is that search, and nothing else: <span class="mono">θ</span> is an artefact of the proof, not a quantity anyone will ever configure.</p>
+
+  <p>Both ends of the range show what an overpriced threshold looks like, and they fail in the same way — they collapse to the trivial rule <em class="term">accept a slot only if essentially everyone attests</em>. That rule is impeccably sound and completely useless: under it the DAL would declare almost nothing available.</p>
+
+  <p><strong>As <span class="mono">θ → 0</span></strong>, the budget term alone already gives <span class="mono">T(θ) ≥ L/θ</span>. That passes 100% as soon as <span class="mono">θ</span> falls below <span class="mono">L = 372.265</span>, and diverges from there: the bound asks for more stake than exists.</p>
+
+  <p><strong>As <span class="mono">θ → ∞</span></strong>, <span class="mono">T(θ)</span> climbs to 100%, and the reason sits in <span class="mono">f<span class="sub">i</span></span>. That term charges baker <span class="mono">i</span> a price, and <span class="mono">f<span class="sub">i</span>(θ)/θ</span> is that price expressed in stake. For any baker that can be fooled at all — <span class="mono">p<span class="sub">i</span> &gt; 0</span> — the term <span class="mono">p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span></span> eventually swamps the <span class="mono">1 − p<span class="sub">i</span></span> beside it:</p>
+
+  <div class="eq">f<span class="sub">i</span>(θ) = log( 1 − p<span class="sub">i</span> + p<span class="sub">i</span>e<span class="sup">θs<span class="sub">i</span></span> ) ⟶ θs<span class="sub">i</span> + log p<span class="sub">i</span>,   so   f<span class="sub">i</span>(θ)/θ ⟶ s<span class="sub">i</span>.</div>
+  <p>The <span class="mono">log p<span class="sub">i</span></span> is a constant, so dividing by a large <span class="mono">θ</span> washes it out. Compare a baker that is fooled <em class="term">every</em> time: <span class="mono">p<span class="sub">i</span> = 1</span> gives <span class="mono">f<span class="sub">i</span>(θ) = θs<span class="sub">i</span></span> exactly, a price of <span class="mono">s<span class="sub">i</span></span> in stake. In the limit, every baker with <span class="mono">p<span class="sub">i</span> &gt; 0</span> is charged that same price, whatever its <span class="mono">p<span class="sub">i</span></span> — the bound has forgotten the difference between leaking once in a million and leaking always.</p>
+
+  <p>Between the two the curve dips, and the dip is the answer: <span class="mono">T<span class="sub">★</span></span> is the cheapest threshold this chain of inequalities can buy. Finding it is a one-dimensional minimisation, and a well-behaved one, because the numerator is a maximum in disguise:</p>
+
+  <div class="eq">L + Σ<span class="sub">i</span> f<span class="sub">i</span>(θ) + V(θ) = max<span class="sub"> M : Σ<span class="sub">i∈M</span> s<span class="sub">i</span> ≤ ⅓</span> [ L + Σ<span class="sub">i∉M</span> f<span class="sub">i</span>(θ) + θx<span class="sub">M</span> ].</div>
+  <p>Each bracket is a sum of logarithms of <a href="https://en.wikipedia.org/wiki/Moment-generating_function">moment generating functions</a>, which are convex, plus a linear term — so it is convex in <span class="mono">θ</span>; and a pointwise maximum of convex functions is convex. Dividing by <span class="mono">θ</span> then leaves a quasiconvex function, since <span class="mono">{ θ &gt; 0 : g(θ)/θ ≤ c }</span> is <span class="mono">{ g(θ) − cθ ≤ 0 }</span>, the sublevel set of a convex function, hence an interval.</p>
+
+  <p>So <span class="mono">T(θ)</span> has a single basin and no local traps, and a <a href="https://en.wikipedia.org/wiki/Golden-section_search">golden-section search</a> would converge on the optimum in a handful of evaluations. The script scans a grid instead — 200 points over <span class="mono">[50, 30000]</span>, one knapsack each, under a second — for two practical reasons. Any finite set of <span class="mono">θ</span> yields a valid bound, so a coarse grid can only overstate the floor, never understate it; and the same scan is reused unchanged for every threshold of §06 and every scenario of §04, where the whole curve is wanted and not just its minimum.</p>
+
+  <h4>The arithmetic at the optimum</h4>
+
+  <p>On the current distribution the scan lands at <span class="mono">θ<span class="sub">★</span> = 1558.65</span>. At that point the three terms are known numbers, and they add up in one line — this is the whole computation, checkable by hand:</p>
+
+  <div class="tw">
+    <table>
+      <caption><b>The floor, term by term, at <span class="mono">θ<span class="sub">★</span> = 1558.65</span>.</b> Each row is one of the three costs above; dividing by <span class="mono">θ<span class="sub">★</span></span> converts nats into points of stake, and the column sums to the published floor.</caption>
+      <thead><tr><th>Term</th><th>What it pays for</th><th class="num">nats</th><th class="num">÷ θ<span class="sub">★</span>, in stake</th></tr></thead>
+      <tbody>
+        <tr><td><span class="mono">L</span></td><td>the union over released sets, plus the 10<sup>−9</sup> target</td><td class="num">372.265</td><td class="num">23.884%</td></tr>
+        <tr><td><span class="mono">Σ<span class="sub">i</span> f<span class="sub">i</span>(θ<span class="sub">★</span>)</span></td><td>honest bakers fooled by accident</td><td class="num">64.267</td><td class="num">4.123%</td></tr>
+        <tr><td><span class="mono">V(θ<span class="sub">★</span>)</span></td><td>the worst ⅓ coalition</td><td class="num">518.851</td><td class="num">33.288%</td></tr>
+        <tr class="mark"><td><span class="mono">θ<span class="sub">★</span>T<span class="sub">★</span></span></td><td>total</td><td class="num">955.384</td><td class="num">61.295%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>The third row is the coalition's stake less the small leak it withdraws from the honest pool by joining.</p>
+
+  <div class="result">
+    <p><span class="tag bound">Upper bound</span> On the 196 bakers observed on 21 August 2026, no threshold below <span class="big">T<span class="sub">★</span> = 61.30%</span> is certified by this analysis at the 10<sup>−9</sup> target — ⅓ of dishonest stake passed straight through, plus a 27.96% allowance for honest bakers attesting by accident.</p>
+  </div>
+
+  <h4>What the chain guarantees</h4>
+
+  <p>Read backwards, the statement earned is this. Set the protocol threshold at <span class="mono">T ≥ T<span class="sub">★</span></span>. Let any coalition holding at most one third of the stake be chosen, before the assignment is drawn, by an adversary who knows the entire stake distribution. Let it collude with a publisher who observes the drawn assignment in full and then releases whichever 255 shards suit it best. The probability, over the assignment alone, that the honest bakers fooled by that release add enough stake to the coalition's to reach <span class="mono">T</span> is at most <span class="mono">10<span class="sup">−9</span></span>.</p>
+
+  <p>Three inequalities were used to get there — Chernoff at step 2, the union bound at step 3, the knapsack relaxation at step 4 — and each was an over-estimate. The true probability is therefore smaller, and §07 argues that it is <em class="term">much</em> smaller, which is the right way for a security bound to be wrong.</p>
+</section>
+
+<!-- ==================================================================== -->
+<section class="band">
+  <div class="col">
+    <h2><span class="n">04</span> The parameters</h2>
+    <h3>What each dial actually moves</h3>
+
+    <p>The floor is a function of five inputs. Before looking at what today's stake gives, it is worth seeing which of them the answer is actually sensitive to. Each table below varies one dial and holds the rest at the reference setting, on the current distribution.</p>
+
+    <p>Two diagnostics recur alongside the floor. The <em class="term">expected honest leak</em> is <span class="mono">Σ<span class="sub">i</span> s<span class="sub">i</span>p<span class="sub">i</span></span>, the mean of the honest leak of §03: the share of total stake held, on average, by honest bakers whose every assigned shard happens to fall inside the released set, and which therefore attest an unrecoverable slot in good faith. It is an average, not a bound — the floor has to survive that quantity's rare excursions, and at the reference setting it holds some twenty times the mean in reserve. The <em class="term">union-bound cost</em> is the factor <span class="mono">C(N, r)</span> that step 3 pays to cover every release strategy at once.</p>
+
+    <h4>The assignment factor is the strongest lever</h4>
+    <p>Doubling <span class="mono">k</span> doubles what every baker downloads, and it moves the floor more than anything else available. At <span class="mono">k = 1</span> — each baker sampling exactly its proportional share — no threshold works at all: the certified floor exceeds the total stake.</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <caption><b>Dial: the assignment factor <span class="mono">k</span>.</b> Bakers below the resolution of the assignment — those rounded up to a single shard — are the ones that leak, so raising <span class="mono">k</span> both shrinks the leak and pulls bakers out of that bucket.</caption>
+      <thead><tr><th>k</th><th class="num">1</th><th class="num">2</th><th class="num">3</th><th class="num">4</th><th class="num">6</th><th class="num">8</th><th class="num">12</th><th class="num">16</th></tr></thead>
+      <tbody>
+        <tr><td>Floor <span class="mono">T<span class="sub">★</span></span></td><td class="num warn">100.4%</td><td class="num">87.4%</td><td class="num">70.3%</td><td class="num">61.3%</td><td class="num">52.2%</td><td class="num">47.6%</td><td class="num">42.9%</td><td class="num">40.6%</td></tr>
+        <tr><td>Expected honest leak</td><td class="num dim">4.21%</td><td class="num dim">2.43%</td><td class="num dim">1.75%</td><td class="num dim">1.33%</td><td class="num dim">0.94%</td><td class="num dim">0.72%</td><td class="num dim">0.49%</td><td class="num dim">0.36%</td></tr>
+        <tr><td>Bakers on a single shard</td><td class="num dim">148</td><td class="num dim">128</td><td class="num dim">120</td><td class="num dim">110</td><td class="num dim">100</td><td class="num dim">92</td><td class="num dim">77</td><td class="num dim">63</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <h4>Redundancy is nearly as strong; shard count is not</h4>
+    <p>Raising the redundancy factor shrinks <span class="mono">r</span>, the number of shards the attacker may release, which squeezes the leak from the other side. Raising <span class="mono">N</span>, by contrast, buys surprisingly little: every baker gets proportionally more shards, but the union bound over released sets grows just as fast, and the two effects very nearly cancel.</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <caption><b>Dials: redundancy and shard count.</b> Redundancy <span class="mono">ρ</span> means the slot rebuilds from <span class="mono">N/ρ</span> shards, so the attacker may release <span class="mono">r = N/ρ − 1</span>.</caption>
+      <thead><tr><th>Dial</th><th class="num">setting</th><th class="num">r</th><th class="num">union-bound cost</th><th class="num">expected leak</th><th class="num">floor T<span class="sub">★</span></th></tr></thead>
+      <tbody>
+        <tr class="mark"><td>Redundancy</td><td class="num">2</td><td class="num">255</td><td class="num">10<sup>152.7</sup></td><td class="num">1.33%</td><td class="num">61.3%</td></tr>
+        <tr><td>Redundancy</td><td class="num">3</td><td class="num">169</td><td class="num">10<sup>139.6</sup></td><td class="num">0.68%</td><td class="num">49.7%</td></tr>
+        <tr><td>Redundancy</td><td class="num">4</td><td class="num">127</td><td class="num">10<sup>123.2</sup></td><td class="num">0.46%</td><td class="num">45.0%</td></tr>
+        <tr><td>Redundancy</td><td class="num">8</td><td class="num">63</td><td class="num">10<sup>81.7</sup></td><td class="num">0.20%</td><td class="num">38.8%</td></tr>
+        <tr><td>Shards <span class="mono">N</span></td><td class="num">128</td><td class="num">63</td><td class="num">10<sup>37.4</sup></td><td class="num">4.10%</td><td class="num">68.6%</td></tr>
+        <tr><td>Shards <span class="mono">N</span></td><td class="num">256</td><td class="num">127</td><td class="num">10<sup>75.8</sup></td><td class="num">2.40%</td><td class="num">64.1%</td></tr>
+        <tr class="mark"><td>Shards <span class="mono">N</span></td><td class="num">512</td><td class="num">255</td><td class="num">10<sup>152.7</sup></td><td class="num">1.33%</td><td class="num">61.3%</td></tr>
+        <tr><td>Shards <span class="mono">N</span></td><td class="num">1024</td><td class="num">511</td><td class="num">10<sup>306.7</sup></td><td class="num">0.73%</td><td class="num">59.7%</td></tr>
+        <tr><td>Shards <span class="mono">N</span></td><td class="num">2048</td><td class="num">1023</td><td class="num">10<sup>614.8</sup></td><td class="num">0.37%</td><td class="num">58.8%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <h4>The adversary's share is passed straight through</h4>
+    <p>Varying the corruption cap produces an almost exactly affine response. Across the whole range, the floor is the adversary's stake plus a constant leak allowance of <strong>28.0%</strong>, stable to within 0.05 points:</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <caption><b>Dial: the corruption cap <span class="mono">x<span class="sub">max</span></span>.</b> The right-hand column is the floor minus the cap — what the threshold must hold in reserve for accidental honest attestation.</caption>
+      <thead><tr><th>Adversary cap</th><th class="num">0</th><th class="num">5%</th><th class="num">10%</th><th class="num">15%</th><th class="num">20%</th><th class="num">25%</th><th class="num">⅓</th><th class="num">40%</th></tr></thead>
+      <tbody>
+        <tr><td>Floor <span class="mono">T<span class="sub">★</span></span></td><td class="num">28.01%</td><td class="num">32.97%</td><td class="num">37.97%</td><td class="num">42.97%</td><td class="num">47.98%</td><td class="num">52.99%</td><td class="num">61.30%</td><td class="num">68.00%</td></tr>
+        <tr><td>Leak allowance</td><td class="num dim">28.01%</td><td class="num dim">27.97%</td><td class="num dim">27.98%</td><td class="num dim">27.97%</td><td class="num dim">27.98%</td><td class="num dim">27.99%</td><td class="num dim">27.96%</td><td class="num dim">28.00%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <div class="aside">
+      <p class="note-h">Why it separates so cleanly</p>
+      <p>The knapsack spends most of its budget on the largest bakers, whose <span class="mono">f<span class="sub">i</span>(θ)</span> is essentially zero because their <span class="mono">p<span class="sub">i</span></span> is. Each such baker contributes exactly <span class="mono">θs<span class="sub">i</span></span> to <span class="mono">V(θ)</span>, so <span class="mono">V(θ) ≈ θ·x<span class="sub">max</span></span> and the cap cancels against <span class="mono">θ</span> in the ratio. Corrupting a large baker converts it from a perfect detector into raw stake, and that conversion is the adversary's entire gain.</p>
+    </div>
+
+    <h4>The security target is almost free</h4>
+    <p>The last dial is the target itself. Because the bound decays exponentially in the threshold, demanding vastly more security costs remarkably little: going from 10<sup>−9</sup> to 10<sup>−30</sup> — twenty-one extra orders of magnitude — raises the floor by 3.1 points.</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <caption><b>Dial: the soundness target.</b> The floor moves by roughly 0.15 points per order of magnitude demanded.</caption>
+      <thead><tr><th>Target</th><th class="num">10<sup>−3</sup></th><th class="num">10<sup>−6</sup></th><th class="num">10<sup>−9</sup></th><th class="num">10<sup>−12</sup></th><th class="num">10<sup>−15</sup></th><th class="num">10<sup>−20</sup></th><th class="num">10<sup>−30</sup></th></tr></thead>
+      <tbody>
+        <tr><td>Floor <span class="mono">T<span class="sub">★</span></span></td><td class="num">60.41%</td><td class="num">60.85%</td><td class="num">61.30%</td><td class="num">61.74%</td><td class="num">62.18%</td><td class="num">62.92%</td><td class="num">64.40%</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+
+<!-- ==================================================================== -->
+<section class="band">
+  <div class="col">
+    <h2><span class="n">05</span> Sensitivity</h2>
+    <h3>The floor rises as the stake flattens</h3>
+
+    <p>Two perturbations of the distribution, with opposite effects.</p>
+
+    <p><strong>Large bakers leaving barely registers.</strong> Removing the two largest and renormalizing moves the floor from 61.30% to 61.64% — a third of a point. The stake they held redistributes to bakers that are still large enough to be reliable detectors.</p>
+
+    <p><strong>Large bakers fragmenting is expensive.</strong> Splitting each of the ten largest into ten equal parts, at unchanged total stake, moves the floor to 65.26% — four points. The mechanism is the detector curve of §02: <span class="mono">m<span class="sub">i</span></span> is linear in stake, but <span class="mono">p<span class="sub">i</span></span> is exponential in <span class="mono">m<span class="sub">i</span></span>. Dividing a baker by ten divides its shards by ten and multiplies its false-attestation probability by an astronomical factor. The largest baker goes from 289 shards — certain detection — to ten bakers of 29 shards each.</p>
+
+    <p>This matters because fragmentation is not an attack and not an anomaly. It is an operator spreading a setup across several keys, a staking service reorganizing, a delegation migrating. It is also the direction that decentralization is normally understood to point in.</p>
+
+    <p><strong>Ordinary drift, by contrast, is invisible at this resolution.</strong> Recomputing against a second snapshot taken five days later — cycle 1334, 26 August 2026, also 196 bakers, the largest rank-wise change being 0.88 points of stake — gives a floor of <strong>61.32%</strong> against 61.30%. The two derived scenarios move as little: 61.52% instead of 61.64% for the two largest removed, 65.33% instead of 65.26% for the top ten fragmented. So the floor is not a quantity that needs continuous tracking; it is a quantity that needs recomputing when the <em class="term">shape</em> of the distribution changes, which is what the curve below measures.</p>
+  </div>
+
+  <figure>
+    <p class="fig-h">Certified floor as the largest bakers fragment</p>
+    <figcaption>Each point: the <span class="mono">j</span> largest bakers are each split into ten equal parts, total stake unchanged. The plateau near 73.4% is where nothing large is left to break up.</figcaption>
+    <svg class="plot" id="fig2" viewBox="0 0 720 340" role="img" aria-label="Line chart: the certified floor rises from 61.3 percent to a plateau near 73.4 percent as progressively more large bakers are split ten ways."></svg>
+    <details>
+      <summary>Show the data</summary>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Largest bakers split ten ways</th><th class="num">0</th><th class="num">3</th><th class="num">7</th><th class="num">10</th><th class="num">20</th><th class="num">30</th><th class="num">50</th><th class="num">100</th><th class="num">196</th></tr></thead>
+          <tbody><tr><td>Floor <span class="mono">T<span class="sub">★</span></span></td><td class="num">61.30%</td><td class="num">62.69%</td><td class="num">64.24%</td><td class="num">65.26%</td><td class="num">67.89%</td><td class="num">70.31%</td><td class="num">72.51%</td><td class="num">73.28%</td><td class="num">73.38%</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+  </figure>
+
+  <div class="col">
+    <p>The curve has a ceiling, and it is worth knowing where. Fragmenting every baker ten ways lands at 73.38%. The genuine worst case for this bound is perfectly flat stake — 2048 identical bakers, each assigned exactly one shard, each a coin flip — which puts the floor at <strong>90.15%</strong>. That is the pathological limit of the model, not a plausible network, but it bounds the whole family: no stake distribution whatsoever pushes the floor above it.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section class="band">
+  <div class="col">
+    <h2><span class="n">06</span> Margin</h2>
+    <h3>What sitting above the floor is worth</h3>
+
+    <p>The floor is a threshold on a bound that decays exponentially, so the security at a chosen threshold is not a delicate function of how close to the floor it sits. On the current distribution the certified bound falls by <strong>6.9 orders of magnitude per point of threshold</strong>.</p>
+
+    <p>The consequence is that the target is never met narrowly. At the floor the bound is 10<sup>−9</sup> by construction; two points above it, 10<sup>−22.9</sup>; and the same behaviour holds for a fragmented distribution, just starting further right. A threshold picked a few points clear of the floor is not marginally sound — it is sound by dozens of orders of magnitude.</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <caption><b>Certified bound on Pr(unrecoverable slot accepted)</b>, by threshold and stake distribution. <span class="mono">N = 512</span>, <span class="mono">k = 4</span>, adversary ⅓ chosen adversarially. A value above 1 means this analysis certifies nothing — not that an attack succeeds.</caption>
+      <thead><tr><th>Stake distribution</th><th class="num">Bakers</th><th class="num">Floor</th><th class="num">T = 62%</th><th class="num">T = 64%</th><th class="num">T = 66%</th><th class="num">T = 70%</th><th class="num">T = 75%</th></tr></thead>
+      <tbody>
+        <tr class="mark"><td>Observed</td><td class="num">196</td><td class="num">61.30%</td><td class="num">10<sup>−13.8</sup></td><td class="num">10<sup>−27.3</sup></td><td class="num">10<sup>−41.0</sup></td><td class="num">10<sup>−69.0</sup></td><td class="num">10<sup>−104.2</sup></td></tr>
+        <tr><td>Two largest removed</td><td class="num">194</td><td class="num">61.64%</td><td class="num">10<sup>−11.4</sup></td><td class="num">10<sup>−25.0</sup></td><td class="num">10<sup>−38.5</sup></td><td class="num">10<sup>−66.1</sup></td><td class="num">10<sup>−101.0</sup></td></tr>
+        <tr><td>Top 10 split ten ways</td><td class="num">286</td><td class="num">65.26%</td><td class="num warn">10<sup>+12.0</sup></td><td class="num warn">10<sup>−0.8</sup></td><td class="num">10<sup>−13.9</sup></td><td class="num">10<sup>−40.3</sup></td><td class="num">10<sup>−74.2</sup></td></tr>
+        <tr><td>Top 20 split ten ways</td><td class="num">376</td><td class="num">67.89%</td><td class="num warn">10<sup>+29.4</sup></td><td class="num warn">10<sup>+16.7</sup></td><td class="num warn">10<sup>+3.6</sup></td><td class="num">10<sup>−23.3</sup></td><td class="num">10<sup>−58.2</sup></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure>
+    <p class="fig-h">Certified bound against the protocol threshold</p>
+    <figcaption>One curve per stake distribution; lower is better. A curve crosses the target where it passes the dashed 10<sup>−9</sup> line — that crossing is the floor. The near-constant slope is what makes margin cheap.</figcaption>
+    <svg class="plot" id="fig3" viewBox="0 0 720 400" role="img" aria-label="Three near-parallel descending lines showing log of the certified bound against threshold, for the observed distribution and two fragmentation scenarios, crossing the ten-to-the-minus-nine target at 61.3, 65.3 and 67.9 percent."></svg>
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--s1)"></i> Observed, 196 bakers</span>
+      <span><i class="swatch" style="background:var(--s2)"></i> Top 10 split ten ways, 286</span>
+      <span><i class="swatch" style="background:var(--s3)"></i> Top 20 split ten ways, 376</span>
+      <span><i class="swatch" style="background:var(--amber)"></i> Target 10<sup>−9</sup></span>
+    </div>
+  </figure>
+
+  <div class="col">
+    <p>The three curves are near-parallel: fragmentation translates the whole curve to the right without changing its slope. So the question a threshold answers is not "how much security does it give" — the answer is always "an enormous amount, or none" — but "how much distributional change does it absorb before it falls below the floor". Reading it off the sensitivity curve of §05: a threshold at 64% is overtaken once the 7 largest bakers fragment; at 70%, once about 29 of them do.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section class="col">
+  <h2><span class="n">07</span> Limits</h2>
+  <h3>What these numbers are not</h3>
+
+  <p><span class="mono">T<span class="sub">★</span></span> is a <em class="term">sufficient</em> threshold, not the point where the true probability crosses 10<sup>−9</sup>. The gap is dominated by the union bound over released sets: the events <span class="mono">{A<span class="sub">i</span> ⊆ B}</span> are enormously correlated across choices of <span class="mono">B</span> — two 255-shard sets differing in a single element describe almost the same event, so treating them as disjoint is massively pessimistic. Chernoff too is loose in the extreme tail, but only by a polynomial factor.</p>
+
+  <p>The real probability is therefore very likely far below what is certified here. That is the right direction for a bound to err in, but it means the floor should be read as a limit of the <em class="term">proof</em>, not as the edge of safety.</p>
+
+  <p>The numerics round in the same direction. The knapsack discretizes stake weights and floors them, which lets the adversary hold marginally more than the cap, and the <span class="mono">θ</span> grid is finite; both err conservatively, so any figure reported here is a valid upper bound.</p>
+
+  <h4>Assumptions that would change the answer</h4>
+  <ul>
+    <li><strong>Assignments are uniform and independent.</strong> In practice they derive from on-chain randomness, so the guarantee is conditional on that randomness being unbiasable. An adversary able to grind the assignment is outside the model.</li>
+    <li><strong>The coalition is static</strong> — chosen before the assignment is drawn. An adversary that corrupts after seeing who holds which shards is strictly stronger.</li>
+    <li><strong>The attacker releases exactly <span class="mono">r = 255</span> shards.</strong> Releasing fewer can only reduce the honest leak, so this is the worst case; the monotonicity is used, not proved.</li>
+    <li><strong>Only one of ZODA's two dimensions is used.</strong> A baker holds rows and columns, and must have both families released to be fooled; the analysis keeps the rows alone (§01). This is conservative, not tight — a two-dimensional treatment would certify a lower floor.</li>
+    <li><strong>The stake distribution is a snapshot.</strong> Everything here is computed against the 196 bakers observed on 21 August 2026. §05 measures how much that matters, both for synthetic perturbations and for five days of real drift.</li>
+  </ul>
+</section>
+
+<!-- ==================================================================== -->
+<section class="col">
+  <h2><span class="n">08</span> Using the floor</h2>
+  <h3>What the number is for</h3>
+
+  <p>The floor is a constraint, not a recommendation. It says which thresholds this analysis refuses to certify; the choice among the rest answers to things it does not model.</p>
+
+  <p>What it does say is that the constraint moves. The floor tracks the <em class="term">shape</em> of the stake distribution rather than its day-to-day drift, so it is worth recomputing when that shape changes instead of treating as a constant. And the distance between the threshold in force and the floor is a usable network-health metric: it shrinks exactly when stake fragments.</p>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  var tip = document.getElementById("tip");
+  function showTip(e, html) {
+    tip.innerHTML = html;
+    tip.style.opacity = "1";
+    var pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = e.clientX + pad, y = e.clientY - h - pad;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - pad;
+    if (y < 8) y = e.clientY + pad;
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.opacity = "0"; }
+
+  var NS = "http://www.w3.org/2000/svg";
+  function el(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    for (var a in attrs) n.setAttribute(a, attrs[a]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  /* ---------------- figure 2 : floor vs fragmentation ---------------- */
+  (function () {
+    var svg = document.getElementById("fig2");
+    if (!svg) return;
+    var pts = [[0, 61.295], [1, 61.996], [2, 62.363], [3, 62.688], [5, 63.419],
+               [7, 64.235], [10, 65.256], [13, 66.16], [16, 66.973], [20, 67.893],
+               [25, 69.042], [30, 70.31], [40, 71.664], [50, 72.506], [75, 73.218],
+               [100, 73.281]];
+    var L = 62, R = 700, TOP = 20, BOT = 278;
+    var x0 = 0, x1 = 100, y0 = 60, y1 = 75;
+    function X(v) { return L + (R - L) * (v - x0) / (x1 - x0); }
+    function Y(v) { return BOT - (BOT - TOP) * (v - y0) / (y1 - y0); }
+
+    for (var t = 60; t <= 75; t += 3) {
+      svg.appendChild(el("line", { x1: L, y1: Y(t), x2: R, y2: Y(t), class: "gridline" }));
+      svg.appendChild(el("text", { x: L - 10, y: Y(t) + 4, class: "axlab", "text-anchor": "end" }, t + "%"));
+    }
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      svg.appendChild(el("text", { x: X(v), y: BOT + 22, class: "axlab", "text-anchor": "middle" }, v));
+    });
+    svg.appendChild(el("line", { x1: L, y1: BOT, x2: R, y2: BOT, class: "ax" }));
+    svg.appendChild(el("text", { x: L, y: BOT + 46, class: "axtitle" }, "Largest bakers each split into ten"));
+    svg.appendChild(el("text", { x: L - 10, y: TOP - 6, class: "axtitle", "text-anchor": "end" }, "Floor"));
+
+    svg.appendChild(el("line", { x1: L, y1: Y(73.382), x2: R, y2: Y(73.382), class: "refline" }));
+    svg.appendChild(el("text", { x: R, y: Y(73.382) - 8, class: "reflab", "text-anchor": "end" },
+      "all 196 split → 73.38%"));
+
+    var d = pts.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + "," + Y(p[1]); }).join(" ");
+    svg.appendChild(el("path", { d: d, fill: "none", stroke: css("--s1"), "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+    pts.forEach(function (p) {
+      svg.appendChild(el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3.5, fill: css("--s1"),
+        stroke: css("--surface"), "stroke-width": 2 }));
+      var hit = el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 13, class: "hit" });
+      hit.addEventListener("mousemove", function (e) {
+        showTip(e, "<b>" + p[0] + "</b> largest bakers split ten ways<br>floor <b>" +
+          p[1].toFixed(2) + "%</b>");
+      });
+      hit.addEventListener("mouseleave", hideTip);
+      svg.appendChild(hit);
+    });
+
+    svg.appendChild(el("circle", { cx: X(0), cy: Y(61.295), r: 5, fill: "none",
+      stroke: css("--amber"), "stroke-width": 2 }));
+    svg.appendChild(el("text", { x: X(0) + 14, y: Y(61.295) + 4, class: "dlab", fill: css("--amber") },
+      "61.30% today"));
+  })();
+
+  /* ---------------- figure 3 : bound vs threshold ---------------- */
+  (function () {
+    var svg = document.getElementById("fig3");
+    if (!svg) return;
+    var T = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76];
+    var series = [
+      { key: "Observed, 196 bakers", tok: "--s1", star: 61.30,
+        v: [-0.23, -7.0, -13.77, -20.54, -27.31, -34.08, -40.99, -47.98, -54.97, -61.96,
+            -68.95, -75.94, -82.93, -89.92, -96.95, -104.17, -111.39] },
+      { key: "Top 10 split ten ways, 286", tok: "--s2", star: 65.26,
+        v: [24.66, 18.31, 11.96, 5.61, -0.77, -7.32, -13.88, -20.43, -26.99, -33.54,
+            -40.29, -47.06, -53.83, -60.6, -67.36, -74.19, -81.17] },
+      { key: "Top 20 split ten ways, 376", tok: "--s3", star: 67.89,
+        v: [41.87, 35.72, 29.39, 23.05, 16.7, 10.14, 3.59, -2.97, -9.72, -16.49,
+            -23.26, -30.12, -37.11, -44.1, -51.09, -58.24, -65.46] }
+    ];
+    var L = 70, R = 668, TOP = 22, BOT = 330;
+    var x0 = 60, x1 = 76, y0 = -120, y1 = 45;
+    function X(v) { return L + (R - L) * (v - x0) / (x1 - x0); }
+    function Y(v) { return BOT - (BOT - TOP) * (v - y0) / (y1 - y0); }
+
+    for (var t = -120; t <= 40; t += 40) {
+      svg.appendChild(el("line", { x1: L, y1: Y(t), x2: R, y2: Y(t), class: "gridline" }));
+      svg.appendChild(el("text", { x: L - 10, y: Y(t) + 4, class: "axlab", "text-anchor": "end" },
+        t === 0 ? "1" : "10" + (t < 0 ? "⁻" : "") + String(Math.abs(t)).split("").map(function (c) {
+          return "⁰¹²³⁴⁵⁶⁷⁸⁹"[+c];
+        }).join("")));
+    }
+    for (var x = 60; x <= 76; x += 2) {
+      svg.appendChild(el("text", { x: X(x), y: BOT + 22, class: "axlab", "text-anchor": "middle" }, x + "%"));
+    }
+    svg.appendChild(el("line", { x1: L, y1: BOT, x2: R, y2: BOT, class: "ax" }));
+    svg.appendChild(el("text", { x: L, y: BOT + 46, class: "axtitle" }, "Protocol threshold T"));
+    svg.appendChild(el("text", { x: L - 10, y: TOP - 6, class: "axtitle", "text-anchor": "end" }, "Certified bound"));
+
+    svg.appendChild(el("line", { x1: L, y1: Y(-9), x2: R, y2: Y(-9), class: "refline" }));
+    svg.appendChild(el("text", { x: R - 2, y: Y(-9) - 8, class: "reflab", "text-anchor": "end" },
+      "target 10⁻⁹"));
+
+    series.forEach(function (s) {
+      var col = css(s.tok);
+      var d = T.map(function (t, i) { return (i ? "L" : "M") + X(t) + "," + Y(s.v[i]); }).join(" ");
+      svg.appendChild(el("path", { d: d, fill: "none", stroke: col, "stroke-width": 2,
+        "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      svg.appendChild(el("circle", { cx: X(s.star), cy: Y(-9), r: 4.5, fill: col,
+        stroke: css("--surface"), "stroke-width": 2 }));
+      svg.appendChild(el("text", { x: X(s.star), y: Y(-9) + 22, class: "dlab", fill: col,
+        "text-anchor": "middle" }, s.star.toFixed(1) + "%"));
+    });
+
+    var band = el("rect", { x: L, y: TOP, width: R - L, height: BOT - TOP, class: "hit" });
+    var cross = el("line", { x1: L, y1: TOP, x2: L, y2: BOT, stroke: css("--rule-2"),
+      "stroke-width": 1, opacity: 0 });
+    svg.appendChild(cross);
+    band.addEventListener("mousemove", function (e) {
+      var r = svg.getBoundingClientRect();
+      var vx = x0 + (x1 - x0) * ((e.clientX - r.left) / r.width * 720 - L) / (R - L);
+      var i = Math.max(0, Math.min(T.length - 1, Math.round(vx - x0)));
+      cross.setAttribute("opacity", "1");
+      cross.setAttribute("x1", X(T[i])); cross.setAttribute("x2", X(T[i]));
+      var html = "threshold <b>" + T[i] + "%</b>";
+      series.forEach(function (s) {
+        html += "<br>" + s.key.split(",")[0] + ": <b>10<sup>" +
+          (s.v[i] > 0 ? "+" : "") + s.v[i].toFixed(1) + "</sup></b>";
+      });
+      showTip(e, html);
+    });
+    band.addEventListener("mouseleave", function () { cross.setAttribute("opacity", "0"); hideTip(); });
+    svg.appendChild(band);
+  })();
+})();
+</script>

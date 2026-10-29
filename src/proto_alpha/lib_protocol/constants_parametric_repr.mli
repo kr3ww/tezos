@@ -75,9 +75,21 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
+  lines_per_topic : int;
+      (* bucket size B: physical lines carried by one line-topic. The number of
+         topics per dimension is derived as
+         [number_of_topics = number_of_rows / lines_per_topic]. Default 1. *)
+  dal_topic_coverage : int;
+      (* coverage / redundancy factor k driving the assignment size
+         [ceil (k * stake_fraction * number_of_topics)] *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
+  attestation_threshold_rows : int;
+      (* T_row: per-dimension availability threshold (percentage) for the row
+         dimension of the ZODA square (design §3). Availability is the AND of
+         the row and column dimensions, each accounted independently. *)
+  attestation_threshold_cols : int; (* T_col: column dimension, as above. *)
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
       (* the ratio of the protocol-attested slots that need to be attested by an
@@ -273,7 +285,7 @@ type t = {
 
    Entries are removed by Swrr_sampler.clear_outdated_sampling_data
    after the preserved_cycles window.
-  
+
   *)
   dal : dal;
   sc_rollup : sc_rollup;
@@ -295,11 +307,15 @@ type t = {
      - Smooth protocol upgrade path from alias sampler to deterministic selection
 
      Toggling behavior:
-     - Disabled → Enabled: SWRR is used to compute future cycles instead of alias; 
+     - Disabled → Enabled: SWRR is used to compute future cycles instead of alias;
      already computed cycles with alias are used until then. *)
   swrr_new_baker_lottery_enable : bool;
   (* Tz5 ML-DSA-44 account feature flag *)
   tz5_account_enable : bool;
+  (* When enabled, Michelson rejects the quantum-vulnerable operations
+     (PAIRING_CHECK, BLS12-381 ops, Sapling, OPEN_CHEST) and the verification
+     of non-quantum-resistant signature algorithms in CHECK_SIGNATURE. *)
+  quantum_resistance_enable : bool;
 }
 
 val encoding : t Data_encoding.encoding

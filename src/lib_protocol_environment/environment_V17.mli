@@ -131,13 +131,14 @@ module type T = sig
        and type Dal.shard_proof =
         Tezos_crypto_dal.Cryptobox.Verifier.shard_proof
        and type Dal_zodal.parameters = Tezos_crypto_zodal.Cryptobox.parameters
+       and type Dal_zodal.line_root = Tezos_crypto_zodal.Cryptobox.line_root
        and type Dal_zodal.commitment = Tezos_crypto_zodal.Cryptobox.commitment
-       and type Dal_zodal.col_root = Tezos_crypto_zodal.Cryptobox.col_root
        and type Dal_zodal.proof_digest =
         Tezos_crypto_zodal.Cryptobox.proof_digest
        and type Dal_zodal.publication_commitment =
         Tezos_crypto_zodal.Cryptobox.publication_commitment
        and type Dal_zodal.page_proof = Tezos_crypto_zodal.Cryptobox.page_proof
+       and type Dal_zodal.line = Tezos_crypto_zodal.Cryptobox.line
        and type Bounded.Non_negative_int32.t =
         Tezos_base.Bounded.Non_negative_int32.t
        and type Wasm_2_0_0.version = Tezos_scoru_wasm.Wasm_pvm_state.version

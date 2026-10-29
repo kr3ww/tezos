@@ -77,10 +77,12 @@
         "feature_enable": true,
         "incentives_enable": true,
         "dynamic_lag_enable": true,
-        "number_of_slots": 160,
+        "number_of_slots": 4,
         "attestation_lag": 5,
         "attestation_lags": [1, 2, 3, 4, 5],
         "attestation_threshold": 66,
+        "attestation_threshold_rows": 80,
+        "attestation_threshold_cols": 80,
         "minimal_participation_ratio": {
             "numerator": "16",
             "denominator": "25"
@@ -93,9 +95,11 @@
             "numerator": "1",
             "denominator": "10000"
         },
-        "redundancy_factor": 8,
-        "page_size": 3967,
-        "slot_size": 380832,
+        "lines_per_topic": 1,
+        "dal_topic_coverage": 4,
+        "redundancy_factor": 2,
+        "page_size": 1920,
+        "slot_size": 983040,
         "number_of_shards": 512
     },
     "smart_rollup_arith_pvm_enable": true,
@@ -167,5 +171,6 @@
     },
     "native_contracts_enable": true,
     "swrr_new_baker_lottery_enable": false,
-    "tz5_account_enable": true
+    "tz5_account_enable": true,
+    "quantum_resistance_enable": false
 }

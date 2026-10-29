@@ -1,0 +1,1661 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+%
+\documentclass[
+  10pt,
+]{article}
+\usepackage{amsmath,amssymb}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX
+  % Symbole Unicode mathematique present dans un bloc verbatim
+  \DeclareUnicodeCharacter{2211}{\ensuremath{\sum}}
+\fi
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{xcolor}
+\usepackage[margin=2cm]{geometry}
+\usepackage{color}
+\usepackage{fancyvrb}
+% fvextra fournit breaklines/breakanywhere pour Verbatim (absents de fancyvrb seul)
+\usepackage{fvextra}
+\newcommand{\VerbBar}{|}
+\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines,breakanywhere,breaksymbolleft={}}
+% Add ',fontsize=\small' for more characters per line
+\newenvironment{Shaded}{}{}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
+\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\usepackage{longtable,booktabs,array}
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\ifLuaTeX
+  \usepackage{selnolig}  % disable illegal ligatures
+\fi
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\title{Conversation -- Probabilit\'es d\'unions al\'eatoires}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\subsection{Utilisateur}\label{utilisateur}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Soit n, k, T et N trois entiers naturels. Soit \{s\_i\}\_\{i\textbackslash{}in\textbackslash{}\{1,..,n\textbackslash{}\}\} un ensemble d\textquotesingle{}entiers tels que \textbackslash{}sum\_i s\_i \textless{}= N. Pour tout i, soit A\_i\textbackslash{}subset\textbackslash{}\{1,..,N\textbackslash{}\} de cardinal k*s\_i aléatoire (tirage sans remise sur la probabilité uniforme). Soit \textbackslash{}rho un réel. Je recherche la probabilité que min\_\{X\textbackslash{}in\textbackslash{}\{1,..,n\textbackslash{}\}, \textbackslash{}sum\_\{i\textbackslash{}in X\}s\_i\textgreater{}=T\} Card(\textbackslash{}Union\_\{i\textbackslash{}in X\} A\_i)) soit inférieure à \textbackslash{}rho N}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant}
+
+En supposant les \(A_i\) indépendants, avec chaque \(A_i\) uniforme
+parmi les sous-ensembles de \(\{1,\dots,N\}\) de cardinal \(ks_i\),
+posons \[
+m=\lfloor \rho N\rfloor,\qquad
+S_X=\sum_{i\in X}s_i,\qquad
+U_X=\bigcup_{i\in X}A_i.
+\]
+
+La probabilité cherchée est \[
+\boxed{
+\mathbb P\left(
+\exists X\subseteq[n],\ S_X\ge T,\ |U_X|\le m
+\right).
+}
+\]
+
+Pour un \(X\) fixé, en notant \(a_i=ks_i\), la loi exacte de \(|U_X|\)
+est \[
+\mathbb P(|U_X|=r)
+=
+\frac{\binom Nr}
+{\prod_{i\in X}\binom N{a_i}}
+\sum_{j=0}^{r}
+(-1)^j\binom rj
+\prod_{i\in X}\binom{r-j}{a_i}.
+\]
+
+Donc \[
+\boxed{
+p_X(m):=\mathbb P(|U_X|\le m)
+=
+\frac{1}
+{\prod_{i\in X}\binom N{ks_i}}
+\sum_{r=0}^{m}
+\binom Nr
+\sum_{j=0}^{r}
+(-1)^j\binom rj
+\prod_{i\in X}\binom{r-j}{ks_i}.
+}
+\]
+
+Le problème global est que les événements \(\{|U_X|\le m\}\) sont
+fortement corrélés. On a cependant la borne \[
+\mathbb P(E)
+\le
+\sum_{\substack{X\subseteq[n]\\S_X\ge T}}p_X(m).
+\]
+
+On peut réduire fortement cette somme. Il suffit de considérer les
+ensembles minimaux pour la contrainte \(S_X\ge T\) : \[
+\mathcal M_T=
+\left\{
+X:\ S_X\ge T,\quad
+\forall i\in X,\ S_X-s_i<T
+\right\}.
+\] En effet, si \(X\subseteq Y\), alors \(U_X\subseteq U_Y\). Ainsi \[
+E=\bigcup_{X\in\mathcal M_T}\{|U_X|\le m\},
+\] et donc \[
+\boxed{
+\mathbb P(E)\le\sum_{X\in\mathcal M_T}p_X(m).
+}
+\]
+
+Pour comprendre l'ordre de grandeur, pour un \(X\) fixé, \[
+\mathbb E|U_X|
+=
+N\left[
+1-\prod_{i\in X}
+\left(1-\frac{ks_i}{N}\right)
+\right].
+\]
+
+Si \(ks_i\ll N\), \[
+\frac{\mathbb E|U_X|}{N}
+\simeq
+1-e^{-kS_X/N}.
+\]
+
+Comme \(S_X\ge T\), la valeur typique minimale est donc
+approximativement \[
+\boxed{
+N\left(1-e^{-kT/N}\right).
+}
+\]
+
+Ainsi, si \[
+\rho<1-e^{-kT/N},
+\] tu demandes une union anormalement petite : on est dans un régime de
+grande déviation. Si \[
+\rho>1-e^{-kT/N},
+\] l'événement peut au contraire devenir assez probable.
+
+Pour \(N\) grand, la bonne approche est donc probablement une borne
+asymptotique du type \[
+\mathbb P(E)
+\lesssim
+\sum_{X\in\mathcal M_T}
+e^{-NI_X(\rho)},
+\] qui met en balance la rareté des collisions nécessaires pour rendre
+\(U_X\) petit et le nombre de sous-ensembles \(X\) possibles.
+
+\subsection{Utilisateur}\label{utilisateur-1}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Et si N=512, k=4, rho=1/2 et T=0.8N, tu as une valeur explicite de la probabilité ?}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-1}
+
+Oui, mais il me manque encore les \(s_i\) pour donner \textbf{la}
+probabilité, car elle dépend fortement de la façon dont les \(0.8N\)
+sont répartis entre les différents \(A_i\).
+
+Avec tes valeurs, \[
+N=512,\quad k=4,\quad \rho=\frac12,\quad T=0.8N=409.6.
+\] Comme les \(s_i\) sont entiers, l'événement devient \[
+\exists X\subseteq[n],\qquad
+\sum_{i\in X}s_i\ge410
+\quad\text{et}\quad
+\left|\bigcup_{i\in X}A_i\right|\le256.
+\]
+
+Or chaque \(A_i\) a taille \(4s_i\). Donc, pour un \(X\) admissible, on
+place au moins \[
+4\times410=1640
+\] « appartenances » dans seulement \(256\) éléments distincts. Il faut
+donc \textbf{énormément de recouvrement} entre les \(A_i\).
+
+Pour un \(X\) fixé, on peut déjà écrire une borne explicite très
+pratique. Si son union a taille \(\le256\), alors il existe un ensemble
+\(B\subseteq[512]\), \(|B|=256\), contenant tous les \(A_i\). Pour un
+\(B\) donné, \[
+\Pr(A_i\subseteq B)
+=
+\frac{\binom{256}{4s_i}}{\binom{512}{4s_i}}.
+\] Ainsi \[
+\boxed{
+\Pr\left(\left|\bigcup_{i\in X}A_i\right|\le256\right)
+\le
+\binom{512}{256}
+\prod_{i\in X}
+\frac{\binom{256}{4s_i}}{\binom{512}{4s_i}}.
+}
+\]
+
+Et donc globalement \[
+\boxed{
+P\le
+\sum_{\substack{X\subseteq[n]\\\sum_{i\in X}s_i\ge410}}
+\binom{512}{256}
+\prod_{i\in X}
+\frac{\binom{256}{4s_i}}{\binom{512}{4s_i}}.
+}
+\]
+
+Il y a d'ailleurs une contrainte importante : puisque
+\(|A_i|=4s_i\le512\), nécessairement \[
+s_i\le128.
+\] Donc un \(X\) admissible contient au minimum 4 indices.
+
+À titre d'intuition, si les \(s_i\) sont petits devant \(512\), la
+taille moyenne de l'union pour \(\sum s_i=410\) est approximativement \[
+512\left(1-e^{-4(410)/512}\right)
+\simeq512(1-e^{-3.203})
+\simeq491.
+\] Tu demandes donc que l'union tombe de \textbf{\textasciitilde491
+éléments typiquement à seulement 256}. C'est un événement de probabilité
+extrêmement faible.
+
+Mais il peut varier de plusieurs ordres de grandeur suivant, par
+exemple, que tu aies \[
+(s_i)=(103,103,102,102)
+\] ou \[
+(s_i)=(10,10,\ldots,10)
+\] etc.
+
+\textbf{Si tu me donnes \(n\) et la liste des \(s_i\)} (ou simplement
+une forme comme « \(n=64\) et tous les \(s_i=8\) »), je peux te calculer
+numériquement la probabilité/une borne très serrée pour
+\(N=512,k=4,T=410,\rho=1/2\).
+
+\subsection{Utilisateur}\label{utilisateur-2}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Je veux bien que tu le fasses pour les 2 distributions que tu proposes}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-2}
+
+Oui. Dans les deux exemples que j'avais proposés, la somme totale vaut
+exactement \(410\), donc le seul sous-ensemble \(X\) admissible est en
+fait l'ensemble de tous les indices. Ça simplifie énormément le calcul.
+
+\subsection{Utilisateur}\label{utilisateur-3}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Pardon, je ne comprends pas tes distribution s\_i en fait, la somme des s\_i doit faire N=512. Je veux bien que tu fasses (128,128,128,128) et (1,...,1)}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-3}
+
+Oui, là c'est beaucoup plus clair. Je calcule les deux cas avec la vraie
+contrainte \(\sum_i s_i=512\) ; le premier est en fait détermininiste,
+le second devient un problème de couverture d'un hypergraphe aléatoire.
+
+\subsection{Assistant}\label{assistant-4}
+
+Oui. Avec ta correction, les deux cas sont très différents.
+
+Pour \[
+N=512,\qquad k=4,\qquad \rho=\frac12,\qquad T=0.8N,
+\] comme \(\sum_{i\in X}s_i\) est entier, la contrainte est \[
+\sum_{i\in X}s_i\ge410,
+\] et on cherche \[
+\Pr\left(\exists X:\sum_{i\in X}s_i\ge410,\quad
+\left|\bigcup_{i\in X}A_i\right|\le256\right).
+\]
+
+\subsubsection{\texorpdfstring{1. Distribution
+\((128,128,128,128)\)}{1. Distribution (128,128,128,128)}}\label{distribution-128128128128}
+
+Ici chaque ensemble a pour cardinal \[
+|A_i|=4\times128=512.
+\]
+
+Mais il n'existe qu'un seul sous-ensemble de \(\{1,\ldots,512\}\) de
+cardinal 512 : l'ensemble entier. Donc \[
+A_1=A_2=A_3=A_4=\{1,\ldots,512\}
+\] avec probabilité 1.
+
+Pour atteindre le seuil \(410\), il faut nécessairement prendre les
+quatre indices puisque \[
+3\times128=384<410.
+\]
+
+Donc \[
+\left|\bigcup_{i=1}^4A_i\right|=512
+\] et par conséquent
+
+\[
+\boxed{P=0.}
+\]
+
+C'est intéressant : avec de très gros \(s_i\), l'événement est ici
+complètement impossible.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsubsection{\texorpdfstring{2. Distribution \((1,\ldots,1)\), 512
+fois}{2. Distribution (1,\textbackslash ldots,1), 512 fois}}\label{distribution-1ldots1-512-fois}
+
+Cette fois, on a 512 ensembles \(A_i\), indépendants, chacun étant un
+4-sous-ensemble uniforme de \([512]\).
+
+Il faut trouver au moins \(410\) de ces ensembles dont l'union contient
+au plus \(256\) éléments.
+
+Autrement dit, l'événement est exactement :
+
+\begin{quote}
+il existe un ensemble \(B\subset[512]\), de taille \(256\), qui contient
+entièrement au moins \(410\) des \(512\) ensembles \(A_i\).
+\end{quote}
+
+Pour un \(B\) fixé de taille 256, \[
+\Pr(A_i\subset B)
+=
+\frac{\binom{256}{4}}{\binom{512}{4}}
+\simeq 0.06176686569.
+\]
+
+Le nombre d'ensembles \(A_i\) contenus dans \(B\) suit donc exactement
+\[
+Z_B\sim\operatorname{Binomial}
+\left(512,0.06176686569\right).
+\]
+
+Son espérance n'est que \[
+\mathbb E Z_B
+=512\times0.0617669
+\simeq31.62.
+\]
+
+Et on lui demande d'être au moins égal à \textbf{410}.
+
+Pour un \(B\) fixé, le calcul numérique donne \[
+\Pr(Z_B\ge410)
+=
+\sum_{j=410}^{512}
+\binom{512}{j}p^j(1-p)^{512-j}
+\] avec \[
+p=\frac{\binom{256}{4}}{\binom{512}{4}},
+\] soit
+
+\[
+\boxed{
+\Pr(Z_B\ge410)
+\simeq 10^{-388.9353}
+\simeq 1.16\times10^{-389}.
+}
+\]
+
+Mais on a énormément de choix possibles pour \(B\) : \[
+\binom{512}{256}\simeq 10^{152.674}.
+\]
+
+Une union bound donne alors
+
+\[
+P
+\le
+\binom{512}{256}\Pr(Z_B\ge410),
+\]
+
+d'où
+
+\[
+\boxed{
+P\le 5.49\times10^{-237}.
+}
+\]
+
+Donc pour les deux distributions :
+
+\begin{longtable}[]{@{}lr@{}}
+\toprule\noalign{}
+\(s_i\) & Probabilité recherchée \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\((128,128,128,128)\) & \(\boxed{0}\) \\
+\((1,\ldots,1)\) & \(\boxed{P\le5.5\times10^{-237}}\) \\
+\end{longtable}
+
+Dans le second cas, \(5.5\times10^{-237}\) est une \textbf{borne
+supérieure}, pas la probabilité exacte, à cause des fortes corrélations
+entre les différents choix de \(B\). On sait par exemple trivialement
+qu'elle est au moins \(1.16\times10^{-389}\), puisqu'on peut fixer un
+seul \(B\).
+
+Ce qui est assez frappant est que même dans le cas \((1,\ldots,1)\), qui
+favorise beaucoup plus les collisions que \((128,128,128,128)\),
+l'événement reste astronomiquement improbable. La question intéressante
+suivante serait de chercher \textbf{quelle distribution des \(s_i\),
+avec \(\sum s_i=512\), maximise cette probabilité}. C'est probablement
+beaucoup plus pertinent pour ton problème initial.
+
+\subsection{Utilisateur}\label{utilisateur-4}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Et pour une distribution (75,60,50,40,40,30,30,30,20,20,20,20,10,10,10,10,1....,1), tu saurais faire ?}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-5}
+
+Oui. Je vais d'abord compléter le nombre de \(1\) pour que la somme
+fasse bien \(512\), puis calculer une borne numérique adaptée à cette
+distribution plutôt que d'utiliser l'approximation du cas uniforme.
+
+\subsection{Assistant}\label{assistant-6}
+
+Premier point utile : les termes explicitement écrits somment à \(475\),
+donc il y a \textbf{37 termes égaux à 1}. Et comme \(A_{75}\) a cardinal
+\(300>256\), tout \(X\) qui contient le \(75\) est automatiquement
+impossible ; il faut donc l'exclure.
+
+\subsection{Assistant}\label{assistant-7}
+
+Oui. Pour cette distribution, on peut faire un calcul assez propre.
+
+Les valeurs explicites \[
+(75,60,50,40,40,30,30,30,20,20,20,20,10,10,10,10)
+\] somment à \(475\), donc il faut ajouter \textbf{37 valeurs égales à
+1} pour arriver à \(512\).
+
+On cherche toujours \[
+\Pr\left(\exists X,\ \sum_{i\in X}s_i\ge410,\
+\left|\bigcup_{i\in X}A_i\right|\le256\right).
+\]
+
+Le premier point très contraignant est que \(s_1=75\) donne \[
+|A_1|=4\times75=300>256.
+\] Donc tout \(X\) qui contient cet indice est impossible. Il faut
+nécessairement exclure le \(75\).
+
+Il reste alors une masse totale de \[
+512-75=437.
+\] Pour avoir au moins \(410\), on ne peut retirer que \[
+437-410=27
+\] supplémentaires.
+
+Grâce aux \(37\) termes égaux à 1, tout ensemble admissible contient un
+sous-ensemble de somme exactement \(410\). Il suffit donc de considérer
+les \(X\) de somme exactement \(410\), c'est-à-dire ceux où l'on exclut
+\(75\) plus exactement \(27\) parmi les \(20,10,1\).
+
+Il y a seulement quatre types possibles d'exclusion : \[
+27=27\times1,
+\] \[
+27=10+17\times1,
+\] \[
+27=20+7\times1,
+\] ou \[
+27=10+10+7\times1.
+\]
+
+J'ai calculé pour chaque type la probabilité exacte, pour un \(X\) fixé,
+que son union ait taille \(\le256\). Le calcul se fait récursivement :
+si l'union courante a taille \(r\) et qu'on ajoute un ensemble de taille
+\(a=4s_i\), son intersection avec l'union courante est hypergéométrique,
+\[
+\Pr(J=j)
+=
+\frac{\binom rj\binom{512-r}{a-j}}
+{\binom{512}{a}},
+\] et la nouvelle taille d'union vaut \(r+a-j\).
+
+On obtient :
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2727}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3636}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3636}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Éléments retirés en plus de \(75\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Nombre de \(X\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\(P(|U_X|\le256)\) pour un \(X\)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\(27\times1\) & \(348\,330\,136\) & \(6.04\times10^{-499}\) \\
+\(10+17\times1\) & \(63\,621\,474\,840\) & \(2.80\times10^{-498}\) \\
+\(10+10+7\times1\) & \(61\,772\,832\) & \(1.30\times10^{-497}\) \\
+\(20+7\times1\) & \(41\,181\,888\) & \(7.41\times10^{-496}\) \\
+\end{longtable}
+
+En faisant une union bound sur tous ces \(X\), j'obtiens
+
+\[
+\boxed{
+P\le 2.10\times10^{-487}.
+}
+\]
+
+Et puisqu'un seul des \(X\) du dernier type fournit déjà un événement
+inclus dans celui que tu cherches,
+
+\[
+\boxed{
+P\ge 7.41\times10^{-496}.
+}
+\]
+
+Donc on peut encadrer la probabilité par
+
+\[
+\boxed{
+7.4\times10^{-496}
+\ \le\
+P
+\ \le\
+2.1\times10^{-487}.
+}
+\]
+
+La vraie valeur est quelque part dans cet intervalle ; la borne
+supérieure n'est pas exacte parce que les événements correspondant aux
+différents \(X\) se recouvrent énormément.
+
+Ce cas est donc \textbf{encore beaucoup moins probable que le cas
+\(s_i=1\)}, où on avait une borne de l'ordre de \(10^{-237}\). La raison
+principale est la présence de \(A_{60}\), de taille \(240\) : dès qu'on
+l'a choisi, il ne reste que \textbf{16 nouveaux éléments possibles}
+avant d'atteindre la limite de 256, alors qu'on doit ensuite ajouter des
+ensembles de tailles \(200,160,160,120,\ldots\). Ils doivent donc
+presque tous se superposer sur les mêmes 256 positions.
+
+Si ton objectif est de montrer qu'en pratique cette probabilité est
+négligeable \textbf{pour toute distribution des \(s_i\)}, la prochaine
+question intéressante est justement de chercher quelle distribution
+maximise cette probabilité sous \(\sum s_i=512\).
+
+\subsection{Utilisateur}\label{utilisateur-5}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Ok, quand j\textquotesingle{}avais pris le problèem dans l\textquotesingle{}autre sens, tu m\textquotesingle{}avais répondu ça et le T que tu obtenais était quasiment instantanément supérieur à N alors qu\textquotesingle{}on voulait une probabilité inférieure à 10\^{}{-}9. Comment tu réconcilies ça avec les chiffres que tu trouves cette fois{-}ci qui semble dire que T=0.8N garantit beaucoup mieux que 10\^{}{-}9}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-8}
+
+Oui --- les deux résultats sont compatibles. Le document que tu joins
+construit une \textbf{borne suffisante très conservatrice} via Bernstein
++ une union bound sur tous les \(B\), alors que les calculs que je viens
+de faire exploitent beaucoup plus précisément la loi combinatoire du
+problème.
+
+\subsection{Assistant}\label{assistant-9}
+
+Oui, et il y a même \textbf{deux raisons distinctes} qui expliquent
+l'écart.
+
+Dans ton ancien raisonnement, le PDF cherche un seuil \(T\)
+\textbf{suffisant} pour garantir \[
+\Pr(E_T(\rho))\le 2^{-\lambda},
+\] en faisant d'abord une reformulation par un ensemble \(B\) de taille
+\(\le \rho N\), puis une borne de Bernstein pour chaque \(B\), puis une
+union bound sur tous les \(B\). C'est exactement la chaîne décrite dans
+le document. Le seuil final proposé est \[
+T\ge \mu_\rho+\sqrt{2V_\rho L_\rho}+\frac23s_{\max}L_\rho.
+\]
+
+Avec \(N=512,\rho=1/2\) et une sécurité \(10^{-9}\), on a \[
+\lambda=\log_2(10^9)\simeq29.90
+\] et \[
+L_\rho=
+\log\left(\sum_{r=0}^{256}\binom{512}{r}\right)+9\log 10
+\simeq374.96.
+\]
+
+C'est \textbf{énorme}, essentiellement parce qu'il y a environ
+\(2^{511}\) ensembles \(B\) à considérer.
+
+Et pour ta distribution \[
+(75,60,50,40,40,30,30,30,20,20,20,20,10,10,10,10,1^{37}),
+\] le terme de Bernstein \[
+\frac23s_{\max}L_\rho
+\] vaut à lui seul \[
+\frac23\times75\times374.96
+\simeq18\,748.
+\]
+
+Donc évidemment le théorème te répond quelque chose du genre \[
+T>18\,000,
+\] alors que \(T\le512\) est tout ce qui nous intéresse.
+
+Mais cela \textbf{ne signifie absolument pas} que \(T=410\) est
+dangereux. Cela signifie seulement que \textbf{Bernstein est totalement
+inadaptée ici}.
+
+Le problème est particulièrement visible avec le \(s_i=75\). Pour
+\(\rho=1/2\), \[
+|B|=256
+\] alors que \[
+|A_i|=4\times75=300.
+\] Donc \[
+\Pr(A_i\subset B)=0.
+\]
+
+Autrement dit, ce terme de poids \(75\) est \textbf{incapable de
+contribuer à l'événement}.
+
+Pourtant Bernstein voit seulement une variable bornée par \(75\) et paie
+un terme proportionnel à \(75L_\rho\). Elle perd presque toute
+l'information combinatoire importante.
+
+Même le \(s_i=60\) est révélateur. Il a \[
+|A_i|=240
+\] et, pour un \(B\) fixé de taille 256, \[
+\Pr(A_i\subseteq B)
+=
+\frac{\binom{256}{240}}{\binom{512}{240}}
+\simeq5.79\times10^{-128}.
+\]
+
+C'est pratiquement impossible.
+
+Mais Bernstein traite essentiellement cela comme « une variable pouvant
+faire un saut de taille 60 », sans exploiter correctement le fait que la
+probabilité de ce saut est \(10^{-128}\).
+
+C'est \textbf{la source principale de la catastrophe}.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+Il y a aussi un deuxième niveau de perte : le document remplace la vraie
+probabilité pour un \(B\) fixé par Bernstein.
+
+Or pour un \(B\) fixé, on connaît en réalité exactement la distribution
+: \[
+Y_B=\sum_i s_i\,\mathbf 1_{\{A_i\subseteq B\}},
+\] avec des Bernoulli indépendantes de probabilités \[
+p_i=
+\frac{\binom{256}{4s_i}}{\binom{512}{4s_i}}.
+\] C'est une somme de Bernoulli pondérées, dont on peut calculer la
+queue par programmation dynamique au lieu d'appliquer Bernstein.
+
+Pour ta distribution, j'obtiens pour \textbf{un \(B\) fixé} \[
+\Pr(Y_B\ge410)
+\simeq1.79\times10^{-640}.
+\]
+
+Ensuite, même si on fait la très brutale union bound sur tous les \(B\)
+de taille \(256\), \[
+\binom{512}{256}\simeq4.73\times10^{152},
+\] on obtient encore seulement \[
+\boxed{
+\Pr(E_{410}(1/2))
+\le8.5\times10^{-488}.
+}
+\]
+
+Donc la multiplication par environ \(10^{153}\) choix de \(B\) ne pose
+absolument aucun problème : on part d'une probabilité par \(B\) de
+l'ordre de \(10^{-640}\).
+
+C'est cela qui réconcilie les deux calculs.
+
+Un autre exemple est encore plus parlant : \(s_i=1\) pour les 512
+indices. Ici Bernstein n'est déjà plus aussi catastrophique puisque
+\(s_{\max}=1\).
+
+On a \[
+\mu\simeq31.62,\qquad V\simeq29.67.
+\]
+
+La formule \textbf{telle qu'écrite dans le PDF} donne pour \(10^{-9}\)
+\[
+T\simeq431.
+\]
+
+Donc elle ne certifie pas directement \(T=410\).
+
+Pourtant, si au lieu de la forme simplifiée du théorème on garde
+directement l'exposant Bernstein, \[
+\frac{(T-\mu)^2}
+{2V+\frac23s_{\max}(T-\mu)},
+\] à \(T=410\), celui-ci vaut environ \[
+459.5.
+\]
+
+Après avoir payé les \(\sim354\) nats correspondant au nombre de \(B\),
+il reste environ \[
+105.2
+\] nats d'exposant, donc Bernstein elle-même donne déjà grossièrement \[
+P\lesssim e^{-105.2}
+\simeq3.6\times10^{-46},
+\] donc \textbf{très largement sous \(10^{-9}\)}.
+
+Ça révèle d'ailleurs une troisième petite perte dans le PDF : la formule
+\[
+T\ge\mu+\sqrt{2VL}+\frac23s_{\max}L
+\] n'est qu'une manière simple de rendre l'inégalité vraie ; ce n'est
+pas la résolution exacte de l'équation quadratique. Le vrai seuil obtenu
+en inversant Bernstein est \[
+\boxed{
+T\ge
+\mu+
+\frac{s_{\max}L}{3}
++
+\sqrt{
+\left(\frac{s_{\max}L}{3}\right)^2+2VL
+}.
+}
+\]
+
+Dans le cas \(s_i=1\), cela donne environ \[
+\boxed{T\simeq351.2}
+\] et non \(431\).
+
+Donc même \textbf{à l'intérieur du raisonnement Bernstein}, on avait
+perdu environ 80 unités de \(T\) inutilement.
+
+\subsubsection{En résumé}\label{en-ruxe9sumuxe9}
+
+Il n'y a donc aucune contradiction :
+
+\[
+\boxed{
+\text{« la borne ne permet pas de prouver }P<10^{-9}\text{ »}
+\neq
+\text{ « }P\ge10^{-9}\text{ ».}
+}
+\]
+
+L'ancien calcul empile plusieurs relaxations :
+
+\[
+\text{vraie probabilité}
+\;\longrightarrow\;
+\text{union sur tous les }B
+\;\longrightarrow\;
+\text{Bernstein}
+\;\longrightarrow\;
+\text{inversion simplifiée de Bernstein}.
+\]
+
+Pour les distributions avec de gros \(s_i\), la perte majeure est
+Bernstein : elle voit \(s_{\max}\) comme un gros saut possible alors que
+les gros ensembles ont une probabilité \textbf{astronomiquement petite,
+voire nulle}, d'être contenus dans un demi-univers.
+
+Avec le calcul combinatoire plus fidèle, \(T=0.8N=410\) est donc
+parfaitement compatible avec des probabilités comme \(10^{-237}\) ou
+\(10^{-488}\), bien meilleures que \(10^{-9}\).
+
+Et ça suggère que, pour obtenir un \textbf{théorème uniforme réellement
+utile}, il faudrait remplacer Bernstein par un Chernoff basé sur la MGF
+exacte \[
+\mathbb E[e^{\theta Y_B}]
+=
+\prod_i\left(1-p_i+p_i e^{\theta s_i}\right),
+\] puis optimiser en \(\theta\). Là, on conserverait précisément
+l'information cruciale « gros \(s_i\) \(\Rightarrow\) \(p_i\) minuscule
+». C'est probablement la bonne façon de reprendre ton problème initial.
+
+\subsection{Utilisateur}\label{utilisateur-6}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Et tu sais répondre à Ce qui est assez frappant est que même dans le cas (1,…,1), qui favorise beaucoup plus les collisions que (128,128,128,128), l\textquotesingle{}événement reste astronomiquement improbable. La question intéressante suivante serait de chercher quelle distribution des s}
+\NormalTok{i}
+\NormalTok{    }
+
+\NormalTok{, avec ∑s}
+\NormalTok{i}
+\NormalTok{    }
+
+\NormalTok{=512, maximise cette probabilité. C\textquotesingle{}est probablement beaucoup plus pertinent pour ton problème initial.}
+
+\NormalTok{?}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-10}
+
+Oui --- et il y a une assez bonne nouvelle : on peut montrer que, pour
+ce critère, \textbf{raffiner une part \(s\) en deux parts \(a+b=s\) ne
+peut qu'aider} à former une coalition à faible couverture. Ça pointe
+très fortement vers \((1,\ldots,1)\) comme pire cas, et on peut
+formaliser au moins une grande partie de cet argument.
+
+\subsection{Assistant}\label{assistant-11}
+
+Oui, avec une nuance importante : je sais démontrer que \((1,\ldots,1)\)
+est le \textbf{pire cas pour la borne naturelle}, et pour chaque \(B\)
+fixé. Pour affirmer que c'est exactement la distribution qui maximise la
+\textbf{probabilité globale} après le \(\exists B\), il reste un point
+de corrélation non trivial.
+
+Prenons toujours \[
+N=512,\quad k=4,\quad \rho=\frac12,\quad T=410,
+\qquad \sum_i s_i=512.
+\]
+
+Pour \(B\subset[512]\), \(|B|=256\), posons \[
+Y_B=\sum_i s_i\,\mathbf 1_{\{A_i\subseteq B\}}.
+\] Notre événement est exactement \[
+E=\{\exists B,\ |B|=256:\ Y_B\ge410\}.
+\]
+
+Pour une part \(s\), \[
+p_s:=\Pr(A_i\subseteq B)
+=
+\frac{\binom{256}{4s}}{\binom{512}{4s}}.
+\]
+
+Or \[
+p_s=
+\prod_{j=0}^{4s-1}\frac{256-j}{512-j}.
+\]
+
+Les facteurs décroissent avec \(j\), donc, en regroupant par paquets de
+4, \[
+\boxed{p_s\le p_1^s}.
+\]
+
+Par exemple, \[
+p_1=\frac{\binom{256}{4}}{\binom{512}{4}}\simeq0.06177,
+\] alors que \(p_2\) est déjà strictement inférieur à \(p_1^2\), etc.
+
+Maintenant, la contribution d'une part \(s\) à \(Y_B\) est \[
+Z_s=
+\begin{cases}
+s&\text{avec probabilité }p_s,\\
+0&\text{sinon}.
+\end{cases}
+\]
+
+Comparons-la à \(s\) parts de taille 1 : \[
+Z'_s\sim\operatorname{Binomial}(s,p_1).
+\]
+
+Pour tout seuil \(t=1,\ldots,s\), \[
+\Pr(Z_s\ge t)=p_s
+\le p_1^s
+=\Pr(Z'_s=s)
+\le\Pr(Z'_s\ge t).
+\]
+
+Donc \[
+\boxed{Z_s\preceq_{\rm st} \operatorname{Binomial}(s,p_1)}.
+\]
+
+En sommant les contributions indépendantes des différentes parts, \[
+\boxed{
+Y_B\preceq_{\rm st}
+\operatorname{Binomial}(512,p_1).
+}
+\]
+
+Et le membre de droite est \textbf{exactement le \(Y_B\)} obtenu lorsque
+\[
+(s_i)=(1,\ldots,1).
+\]
+
+Donc, pour \textbf{chaque \(B\) fixé},
+
+\[
+\boxed{
+\Pr_{\{s_i\}}(Y_B\ge410)
+\le
+\Pr_{(1^{512})}(Y_B\ge410).
+}
+\]
+
+C'est déjà un résultat assez fort : parmi toutes les partitions de 512,
+celle en \(512\) unités maximise la probabilité qu'un
+\textbf{demi-univers donné} contienne un poids \(\ge410\).
+
+Et cela donne immédiatement une borne \textbf{uniforme sur toutes les
+distributions} :
+
+\[
+\Pr(E)
+\le
+\binom{512}{256}
+\Pr\left(
+\operatorname{Binomial}(512,p_1)\ge410
+\right).
+\]
+
+C'est précisément le calcul que nous avions fait pour les \(512\) uns :
+
+\[
+\boxed{
+\Pr(E)\le 5.5\times10^{-237}
+}
+\]
+
+pour \textbf{n'importe quelle distribution} \[
+s_1+\cdots+s_n=512.
+\]
+
+Ça répond déjà probablement à ton besoin opérationnel :
+
+\[
+\boxed{
+\forall (s_i),\quad
+\sum_i s_i=512
+\Longrightarrow
+\Pr\left(
+\min_{\sum_{i\in X}s_i\ge410}
+\left|\bigcup_{i\in X}A_i\right|
+\le256
+\right)
+<5.5\times10^{-237}.
+}
+\]
+
+Donc oui : \textbf{\(T=0.8N\) te donne uniformément quelque chose
+d'immensément meilleur que \(10^{-9}\)}, sans même connaître les
+\(s_i\).
+
+\subsubsection{\texorpdfstring{Est-ce que \((1,\ldots,1)\) maximise la
+vraie probabilité
+?}{Est-ce que (1,\textbackslash ldots,1) maximise la vraie probabilité ?}}\label{est-ce-que-1ldots1-maximise-la-vraie-probabilituxe9}
+
+C'est là que je serais un peu plus prudent.
+
+Nous venons de montrer \[
+\forall B,\qquad
+P_s(E_B)\le P_{1^{512}}(E_B),
+\] où \[
+E_B=\{Y_B\ge410\}.
+\]
+
+Mais nous voulons comparer \[
+P_s\left(\bigcup_B E_B\right)
+\quad\text{et}\quad
+P_{1^{512}}\left(\bigcup_B E_B\right).
+\]
+
+La domination pour chaque \(B\) séparément ne suffit pas automatiquement
+à dominer la probabilité de l'union, parce que les corrélations entre
+les \(E_B\) dépendent aussi de la partition.
+
+Intuitivement, je m'attends néanmoins très fortement à ce que \[
+\boxed{(1,\ldots,1)}
+\] soit réellement le maximiseur. Scinder un \(A\) de taille \(4s\) en
+\(s\) ensembles indépendants de taille 4 a deux effets qui vont tous
+deux dans le « mauvais » sens pour toi : cela autorise davantage de
+recouvrements, et cela permet de sélectionner séparément les petites
+parts au lieu de devoir prendre tout le poids \(s\) d'un coup.
+
+Par exemple, passer de \[
+s=2,\qquad |A|=8
+\] à \[
+s_1=s_2=1,\qquad |A_1|=|A_2|=4
+\] permet à \(A_1\) et \(A_2\) de se chevaucher, ce qui est impossible à
+l'intérieur de l'ancien \(A\) de taille 8, et permet aussi à une
+coalition de ne garder que l'un des deux.
+
+Donc le principe général devrait être :
+
+\[
+\boxed{\text{plus on raffine la partition, plus l'événement devient probable.}}
+\]
+
+et donc \[
+(128,128,128,128)
+\quad\longrightarrow\quad\cdots\quad\longrightarrow\quad
+(1^{512})
+\] avec une probabilité croissante.
+
+Mais pour transformer cette intuition en \textbf{théorème exact sur le
+\(\exists B\)}, je voudrais écrire soigneusement l'argument de couplage
+plutôt que de te vendre comme démontré ce que nous n'avons pour
+l'instant démontré que \(B\) par \(B\).
+
+Le résultat déjà prouvé est néanmoins particulièrement satisfaisant pour
+ton problème : \textbf{\(5.5\,10^{-237}\) est une borne supérieure
+universelle, indépendante des \(s_i\)}. C'est plusieurs centaines
+d'ordres de grandeur sous les \(10^{-9}\) que tu visais.
+
+\subsection{Utilisateur}\label{utilisateur-7}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Et si je dis T=0.64N, la borne devient quoi ?}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-12}
+
+Avec \(T=0{,}64N\), comme \(N=512\), \[
+T=327{,}68,
+\] donc la contrainte entière devient \[
+\sum_{i\in X}s_i\ge 328.
+\]
+
+En reprenant la \textbf{borne uniforme valable pour toute distribution}
+\((s_i)\) telle que \(\sum_i s_i=512\), le pire cas \(B\)-par-\(B\) est
+toujours majoré par le cas \((1,\ldots,1)\). Pour un demi-univers \(B\)
+de taille \(256\),
+
+\[
+p=\Pr(A_i\subset B)
+=\frac{\binom{256}{4}}{\binom{512}{4}}
+\simeq 0.0617669,
+\]
+
+et donc \[
+Y_B\preceq \operatorname{Binomial}(512,p).
+\]
+
+Il faut maintenant \[
+Y_B\ge328.
+\]
+
+La queue binomiale exacte vaut
+
+\[
+\Pr(\operatorname{Bin}(512,p)\ge328)
+\simeq 1.17\times10^{-258}.
+\]
+
+Puis on fait l'union bound sur les \[
+\binom{512}{256}\simeq4.73\times10^{152}
+\] demi-univers possibles. On obtient
+
+\[
+\boxed{
+\Pr(E_{328}(1/2))
+\le 5.52\times10^{-106}.
+}
+\]
+
+Donc, même en descendant de \[
+T=0.8N=410
+\] à \[
+T=0.64N=328,
+\] la borne universelle passe grosso modo de
+
+\[
+\boxed{5.5\times10^{-237}}
+\]
+
+à
+
+\[
+\boxed{5.5\times10^{-106}}.
+\]
+
+Elle se dégrade donc d'environ \textbf{131 ordres de grandeur}, mais
+reste encore absurdement plus petite que \(10^{-9}\).
+
+D'ailleurs, cela veut dire qu'on peut descendre \textbf{nettement plus
+bas que \(0.64N\)} avant que cette borne n'atteigne \(10^{-9}\). On peut
+calculer directement le plus petit \(T\) tel que \[
+\binom{512}{256}
+\Pr(\operatorname{Bin}(512,p)\ge T)
+\le10^{-9}.
+\] C'est probablement le chiffre le plus intéressant maintenant.
+
+\subsection{Utilisateur}\label{utilisateur-8}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Oui, si tu sais faire ça}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-13}
+
+Oui. On cherche le plus petit entier \(T\) tel que la borne uniforme \[
+\binom{512}{256}\Pr(\mathrm{Bin}(512,p)\ge T)\le 10^{-9},
+\quad
+p=\frac{\binom{256}{4}}{\binom{512}{4}}
+\] passe sous \(10^{-9}\). Je calcule le seuil entier exact de cette
+borne.
+
+\subsection{Assistant}\label{assistant-14}
+
+Oui. Le seuil est étonnamment bas.
+
+On a \[
+p=\frac{\binom{256}{4}}{\binom{512}{4}}
+\simeq 0.0617668657,
+\] et, uniformément sur toutes les distributions \((s_i)\) telles que
+\(\sum_i s_i=512\), \[
+\Pr(E_T)
+\le
+\binom{512}{256}
+\Pr\!\left(\operatorname{Bin}(512,p)\ge T\right).
+\]
+
+Je cherche donc le plus petit entier \(T\) tel que cette quantité soit
+\(\le 10^{-9}\).
+
+Le résultat est :
+
+\[
+\boxed{T_{\min}=255.}
+\]
+
+En effet, pour \(T=254\), \[
+\Pr(E_{254})
+\le 10^{-8.91986}
+\simeq 1.20\times 10^{-9},
+\] donc la borne ne suffit tout juste pas.
+
+Alors que pour \(T=255\), \[
+\Pr(E_{255})
+\le 10^{-10.09658}
+\simeq 8.00\times10^{-11},
+\] donc on est déjà confortablement sous \(10^{-9}\).
+
+En proportion de \(N\), \[
+\frac{255}{512}\simeq 0.49805.
+\]
+
+Donc la conclusion assez forte est
+
+\[
+\boxed{
+T\simeq 0.498N
+}
+\]
+
+suffit déjà, avec cette borne uniforme, pour garantir une probabilité
+inférieure à \(10^{-9}\).
+
+Quelques repères :
+
+\begin{longtable}[]{@{}rrr@{}}
+\toprule\noalign{}
+\(T\) & \(T/N\) & Borne supérieure \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+254 & 49.61 \% & \(1.20\times10^{-9}\) \\
+\textbf{255} & \textbf{49.80 \%} & \textbf{\(8.00\times10^{-11}\)} \\
+256 & 50.00 \% & \(5.29\times10^{-12}\) \\
+328 & 64.06 \% & \(5.52\times10^{-106}\) \\
+410 & 80.08 \% & \(5.49\times10^{-237}\) \\
+\end{longtable}
+
+Donc ton choix initial \(T=0.8N\) est extrêmement conservateur :
+\textbf{pour viser seulement \(10^{-9}\), cette analyse permet de
+descendre quasiment jusqu'à \(T=N/2\)}.
+
+Il y a même quelque chose d'assez élégant ici : avec \(\rho=1/2\), le
+seuil de sécurité \(10^{-9}\) ressort presque exactement à \[
+\boxed{T=\rho N.}
+\]
+
+Ce n'est pas une identité générale, mais numériquement, dans ton cas
+\(N=512,k=4,\rho=1/2\), c'est très proche.
+
+\subsection{Utilisateur}\label{utilisateur-9}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Est{-}ce que tu peux me faire un tableau pour N valant 256, 512, ,1024 et 2048 et k=2,4,8, avec à chaque fois le T minimal pour que la probabilité reste en dessous de 10\^{}{-}9 ?}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Assistant}\label{assistant-15}
+
+Oui. Je vais garder exactement la même borne uniforme que précédemment,
+et pour chaque couple \((N,k)\) chercher le plus petit entier \(T\) tel
+que la borne tombe sous \(10^{-9}\).
+
+\subsection{Assistant}\label{assistant-16}
+
+Oui. En gardant \(\rho=\tfrac12\), \(\sum_i s_i=N\), et la borne
+uniforme obtenue via le cas \((1,\dots,1)\),
+
+\[
+\Pr(E_T)
+\le
+\binom{N}{N/2}
+\Pr\!\left(\operatorname{Bin}(N,p_{N,k})\ge T\right),
+\] avec \[
+p_{N,k}
+=
+\frac{\binom{N/2}{k}}{\binom Nk},
+\] j'obtiens les seuils suivants.
+
+\begin{longtable}[]{@{}rrrrr@{}}
+\toprule\noalign{}
+\(N\) & \(k\) & \(T_{\min}\) & \(T_{\min}/N\) & Borne à \(T_{\min}\) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+256 & 2 & \textbf{213} & 83.20 \% & \(9.76\times10^{-10}\) \\
+256 & 4 & \textbf{130} & 50.78 \% & \(1.63\times10^{-10}\) \\
+256 & 8 & \textbf{59} & 23.05 \% & \(1.92\times10^{-11}\) \\
+512 & 2 & \textbf{421} & 82.23 \% & \(1.79\times10^{-10}\) \\
+512 & 4 & \textbf{255} & 49.80 \% & \(8.01\times10^{-11}\) \\
+512 & 8 & \textbf{115} & 22.46 \% & \(2.48\times10^{-11}\) \\
+1024 & 2 & \textbf{836} & 81.64 \% & \(1.24\times10^{-10}\) \\
+1024 & 4 & \textbf{504} & 49.22 \% & \(4.26\times10^{-10}\) \\
+1024 & 8 & \textbf{227} & 22.17 \% & \(4.98\times10^{-11}\) \\
+2048 & 2 & \textbf{1666} & 81.35 \% & \(1.01\times10^{-10}\) \\
+2048 & 4 & \textbf{1004} & 49.02 \% & \(9.62\times10^{-11}\) \\
+2048 & 8 & \textbf{451} & 22.02 \% & \(3.16\times10^{-10}\) \\
+\end{longtable}
+
+Et j'ai bien pris à chaque fois le \textbf{plus petit entier} : à
+\(T_{\min}-1\), la borne repasse au-dessus de \(10^{-9}\).
+
+Le comportement est assez net. Quand \(N\) augmente, le ratio critique
+semble converger vers environ
+
+\[
+\boxed{
+\begin{array}{c|c}
+k& T/N\\
+\hline
+2 & \sim 0.81\\
+4 & \sim 0.49\\
+8 & \sim 0.22
+\end{array}}
+\]
+
+Donc ton \(T=0.64N\) est :
+
+\begin{itemize}
+\tightlist
+\item
+  insuffisant pour avoir cette garantie uniforme lorsque \(k=2\) ;
+\item
+  \textbf{très largement suffisant pour \(k=4\)} ;
+\item
+  extrêmement conservateur pour \(k=8\).
+\end{itemize}
+
+Ce résultat a aussi une interprétation asymptotique assez jolie. Lorsque
+\(N\to\infty\), \[
+p_{N,k}\to 2^{-k}.
+\] La borne contient environ \(2^N\) choix de \(B\). Si on pose
+\(T=\alpha N\), la queue binomiale se comporte comme \[
+\Pr(\mathrm{Bin}(N,2^{-k})\ge\alpha N)
+\approx e^{-N D(\alpha\Vert2^{-k})}.
+\] Le seuil asymptotique est donc essentiellement déterminé par \[
+\boxed{
+D(\alpha\Vert2^{-k})=\log 2,
+}
+\] où \(D\) est la divergence de Kullback-Leibler Bernoulli. C'est ce
+qui explique que les ratios du tableau se stabilisent rapidement quand
+\(N\) grandit.
+
+\subsection{Utilisateur}\label{utilisateur-10}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Est{-}ce que tu peux me faire un document avec l\textquotesingle{}intégralité de cette conversation ?}
+\end{Highlighting}
+\end{Shaded}
+
+
+
+
+\newpage
+\section*{Suite de la conversation}
+
+\subsection*{Utilisateur}
+Merci, je viens de relire et il y a 2 points sur lesquels j'aimerais revenir.
+
+\begin{enumerate}
+\item
+\[
+\boxed{
+\forall (s_i),\quad
+\sum_i s_i=512
+\Longrightarrow
+\Pr\left(
+\min_{\sum_{i\in X}s_i\ge410}
+\left|\bigcup_{i\in X}A_i\right|
+\le256
+\right)
+<5.5\times10^{-237}.
+}
+\]
+Donc oui : \(T=0.8N\) te donne uniformément quelque chose d'immensément meilleur que \(10^{-9}\), sans même connaître les \(s_i\).
+
+J'ai un peu de mal à faire le lien entre les 2. J'ai l'impression que
+\[
+\Pr\left(
+\min_{\sum_{i\in X}s_i\ge410}
+\left|\bigcup_{i\in X}A_i\right|
+\le256
+\right)
+\]
+est exactement ce que l'on cherche, et ensuite tu dis ``attention, il manque une union'' et je ne suis plus sûr de ce que l'on a fait ou pas et de pourquoi il manquerait une union.
+
+\item
+Ce résultat a aussi une interprétation asymptotique assez jolie. Lorsque \(N\to\infty\),
+\[
+p_{N,k}\to 2^{-k}.
+\]
+Je ne crois pas que tu aies introduit \(p_{N,k}\) et donc je ne comprends pas qui c'est.
+\end{enumerate}
+
+\subsection*{Assistant}
+Oui, tu as bien repéré l’endroit où ma formulation pouvait prêter à confusion. Il n’y a pas de « trou » dans la démonstration de la borne \(5.5\times10^{-237}\). La réserve concernait une affirmation plus forte : « la distribution \((1,\ldots,1)\) maximise la probabilité exacte ».
+
+Appelons
+\[
+E_s=
+\left\{
+\exists X,\quad
+\sum_{i\in X}s_i\ge T,\quad
+\left|\bigcup_{i\in X}A_i\right|\le \rho N
+\right\}.
+\]
+Pour \(\rho=1/2\), \(N=512\),
+\[
+E_s=
+\bigcup_{\substack{B\subseteq[512]\\|B|=256}} E_{B,s},
+\]
+où
+\[
+E_{B,s}=
+\left\{
+\sum_i s_i\mathbf 1_{\{A_i\subseteq B\}}\ge T
+\right\}.
+\]
+Ainsi
+\[
+\Pr_s(E_s)
+\le
+\sum_B\Pr_s(E_{B,s})
+\le
+\binom{N}{N/2}
+\Pr\left(\operatorname{Bin}(N,p_{N,k})\ge T\right).
+\]
+La borne universelle est donc démontrée. Ce qui n'est pas démontré par cet argument est
+\[
+\Pr_s(E_s)\le \Pr_{1^N}(E_{1^N}),
+\]
+car les corrélations entre les événements \(E_B\) peuvent dépendre de la partition.
+
+On définit
+\[
+\boxed{
+p_{N,k}:=
+\Pr(A_i\subseteq B)
+=
+\frac{\binom{N/2}{k}}{\binom Nk}.
+}
+\]
+Pour \(k\) fixé et \(N\to\infty\),
+\[
+p_{N,k}
+=
+\prod_{j=0}^{k-1}\frac{N/2-j}{N-j}
+\longrightarrow 2^{-k}.
+\]
+
+\subsection*{Utilisateur}
+Donc pour tout \(N,T,k\), on a
+\[
+\Pr\left(
+\min_{\sum_{i\in X}s_i\geq T}
+\left|\bigcup_{i\in X}A_i\right|\le N/2
+\right)
+\le
+\binom{N}{N/2}
+\Pr(\operatorname{Bin}(N,p_{N,k})\ge T)?
+\]
+Et ensuite il n'y a pas d'union à faire sur la variable \(X\) qui n'était pas dans l'énoncé initial ?
+
+\subsection*{Assistant}
+Oui, sous les hypothèses explicites : \(N\) pair, \(A_i\) indépendants, \(|A_i|=ks_i\), et \(\sum_i s_i\le N\).
+
+L'événement initial
+\[
+E=
+\left\{
+\exists X:
+\sum_{i\in X}s_i\ge T,\quad
+\left|\bigcup_{i\in X}A_i\right|\le N/2
+\right\}
+\]
+est exactement équivalent à
+\[
+\exists B,\ |B|=N/2:
+\sum_{i:A_i\subseteq B}s_i\ge T.
+\]
+Pour un \(B\) donné, le meilleur choix est automatiquement
+\[
+X_B=\{i:A_i\subseteq B\}.
+\]
+Il n'y a donc pas d'union supplémentaire à faire sur \(X\).
+
+On obtient
+\[
+\boxed{
+\Pr(E)
+\le
+\binom{N}{N/2}
+\Pr\left(\operatorname{Bin}(N,p_{N,k})\ge T\right).
+}
+\]
+Si \(\sum_i s_i=S<N\), on a même d'abord une domination par
+\(\operatorname{Bin}(S,p_{N,k})\), puis par \(\operatorname{Bin}(N,p_{N,k})\).
+
+\subsection*{Utilisateur}
+Ok, maintenant, ma situation réelle. On fait de la data-availability. La donnée est redondée avec un facteur 2 et ensuite il y a \(N\) éclats. Pour chaque baker possédant une fraction \(s\) du stake totale, il télécharge \(\lceil sNk\rceil\) éclats et atteste s'ils sont tous valides. Un slot est considéré comme valide par le protocole si la part du stake qui a validé est supérieure à \(T\). On veut la propriété de sécurité : si \(x\%\) du stake est malhonnête et coalise pour attester un slot alors que la donnée n'est pas disponible, alors ils ne peuvent réussir qu'au plus une fois sur un milliard.
+
+La conclusion de ton document, c'est que si \(k=4\), alors il faut fixer \(T\) à \(0.49+x\) pour avoir cette garantie. Une donnée que l'attaquant ne veut pas rendre disponible, il peut distribuer au plus la moitié des shards moins 1 ; il faut prendre comme borne la fraction des honnêtes qui ont tous leurs shards assignés parmi les \(N/2-1\) distribués, plus tous les malhonnêtes qui attestent par coalition avec le publisher attaquant. Tu confirmes ça ?
+
+\subsection*{Assistant}
+La logique
+\[
+T_{\mathrm{proto}}\approx x+\text{seuil honnête}
+\]
+est la bonne, mais le modèle réel introduit
+\[
+m_i=\lceil kNs_i\rceil.
+\]
+Si les stakes sont arbitrairement petits, le théorème précédent ne s'applique pas tel quel : un très petit baker peut ne recevoir qu'un seul shard, et alors sa probabilité d'attester lorsque la moitié des shards est publiée est proche de \(1/2\), et non de \(2^{-k}\).
+
+Pour un ensemble publié \(B\) de taille \(N/2-1\),
+\[
+p_i(B)
+=
+\frac{\binom{|B|}{m_i}}{\binom{N}{m_i}}.
+\]
+Avec une fraction \(x\) malhonnête, le slot passe si
+\[
+x+\sum_{i\in H}s_i\mathbf 1_{\{A_i\subseteq B\}}>T_{\mathrm{proto}}.
+\]
+Il faut donc contrôler
+\[
+\Pr\left(
+\exists B,\ |B|\le N/2-1:
+\sum_{i\in H}s_i\mathbf 1_{\{A_i\subseteq B\}}
+>T_{\mathrm{proto}}-x
+\right).
+\]
+
+Si \(s_i=w_i/N\), on retrouve le modèle discret précédent et \(x+0.49\) est pertinent pour \(k=4\). Sans hypothèse de granularité, la distribution réelle du stake doit être intégrée à la borne.
+
+\subsection*{Utilisateur}
+Voici la répartition réelle actuelle des bakers.
+
+\subsection*{Assistant}
+La distribution contient 196 bakers et est très concentrée en tête. Pour \(N=512\), \(k=4\), après normalisation des stakes,
+\[
+m_i=\lceil 4\times512\times s_i\rceil.
+\]
+110 bakers n'ont qu'un shard assigné, mais ils ne représentent ensemble qu'environ \(1.44\%\) du stake.
+
+Avec seulement \(255\) shards publiés, pour un \(B\) fixé,
+\[
+p_i=\frac{\binom{255}{m_i}}{\binom{512}{m_i}}.
+\]
+L'espérance du stake total honnête qui atteste est d'environ
+\[
+\boxed{1.33\%}.
+\]
+
+Le calcul pertinent consiste ensuite à chercher le seuil \(t\) tel que
+\[
+\Pr\left(
+\exists B,\ |B|=255:
+\sum_i s_i\mathbf1_{\{A_i\subseteq B\}}\ge t
+\right)<10^{-9},
+\]
+en tenant compte du choix adversarial des bakers malhonnêtes.
+
+\subsection*{Utilisateur}
+Ok, prends les pire 25\% comme malhonnêtes.
+
+\subsection*{Assistant}
+Avec \(N=512\), \(k=4\), \(|B|=255\), et un adversaire pouvant choisir jusqu'à \(25\%\) du stake, la borne Chernoff + union bound donne un seuil protocolaire minimal d'environ
+\[
+\boxed{T_{\min}\simeq 52.98\%}.
+\]
+
+Pour les bakers honnêtes,
+\[
+Y_B=\sum_{i\in H}s_i\mathbf1_{\{A_i\subseteq B\}},
+\qquad
+p_i=\frac{\binom{255}{m_i}}{\binom{512}{m_i}}.
+\]
+On utilise, pour \(\theta>0\),
+\[
+\Pr(Y_B\ge y)
+\le
+\exp\left(
+-\theta y+
+\sum_{i\in H}\log(1-p_i+p_ie^{\theta s_i})
+\right),
+\]
+puis une union bound sur tous les \(B\).
+
+Le seuil honnête nécessaire ressort à environ \(27.98\%\), auquel s'ajoutent presque exactement \(25\%\) de stake malhonnête :
+\[
+T_{\min}\simeq 24.999\%+27.980\%\simeq52.979\%.
+\]
+Un seuil de \(53\%\) est donc certifié sous \(10^{-9}\) par cette borne.
+
+\subsection*{Utilisateur}
+Et cette borne est très sensible à la distribution réelle ? Exemple, supposons que les 2 plus gros bakers partent (on passe aux 194 plus petits bakers), quelle est la nouvelle borne ?
+
+\subsection*{Assistant}
+Après départ des deux plus gros bakers et renormalisation des 194 restants à \(100\%\), le même calcul avec \(25\%\) de stake adversarial donne
+\[
+\boxed{T_{\min}\approx53.29\%}.
+\]
+On passe donc d'environ \(52.98\%\) à \(53.29\%\), soit une hausse d'environ \(0.31\) point.
+
+\subsection*{Utilisateur}
+Ok, va pour cette 2e expérience, on coupe les 10 plus gros bakers en 10 parts égales pour chacun d'entre-eux (on se retrouve donc avec 286 bakers).
+
+\subsection*{Assistant}
+En remplaçant chacun des 10 plus gros bakers par 10 bakers de stake égal, sans changer le stake total, on obtient 286 bakers.
+
+Toujours avec
+\[
+N=512,\qquad k=4,\qquad |B|=255,
+\]
+et jusqu'à \(25\%\) de stake malhonnête choisi adversarialement, le seuil certifié devient environ
+\[
+\boxed{T_{\min}\simeq57.2\%}.
+\]
+
+La fragmentation est donc nettement plus défavorable que le simple départ de gros bakers. Elle réduit le nombre de shards assignés individuellement :
+\[
+m_i=\lceil2048s_i\rceil,
+\]
+ce qui augmente la probabilité qu'un baker ait tous ses shards parmi les 255 publiés.
+
+Comparaison :
+\[
+\begin{array}{l|c}
+\text{Distribution} & T_{\min}\text{ certifié}\\
+\hline
+\text{Distribution réelle} & 52.98\%\\
+\text{Deux plus gros retirés} & 53.29\%\\
+\text{10 plus gros divisés par 10} & 57.2\%
+\end{array}
+\]
+
+\subsection*{Utilisateur}
+Et si on remplace la part de malhonnête de 25\% à un tiers, tu peux me refaire les 3 calculs ?
+
+\subsection*{Assistant}
+Avec
+\[
+x=\frac13\simeq33.33\%,
+\]
+et les mêmes hypothèses \(N=512\), \(k=4\), \(|B|=255\), le calcul adversarial donne :
+
+\[
+\begin{array}{l|c|c}
+\text{Scénario} & T_{\min}\text{ avec }25\% & T_{\min}\text{ avec }1/3\\
+\hline
+\text{Distribution réelle, 196 bakers} & 52.98\% & 61.28\%\\
+\text{Deux plus gros retirés, 194 bakers} & 53.29\% & 61.64\%\\
+\text{10 plus gros divisés par 10, 286 bakers} & 57.2\% & 65.24\%
+\end{array}
+\]
+
+Des seuils pratiques certifiés sont donc respectivement environ \(61.3\%\), \(61.7\%\) et \(65.3\%\).
+
+Le passage de \(25\%\) à \(1/3\) ne consiste pas simplement à ajouter \(8.33\) points : le choix des bakers malhonnêtes modifie aussi la distribution de la partie honnête. Dans le scénario fragmenté, le seuil se rapproche sensiblement des \(2/3\).
+
+\subsection*{Utilisateur}
+Est-ce que tu peux de nouveau m'exporter toute la discussion en Latex ?
+
+\end{document}

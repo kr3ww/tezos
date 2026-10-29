@@ -13,6 +13,10 @@ let () =
         ( Clap.case "DAL" @@ fun () ->
           let module M = Scenarios_cli.Dal () in
           `dal (module M : Scenarios_cli.Dal) );
+        ( Clap.case "ZODAL" @@ fun () ->
+          (* The post-quantum (ZODA) DAL scenario reuses the DAL CLI. *)
+          let module M = Scenarios_cli.Dal () in
+          `zodal (module M : Scenarios_cli.Dal) );
         ( Clap.case "LAYER1" @@ fun () ->
           let module M = Scenarios_cli.Layer1 () in
           `layer1 (module M : Scenarios_cli.Layer1) );
@@ -34,6 +38,7 @@ let () =
   (match command with
   | `basic -> Basic.register ()
   | `dal m -> Dal.register m
+  | `zodal m -> Zodal.register m
   | `layer1 m -> Layer1.register m
   | `tezlink m -> Tezlink.register m
   | `etherlink m -> Etherlink.register m

@@ -128,6 +128,22 @@ let make (parameters : parameters) : (t, [> `Fail of string]) result =
     in
     if not (is_pow2 cells_per_page && n_prime mod cells_per_page = 0) then
       fail "page size does not yield a power-of-two cell count dividing n'"
+    else if page_size * 8 <> cells_per_page * bits_per_cell then
+      (* A rollup consumes a page as [page_size] contiguous raw slot bytes, but a
+         page Merkle-commits to [cells_per_page] field cells of [bits_per_cell]
+         bits each. The two views coincide byte-for-byte — so a raw page can be
+         mapped losslessly to/from the committed cells (design §2 "page bytes
+         <-> slot bytes") — iff a page's cells hold exactly [page_size] bytes,
+         i.e. [page_size*8 = cells_per_page*bits_per_cell]. Reject a misconfigured
+         [page_size] at init rather than serve pages a rollup cannot verify.
+         Valid page sizes are thus {15, 30, 60, 120, ...}. *)
+      fail
+        "invalid page_size %d: a ZODA page commits to %d field cells of %d \
+         bits, so page_size*8 must equal %d (= cells_per_page*bits_per_cell)"
+        page_size
+        cells_per_page
+        bits_per_cell
+        (cells_per_page * bits_per_cell)
     else
       Ok
         {
@@ -217,15 +233,46 @@ end = struct
   let zero = Bytes.make root_bytes '\000'
 end
 
-type commitment = bytes
+type line_root = bytes
 
-module Commitment = struct
+module Line_root = struct
   include Digest ()
 end
 
-type col_root = bytes
+type commitment = {row_root : line_root; col_root : line_root}
 
-module Col_root : DIGEST with type t = col_root = Digest ()
+module Commitment = struct
+  type t = commitment
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {row_root; col_root} -> (row_root, col_root))
+      (fun (row_root, col_root) -> {row_root; col_root})
+      (obj2
+         (req "row_root" Line_root.encoding)
+         (req "col_root" Line_root.encoding))
+
+  let equal c1 c2 =
+    Line_root.equal c1.row_root c2.row_root
+    && Line_root.equal c1.col_root c2.col_root
+
+  let compare c1 c2 =
+    match Line_root.compare c1.row_root c2.row_root with
+    | 0 -> Line_root.compare c1.col_root c2.col_root
+    | c -> c
+
+  let zero = {row_root = Line_root.zero; col_root = Line_root.zero}
+
+  let pp fmt {row_root; col_root} =
+    Format.fprintf
+      fmt
+      "row_root: %a, col_root: %a"
+      Line_root.pp
+      row_root
+      Line_root.pp
+      col_root
+end
 
 type proof_digest = bytes
 
@@ -233,26 +280,22 @@ module Proof_digest : DIGEST with type t = proof_digest = Digest ()
 
 type publication_commitment = {
   commitment : commitment;
-  col_root : col_root;
   proof_digest : proof_digest;
 }
 
 let publication_commitment_encoding =
   let open Data_encoding in
   conv
-    (fun {commitment; col_root; proof_digest} ->
-      (commitment, col_root, proof_digest))
-    (fun (commitment, col_root, proof_digest) ->
-      {commitment; col_root; proof_digest})
-    (obj3
+    (fun {commitment; proof_digest} -> (commitment, proof_digest))
+    (fun (commitment, proof_digest) -> {commitment; proof_digest})
+    (obj2
        (req "commitment" Commitment.encoding)
-       (req "col_root" Col_root.encoding)
        (req "proof_digest" Proof_digest.encoding))
 
 let verify_publication_commitment _t (pc : publication_commitment) =
   (* structural only (design §1): three well-sized digests. *)
-  Bytes.length pc.commitment = root_bytes
-  && Bytes.length pc.col_root = root_bytes
+  Bytes.length pc.commitment.row_root = root_bytes
+  && Bytes.length pc.commitment.col_root = root_bytes
   && Bytes.length pc.proof_digest = root_bytes
 
 (* ── proof vectors ────────────────────────────────────────────────────────*)
@@ -295,6 +338,8 @@ let line_kind {kind; _} = kind
 
 let line_index {index; _} = index
 
+let line_cells {cells; _} = cells
+
 (* ── pages ────────────────────────────────────────────────────────────────*)
 
 type page = bytes
@@ -307,6 +352,21 @@ let page_proof_encoding =
     (fun {in_row_path; row_path} -> (in_row_path, row_path))
     (fun (in_row_path, row_path) -> {in_row_path; row_path})
     (obj2 (req "in_row_path" bytes) (req "row_path" bytes))
+
+(* A page crosses the public API as [page_size] contiguous raw slot bytes — the
+   form a rollup consumes and reveals — but it Merkle-commits to [cells_per_page]
+   field cells (each carrying [bits_per_cell] data bits). The [make] alignment
+   check ([page_size*8 = cells_per_page*bits_per_cell]) makes these two views
+   mutually inverse, so we pack/unpack here and keep the field-cell form internal
+   to the FFI boundary (design §2 "page bytes <-> slot bytes"). *)
+let raw_page_of_field_bytes (geom : t) (field_bytes : bytes) : page =
+  let cells =
+    Array.init geom.cells_per_page (fun i -> field_cell_at field_bytes i)
+  in
+  slot_of_cells ~slot_size:geom.parameters.page_size cells
+
+let field_bytes_of_raw_page (geom : t) (page : page) : bytes =
+  cells_to_field_bytes (cells_of_slot ~n_cells:geom.cells_per_page page)
 
 (* ── encoding (prover side) ───────────────────────────────────────────────*)
 
@@ -323,13 +383,14 @@ let encode t (slot : slot) :
       match S.starkdal_encode matrix t.n t.n_prime t.cells_per_page with
       | Error e -> Error (`Fail e)
       | Ok handle ->
-          let commitment = S.starkdal_row_root handle in
+          let row_root = S.starkdal_row_root handle in
           let col_root = S.starkdal_col_root handle in
+          let commitment = {row_root; col_root} in
           let u = S.starkdal_proof_u handle in
           let u' = S.starkdal_proof_u_prime handle in
           let proof_vectors = {u; u'} in
           let proof_digest = proof_digest_of_vectors proof_vectors in
-          let pc = {commitment; col_root; proof_digest} in
+          let pc = {commitment; proof_digest} in
           Ok ({handle; geom = t}, pc, proof_vectors))
 
 let extract_line {handle; geom} ~kind ~index :
@@ -349,7 +410,7 @@ let extract_line {handle; geom} ~kind ~index :
     | Error e -> Error (`Index_out_of_range e)
     | Ok (cells, path) -> Ok {kind; index; cells; path}
 
-let verify_line t (pc : publication_commitment) (line : line) : bool =
+let verify_line t (commitment : commitment) (line : line) : bool =
   (* Reject out-of-range indices here: the Merkle fold alone does not bind the
      index beyond the tree depth (a line valid at [i] would also fold to the
      root at [i + m], [i + 2m], ...). *)
@@ -360,67 +421,131 @@ let verify_line t (pc : publication_commitment) (line : line) : bool =
       match line.kind with
       | Row ->
           S.starkdal_verify_row_line
-            ~row_root:pc.commitment
+            ~row_root:commitment.row_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
             ~cells_per_page:t.cells_per_page
       | Col ->
           S.starkdal_verify_col_line
-            ~col_root:pc.col_root
+            ~col_root:commitment.col_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
     in
     match r with Ok b -> b | Error _ -> false
 
+let verify_line_proximity t (pc : publication_commitment) (pv : proof_vectors)
+    (line : line) : bool =
+  let bound = match line.kind with Row -> t.m | Col -> t.m_prime in
+  if line.index < 0 || line.index >= bound then false
+  else
+    let r =
+      match line.kind with
+      | Row ->
+          S.starkdal_verify_row_proximity
+            ~root_rows:pc.commitment.row_root
+            ~root_cols:pc.commitment.col_root
+            ~u:pv.u
+            ~index:line.index
+            ~cells:line.cells
+      | Col ->
+          S.starkdal_verify_col_proximity
+            ~root_rows:pc.commitment.row_root
+            ~root_cols:pc.commitment.col_root
+            ~u_prime:pv.u'
+            ~index:line.index
+            ~cells:line.cells
+    in
+    match r with Ok b -> b | Error _ -> false
+
+let verify_proof_vectors _t (pc : publication_commitment) (pv : proof_vectors) :
+    bool =
+  match
+    S.starkdal_verify_proof_cross_check
+      ~root_rows:pc.commitment.row_root
+      ~root_cols:pc.commitment.col_root
+      ~u:pv.u
+      ~u_prime:pv.u'
+  with
+  | Ok b -> b
+  | Error _ -> false
+
 let reconstruct_from_lines t (lines : line list) :
     (slot, [> `Not_enough_lines of string | `Fail of string]) result =
-  (* Erasure-decode the slot from any [n] distinct rows of [Z] (systematic or
-     parity), via the FFI. Column lines are ignored (row-dimension decode).
-     Wrong-length lines are dropped too: the FFI parses the concatenated rows
-     as fixed-size chunks, so a wrong-length line would misalign every line
-     after it and silently corrupt the decode. *)
+  (* Erasure-decode the slot from any [n] distinct rows OR any [n'] distinct
+     columns of [Z] (systematic or parity), via the FFI — whichever dimension
+     first reaches its threshold (rows preferred on a tie). Wrong-length lines
+     are dropped: the FFI parses the concatenated lines as fixed-size chunks, so
+     a wrong-length line would misalign every line after it and silently corrupt
+     the decode. *)
   let row_bytes = t.m_prime * cell_bytes in
-  let seen = Hashtbl.create t.n in
-  List.iter
-    (fun (line : line) ->
-      match line.kind with
-      | Row
-        when (not (Hashtbl.mem seen line.index))
-             && line.index >= 0 && line.index < t.m
-             && Bytes.length line.cells = row_bytes ->
-          Hashtbl.add seen line.index line.cells
-      | _ -> ())
-    lines ;
-  let chosen = Hashtbl.fold (fun i cells acc -> (i, cells) :: acc) seen [] in
-  if List.compare_length_with chosen t.n < 0 then
-    Error
-      (`Not_enough_lines
-         (Format.sprintf
-            "need %d distinct rows, got %d"
-            t.n
-            (List.length chosen)))
-  else
-    let chosen = List.filteri (fun i _ -> i < t.n) chosen in
-    let indices = Bytes.create (t.n * 4) in
-    let rows = Buffer.create (t.n * t.m_prime * cell_bytes) in
+  let col_bytes = t.m * cell_bytes in
+  (* Distinct, in-range, correctly-sized lines of one [kind]. *)
+  let collect kind ~len ~bound =
+    let seen = Hashtbl.create t.n in
+    List.iter
+      (fun (line : line) ->
+        if
+          line.kind = kind
+          && (not (Hashtbl.mem seen line.index))
+          && line.index >= 0 && line.index < bound
+          && Bytes.length line.cells = len
+        then Hashtbl.add seen line.index line.cells)
+      lines ;
+    Hashtbl.fold (fun i cells acc -> (i, cells) :: acc) seen []
+  in
+  let rows = collect Row ~len:row_bytes ~bound:t.m in
+  let cols = collect Col ~len:col_bytes ~bound:t.m_prime in
+  (* Pack the first [count] chosen lines into (indices, concatenated cells). *)
+  let pack chosen count =
+    let chosen = List.filteri (fun i _ -> i < count) chosen in
+    let indices = Bytes.create (count * 4) in
+    let buf =
+      Buffer.create
+        (count * match chosen with (_, c) :: _ -> Bytes.length c | [] -> 0)
+    in
     List.iteri
       (fun i (idx, cells) ->
         Bytes.set_int32_le indices (i * 4) (Int32.of_int idx) ;
-        Buffer.add_bytes rows cells)
+        Buffer.add_bytes buf cells)
       chosen ;
-    match
-      S.starkdal_decode_rows
-        ~indices
-        ~rows:(Buffer.to_bytes rows)
-        ~n:t.n
-        ~n_prime:t.n_prime
-        ~m:t.m
-        ~m_prime:t.m_prime
-    with
+    (indices, Buffer.to_bytes buf)
+  in
+  let finish = function
     | Error e -> Error (`Fail e)
     | Ok data -> Ok (slot_from_matrix t data)
+  in
+  if List.compare_length_with rows t.n >= 0 then
+    let indices, rows = pack rows t.n in
+    finish
+      (S.starkdal_decode_rows
+         ~indices
+         ~rows
+         ~n:t.n
+         ~n_prime:t.n_prime
+         ~m:t.m
+         ~m_prime:t.m_prime)
+  else if List.compare_length_with cols t.n_prime >= 0 then
+    let indices, cols = pack cols t.n_prime in
+    finish
+      (S.starkdal_decode_cols
+         ~indices
+         ~cols
+         ~n:t.n
+         ~n_prime:t.n_prime
+         ~m:t.m
+         ~m_prime:t.m_prime)
+  else
+    Error
+      (`Not_enough_lines
+         (Format.sprintf
+            "need %d distinct rows or %d distinct columns, got %d rows and %d \
+             columns"
+            t.n
+            t.n_prime
+            (List.length rows)
+            (List.length cols)))
 
 let open_page {handle; geom} ~page_index :
     (page * page_proof, [> `Page_index_out_of_range]) result =
@@ -437,7 +562,10 @@ let open_page {handle; geom} ~page_index :
         ~cells_per_page:geom.cells_per_page
     with
     | Error _ -> Error `Page_index_out_of_range
-    | Ok (cells, in_row_path, row_path) -> Ok (cells, {in_row_path; row_path})
+    | Ok (cells, in_row_path, row_path) ->
+        (* [cells] are the page's field cells; expose them as the [page_size] raw
+           slot bytes a rollup consumes (== [slot.[page_index*page_size ..]]). *)
+        Ok (raw_page_of_field_bytes geom cells, {in_row_path; row_path})
 
 (* ── verifier ─────────────────────────────────────────────────────────────*)
 
@@ -467,18 +595,18 @@ let verify_page t commitment ~page_index (page : page) (proof : page_proof) :
     result =
   let pages = t.n * t.blocks_per_row in
   if page_index < 0 || page_index >= pages then Error `Page_index_out_of_range
-  else if Bytes.length page <> t.cells_per_page * cell_bytes then
+  else if Bytes.length page <> t.parameters.page_size then
     Error `Page_length_mismatch
   else
     let row = page_index / t.blocks_per_row in
     let block = page_index mod t.blocks_per_row in
     match
       S.starkdal_verify_page
-        ~row_root:commitment
+        ~row_root:commitment.row_root
         ~row
         ~page_index:block
         ~cells_per_page:t.cells_per_page
-        ~cells:page
+        ~cells:(field_bytes_of_raw_page t page)
         ~in_row_path:proof.in_row_path
         ~row_path:proof.row_path
     with
@@ -512,8 +640,11 @@ module Internal_for_tests = struct
     Bytes.init t.parameters.slot_size (fun _ ->
         Char.chr (Char.code 'a' + Random.State.int state 26))
 
-  let dummy_commitment ~state () =
+  let dummy_root ~state =
     Bytes.init root_bytes (fun _ -> Char.chr (Random.State.int state 256))
+
+  let dummy_commitment ~state () =
+    {row_root = dummy_root ~state; col_root = dummy_root ~state}
 
   let dummy_page_proof ~state () =
     {

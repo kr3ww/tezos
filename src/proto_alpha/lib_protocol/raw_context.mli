@@ -494,6 +494,19 @@ module Dal : sig
 
   val make : t -> (t * cryptobox) tzresult
 
+  type cryptobox_zodal = Dal_zodal.t
+
+  (** [make_cryptobox_zodal params] builds the post-quantum ZODA verifier from
+      explicit [params] (sibling of {!make_cryptobox}). Used to rebuild the
+      verifier for a past level's parameters, e.g. a trap denunciation. *)
+  val make_cryptobox_zodal : Dal.parameters -> cryptobox_zodal tzresult
+
+  (** [make_zodal ctxt] builds (and memoizes in [ctxt]) the post-quantum ZODA
+      verifier, derived from the same stored cryptobox parameters as {!make}
+      (minus [number_of_shards]). Used by the ZODA publish/refutation checks
+      while the legacy KZG verifier coexists. *)
+  val make_zodal : t -> (t * cryptobox_zodal) tzresult
+
   (** [committee_level_of ctxt ~attested_level ~lag] computes the shard
       assignment level, aka as committee level, for the slots published at
       [attested_level - lag], referred to as [published_level].
@@ -522,10 +535,10 @@ module Dal : sig
   (** [slot_fee_market ctxt] returns the current DAL slot fee market tracker from [ctxt].
 
       The tracker registers slot candidates during block application. *)
-  val slot_fee_market : t -> Dal_slot_repr.Slot_market.t
+  val slot_fee_market : t -> Zodal_slot_repr.Slot_market.t
 
   (** [record_slot_fee_market ctxt slot_fee_market] returns the context updated with the the given [slot_fee_market]. *)
-  val record_slot_fee_market : t -> Dal_slot_repr.Slot_market.t -> t
+  val record_slot_fee_market : t -> Zodal_slot_repr.Slot_market.t -> t
 
   (** [record_attestation ctxt ~tb_slot attestation] records that the delegate
       with Tenderbake slot [tb_slot] emitted [attestation]. *)

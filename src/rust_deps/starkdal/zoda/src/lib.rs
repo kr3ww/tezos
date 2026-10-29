@@ -46,7 +46,10 @@ fn hash_f_slice_tagged(tag: u8, data: &[F]) -> Hash {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&[tag]);
     let bytes = unsafe {
-        std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * std::mem::size_of::<F>())
+        std::slice::from_raw_parts(
+            data.as_ptr().cast::<u8>(),
+            data.len() * std::mem::size_of::<F>(),
+        )
     };
     hasher.update(bytes);
     *hasher.finalize().as_bytes()
@@ -111,11 +114,7 @@ fn compute_twiddles(log_n: usize, inverse: bool) -> Vec<F> {
     let n = 1usize << log_n;
     let root = {
         let g = F::two_adic_generator(log_n);
-        if inverse {
-            g.inverse()
-        } else {
-            g
-        }
+        if inverse { g.inverse() } else { g }
     };
     let mut tab = Vec::with_capacity(n / 2);
     let mut w = F::ONE;
@@ -133,8 +132,7 @@ fn compute_twiddles(log_n: usize, inverse: bool) -> Vec<F> {
 /// shared lock and copies a fat pointer (no atomic refcount churn across the
 /// `rayon`-parallel encode), which matters because `ntt_inplace` is hot.
 fn twiddles(log_n: usize, inverse: bool) -> &'static [F] {
-    static CACHE: OnceLock<RwLock<HashMap<(usize, bool), &'static [F]>>> =
-        OnceLock::new();
+    static CACHE: OnceLock<RwLock<HashMap<(usize, bool), &'static [F]>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     if let Some(&tab) = cache.read().unwrap().get(&(log_n, inverse)) {
         return tab;
@@ -247,7 +245,11 @@ fn systematic_extend_ef(data: &[EF]) -> Vec<EF> {
     (0..2 * data.len())
         .map(|i| {
             EF::from_basis_coefficients_slice(&[
-                comps[0][i], comps[1][i], comps[2][i], comps[3][i], comps[4][i],
+                comps[0][i],
+                comps[1][i],
+                comps[2][i],
+                comps[3][i],
+                comps[4][i],
             ])
             .unwrap()
         })
@@ -259,7 +261,9 @@ fn systematic_extend_ef(data: &[EF]) -> Vec<EF> {
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(Clone)]
-pub struct MerkleTree { pub layers: Vec<Vec<Hash>> }
+pub struct MerkleTree {
+    pub layers: Vec<Vec<Hash>>,
+}
 
 /// Sentinel for padding odd-length layers (distinct from any real hash).
 const MERKLE_PAD: Hash = [0xFF; HASH_LEN];
@@ -274,7 +278,7 @@ impl MerkleTree {
             let pairs = n / 2;
             let mut next = Vec::with_capacity(pairs + (n & 1));
             for i in 0..pairs {
-                next.push(hash_pair(&prev[2*i], &prev[2*i+1]));
+                next.push(hash_pair(&prev[2 * i], &prev[2 * i + 1]));
             }
             if n % 2 != 0 {
                 next.push(hash_pair(&prev[n - 1], &MERKLE_PAD));
@@ -283,35 +287,52 @@ impl MerkleTree {
         }
         Self { layers }
     }
-    pub fn root(&self) -> Hash { self.layers.last().unwrap()[0] }
+    pub fn root(&self) -> Hash {
+        self.layers.last().unwrap()[0]
+    }
     pub fn open(&self, index: usize) -> MerkleProof {
         let mut path = Vec::with_capacity(self.layers.len() - 1);
         let mut idx = index;
-        for layer in &self.layers[..self.layers.len()-1] {
+        for layer in &self.layers[..self.layers.len() - 1] {
             let sibling = if idx % 2 == 0 {
-                if idx+1 < layer.len() { layer[idx+1] } else { MERKLE_PAD }
-            } else { layer[idx-1] };
-            path.push(sibling); idx /= 2;
+                if idx + 1 < layer.len() {
+                    layer[idx + 1]
+                } else {
+                    MERKLE_PAD
+                }
+            } else {
+                layer[idx - 1]
+            };
+            path.push(sibling);
+            idx /= 2;
         }
         MerkleProof { index, path }
     }
-
 }
 
 #[derive(Clone)]
-pub struct MerkleProof { pub index: usize, pub path: Vec<Hash> }
+pub struct MerkleProof {
+    pub index: usize,
+    pub path: Vec<Hash>,
+}
 
 impl MerkleProof {
     pub fn verify(&self, leaf_hash: &Hash, root: &Hash) -> bool {
-        let mut current = *leaf_hash; let mut idx = self.index;
+        let mut current = *leaf_hash;
+        let mut idx = self.index;
         for sibling in &self.path {
-            current = if idx % 2 == 0 { hash_pair(&current, sibling) }
-                      else { hash_pair(sibling, &current) };
+            current = if idx % 2 == 0 {
+                hash_pair(&current, sibling)
+            } else {
+                hash_pair(sibling, &current)
+            };
             idx /= 2;
         }
         current == *root
     }
-    pub fn byte_size(&self) -> usize { self.path.len() * HASH_LEN }
+    pub fn byte_size(&self) -> usize {
+        self.path.len() * HASH_LEN
+    }
 }
 
 // ── Page-level row tree (Tezos integration, design §2) ───────────────────────
@@ -414,8 +435,8 @@ pub struct ZodaEncoding {
 pub struct ZodaCommitment {
     pub root_rows: Hash,
     pub root_cols: Hash,
-    pub z_r: Vec<EF>,        // proof vector (length n)
-    pub z_r_prime: Vec<EF>,  // proof vector (length n')
+    pub z_r: Vec<EF>,       // proof vector (length n)
+    pub z_r_prime: Vec<EF>, // proof vector (length n')
     pub n: usize,
     pub n_prime: usize,
     pub m: usize,
@@ -429,7 +450,10 @@ impl From<&ZodaEncoding> for ZodaCommitment {
             root_cols: enc.tree_cols.root(),
             z_r: enc.z_r.clone(),
             z_r_prime: enc.z_r_prime.clone(),
-            n: enc.n, n_prime: enc.n_prime, m: enc.m, m_prime: enc.m_prime,
+            n: enc.n,
+            n_prime: enc.n_prime,
+            m: enc.m,
+            m_prime: enc.m_prime,
         }
     }
 }
@@ -457,45 +481,85 @@ pub fn encode(data: &[F], n: usize, n_prime: usize, cells_per_page: usize) -> Zo
         cells_per_page.is_power_of_two() && m_prime % cells_per_page == 0,
         "cells_per_page must be a power of two dividing m'"
     );
+    // Rayon's global thread pool does not survive `fork()`, and the tezt test
+    // runner executes tests in forked worker processes: a forked worker inherits
+    // the pool's bookkeeping but none of its worker threads, so any rayon call
+    // deadlocks. Real (node-sized) encodes (n in the hundreds) are worth
+    // parallelizing; the tiny test-sized encodes (n = 32) run serially and stay
+    // fork-safe. (A proper fix would make the FFI/pool fork-safe.)
+    let parallel = n.saturating_mul(n_prime) >= 4096;
+
     let t_total = std::time::Instant::now();
 
     // Step 1: systematic row encode, W = X̃·G'^T (each data row of length n'
     // extended to m'). Systematic ⇒ W[i][0..n'] == X̃[i] verbatim.
     let t0 = std::time::Instant::now();
-    let w_rows: Vec<Vec<F>> = (0..n)
-        .into_par_iter()
-        .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
-        .collect();
+    let w_rows: Vec<Vec<F>> = if parallel {
+        (0..n)
+            .into_par_iter()
+            .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
+            .collect()
+    } else {
+        (0..n)
+            .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
+            .collect()
+    };
     let row_fft = t0.elapsed();
 
     // Step 2: systematic column encode, Z = G·W (each column of length n
     // extended to m), stored column-major as z_col_vecs[col][row] = Z[row][col].
     // Systematic in both dimensions ⇒ Z[0..n][0..n'] == X̃ (the page quadrant).
     let t0 = std::time::Instant::now();
-    let z_col_vecs: Vec<Vec<F>> = (0..m_prime)
-        .into_par_iter()
-        .map(|col| {
-            let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
-            systematic_extend(&column)
-        })
-        .collect();
+    let z_col_vecs: Vec<Vec<F>> = if parallel {
+        (0..m_prime)
+            .into_par_iter()
+            .map(|col| {
+                let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
+                systematic_extend(&column)
+            })
+            .collect()
+    } else {
+        (0..m_prime)
+            .map(|col| {
+                let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
+                systematic_extend(&column)
+            })
+            .collect()
+    };
     let col_fft = t0.elapsed();
 
     // Step 3: Commit Z by rows AND by columns (domain-separated hashes)
     let t0 = std::time::Instant::now();
-    let col_leaves: Vec<Hash> = z_col_vecs.par_iter()
-        .map(|col| hash_f_slice_tagged(TAG_COL, col))
-        .collect();
+    let col_leaves: Vec<Hash> = if parallel {
+        z_col_vecs
+            .par_iter()
+            .map(|col| hash_f_slice_tagged(TAG_COL, col))
+            .collect()
+    } else {
+        z_col_vecs
+            .iter()
+            .map(|col| hash_f_slice_tagged(TAG_COL, col))
+            .collect()
+    };
     // Row tree is nested (page-level): each row's outer leaf is the root of its
     // inner page-tree, so the protocol can open sub-row pages (design §2). The
     // column tree stays flat (one whole-column leaf).
-    let row_leaves: Vec<Hash> = (0..m)
-        .into_par_iter()
-        .map(|row| {
-            let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
-            row_inner_root(&row_data, cells_per_page)
-        })
-        .collect();
+    let row_leaves: Vec<Hash> = if parallel {
+        (0..m)
+            .into_par_iter()
+            .map(|row| {
+                let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
+                row_inner_root(&row_data, cells_per_page)
+            })
+            .collect()
+    } else {
+        (0..m)
+            .map(|row| {
+                let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
+                row_inner_root(&row_data, cells_per_page)
+            })
+            .collect()
+    };
     let tree_rows = MerkleTree::from_leaves(row_leaves);
     let tree_cols = MerkleTree::from_leaves(col_leaves);
     let commit = t0.elapsed();
@@ -507,38 +571,74 @@ pub fn encode(data: &[F], n: usize, n_prime: usize, cells_per_page: usize) -> Zo
     let g_bar_prime: Vec<EF> = derive_ef_vector(&seed, m, b"ZODA_G_BAR_PRIME");
 
     // u = W · ḡ_r ∈ EF^n  (W = X̃·G'^T, the systematic row encoding from step 1)
-    let z_r: Vec<EF> = (0..n)
-        .into_par_iter()
-        .map(|row| {
-            let mut acc = EF::ZERO;
-            for j in 0..m_prime {
-                acc += EF::from(w_rows[row][j]) * g_bar[j];
-            }
-            acc
-        })
-        .collect();
+    let z_r: Vec<EF> = if parallel {
+        (0..n)
+            .into_par_iter()
+            .map(|row| {
+                let mut acc = EF::ZERO;
+                for j in 0..m_prime {
+                    acc += EF::from(w_rows[row][j]) * g_bar[j];
+                }
+                acc
+            })
+            .collect()
+    } else {
+        (0..n)
+            .map(|row| {
+                let mut acc = EF::ZERO;
+                for j in 0..m_prime {
+                    acc += EF::from(w_rows[row][j]) * g_bar[j];
+                }
+                acc
+            })
+            .collect()
+    };
 
     // u' = (G·X̃)^T · ḡ'_{r'} ∈ EF^{n'}. The systematic column code gives
     // (G·X̃)[:,col] = Z[:,col] = z_col_vecs[col] for the data columns col < n'.
-    let z_r_prime: Vec<EF> = (0..n_prime)
-        .into_par_iter()
-        .map(|col| {
-            let mut acc = EF::ZERO;
-            for eval in 0..m {
-                acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
-            }
-            acc
-        })
-        .collect();
+    let z_r_prime: Vec<EF> = if parallel {
+        (0..n_prime)
+            .into_par_iter()
+            .map(|col| {
+                let mut acc = EF::ZERO;
+                for eval in 0..m {
+                    acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
+                }
+                acc
+            })
+            .collect()
+    } else {
+        (0..n_prime)
+            .map(|col| {
+                let mut acc = EF::ZERO;
+                for eval in 0..m {
+                    acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
+                }
+                acc
+            })
+            .collect()
+    };
 
     let proof_vecs = t0.elapsed();
     let total = t_total.elapsed();
 
     ZodaEncoding {
-        tree_rows, tree_cols, z_col_vecs,
-        z_r, z_r_prime,
-        n, n_prime, m, m_prime,
-        timing: EncodeTiming { row_fft, col_fft, commit, proof_vecs, total },
+        tree_rows,
+        tree_cols,
+        z_col_vecs,
+        z_r,
+        z_r_prime,
+        n,
+        n_prime,
+        m,
+        m_prime,
+        timing: EncodeTiming {
+            row_fft,
+            col_fft,
+            commit,
+            proof_vecs,
+            total,
+        },
     }
 }
 
@@ -575,9 +675,17 @@ fn derive_ef_vector(seed: &Hash, len: usize, domain: &[u8]) -> Vec<EF> {
 
 /// A row of Z with its Merkle authentication path (the outer path; the verifier
 /// recomputes the row's inner cell-tree root from `data`).
-pub struct RowOpening { pub index: usize, pub data: Vec<F>, pub proof: MerkleProof }
+pub struct RowOpening {
+    pub index: usize,
+    pub data: Vec<F>,
+    pub proof: MerkleProof,
+}
 /// A column of Z with its Merkle authentication path (flat column tree).
-pub struct ColOpening { pub index: usize, pub data: Vec<F>, pub proof: MerkleProof }
+pub struct ColOpening {
+    pub index: usize,
+    pub data: Vec<F>,
+    pub proof: MerkleProof,
+}
 
 /// A rollup page (Tezos, design §2): an aligned, power-of-two block of
 /// `cells_per_page` cells of row `row` of `Z`, with the two Merkle paths that
@@ -595,8 +703,14 @@ pub struct PageOpening {
 
 impl ZodaEncoding {
     pub fn open_row(&self, i: usize) -> RowOpening {
-        let data: Vec<F> = (0..self.m_prime).map(|col| self.z_col_vecs[col][i]).collect();
-        RowOpening { index: i, data, proof: self.tree_rows.open(i) }
+        let data: Vec<F> = (0..self.m_prime)
+            .map(|col| self.z_col_vecs[col][i])
+            .collect();
+        RowOpening {
+            index: i,
+            data,
+            proof: self.tree_rows.open(i),
+        }
     }
     pub fn open_col(&self, j: usize) -> ColOpening {
         ColOpening {
@@ -706,10 +820,20 @@ pub fn verify(
     for ro in row_openings {
         // Nested row tree: recompute the row's inner page-tree root, then check
         // the outer path to root_rows (design §2). Column tree stays flat.
-        if !ro.proof.verify(&row_inner_root(&ro.data, cells_per_page), &comm.root_rows) { merkle_ok = false; }
+        if !ro
+            .proof
+            .verify(&row_inner_root(&ro.data, cells_per_page), &comm.root_rows)
+        {
+            merkle_ok = false;
+        }
     }
     for co in col_openings {
-        if !co.proof.verify(&hash_f_slice_tagged(TAG_COL, &co.data), &comm.root_cols) { merkle_ok = false; }
+        if !co
+            .proof
+            .verify(&hash_f_slice_tagged(TAG_COL, &co.data), &comm.root_cols)
+        {
+            merkle_ok = false;
+        }
     }
 
     // Check 6: W_S · ḡ_r = G_S · z_r  (G applied to the proof vector u = z_r)
@@ -719,9 +843,13 @@ pub fn verify(
     let mut row_passed = 0usize;
     for ro in row_openings {
         let mut lhs = EF::ZERO;
-        for j in 0..comm.m_prime { lhs += EF::from(ro.data[j]) * g_bar[j]; }
+        for j in 0..comm.m_prime {
+            lhs += EF::from(ro.data[j]) * g_bar[j];
+        }
         row_checks += 1;
-        if lhs == g_zr[ro.index] { row_passed += 1; }
+        if lhs == g_zr[ro.index] {
+            row_passed += 1;
+        }
     }
 
     // Check 7: (Y^T)_{S'} · ḡ'_{r'} = G'_{S'} · z'_{r'}  (G' applied to u' = z'_{r'})
@@ -731,20 +859,30 @@ pub fn verify(
     let mut col_passed = 0usize;
     for co in col_openings {
         let mut lhs = EF::ZERO;
-        for i in 0..comm.m { lhs += EF::from(co.data[i]) * g_bar_prime[i]; }
+        for i in 0..comm.m {
+            lhs += EF::from(co.data[i]) * g_bar_prime[i];
+        }
         col_checks += 1;
-        if lhs == g_prime_zrp[co.index] { col_passed += 1; }
+        if lhs == g_prime_zrp[co.index] {
+            col_passed += 1;
+        }
     }
 
     // Check 8: ḡ'^T_{r'} · G · z_r = ḡ^T_r · G' · z'_{r'}
     let mut cross_lhs = EF::ZERO;
-    for i in 0..comm.m { cross_lhs += g_bar_prime[i] * g_zr[i]; }
+    for i in 0..comm.m {
+        cross_lhs += g_bar_prime[i] * g_zr[i];
+    }
     let mut cross_rhs = EF::ZERO;
-    for j in 0..comm.m_prime { cross_rhs += g_bar[j] * g_prime_zrp[j]; }
+    for j in 0..comm.m_prime {
+        cross_rhs += g_bar[j] * g_prime_zrp[j];
+    }
 
     VerifyResult {
-        row_checks, row_passed,
-        col_checks, col_passed,
+        row_checks,
+        row_passed,
+        col_checks,
+        col_passed,
         cross_check: cross_lhs == cross_rhs,
         merkle_ok,
     }
@@ -781,8 +919,7 @@ fn column_point(r: usize, n: usize, m: usize) -> F {
     if r < n {
         F::two_adic_generator(n.trailing_zeros() as usize).exp_u64(r as u64)
     } else {
-        F::two_adic_generator(m.trailing_zeros() as usize)
-            .exp_u64((2 * (r - n) + 1) as u64)
+        F::two_adic_generator(m.trailing_zeros() as usize).exp_u64((2 * (r - n) + 1) as u64)
     }
 }
 
@@ -856,6 +993,83 @@ pub fn decode_rows(
     data
 }
 
+/// Erasure-decode the data matrix X̃ (`n × n'`, row-major) from ANY `n'` columns
+/// of `Z`, given as `(col_index, full_column_of_m_cells)` pairs. Each row of `Z`
+/// is a degree-`<n'` polynomial (the systematic row encode `G'`) evaluated on the
+/// `m'` column-points; we Lagrange-interpolate that polynomial from the `n'`
+/// provided samples and re-evaluate it on the systematic points `H_{n'}` to
+/// recover the data. Uses the first `n'` columns; the indices must be distinct.
+/// O(n'²·n) — the column-dimension mirror of [`decode_rows`], for a repairer that
+/// holds a column-majority instead of a row-majority (design §6).
+pub fn decode_cols(
+    indices: &[usize],
+    cols: &[Vec<F>],
+    n: usize,
+    n_prime: usize,
+    m_prime: usize,
+) -> Vec<F> {
+    assert!(indices.len() >= n_prime && cols.len() == indices.len());
+    // Column `c` of `Z` sits at the systematic‖coset point of the *row* encoding;
+    // `column_point` is parameterised by (index, data-dim, extended-dim), so it
+    // serves the row dimension unchanged with (n', m').
+    let xs: Vec<F> = (0..n_prime)
+        .map(|i| column_point(indices[i], n_prime, m_prime))
+        .collect();
+
+    // master(X) = ∏ (X − xs[i]), ascending coeffs (length n'+1).
+    let mut master = vec![F::ZERO; n_prime + 1];
+    master[0] = F::ONE;
+    let mut deg = 0usize;
+    for &x in &xs {
+        deg += 1;
+        for k in (1..=deg).rev() {
+            master[k] = master[k - 1] - x * master[k];
+        }
+        master[0] = F::ZERO - x * master[0];
+    }
+
+    // Per sample c: q_c(X) = master(X)/(X − xs[c]) (synthetic division) and the
+    // Lagrange weight w_c = 1/q_c(xs[c]).
+    let mut q = vec![vec![F::ZERO; n_prime]; n_prime];
+    let mut w = vec![F::ZERO; n_prime];
+    for c in 0..n_prime {
+        let x = xs[c];
+        let mut quo = vec![F::ZERO; n_prime];
+        quo[n_prime - 1] = master[n_prime];
+        for k in (1..n_prime).rev() {
+            quo[k - 1] = master[k] + x * quo[k];
+        }
+        let mut qe = F::ZERO;
+        for k in (0..n_prime).rev() {
+            qe = qe * x + quo[k];
+        }
+        w[c] = qe.inverse();
+        q[c] = quo;
+    }
+
+    // Per data row t: interpolate coeffs P_t = Σ_c (y_{c,t}·w_c)·q_c from the n'
+    // column samples cols[c][t] (= Z[t][col_c]), then NTT to evaluate on H_{n'}
+    // (natural order) → the data cells of that row. Output is row-major X̃.
+    let mut data = vec![F::ZERO; n * n_prime];
+    let mut coeffs = vec![F::ZERO; n_prime];
+    for t in 0..n {
+        for cf in coeffs.iter_mut() {
+            *cf = F::ZERO;
+        }
+        for c in 0..n_prime {
+            let scale = cols[c][t] * w[c];
+            for k in 0..n_prime {
+                coeffs[k] += scale * q[c][k];
+            }
+        }
+        ntt_inplace(&mut coeffs, false);
+        for j in 0..n_prime {
+            data[(t * n_prime) + j] = coeffs[j];
+        }
+    }
+    data
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Sampling helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -874,7 +1088,10 @@ pub fn sample_indices(root: &Hash, domain_sep: u32, count: usize, modulus: usize
         reader.fill(&mut buf);
         let val = u64::from_le_bytes(buf);
         let idx = (val as usize) % modulus;
-        if !seen[idx] { seen[idx] = true; indices.push(idx); }
+        if !seen[idx] {
+            seen[idx] = true;
+            indices.push(idx);
+        }
     }
     indices
 }
@@ -926,6 +1143,102 @@ pub fn verify_col_line(root_cols: &Hash, index: usize, cells: &[F], path: &[Hash
         path: path.to_vec(),
     }
     .verify(&hash_f_slice_tagged(TAG_COL, cells), root_cols)
+}
+
+// ── Attestation-time proximity test (design §3) ──────────────────────────────
+//
+// The encoding-correctness check: a held line is folded against the proof
+// vectors `(u, u') = (z_r, z_r_prime)` with the Fiat–Shamir random vectors
+// re-derived from the two roots, and matched against the RS-extension of the
+// proof vector. This is the per-line slice of [`verify`]'s Check 6 / Check 7,
+// plus the slot-global cross-check (Check 8) that binds `u` and `u'` together.
+// Distinct from [`verify_row_line`]/[`verify_col_line`], which only Merkle-prove
+// a line is the *committed* one — they do not certify `Z` is a tensor codeword.
+//
+// The proof vectors crossing the FFI are re-derived randomness, not trusted:
+// `g_bar`/`g_bar_prime` come from the roots (not from the prover), exactly as in
+// [`verify`], so a prover cannot substitute its own random vectors.
+
+/// Proximity (proof-vector consistency) check for one ROW line of `Z`
+/// (Check 6 of [`verify`], for a single opening): re-derive `ḡ_r` from the two
+/// roots, fold the row's `cells` with it, and match against the `index`-th entry
+/// of the RS-extended proof vector `u = z_r`. `u` has length `n`, so the
+/// extension has length `m = 2·u.len()`; `cells` is a full row (`m'` cells).
+/// Returns false on an out-of-range index or empty `cells`.
+pub fn verify_row_proximity(
+    root_rows: &Hash,
+    root_cols: &Hash,
+    u: &[EF],
+    index: usize,
+    cells: &[F],
+) -> bool {
+    let m = 2 * u.len();
+    let m_prime = cells.len();
+    if m_prime == 0 || index >= m {
+        return false;
+    }
+    let seed = fs_seed(root_rows, root_cols);
+    let g_bar = derive_ef_vector(&seed, m_prime, b"ZODA_G_BAR");
+    let g_zr = systematic_extend_ef(u);
+    let mut lhs = EF::ZERO;
+    for j in 0..m_prime {
+        lhs += EF::from(cells[j]) * g_bar[j];
+    }
+    lhs == g_zr[index]
+}
+
+/// As [`verify_row_proximity`], for one COLUMN line of `Z` (Check 7): fold the
+/// column's `cells` with `ḡ'_{r'}` and match against the `index`-th entry of the
+/// RS-extended proof vector `u' = z_r_prime` (length `n'`, extension length
+/// `m' = 2·u_prime.len()`); `cells` is a full column (`m` cells).
+pub fn verify_col_proximity(
+    root_rows: &Hash,
+    root_cols: &Hash,
+    u_prime: &[EF],
+    index: usize,
+    cells: &[F],
+) -> bool {
+    let m_prime = 2 * u_prime.len();
+    let m = cells.len();
+    if m == 0 || index >= m_prime {
+        return false;
+    }
+    let seed = fs_seed(root_rows, root_cols);
+    let g_bar_prime = derive_ef_vector(&seed, m, b"ZODA_G_BAR_PRIME");
+    let g_prime_zrp = systematic_extend_ef(u_prime);
+    let mut lhs = EF::ZERO;
+    for i in 0..m {
+        lhs += EF::from(cells[i]) * g_bar_prime[i];
+    }
+    lhs == g_prime_zrp[index]
+}
+
+/// The slot-global proof-vector cross-check (Check 8 of [`verify`]):
+/// `ḡ'^T · G · z_r = ḡ^T · G' · z'_{r'}`, binding the two proof vectors to each
+/// other and to the roots-derived randomness. Independent of any opened line, so
+/// every attester runs it once per slot before vouching for either dimension.
+pub fn verify_proof_cross_check(
+    root_rows: &Hash,
+    root_cols: &Hash,
+    u: &[EF],
+    u_prime: &[EF],
+) -> bool {
+    let m = 2 * u.len();
+    let m_prime = 2 * u_prime.len();
+    let seed = fs_seed(root_rows, root_cols);
+    let g_bar = derive_ef_vector(&seed, m_prime, b"ZODA_G_BAR");
+    let g_bar_prime = derive_ef_vector(&seed, m, b"ZODA_G_BAR_PRIME");
+    let g_zr = systematic_extend_ef(u);
+    let g_prime_zrp = systematic_extend_ef(u_prime);
+    let mut lhs = EF::ZERO;
+    for i in 0..m {
+        lhs += g_bar_prime[i] * g_zr[i];
+    }
+    let mut rhs = EF::ZERO;
+    for j in 0..m_prime {
+        rhs += g_bar[j] * g_prime_zrp[j];
+    }
+    lhs == rhs
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1023,11 +1336,7 @@ mod tests {
         }
         let root = {
             let g = F::two_adic_generator(log_n);
-            if inverse {
-                g.inverse()
-            } else {
-                g
-            }
+            if inverse { g.inverse() } else { g }
         };
         let mut len = 2;
         while len <= n {
@@ -1067,11 +1376,7 @@ mod tests {
                 }
                 let root = {
                     let g = F::two_adic_generator(log_n);
-                    if inverse {
-                        g.inverse()
-                    } else {
-                        g
-                    }
+                    if inverse { g.inverse() } else { g }
                 };
                 // tab[t] == root^t
                 let mut want = F::ONE;
@@ -1132,10 +1437,7 @@ mod tests {
                 let b = twiddles(log_n, inverse);
                 assert_eq!(a, fresh.as_slice());
                 assert_eq!(b, fresh.as_slice());
-                assert!(
-                    std::ptr::eq(a, b),
-                    "cache should hand back the same table"
-                );
+                assert!(std::ptr::eq(a, b), "cache should hand back the same table");
             }
         }
     }
@@ -1203,7 +1505,10 @@ mod tests {
                 assert!(is_rs_codeword(&row, np), "row {i} not a codeword");
             }
             for j in 0..enc.m_prime {
-                assert!(is_rs_codeword(&enc.z_col_vecs[j], n), "col {j} not a codeword");
+                assert!(
+                    is_rs_codeword(&enc.z_col_vecs[j], n),
+                    "col {j} not a codeword"
+                );
             }
         }
     }
@@ -1217,13 +1522,19 @@ mod tests {
         let comm = ZodaCommitment::from(&enc);
         let rows: Vec<_> = (0..enc.m).map(|i| enc.open_row(i)).collect();
         let cols: Vec<_> = (0..enc.m_prime).map(|j| enc.open_col(j)).collect();
-        assert!(verify(&comm, &rows, &cols, cpp).accept(), "honest encoding rejected");
+        assert!(
+            verify(&comm, &rows, &cols, cpp).accept(),
+            "honest encoding rejected"
+        );
 
         // Soundness: a random (non-codeword) Z with *honest* Merkle openings and
         // mismatched proof vectors must be rejected by the fold/cross checks.
         let (m, mp) = (enc.m, enc.m_prime);
         let bad: Vec<Vec<F>> = (0..mp).map(|_| rng.data(m)).collect();
-        let col_leaves: Vec<Hash> = bad.iter().map(|c| hash_f_slice_tagged(TAG_COL, c)).collect();
+        let col_leaves: Vec<Hash> = bad
+            .iter()
+            .map(|c| hash_f_slice_tagged(TAG_COL, c))
+            .collect();
         let row_leaves: Vec<Hash> = (0..m)
             .map(|r| row_inner_root(&(0..mp).map(|c| bad[c][r]).collect::<Vec<_>>(), cpp))
             .collect();
@@ -1254,8 +1565,68 @@ mod tests {
             })
             .collect();
         let res = verify(&bad_comm, &bad_rows, &bad_cols, cpp);
-        assert!(res.merkle_ok, "Merkle should pass (honest openings to the bad roots)");
-        assert!(!res.accept(), "malformed Z accepted — proximity check failed to reject");
+        assert!(
+            res.merkle_ok,
+            "Merkle should pass (honest openings to the bad roots)"
+        );
+        assert!(
+            !res.accept(),
+            "malformed Z accepted — proximity check failed to reject"
+        );
+    }
+
+    #[test]
+    fn per_line_proximity_accepts_honest_rejects_tampered() {
+        let mut rng = Rng::new(9);
+        let (n, np) = (32usize, 64usize);
+        let cpp = 4usize;
+        let enc = encode(&rng.data(n * np), n, np, cpp);
+        let rr = enc.tree_rows.root();
+        let rc = enc.tree_cols.root();
+        let row = |i: usize| {
+            (0..enc.m_prime)
+                .map(|c| enc.z_col_vecs[c][i])
+                .collect::<Vec<F>>()
+        };
+
+        // Honest rows and columns pass their per-line fold; the cross-check holds.
+        for i in 0..enc.m {
+            assert!(
+                verify_row_proximity(&rr, &rc, &enc.z_r, i, &row(i)),
+                "honest row {i} rejected by proximity"
+            );
+        }
+        for j in 0..enc.m_prime {
+            assert!(
+                verify_col_proximity(&rr, &rc, &enc.z_r_prime, j, &enc.z_col_vecs[j]),
+                "honest col {j} rejected by proximity"
+            );
+        }
+        assert!(
+            verify_proof_cross_check(&rr, &rc, &enc.z_r, &enc.z_r_prime),
+            "honest cross-check failed"
+        );
+
+        // A tampered cell breaks that line's fold (Merkle would catch it too, but
+        // this is the proximity slice). Out-of-range indices are rejected.
+        let mut bad = row(0);
+        bad[rng.below(np * 2)] += F::from_u32(1);
+        assert!(
+            !verify_row_proximity(&rr, &rc, &enc.z_r, 0, &bad),
+            "tampered row accepted by proximity"
+        );
+        assert!(
+            !verify_row_proximity(&rr, &rc, &enc.z_r, enc.m, &row(0)),
+            "out-of-range row index accepted"
+        );
+
+        // The cross-check binds (u, u'): swapping in another slot's u' fails it,
+        // catching an encoder that ships mutually-inconsistent proof vectors.
+        let other = encode(&rng.data(n * np), n, np, cpp);
+        assert!(
+            !verify_proof_cross_check(&rr, &rc, &enc.z_r, &other.z_r_prime),
+            "cross-check accepted a foreign u'"
+        );
     }
 
     #[test]
@@ -1273,19 +1644,41 @@ mod tests {
                 let pidx = rng.below(pages);
                 let p = enc.open_page(row, pidx, cpp);
                 assert!(verify_page(
-                    &comm.root_rows, row, pidx, cpp, &p.cells, &p.in_row_path, &p.row_path
+                    &comm.root_rows,
+                    row,
+                    pidx,
+                    cpp,
+                    &p.cells,
+                    &p.in_row_path,
+                    &p.row_path
                 ));
                 for k in 0..cpp {
-                    assert_eq!(p.cells[k], data[row * np + pidx * cpp + k], "page cell != data");
+                    assert_eq!(
+                        p.cells[k],
+                        data[row * np + pidx * cpp + k],
+                        "page cell != data"
+                    );
                 }
                 let mut tampered = p.cells.clone();
                 tampered[rng.below(cpp)] += F::from_u32(1);
                 assert!(!verify_page(
-                    &comm.root_rows, row, pidx, cpp, &tampered, &p.in_row_path, &p.row_path
+                    &comm.root_rows,
+                    row,
+                    pidx,
+                    cpp,
+                    &tampered,
+                    &p.in_row_path,
+                    &p.row_path
                 ));
                 let wrong_row = (row + 1) % n;
                 assert!(!verify_page(
-                    &comm.root_rows, wrong_row, pidx, cpp, &p.cells, &p.in_row_path, &p.row_path
+                    &comm.root_rows,
+                    wrong_row,
+                    pidx,
+                    cpp,
+                    &p.cells,
+                    &p.in_row_path,
+                    &p.row_path
                 ));
             }
         }
@@ -1314,6 +1707,36 @@ mod tests {
                 let rows: Vec<Vec<F>> = indices.iter().map(|&r| full_row(r)).collect();
                 let recovered = decode_rows(&indices, &rows, n, np, m);
                 assert_eq!(recovered, data, "erasure decode mismatch (n={n}, n'={np})");
+            }
+        }
+    }
+
+    #[test]
+    fn erasure_decode_from_any_n_cols() {
+        let mut rng = Rng::new(13);
+        for &(n, np) in &[(32usize, 32usize), (32, 64), (64, 32)] {
+            let data = rng.data(n * np);
+            let enc = encode(&data, n, np, 4);
+            let m_prime = enc.m_prime;
+            // `z_col_vecs[j]` is already the full column j of Z (length m).
+            let full_col = |j: usize| enc.z_col_vecs[j].clone();
+            // a few random n'-subsets of the m' columns (mixing systematic + parity)
+            for _ in 0..5 {
+                let mut seen = vec![false; m_prime];
+                let mut indices = Vec::with_capacity(np);
+                while indices.len() < np {
+                    let c = rng.below(m_prime);
+                    if !seen[c] {
+                        seen[c] = true;
+                        indices.push(c);
+                    }
+                }
+                let cols: Vec<Vec<F>> = indices.iter().map(|&c| full_col(c)).collect();
+                let recovered = decode_cols(&indices, &cols, n, np, m_prime);
+                assert_eq!(
+                    recovered, data,
+                    "erasure decode-cols mismatch (n={n}, n'={np})"
+                );
             }
         }
     }

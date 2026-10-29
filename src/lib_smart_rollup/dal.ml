@@ -36,15 +36,17 @@ module Page_index = struct
 end
 
 module Commitment = struct
-  include Tezos_crypto_dal.Cryptobox.Verifier.Commitment
+  (* Opaque bytes: the rollup node never interprets the DAL commitment
+     cryptographically (it only stores/forwards/compares it), so this shell type
+     stays crypto-agnostic and carries the active protocol's own commitment
+     serialization. See the [.mli] for the full rationale. *)
+  type t = bytes
 
-  type t = Tezos_crypto_dal.Cryptobox.Verifier.commitment
-end
+  let encoding = Data_encoding.bytes
 
-module Commitment_proof = struct
-  include Tezos_crypto_dal.Cryptobox.Verifier.Commitment_proof
+  let equal = Bytes.equal
 
-  type t = Tezos_crypto_dal.Cryptobox.Verifier.commitment_proof
+  let pp ppf b = Format.pp_print_string ppf (Hex.show (Hex.of_bytes b))
 end
 
 module Slot_header = struct

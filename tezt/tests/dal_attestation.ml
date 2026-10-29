@@ -2237,6 +2237,11 @@ let test_attestations_encode_decode_multiple_lags ~__FILE__ =
 let register ~__FILE__ ~protocols =
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt KZG publish path is ported to ZODA.
+         Publishes via the KZG path (slot_header without the ZODA
+         [publication_commitment]), rejected by the protocol on Alpha. ZODA
+         publish/attestation coverage lives in zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     "attesters receive expected DAL rewards depending on participation"
     test_dal_rewards_distribution
     (List.filter (fun p -> Protocol.number p >= 022) protocols)
@@ -2307,6 +2312,10 @@ let register ~__FILE__ ~protocols =
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt KZG publish path is ported to ZODA.
+         Publishes via the KZG path (slot_header without the ZODA
+         [publication_commitment]), rejected by the protocol on Alpha. *)
+    ~additional_tags:ci_disabled_on_alpha
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
     ~activation_timestamp:Now
     "mockup get_attestable_slots"

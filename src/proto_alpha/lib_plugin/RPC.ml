@@ -3479,6 +3479,48 @@ module Dal = struct
         ~output:(Data_encoding.list shards_assignment_encoding)
         RPC_path.(path / "shards")
 
+    type topic_assignment = {
+      delegate : Signature.Public_key_hash.t;
+      topics : int list;
+    }
+
+    let topic_assignment_encoding =
+      let open Data_encoding in
+      conv
+        (fun {delegate; topics} -> (delegate, topics))
+        (fun (delegate, topics) -> {delegate; topics})
+        (obj2
+           (req "delegate" Signature.Public_key_hash.encoding)
+           (* [int31], not [uint16]: a topic/line index ranges over
+              [\[0, number_of_topics)], which can exceed 65535 for large slot
+              geometries (matches the stored
+              [Dal_committee_repr.assignment_encoding]). *)
+           (req "topics" (list int31)))
+
+    let topic_assignment =
+      RPC_service.get_service
+        ~description:
+          "Get the per-cycle ZODA line-topic assignment for a given level (the \
+           default is the current level) and given delegates (the default is \
+           all delegates). Each delegate is assigned the virtual line-topic \
+           indices it holds for the level's cycle."
+        ~query:shards_query
+        ~output:(Data_encoding.list topic_assignment_encoding)
+        RPC_path.(path / "topic_assignment")
+
+    let line_assignment =
+      RPC_service.get_service
+        ~description:
+          "Get the per-slot ZODA physical line assignment for the slot \
+           published at the given level (default current) and slot index, for \
+           the given delegates (default all). The returned [topics] are the \
+           physical line indices a delegate holds for that slot: its per-cycle \
+           topic set mapped through the per-slot permutation derived from the \
+           slot's commitment. Empty if no slot is published there."
+        ~query:shards_query
+        ~output:(Data_encoding.list topic_assignment_encoding)
+        RPC_path.(path / "line_assignment" /: RPC_arg.uint)
+
     let past_parameters =
       RPC_service.get_service
         ~description:"Get the DAL parameters to use for a given level"
@@ -3526,6 +3568,22 @@ module Dal = struct
         RPC_path.(
           open_root / "helpers" / "decode_dal_attestation"
           /: Dal.Attestations.rpc_arg)
+
+    let decode_dal_slot_availability =
+      RPC_service.get_service
+        ~description:
+          "Decodes a DAL slot-availability bitset (as found in block metadata) \
+           into an explicit representation of the available slots per lag, \
+           using the current protocol parameters (number_of_slots and \
+           number_of_lags). Unlike a DAL attestation, slot availability is a \
+           single bitset with no per-dimension split."
+        ~query:RPC_query.empty
+        ~output:
+          Data_encoding.(
+            list Dal.Slot_availability.unfolded_lag_slot_availability_encoding)
+        RPC_path.(
+          open_root / "helpers" / "decode_dal_slot_availability"
+          /: Dal.Slot_availability.rpc_arg)
 
     let encode_dal_attestation =
       RPC_service.post_service
@@ -3583,6 +3641,65 @@ module Dal = struct
       []
     |> return
 
+  let dal_topic_assignment ctxt block ?level ?(delegates = []) () =
+    RPC_context.make_call0 S.topic_assignment ctxt block {level; delegates} ()
+
+  let register_topic_assignment () =
+    Registration.register0 ~chunked:true S.topic_assignment @@ fun ctxt q () ->
+    let open Lwt_result_syntax in
+    let*? level_opt =
+      Option.map_e (Level.from_raw_with_offset ctxt ~offset:0l) q.level
+    in
+    let level = Option.value level_opt ~default:(Level.current ctxt) in
+    let* _ctxt, assignment = Dal.Committee.topic_assignment ctxt ~level in
+    let query_delegates = Signature.Public_key_hash.Set.of_list q.delegates in
+    let all_delegates =
+      Signature.Public_key_hash.Set.is_empty query_delegates
+    in
+    List.filter_map
+      (fun (delegate, topics) ->
+        if
+          all_delegates
+          || Signature.Public_key_hash.Set.mem delegate query_delegates
+        then Some ({delegate; topics} : S.topic_assignment)
+        else None)
+      assignment
+    |> return
+
+  let dal_line_assignment ctxt block ?level ?(delegates = []) slot_index =
+    RPC_context.make_call1
+      S.line_assignment
+      ctxt
+      block
+      slot_index
+      {level; delegates}
+      ()
+
+  let register_line_assignment () =
+    Registration.register1 ~chunked:true S.line_assignment
+    @@ fun ctxt slot_index q () ->
+    let open Lwt_result_syntax in
+    let*? level_opt =
+      Option.map_e (Level.from_raw_with_offset ctxt ~offset:0l) q.level
+    in
+    let level = Option.value level_opt ~default:(Level.current ctxt) in
+    let* _ctxt, assignment =
+      Dal.Committee.line_assignment ctxt ~level ~slot_index
+    in
+    let query_delegates = Signature.Public_key_hash.Set.of_list q.delegates in
+    let all_delegates =
+      Signature.Public_key_hash.Set.is_empty query_delegates
+    in
+    List.filter_map
+      (fun (delegate, topics) ->
+        if
+          all_delegates
+          || Signature.Public_key_hash.Set.mem delegate query_delegates
+        then Some ({delegate; topics} : S.topic_assignment)
+        else None)
+      assignment
+    |> return
+
   let register_past_parameters () =
     Registration.register1 ~chunked:false S.past_parameters
     @@ fun ctxt level () () -> Dal.Past_parameters.parameters ctxt level
@@ -3625,6 +3742,19 @@ module Dal = struct
         Lwt.return
           (Dal.Attestations.decode attestation ~number_of_slots ~number_of_lags))
 
+  let register_decode_dal_slot_availability () =
+    Registration.register1
+      ~chunked:false
+      S.decode_dal_slot_availability
+      (fun ctxt availability () () ->
+        let number_of_slots = Constants.dal_number_of_slots ctxt in
+        let number_of_lags = Constants.dal_number_of_lags ctxt in
+        Lwt.return
+          (Dal.Slot_availability.decode
+             availability
+             ~number_of_slots
+             ~number_of_lags))
+
   let register_encode_dal_attestation () =
     Registration.register0
       ~chunked:false
@@ -3636,24 +3766,38 @@ module Dal = struct
         let*? result =
           List.fold_left_e
             (fun acc
-                 (Dal.Attestations.{lag_index; slot_indices} :
+                 (Dal.Attestations.
+                    {lag_index; row_slot_indices; col_slot_indices} :
                    Dal.Attestations.unfolded_lag_attestation)
                ->
-              List.fold_left_e
-                (fun acc slot ->
-                  let open Result_syntax in
-                  let* slot_index =
-                    Dal.Slot_index.of_int ~number_of_slots slot
-                  in
-                  return
-                    (Dal.Attestations.commit
-                       acc
-                       ~number_of_slots
-                       ~number_of_lags
-                       ~lag_index
-                       slot_index))
+              let open Result_syntax in
+              let commit_dimension acc ~dimension slots =
+                List.fold_left_e
+                  (fun acc slot ->
+                    let* slot_index =
+                      Dal.Slot_index.of_int ~number_of_slots slot
+                    in
+                    return
+                      (Dal.Attestations.commit
+                         acc
+                         ~number_of_slots
+                         ~number_of_lags
+                         ~lag_index
+                         ~dimension
+                         slot_index))
+                  acc
+                  slots
+              in
+              let* acc =
+                commit_dimension
+                  acc
+                  ~dimension:Dal.Attestations.Row
+                  row_slot_indices
+              in
+              commit_dimension
                 acc
-                slot_indices)
+                ~dimension:Dal.Attestations.Col
+                col_slot_indices)
             Dal.Attestations.empty
             attestations
         in
@@ -3662,10 +3806,13 @@ module Dal = struct
   let register () =
     register_dal_commitments_history () ;
     register_shards () ;
+    register_topic_assignment () ;
+    register_line_assignment () ;
     register_past_parameters () ;
     register_published_slot_headers () ;
     register_skip_list_cells_of_level () ;
     register_decode_dal_attestation () ;
+    register_decode_dal_slot_availability () ;
     register_encode_dal_attestation ()
 end
 
@@ -3912,7 +4059,7 @@ module Forge = struct
       (Double_consensus_operation_evidence {slot; op1; op2})
 
   let dal_entrapment_evidence ctxt block ~branch ~attestation ~consensus_slot
-      ~slot_index ~lag_index ~shard_with_proof =
+      ~slot_index ~lag_index ~line =
     operation
       ctxt
       block
@@ -3923,7 +4070,7 @@ module Forge = struct
            consensus_slot;
            slot_index;
            lag_index_opt = Some lag_index;
-           shard_with_proof;
+           line;
          })
 
   let empty_proof_of_work_nonce =

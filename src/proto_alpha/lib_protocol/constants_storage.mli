@@ -132,6 +132,14 @@ val dal_number_of_slots : Raw_context.t -> int
 
 val dal_number_of_shards : Raw_context.t -> int
 
+(** Number of virtual line-topic indices per dimension (= m) used by the
+    per-cycle DAL topic assignment. *)
+val dal_lines_per_topic : Raw_context.t -> int
+
+(** Coverage / redundancy factor k driving the per-cycle DAL topic assignment
+    size [ceil (k * stake_fraction * lines_per_topic)]. *)
+val dal_topic_coverage : Raw_context.t -> int
+
 val dal_attestation_lag : Raw_context.t -> int
 
 val dal_attestation_lags : Raw_context.t -> int list
@@ -162,6 +170,8 @@ val max_slashing_per_block : Raw_context.t -> Percentage.t
 val direct_ticket_spending_enable : Raw_context.t -> bool
 
 val tz5_account_enable : Raw_context.t -> bool
+
+val quantum_resistance_enable : Raw_context.t -> bool
 
 (** Tolerated period of inactivity, in cycles, before a delegate is
     deactivated *)

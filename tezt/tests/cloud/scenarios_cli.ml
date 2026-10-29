@@ -161,6 +161,8 @@ module type Dal = sig
 
   val attestation_lags : int list option
 
+  val parameters_file : string option
+
   val config : Scenarios_configuration.DAL.t
 
   val traps_fraction : Q.t option
@@ -800,6 +802,16 @@ module Dal () : Dal = struct
         ()
     in
     match from_cli with [] -> config.attestation_lags | lags -> Some lags
+
+  let parameters_file =
+    Clap.optional_string
+      ~section
+      ~long:"parameters-file"
+      ~description:
+        "Path to a protocol-parameters JSON file to use as the activation base \
+         (its DAL parameters are used as-is), instead of the built-in default \
+         parameters. Consumed by the ZODAL scenario."
+      ()
 
   let traps_fraction =
     let typ =
