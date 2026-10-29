@@ -10,6 +10,7 @@ use crate::operation::{
     OperationContent, OriginationContent, RevealContent, TransferContent,
 };
 use mir::ast::Entrypoint;
+use mir::bounded_fmt::NarithDisplay;
 use mir::gas;
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/apply_result.ml` to represent the result of an operation
 /// In Tezlink, operation is equivalent to manager operation because there is no other type of operation that interests us.
@@ -31,21 +32,29 @@ use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(PartialEq, Eq, NomReader, BinWriter)]
 pub struct CounterError {
     pub expected: Narith,
     pub found: Narith,
 }
 
-#[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Error, PartialEq, Eq, NomReader, BinWriter)]
 pub enum ValidityError {
-    #[error("Counter in the past: {0:?}.")]
+    #[error(
+        "Counter in the past: expected: {}, found: {}.",
+        NarithDisplay(&.0.expected),
+        NarithDisplay(&.0.found)
+    )]
     CounterInThePast(CounterError),
-    #[error("Counter in the future: {0:?}.")]
+    #[error(
+        "Counter in the future: expected: {}, found: {}.",
+        NarithDisplay(&.0.expected),
+        NarithDisplay(&.0.found)
+    )]
     CounterInTheFuture(CounterError),
     #[error("The manager key for {0} has not been revealed yet.")]
     UnrevealedManagerKey(PublicKeyHash),
-    #[error("Cannot pay {0:?} in fees.")]
+    #[error("Cannot pay {} in fees.", NarithDisplay(.0))]
     CantPayFees(Narith),
     #[error("Empty implicit contract.")]
     EmptyImplicitContract,
@@ -85,6 +94,15 @@ pub enum ValidityError {
     InconsistentPublicKey(PublicKeyHash),
 }
 
+/// `std::error::Error`, which `thiserror` implements, requires `Debug`. A
+/// derived `Debug` would print the `Narith` of `CantPayFees` in full, so this
+/// `Debug` prints the `Display` text, whose integers are bounded.
+impl Debug for ValidityError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
 impl From<gas::OutOfGas> for ValidityError {
     fn from(_: gas::OutOfGas) -> Self {
         ValidityError::OutOfGas
@@ -113,12 +131,25 @@ pub enum RevealError {
     OutOfGas,
 }
 
-#[derive(thiserror::Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
-#[error("{contract:?} cannot spend {amount:?} as its balance is {balance:?}")]
+#[derive(thiserror::Error, Clone, PartialEq, Eq, BinWriter, NomReader)]
+#[error(
+    "{contract:?} cannot spend {} as its balance is {}",
+    NarithDisplay(.amount),
+    NarithDisplay(.balance)
+)]
 pub struct BalanceTooLow {
     pub contract: Contract,
     pub balance: Narith,
     pub amount: Narith,
+}
+
+/// `std::error::Error`, which `thiserror` implements, requires `Debug`. A
+/// derived `Debug` would print the `Narith` fields in full, so this `Debug`
+/// prints the `Display` text, whose integers are bounded.
+impl Debug for BalanceTooLow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
 }
 
 #[derive(Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
@@ -1340,6 +1371,79 @@ mod tests {
                    "sigjUkDaz4jjfp7EvsPGryCBoGKZ1B3FiAn4kX9adpwmcKUEpobhkNJjbYqjxB1mgBe7wGGGQp4T8MPzithFpbBMCN2L5RUa"
                ).unwrap(),
            })
+    }
+
+    /// Errors that print a number of the operation print it in decimal only
+    /// up to 64 bits (ENG-99). The `tezos_compatibility_*` tests check the
+    /// text for small numbers.
+    #[test]
+    fn errors_print_large_numbers_as_their_size() {
+        let small = Narith(21_u64.into());
+        let mut large = Narith(1_u64.into());
+        large.0 <<= 64_usize;
+        let contract =
+            Contract::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        let balance_too_low = BalanceTooLow {
+            contract,
+            balance: small.clone(),
+            amount: large.clone(),
+        };
+        assert_eq!(
+            format!("{balance_too_low:?}"),
+            "Implicit(Ed25519(ContractTz1Hash(\"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"))) cannot spend Narith(<65 bits>) as its balance is Narith(21)"
+        );
+        assert_eq!(
+            balance_too_low.to_string(),
+            "Implicit(Ed25519(ContractTz1Hash(\"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"))) cannot spend Narith(<65 bits>) as its balance is Narith(21)"
+        );
+        let counter = ValidityError::CounterInThePast(CounterError {
+            expected: small,
+            found: large.clone(),
+        });
+        assert_eq!(
+            format!("{counter:?}"),
+            "Counter in the past: expected: Narith(21), found: Narith(<65 bits>)."
+        );
+        let fees = ValidityError::CantPayFees(large);
+        assert_eq!(fees.to_string(), "Cannot pay Narith(<65 bits>) in fees.");
+        assert_eq!(format!("{fees:?}"), "Cannot pay Narith(<65 bits>) in fees.");
+    }
+
+    /// The typechecker errors that carry an integer print it in decimal only
+    /// up to 64 bits (ENG-99), also in the error of the receipt.
+    #[test]
+    fn typechecker_errors_print_large_numbers_as_their_size() {
+        use mir::typechecker::TcError;
+        let render = |err: TcError| TransferError::from(err).to_string();
+        let mut large = Narith(1_u64.into());
+        large.0 <<= 64_usize;
+        let large = || large.0.clone().into();
+        assert_eq!(
+            render(TcError::ExpectedU10(1024.into())),
+            "Mir failed to typecheck the contract with expected a natural \
+             between 0 and 1023, but got 1024"
+        );
+        assert_eq!(
+            render(TcError::ExpectedU10(large())),
+            "Mir failed to typecheck the contract with expected a natural \
+             between 0 and 1023, but got <65 bits>"
+        );
+        assert_eq!(
+            render(TcError::ExpectedU11(large())),
+            "Mir failed to typecheck the contract with expected a natural \
+             between 0 and 2047, but got <65 bits>"
+        );
+        assert_eq!(
+            render(TcError::BigMapNotFound(large())),
+            "Mir failed to typecheck the contract with big map with ID \
+             <65 bits> not found in the lazy storage"
+        );
+        assert_eq!(
+            render(TcError::UnexpectedForgedValue(large())),
+            "Mir failed to typecheck the contract with unexpected forged lazy \
+             storage id <65 bits>: referencing a big_map by id is not allowed \
+             here"
+        );
     }
 
     #[test]

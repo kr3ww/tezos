@@ -32,13 +32,14 @@ use crate::ast::michelson_address::AddressHash;
 use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
+use crate::bounded_fmt::BigIntDisplay;
 use crate::context::TypecheckingCtx;
 use crate::gas::{self, tc_cost, CompareError, CostOverflow, Gas, OutOfGas};
 use crate::lexer::Prim;
 use crate::stack::*;
 
 /// Typechecker error type.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(PartialEq, Eq, Clone, thiserror::Error)]
 pub enum TcError {
     /// Two stacks didn't compare equal when they should have.
     #[error("type stacks not equal: {0:?} != {1:?}")]
@@ -170,12 +171,12 @@ pub enum TcError {
     /// Instructions like `DUP n` and `PAIR n` accept an argument that must be a
     /// natural between 0 and 1023 inclusive. Found an integer outside this
     /// bounds instead.
-    #[error("expected a natural between 0 and 1023, but got {0}")]
+    #[error("expected a natural between 0 and 1023, but got {}", BigIntDisplay(.0))]
     ExpectedU10(BigInt),
     /// Instructions `GET n` and `UPDATE n` accept a comb-index argument that
     /// must be a natural between 0 and 2047 inclusive. Found an integer outside
     /// this bounds instead.
-    #[error("expected a natural between 0 and 2047, but got {0}")]
+    #[error("expected a natural between 0 and 2047, but got {}", BigIntDisplay(.0))]
     ExpectedU11(BigInt),
     /// Encountered an error when working with annotations.
     #[error(transparent)]
@@ -194,7 +195,7 @@ pub enum TcError {
     #[error("Unhandled type: {0}")]
     TodoType(Prim),
     /// `big_map` with the supplied identifier not found in the storage.
-    #[error("big map with ID {0} not found in the lazy storage")]
+    #[error("big map with ID {} not found in the lazy storage", BigIntDisplay(.0))]
     BigMapNotFound(BigInt),
     /// A forged lazy-storage id (a bare `big_map` id) was encountered in a
     /// position where it is not allowed, typically a user-supplied operation
@@ -203,8 +204,9 @@ pub enum TcError {
     /// only reference a `big_map` by id from its own storage or from an
     /// internal call, never from an externally-injected parameter.
     #[error(
-        "unexpected forged lazy storage id {0}: referencing a big_map by id is \
-         not allowed here"
+        "unexpected forged lazy storage id {}: referencing a big_map by id is \
+         not allowed here",
+        BigIntDisplay(.0)
     )]
     UnexpectedForgedValue(BigInt),
     /// An error occurred when working with `big_map` storage.
@@ -246,6 +248,15 @@ pub enum TcError {
     /// path fired; payloads carry forensic context where useful.
     #[error("internal typechecker error: {0}")]
     InternalError(TcInvariant),
+}
+
+/// `std::error::Error`, which `thiserror` implements, requires `Debug`. A
+/// derived `Debug` would print the payloads of the errors in full, so this
+/// `Debug` prints the `Display` text.
+impl std::fmt::Debug for TcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
 }
 
 /// Categorises invariant violations reachable only on malformed input or a

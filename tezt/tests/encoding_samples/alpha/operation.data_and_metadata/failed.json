@@ -16,12 +16,12 @@
             {
               "kind": "permanent",
               "id": "tezlink_error",
-              "error_message": "Transfer(BalanceTooLow(BalanceTooLow { contract: Implicit(Ed25519(ContractTz1Hash(\"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"))), balance: Narith(10), amount: Narith(21) }))"
+              "error_message": "Transfer(BalanceTooLow(Implicit(Ed25519(ContractTz1Hash(\"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"))) cannot spend Narith(21) as its balance is Narith(10)))"
             },
             {
               "kind": "permanent",
               "id": "tezlink_error",
-              "error_message": "Transfer(BalanceTooLow(BalanceTooLow { contract: Implicit(Ed25519(ContractTz1Hash(\"tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN\"))), balance: Narith(55), amount: Narith(1111) }))"
+              "error_message": "Transfer(BalanceTooLow(Implicit(Ed25519(ContractTz1Hash(\"tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN\"))) cannot spend Narith(1111) as its balance is Narith(55)))"
             }
           ]
         }

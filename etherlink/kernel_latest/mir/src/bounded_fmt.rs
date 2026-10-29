@@ -75,6 +75,7 @@
 //! returned an error unexpectedly" panic.
 
 use std::fmt::{self, Debug, Display, Write};
+use tezos_data_encoding::types::Narith;
 
 /// Maximum number of bytes of rendered error text the kernel persists or
 /// returns for a single Michelson interpreter / typechecker error.
@@ -182,9 +183,82 @@ pub fn debug_bounded<T: Debug + ?Sized>(value: &T, max_bytes: usize) -> String {
     writer.into_string()
 }
 
+/// Largest integer printed in decimal in an error message. Decimal
+/// conversion is quadratic in the size of the number and is not metered, and
+/// the byte cap of [`BoundedWriter`] does not bound it because `num-bigint`
+/// builds the whole decimal string before it writes it. A larger integer is
+/// printed as its bit length (ENG-99).
+pub const MAX_PRINTED_INT_BITS: u64 = 64;
+
+/// Integers that [`BigIntDisplay`] can print. Both [`BigInt`] and
+/// [`BigUint`] implement the same [`bits`] method but they have no
+/// common trait containing it.
+pub trait BitLength: Display {
+    /// Number of bits of the absolute value.
+    fn bit_length(&self) -> u64;
+}
+
+impl BitLength for num_bigint::BigInt {
+    fn bit_length(&self) -> u64 {
+        self.bits()
+    }
+}
+
+impl BitLength for num_bigint::BigUint {
+    fn bit_length(&self) -> u64 {
+        self.bits()
+    }
+}
+
+/// Prints an integer in decimal if it has at most [`MAX_PRINTED_INT_BITS`]
+/// bits, and as its bit length otherwise, for example `<67108865 bits>`.
+/// Reading the bit length costs O(1), so the cost of printing is bounded
+/// whatever the integer.
+pub struct BigIntDisplay<'a, T: BitLength>(pub &'a T);
+
+impl<T: BitLength> Display for BigIntDisplay<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let bits = self.0.bit_length();
+        if bits <= MAX_PRINTED_INT_BITS {
+            Display::fmt(self.0, f)
+        } else {
+            write!(f, "<{bits} bits>")
+        }
+    }
+}
+
+/// Prints a [`Narith`] like its derived `Debug`, for example
+/// `Narith(21)`, except if the number takes more than 64 bits in
+/// which case only the size of the number is printed as `Narith(<65
+/// bits>)`.
+pub struct NarithDisplay<'a>(pub &'a Narith);
+
+impl Display for NarithDisplay<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Narith({})", BigIntDisplay(&self.0 .0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use num_bigint::{BigInt, BigUint};
+
+    #[test]
+    fn big_int_display_prints_small_integers_in_decimal() {
+        let max = BigUint::from(u64::MAX);
+        assert_eq!(BigIntDisplay(&max).to_string(), u64::MAX.to_string());
+        let min = -BigInt::from(u64::MAX);
+        assert_eq!(BigIntDisplay(&min).to_string(), format!("-{}", u64::MAX));
+    }
+
+    #[test]
+    fn big_int_display_prints_large_integers_as_their_size() {
+        let n = BigUint::from(1u8) << 64_usize;
+        assert_eq!(BigIntDisplay(&n).to_string(), "<65 bits>");
+        let n = -(BigInt::from(1) << (64 * 1024 * 1024_usize));
+        assert_eq!(BigIntDisplay(&n).to_string(), "<67108865 bits>");
+    }
 
     #[test]
     fn short_value_rendered_in_full() {
