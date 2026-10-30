@@ -10,6 +10,15 @@
 - Michelson runtime: the gateway `%call` entrypoint no longer accepts
   user-supplied headers either. A non-empty `headers` list now fails the call;
   an empty list behaves as before. (!196)
+- Runtime gateway: **gas change.** The per-word charge on the calldata of every
+  gateway entrypoint is now charged before the calldata is decoded, and the base
+  cost of `callMichelson`, `callMichelsonView` and `call` with it. A call
+  forwarding too little gas runs out of gas without decoding anything, where it
+  used to decode its whole input first. The total charged for a `callMichelson`,
+  `callMichelsonView` or `call` that succeeds is unchanged. `originOf`,
+  `resolveAddress` and `materializeAlias` now also pay the per-word charge on
+  their calldata, a few gas for a normal call, and a call with a malformed
+  encoding pays these charges before it reverts. (!208)
 
 - Michelson runtime: a contract that duplicates a large value and then builds
   an operation from it — `TRANSFER_TOKENS`, `EMIT` or `CREATE_CONTRACT` — no
