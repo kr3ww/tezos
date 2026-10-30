@@ -251,6 +251,56 @@ let decode_micheline_storage hex_str =
            |> to_string
            |> JSON.parse ~origin:"decode_micheline_storage"))
 
+(** [encode_transfer ~source ~fee ~counter ~gas_limit ~storage_limit ~dest
+    ~amount] is the binary encoding of a transfer of [amount] mutez from
+    [source] to [dest], without parameters. *)
+let encode_transfer ~(source : Account.key) ~fee ~counter ~gas_limit
+    ~storage_limit ~(dest : Account.key) ~amount =
+  let bin encoding value = Data_encoding.Binary.to_string_exn encoding value in
+  let source =
+    Tezos_crypto.Signature.Public_key_hash.of_b58check_exn
+      source.public_key_hash
+  in
+  let dest =
+    Result.get_ok
+    @@ Tezos_protocol_alpha.Protocol.Contract_repr.of_b58check
+         dest.public_key_hash
+  in
+  String.concat
+    ""
+    [
+      (* Transaction tag *)
+      "\x6c";
+      bin Tezos_crypto.Signature.Public_key_hash.encoding source;
+      bin Data_encoding.n fee;
+      bin Data_encoding.n counter;
+      bin Data_encoding.n gas_limit;
+      bin Data_encoding.n storage_limit;
+      bin Data_encoding.n amount;
+      bin Tezos_protocol_alpha.Protocol.Contract_repr.encoding dest;
+      (* No parameters *)
+      "\x00";
+    ]
+
+(** [encode_unsigned_operation ~branch contents] is the binary encoding of the
+    unsigned operation on [branch] made of the encoded manager operations
+    [contents], in order. *)
+let encode_unsigned_operation ~branch contents =
+  Tezos_crypto.Hashed.Block_hash.(to_string (of_b58check_exn branch))
+  ^ String.concat "" contents
+
+(** [sign_encoded_operation ~signer unsigned] is the encoded unsigned operation
+    [unsigned] followed by its signature by [signer]. [signer] must not be a
+    BLS key, whose signature is encoded differently. *)
+let sign_encoded_operation ~signer unsigned =
+  let signature =
+    Account.sign_bytes
+      ~watermark:Tezos_crypto.Signature.Generic_operation
+      ~signer
+      (Bytes.of_string unsigned)
+  in
+  unsigned ^ Tezos_crypto.Signature.to_string signature
+
 (** [send_tezos_op_to_delayed_inbox_and_wait] sends a Tezos operation via the
     delayed inbox and waits until it is included and the delayed inbox is
     empty. *)
@@ -6659,6 +6709,85 @@ let test_delayed_eip7702_creation_dropped =
        %R, got %L" ;
   unit
 
+(* A delayed native operation whose gas limits each fit in u64 but sum past it
+   is invalid: the block that includes it is produced, the operation leaves the
+   delayed inbox, and it is not applied. *)
+let test_delayed_gas_limit_sum_overflow_dropped =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Delayed native operation whose gas limits overflow u64 is dropped"
+    ~tags:["gas"; "liveness"; "delayed_inbox"; "security"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let source = Constant.bootstrap1 in
+  let* tez_client = tezlink_client sequencer in
+  let get_counter () =
+    let* counter =
+      Client.RPC.call tez_client
+      @@ RPC.get_chain_block_context_contract_counter
+           ~id:source.public_key_hash
+           ()
+    in
+    return (JSON.as_int counter)
+  in
+  let get_balance () =
+    let* balance =
+      Client.get_balance_for ~account:source.public_key_hash tez_client
+    in
+    return (Tez.to_mutez balance)
+  in
+  let* counter_before = get_counter () in
+  let* balance_before = get_balance () in
+  let* branch = tezlink_branch ~sc_rollup_node ~client ~sequencer in
+  (* Two gas limits of 2^63 each fit in u64; their sum does not. *)
+  let transfer i =
+    encode_transfer
+      ~source
+      ~fee:(Z.of_int branch_transfer_fee)
+      ~counter:(Z.of_int (counter_before + i))
+      ~gas_limit:(Z.shift_left Z.one 63)
+      ~storage_limit:Z.zero
+      ~dest:Constant.bootstrap2
+      ~amount:Z.one
+  in
+  let (`Hex operation) =
+    encode_unsigned_operation ~branch [transfer 1; transfer 2]
+    |> sign_encoded_operation ~signer:source
+    |> Hex.of_string
+  in
+  let* _hash =
+    Delayed_inbox.send_raw_tezos_operation_to_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~tezosx_format:true
+      operation
+  in
+  let* () =
+    Delayed_inbox.wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* counter_after = get_counter () in
+  Check.((counter_after = counter_before) int)
+    ~error_msg:
+      "The invalid operation must not be applied: expected counter %R, got %L" ;
+  let* balance_after = get_balance () in
+  Check.((balance_after = balance_before) int)
+    ~error_msg:
+      "The invalid operation must not pay its fee: expected balance %R, got %L" ;
+  unit
+
 (** Fetch the head block's first manager operation through the Tezlink RPC and
     check its operation_result's address_registry_diff as [(address, index)]
     pairs. The field is a dft in the protocol encoding, so it may be absent
@@ -7513,6 +7642,7 @@ let () =
   test_native_branch_valid_delayed_applied [Alpha] ;
   test_native_branch_foreign_rejected_delayed [Alpha] ;
   test_delayed_eip7702_creation_dropped [Alpha] ;
+  test_delayed_gas_limit_sum_overflow_dropped [Alpha] ;
   test_native_branch_foreign_rejected () ;
   test_bootstrap_kernel_config () ;
   test_low_fee_op_refused_by_sequencer_accepted_via_delayed_inbox [Alpha] ;
