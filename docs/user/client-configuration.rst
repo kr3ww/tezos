@@ -68,6 +68,105 @@ the same ``base-dir``. Then run your client with ``./octez-client run --base-dir
 The config file could also be created outside of the client ``base-dir``
 (``$HOME/.tezos-client/`` by default) with the ``--config-file <path/to/alternate-cfg>`` option.
 
+.. _client_conf_file_format:
+
+Format of the configuration file
+""""""""""""""""""""""""""""""""
+
+The configuration file is a JSON object.
+The client parses it strictly: an unknown field makes the client fail with an error such as ``Can't parse the configuration file``.
+Field ``base_dir`` is required.
+All other fields are optional.
+
+For example:
+
+.. code-block:: json
+
+   {
+     "base_dir": "/home/me/.tezos-client",
+     "endpoint": "https://rpc.shadownet.teztnets.com",
+     "media_type": "json",
+     "remote_signer": "tcp://localhost:7732",
+     "confirmations": 1,
+     "internal_events": {
+       "active_sinks": [ "file-descriptor-path:///tmp/octez-client.log?level-at-least=info" ]
+     },
+     "log": { "output": "stderr", "level": "notice", "rules": "client* -> debug" }
+   }
+
+The top-level fields are listed below.
+Many fields match a command-line option.
+When a value is set both in the file and on the command line, the command-line value takes precedence.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 25 55
+
+   * - Field
+     - Type
+     - Meaning
+   * - ``base_dir``
+     - string
+     - Client data directory (wallet, etc.), as with option ``-d/--base-dir``.
+       Note that when a configuration file is read, the value of this field is used as the data directory.
+       It replaces the directory in which the configuration file was found.
+   * - ``endpoint``
+     - URI
+     - RPC endpoint of the node, as with option ``-E/--endpoint`` (default: ``http://localhost:8732``).
+   * - ``node_addr``, ``node_port``, ``tls``
+     - string, integer, boolean
+     - Deprecated. Use ``endpoint`` instead.
+       If ``endpoint`` is absent, it is built from these fields (and from options ``-A``, ``-P``, ``-S``).
+       If ``endpoint`` is present, these fields must not be set.
+   * - ``media_type``
+     - ``"json"``, ``"binary"``, or ``"any"``
+     - Media type used for RPCs, as with option ``-M/--media-type`` (default: ``"any"``).
+   * - ``remote_signer``
+     - URI
+     - Default remote :ref:`signer <signer>`, as with option ``-R/--remote-signer``.
+       The ``TEZOS_SIGNER_*`` environment variables take precedence over this field.
+   * - ``signing_version``
+     - integer (0 to 3)
+     - Version of the signature scheme used by the default signer (default: the latest one).
+   * - ``confirmations``
+     - integer
+     - Number of confirmation blocks needed before an operation is considered included, as with option ``-w/--wait`` (default: ``0``).
+   * - ``password_filename``
+     - string
+     - Path of a file containing the passwords of encrypted keys, as with option ``-f/--password-filename``. This option should never be used in production.
+   * - ``web_port``
+     - integer
+     - Accepted for backward compatibility (default: ``8080``). The client ignores it.
+   * - ``internal_events``
+     - object
+     - Configuration of the event sinks (see below).
+   * - ``log``
+     - object
+     - Configuration of the simple logging sink (see below).
+   * - ``profiling``
+     - object
+     - Configuration of profiling output, used by the baker (see below).
+
+The ``internal_events`` object has a single field, ``active_sinks``.
+This field contains a list of sink URIs to activate, in the format described in :doc:`logging`.
+The deprecated name ``activate`` is still accepted for this field.
+
+The ``log`` object has the following fields:
+
+- ``output``: where to write logs. Possible values are ``"stdout"``, ``"stderr"`` (default), ``"null"``, and ``"syslog:<facility>"`` (for example ``"syslog:daemon"``).
+  Any other string is taken as a file path.
+- ``level``: the default verbosity level. Possible values are ``"debug"``, ``"info"``, ``"notice"`` (default), ``"warning"``, ``"error"``, and ``"fatal"``.
+- ``colors``: a boolean that enables colors in logs (default: ``true``).
+- ``rules``: fine-grained logging rules, in the same format as the ``TEZOS_LOG`` environment variable (for example ``"client* -> debug; p2p -> info"``).
+- ``advertises_level``: a boolean that, when set, prints the level of each event along with its contents (default: ``false``).
+
+The ``profiling`` object has the following fields (note the dashes in the field names):
+
+- ``days-kept``: the number of days for which profiling results are kept (default: ``7``).
+- ``verbosity``: per-profiler verbosity rules, in the same format as the ``PROFILING`` environment variable. This field overrides that variable.
+- ``backends``: a list of profiling backends, for example ``["txt", "json"]``. This field overrides the ``PROFILING_BACKENDS`` environment variable.
+- ``output-dir``: the output directory for profiling results. This field overrides the ``PROFILING_OUTPUT_DIR`` environment variable.
+
 .. _client_variables:
 
 Environment variables for the client
