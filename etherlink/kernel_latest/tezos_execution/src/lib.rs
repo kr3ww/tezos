@@ -3673,7 +3673,8 @@ mod tests {
                 "a FAILWITH is not a host failure: {err:?}"
             );
             assert!(
-                err.to_string().contains("boom"),
+                err.to_string()
+                    .contains(r#"failed with: String("boom") of type String"#),
                 "the failure value should survive into the message: {err}"
             );
         }
@@ -6245,6 +6246,84 @@ mod tests {
                 .unwrap(),
             "Storage should not have been updated"
         )
+    }
+
+    /// BB-118: the receipt of a transfer to a contract failing with a large
+    /// number reports the number as its bit length.
+    #[test]
+    fn apply_transfer_failing_with_large_number() {
+        let mut host = MockKernelHost::default();
+
+        let src = bootstrap1();
+        let dest = ContractKt1Hash::from_base58_check(CONTRACT_1)
+            .expect("ContractKt1Hash b58 conversion should have succeed");
+
+        init_account(&mut host, &src.pkh, 50);
+        reveal_account(&mut host, &src);
+
+        let large = num_bigint::BigUint::from(1u8) << 1000_usize;
+        let script = format!(
+            "parameter unit; storage unit; code {{ DROP; PUSH nat {large}; FAILWITH }}"
+        );
+        init_contract(
+            &mut host,
+            &dest,
+            &script,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            1040,
+            5,
+            src,
+            0_u64.into(),
+            Contract::Originated(dest),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value: Micheline::from(())
+                    .encode(&mut Gas::default())
+                    .unwrap()
+                    .unwrap(),
+            },
+        );
+
+        let processed = validate_and_apply_operation(
+            &mut host,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        )
+        .expect(
+            "validate_and_apply_operation should not have failed with a kernel error",
+        );
+        let receipt = ProcessedOperation::into_receipts(processed);
+
+        let OperationResultSum::Transfer(OperationResult { result, .. }) =
+            &receipt[0].receipt
+        else {
+            panic!("expected a transfer receipt, got {receipt:?}");
+        };
+        assert_eq!(
+            *result,
+            ContentResult::Failed(
+                vec![ApplyOperationError::Transfer(
+                    TransferError::MichelsonContractInterpretError(
+                        "runtime failure while running the script: failed with: \
+                         Int(<1001 bits>) of type Nat"
+                            .into()
+                    )
+                )]
+                .into()
+            )
+        );
     }
 
     #[test]
@@ -12927,13 +13006,22 @@ mod tests {
         let check_printable_delta = mir::gas::tc_cost::check_printable(N_LONG).unwrap()
             as u64
             - mir::gas::tc_cost::check_printable(N_SHORT).unwrap() as u64;
+        // Unparsing gas on the FAILWITH string, charged by `FAILWITH` at
+        // 10*len+125; the +125 base cancels in the delta.
+        let unparse_delta = mir::gas::unparsing_cost::string(&"x".repeat(N_LONG)).unwrap()
+            as u64
+            - mir::gas::unparsing_cost::string(&"x".repeat(N_SHORT)).unwrap() as u64;
 
         assert_eq!(
             gas_long - gas_short,
-            storage_read_delta + decode_delta + metering_delta + check_printable_delta,
+            storage_read_delta
+                + decode_delta
+                + metering_delta
+                + check_printable_delta
+                + unparse_delta,
             "exact per-byte delta: storage_read({storage_read_delta}) \
              + decode({decode_delta}) + metering({metering_delta}) \
-             + check_printable({check_printable_delta})"
+             + check_printable({check_printable_delta}) + unparse({unparse_delta})"
         );
     }
 

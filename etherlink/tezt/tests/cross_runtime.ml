@@ -1057,15 +1057,7 @@ module TezGasBurner = struct
 end
 
 (** Michelson contract that [FAILWITH]s with a [payload_length]-byte string
- *  payload on [%run].  Used to verify that the kernel meters
- *  attacker-controlled FAILWITH error bodies so a tight gas budget produces a
- *  compact [OutOfGas] error in the CRAC receipt instead of the full payload.
- *
- *  Parameterised by payload length: the gas a *small*-payload CRAC consumes
- *  (alias creation + dispatch + [PUSH]/[FAILWITH] execution, all
- *  payload-independent) is the budget that reaches the per-byte charge step
- *  but cannot pay a *large* payload's charge — see
- *  [test_crac_failwith_receipt_is_gas_bounded].
+ *  payload on [%run].
  *
  *  The script is synthesised inline to avoid adding a new [.tz] fixture
  *  (which would require regenerating the Michelson-script regression
@@ -1088,6 +1080,46 @@ module TezFailwithString = struct
       ~source
       ~counter
       ~inline_script:(inline_script ~payload_length)
+      ~init_storage_data:"Unit"
+      ?init_balance
+      protocol
+end
+
+(** Michelson contract that [FAILWITH]s on [%run] with a value whose type
+ *  doubles [doublings] times: [UNIT], then [DUP; PAIR] [doublings] times.
+ *  The error message prints only the first nodes of the value, but it prints
+ *  the whole type, up to the byte cap of the kernel. So the message grows as
+ *  [2^doublings]. The parse limit on the size of a type does not apply to a
+ *  type that instructions build.
+ *
+ *  Parameterised by [doublings]: the gas a CRAC consumes grows with the size
+ *  of the type, because the typechecker checks at each [DUP] that the type is
+ *  duplicable and because the kernel charges each byte of the persisted
+ *  error — see [test_crac_failwith_receipt_is_gas_bounded].
+ *
+ *  The script is synthesised inline, as for {!TezFailwithString}. *)
+module TezFailwithLargeType = struct
+  open TezContract
+
+  let inline_script ~doublings =
+    let code =
+      ["DROP"; "UNIT"]
+      @ List.concat (List.init doublings (fun _ -> ["DUP"; "PAIR"]))
+      @ ["FAILWITH"]
+    in
+    Printf.sprintf
+      {|parameter (unit %%run); storage unit; code { %s }|}
+      (String.concat "; " code)
+
+  let originate ~client ~client_tezlink ~sequencer ~source ~counter ~protocol
+      ?init_balance ~doublings () =
+    originate_inline_contract_via_tezlink
+      ~client
+      ~client_tezlink
+      ~sequencer
+      ~source
+      ~counter
+      ~inline_script:(inline_script ~doublings)
       ~init_storage_data:"Unit"
       ?init_balance
       protocol
@@ -2018,6 +2050,11 @@ module CracRunnerWrapper = struct
         ?init_balance:int -> payload_length:int -> unit -> tez_runner Lwt.t
     end
 
+    module TezFailwithLargeType : sig
+      val originate :
+        ?init_balance:int -> doublings:int -> unit -> tez_runner Lwt.t
+    end
+
     (** Deploy EVM runner + TEZ bridge + TEZ runner in one call. *)
     val setup_crac_pipeline : unit -> (evm_runner * tez_runner) Lwt.t
 
@@ -2785,6 +2822,23 @@ module CracRunnerWrapper = struct
               ~protocol
               ?init_balance
               ~payload_length
+              ()
+          in
+          return (`Tez_runner (runner_hex, runner))
+      end
+
+      module TezFailwithLargeType = struct
+        let originate ?init_balance ~doublings () =
+          let* runner_hex, runner =
+            TezFailwithLargeType.originate
+              ~client
+              ~client_tezlink
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ?init_balance
+              ~doublings
               ()
           in
           return (`Tez_runner (runner_hex, runner))
@@ -12822,22 +12876,24 @@ let test_crac_http_call_catch_oog () =
 
 (** Gas-bounded FAILWITH error body in a failed CRAC receipt.
  *
- *    EVM[caller] --runCatchWithGasLimit(N)--> TEZ[failwith(payload)]
- *    failwith(payload): PUSH string "<payload>"; FAILWITH
+ *    EVM[caller] --runCatchWithGasLimit(N)--> TEZ[failwith(k)]
+ *    failwith(k): UNIT; DUP; PAIR (k times); FAILWITH
  *
- *  Property under test: when the cross-runtime gas budget is too small to pay
- *  [charge_persisted_error]'s per-byte charge on the FAILWITH payload, the
- *  kernel records a compact [OutOfGas] error in the failed CRAC receipt
- *  instead of the full attacker-controlled payload.
+ *  Property under test: when the cross-runtime gas budget is too small for a
+ *  large FAILWITH error, the kernel records a compact [OutOfGas] error in the
+ *  failed CRAC receipt instead of the full attacker-controlled error.
  *
- *  The tight budget is *derived*, not tuned. Alias creation, dispatch, and
- *  [PUSH]/[FAILWITH] execution cost the same regardless of payload size
- *  ([PUSH string] is flat-cost, [FAILWITH] is free); only the per-byte charge
- *  scales with the payload. So the gas a *successful small-payload* CRAC
- *  consumes is exactly enough to reach the charge step but not enough to pay a
- *  *large* payload's charge. Forwarding that measured budget to the
- *  large-payload CRAC therefore forces an out-of-gas during the charge — with
- *  no hardcoded gas constant that would rot when gas costs are re-priced. *)
+ *  The error message prints only the first nodes of the FAILWITH value, but
+ *  it prints the whole type of the value, up to the byte cap of the kernel.
+ *  [DUP; PAIR] doubles the type, so [k] steps give a type of [2^k] leaves.
+ *
+ *  The tight budget is *derived*, not tuned. Alias creation and dispatch cost
+ *  the same for every [k]. The typechecking of [DUP] (which walks the type to
+ *  check that it is duplicable) and [charge_persisted_error]'s per-byte charge
+ *  grow with the type. So the gas a *successful small-type* CRAC consumes is
+ *  not enough for the *large*-type CRAC. Forwarding that measured budget to
+ *  the large-type CRAC therefore forces an out-of-gas — with no hardcoded gas
+ *  constant that would rot when gas costs are re-priced. *)
 let test_crac_failwith_receipt_is_gas_bounded () =
   register_crac_runner_test
     ~title:"CRAC: FAILWITH error body in receipt is gas-bounded"
@@ -12845,21 +12901,22 @@ let test_crac_failwith_receipt_is_gas_bounded () =
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "CRAC-FAILWITH-BOUNDED" in
-  let small_payload = 1 in
-  (* Large enough that the per-byte charge on the rendered body exceeds the
-     headroom left in the small run's budget, so forwarding that budget (step 3)
-     out-of-gasses on the charge rather than affording it. *)
-  let large_payload = 8000 in
+  let small_doublings = 0 in
+  (* Large enough that the typechecking and the per-byte charge of the large
+     type exceed the headroom left in the small run's budget, so forwarding
+     that budget (step 3) out-of-gasses. The type has 2^9 leaves, and the
+     error message prints it in about 6 KB, below the 64 KiB cap. *)
+  let large_doublings = 9 in
   (* Generous ceiling: comfortably above one CRAC's cost including the large
      per-byte charge. Not a tuned value — only the tight budget below is
      load-bearing, and it is measured rather than hardcoded. *)
   let generous_gas = 6_000_000 in
-  Log.debug ~prefix "Originate small- and large-payload FAILWITH contracts" ;
+  Log.debug ~prefix "Originate small- and large-type FAILWITH contracts" ;
   let* small_target =
-    TezFailwithString.originate ~payload_length:small_payload ()
+    TezFailwithLargeType.originate ~doublings:small_doublings ()
   in
   let* large_target =
-    TezFailwithString.originate ~payload_length:large_payload ()
+    TezFailwithLargeType.originate ~doublings:large_doublings ()
   in
   let (`Tez_runner (_, small_kt1)) = small_target in
   let (`Tez_runner (_, large_kt1)) = large_target in
@@ -12902,10 +12959,10 @@ let test_crac_failwith_receipt_is_gas_bounded () =
           prefix
           target
   in
-  (* 1. Measure the gas a successful small-payload CRAC consumes. Its per-byte
-     charge is negligible, so this budget reflects alias + dispatch +
-     execution (all payload-independent). *)
-  Log.debug ~prefix "Small-payload CRAC (generous gas): measure consumed gas" ;
+  (* 1. Measure the gas a successful small-type CRAC consumes. Its
+     typechecking and its per-byte charge are small, so this budget reflects
+     alias + dispatch + execution. *)
+  Log.debug ~prefix "Small-type CRAC (generous gas): measure consumed gas" ;
   let* gas_used_small =
     EvmCracHttpCall.call_run_catch_with_gas_limit
       ~gas_limit:generous_gas
@@ -12913,22 +12970,24 @@ let test_crac_failwith_receipt_is_gas_bounded () =
   in
   let* small_msg = failed_error_message ~target:small_kt1 () in
   Log.info
-    "%s: small-payload error_message = %d bytes; gas_used = %Ld"
+    "%s: small-type error_message = %d bytes; gas_used = %Ld"
     prefix
     (String.length small_msg)
     gas_used_small ;
-  (* The small payload must be persisted in full (a ~128-byte interpret error,
-     vs. the ~27-byte "Transfer(OutOfGas(OutOfGas))"): this confirms the small
-     CRAC's charge succeeded, so gas_used_small is a complete measurement. *)
+  (* The small error must be persisted in full (an interpret error of more
+     than 100 bytes, vs. the ~27-byte "Transfer(OutOfGas(OutOfGas))"): this
+     confirms the small CRAC's charge succeeded, so gas_used_small is a
+     complete measurement. *)
   Check.(
     (String.length small_msg > 100)
       int
       ~error_msg:
-        "small-payload run error_message is only %L bytes (≤ 100): the small \
-         CRAC out-of-gassed instead of persisting its payload, so the gas \
-         measurement would be unreliable") ;
-  (* 2. Baseline: with ample gas the large payload leaks in full. *)
-  Log.debug ~prefix "Large-payload CRAC (generous gas): full payload leaks" ;
+        "small-type run error_message is only %L bytes (≤ 100): the small CRAC \
+         out-of-gassed instead of persisting its error, so the gas measurement \
+         would be unreliable") ;
+  (* 2. Baseline: with ample gas the large type leaks in full into the error
+     message (it is below the byte cap of the kernel). *)
+  Log.debug ~prefix "Large-type CRAC (generous gas): full type leaks" ;
   let* _ =
     EvmCracHttpCall.call_run_catch_with_gas_limit
       ~gas_limit:generous_gas
@@ -12936,19 +12995,20 @@ let test_crac_failwith_receipt_is_gas_bounded () =
   in
   let* large_msg = failed_error_message ~target:large_kt1 () in
   Log.info
-    "%s: large-payload error_message = %d bytes (full payload leaks)"
+    "%s: large-type error_message = %d bytes (full type leaks)"
     prefix
     (String.length large_msg) ;
   Check.(
     (String.length large_msg > 1000)
       int
       ~error_msg:
-        "large-payload run error_message is only %L bytes (≤ 1000): expected \
-         the full FAILWITH payload to leak with ample gas") ;
+        "large-type run error_message is only %L bytes (≤ 1000): expected the \
+         full FAILWITH type to leak with ample gas") ;
   (* 3. Tight: forward the small run's budget to the large CRAC. It covers
-     alias + dispatch + execution but not the large per-byte charge, so the
-     kernel swaps the body for a compact OutOfGas. *)
-  Log.debug ~prefix "Large-payload CRAC (small run's budget): charge OOGs" ;
+     alias + dispatch + execution of the small script, but not the
+     typechecking and the per-byte charge of the large type, so the kernel
+     records a compact OutOfGas. *)
+  Log.debug ~prefix "Large-type CRAC (small run's budget): OOGs" ;
   let* _ =
     EvmCracHttpCall.call_run_catch_with_gas_limit
       ~gas_limit:(Int64.to_int gas_used_small)
@@ -12964,9 +13024,9 @@ let test_crac_failwith_receipt_is_gas_bounded () =
     (String.length tight_msg < 100)
       int
       ~error_msg:
-        "tight-run error_message is %L bytes (≥ 100): the full FAILWITH \
-         payload leaked into the receipt; expected a gas-bounded OutOfGas \
-         message (< 100 bytes)") ;
+        "tight-run error_message is %L bytes (≥ 100): the large FAILWITH type \
+         leaked into the receipt; expected a gas-bounded OutOfGas message (< \
+         100 bytes)") ;
   unit
 
 (** The error of a failed CRAC receipt is stored once — on the

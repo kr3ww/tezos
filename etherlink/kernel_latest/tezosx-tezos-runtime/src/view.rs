@@ -112,13 +112,7 @@ fn classify_tc_error(e: TcError) -> TezosXRuntimeError {
 /// [`TezosXRuntimeError::BadRequest`].
 fn classify_interpret_error(e: InterpretError) -> TezosXRuntimeError {
     use mir::gas::CompareError;
-    // Match by reference: `InterpretError` implements `Drop` (a deep
-    // `FailedWith` payload is flattened iteratively when the error is
-    // finally dropped — see L2-1446 + !22025), so Rust forbids partial-move
-    // destructuring. The arms borrow the variant fields and observe the
-    // original payload; `e` falls out of scope at function end and its
-    // `Drop` runs then, after any `format!("{other:?}")` above has already
-    // serialised the value into the response body.
+    // The arms borrow the variant fields; `e` is dropped at function end.
     match &e {
         // All flavours of resource exhaustion → OutOfGas: direct
         // interpreter budget exhaustion, a cost helper overflowing, the
@@ -599,13 +593,13 @@ mod tests {
             body(classify_interpret_error(InterpretError::TcError(
                 TcError::ExpectedU10(large())
             ))),
-            "TcError(expected a natural between 0 and 1023, but got <65 bits>)"
+            "expected a natural between 0 and 1023, but got <65 bits>"
         );
         assert_eq!(
             body(classify_interpret_error(InterpretError::TcError(
                 TcError::BigMapNotFound(large())
             ))),
-            "TcError(big map with ID <65 bits> not found in the lazy storage)"
+            "big map with ID <65 bits> not found in the lazy storage"
         );
     }
 
