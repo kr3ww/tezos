@@ -51,7 +51,11 @@ impl Type {
     /// If a property doesn't hold, returns [TcError::InvalidTypeProperty] for
     /// the offending sub-type (not necessarily the root). Can run out of gas,
     /// in which case it will return [TcError::OutOfGas].
-    pub fn ensure_prop(&self, gas: &mut Gas, prop: TypeProperty) -> Result<(), TcError> {
+    pub fn ensure_prop(
+        &self,
+        gas: &mut Gas,
+        prop: TypeProperty,
+    ) -> Result<(), TcError<'static>> {
         use Type::*;
         let mut work: Vec<&Type> = vec![self];
         while let Some(t) = work.pop() {

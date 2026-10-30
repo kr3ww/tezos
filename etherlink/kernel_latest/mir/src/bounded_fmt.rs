@@ -73,8 +73,14 @@
 //! [`ToString::to_string`], so the writer's `Err` is observed and handled
 //! here instead of triggering `to_string`'s "a Display implementation
 //! returned an error unexpectedly" panic.
+//!
+//! The byte cap does not bound the work done before a write, in
+//! particular the decimal conversion of large integers, that's why
+//! this module also defines constant-time implementations of
+//! [`Display`] for [`BigInt`], [`Narith`], and [`Micheline`].
 
-use std::fmt::{self, Debug, Display, Write};
+use crate::ast::Micheline;
+use std::fmt::{self, Debug, Display, Formatter, Result, Write};
 use tezos_data_encoding::types::Narith;
 
 /// Maximum number of bytes of rendered error text the kernel persists or
@@ -239,10 +245,107 @@ impl Display for NarithDisplay<'_> {
     }
 }
 
+/// Largest number of displayed Micheline nodes. Once it is reached, the
+/// remaining items of each open sequence or primitive application print
+/// as a single `..`, so the display costs the same whatever the size of
+/// the value.
+pub(crate) const MICHELINE_DISPLAY_MAX_NODES: usize = 10;
+
+/// Largest string or bytes literal in Micheline display. A longer
+/// literal prints as its length.
+const MICHELINE_DISPLAY_MAX_STRING_BYTES: usize = 256;
+
+/// Wrapper around `Micheline<'a>` implementing Display in constant
+/// time.
+pub struct MichelineDisplay<'b, 'a>(pub(crate) &'b Micheline<'a>);
+
+impl Display for MichelineDisplay<'_, '_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        enum Frame<'b, 'a> {
+            Visit(&'b Micheline<'a>),
+            // The items of a sequence or primitive application from
+            // `items[next]` on, separated by `, ` and followed by `close`.
+            // Items are visited one at a time so that a single frame stands
+            // for all the remaining ones, however many there are.
+            Items {
+                items: &'b [Micheline<'a>],
+                next: usize,
+                close: &'static str,
+            },
+        }
+        let mut stack = vec![Frame::Visit(self.0)];
+        // Each visited node pushes at most one frame, so the stack and the
+        // whole walk are bounded by `MICHELINE_DISPLAY_MAX_NODES`.
+        let mut nodes = 0;
+        while let Some(frame) = stack.pop() {
+            match frame {
+                Frame::Items { items, next, close } => {
+                    if let Some(item) = items.get(next) {
+                        if next > 0 {
+                            f.write_str(", ")?;
+                        }
+                        if nodes >= MICHELINE_DISPLAY_MAX_NODES {
+                            write!(f, "..{close}")?;
+                        } else {
+                            stack.push(Frame::Items {
+                                items,
+                                next: next + 1,
+                                close,
+                            });
+                            stack.push(Frame::Visit(item));
+                        }
+                    } else {
+                        f.write_str(close)?;
+                    }
+                }
+                Frame::Visit(v) => {
+                    nodes += 1;
+                    match v {
+                        Micheline::Int(i) => write!(f, "Int({})", BigIntDisplay(i))?,
+                        Micheline::String(s) => {
+                            if s.len() <= MICHELINE_DISPLAY_MAX_STRING_BYTES {
+                                write!(f, "String({s:?})")?
+                            } else {
+                                write!(f, "String(<{} bytes>)", s.len())?
+                            }
+                        }
+                        Micheline::Bytes(b) => {
+                            if b.len() <= MICHELINE_DISPLAY_MAX_STRING_BYTES {
+                                write!(f, "Bytes({b:?})")?
+                            } else {
+                                write!(f, "Bytes(<{} bytes>)", b.len())?
+                            }
+                        }
+                        Micheline::App(prim, args, _) => {
+                            write!(f, "{prim}(")?;
+                            stack.push(Frame::Items {
+                                items: args,
+                                next: 0,
+                                close: ")",
+                            });
+                        }
+                        Micheline::Seq(items) => {
+                            f.write_str("[")?;
+                            stack.push(Frame::Items {
+                                items,
+                                next: 0,
+                                close: "]",
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lexer::Prim;
     use num_bigint::{BigInt, BigUint};
+    use typed_arena::Arena;
 
     #[test]
     fn big_int_display_prints_small_integers_in_decimal() {
@@ -320,5 +423,141 @@ mod tests {
         let out = display_bounded(&Forever, 1000);
         assert!(out.ends_with(TRUNCATION_SUFFIX));
         assert_eq!(out.len(), 1000 + TRUNCATION_SUFFIX.len());
+    }
+
+    fn display(v: &Micheline) -> String {
+        MichelineDisplay(v).to_string()
+    }
+
+    /// Small Micheline values print in full. The enshrined contracts fail
+    /// with `Pair(String("INVALID_RUNTIME_ID"), Int(n))`.
+    #[test]
+    fn micheline_display_prints_small_values() {
+        let arena = Arena::new();
+        let s = |s: &str| Micheline::String(s.to_owned());
+        assert_eq!(display(&s("ERROR_CODE")), r#"String("ERROR_CODE")"#);
+        assert_eq!(
+            display(&Micheline::prim2_uncarbonated(
+                &arena,
+                Prim::Pair,
+                s("ERROR_CODE"),
+                s("reason")
+            )),
+            r#"Pair(String("ERROR_CODE"), String("reason"))"#
+        );
+        assert_eq!(
+            display(&Micheline::prim2_uncarbonated(
+                &arena,
+                Prim::Pair,
+                s("INVALID_RUNTIME_ID"),
+                Micheline::Int(9.into())
+            )),
+            r#"Pair(String("INVALID_RUNTIME_ID"), Int(9))"#
+        );
+        assert_eq!(display(&Micheline::Int(1.into())), "Int(1)");
+        assert_eq!(
+            display(&Micheline::prim1_uncarbonated(
+                &arena,
+                Prim::Some,
+                Micheline::prim1_uncarbonated(
+                    &arena,
+                    Prim::Right,
+                    Micheline::prim0_uncarbonated(Prim::True)
+                )
+            )),
+            "Some(Right(True()))"
+        );
+        assert_eq!(display(&Micheline::Bytes(vec![1, 2])), "Bytes([1, 2])");
+        assert_eq!(
+            display(&Micheline::prim2_uncarbonated(
+                &arena,
+                Prim::Pair,
+                s("E"),
+                Micheline::Seq(Micheline::alloc_seq(
+                    &arena,
+                    [Micheline::Int(1.into()), Micheline::Int(2.into())]
+                ))
+            )),
+            r#"Pair(String("E"), [Int(1), Int(2)])"#
+        );
+    }
+
+    /// ENG-99: a large integer in a Micheline value prints as its bit length,
+    /// because decimal conversion is quadratic and not metered.
+    #[test]
+    fn micheline_display_prints_large_ints_as_their_bit_length() {
+        let max: BigInt = (BigInt::from(1) << MAX_PRINTED_INT_BITS) - 1;
+        assert_eq!(display(&Micheline::Int(max.clone())), format!("Int({max})"));
+        assert_eq!(
+            display(&Micheline::Int(BigInt::from(1) << (8 * 1024 * 1024 * 8))),
+            "Int(<67108865 bits>)"
+        );
+    }
+
+    /// A long string or bytes literal in a Micheline value prints as its
+    /// length.
+    #[test]
+    fn micheline_display_prints_long_strings_as_their_length() {
+        let max = MICHELINE_DISPLAY_MAX_STRING_BYTES;
+        let fits = "x".repeat(max);
+        assert_eq!(
+            display(&Micheline::String(fits.clone())),
+            format!("String({fits:?})")
+        );
+        assert_eq!(
+            display(&Micheline::String("x".repeat(8 * 1024 * 1024))),
+            "String(<8388608 bytes>)"
+        );
+        assert_eq!(
+            display(&Micheline::Bytes(vec![7; max])),
+            format!("Bytes({:?})", vec![7u8; max])
+        );
+        assert_eq!(
+            display(&Micheline::Bytes(vec![7; max + 1])),
+            "Bytes(<257 bytes>)"
+        );
+    }
+
+    /// A sequence wider than the node budget prints its first elements
+    /// followed by a single `..`.
+    #[test]
+    fn micheline_display_truncates_wide_values() {
+        let unit = Micheline::prim0_uncarbonated(Prim::Unit);
+        let items = vec![unit; 1_000_000];
+        let wide = Micheline::Seq(&items);
+        // The root counts as a node, so `MICHELINE_DISPLAY_MAX_NODES - 1`
+        // elements are shown.
+        let shown = ["Unit()"; MICHELINE_DISPLAY_MAX_NODES - 1].join(", ");
+        assert_eq!(display(&wide), format!("[{shown}, ..]"));
+        // A sequence that fits is not truncated.
+        let fits = Micheline::Seq(&items[..MICHELINE_DISPLAY_MAX_NODES - 1]);
+        assert_eq!(display(&fits), format!("[{shown}]"));
+    }
+
+    /// A value deeper than the node budget prints its first levels, the
+    /// arguments of the deepest shown node print as `..`.
+    #[test]
+    fn micheline_display_truncates_deep_values() {
+        let arena = Arena::new();
+        let mut deep = Micheline::prim0_uncarbonated(Prim::Unit);
+        for _ in 0..1_000_000 {
+            deep = Micheline::prim1_uncarbonated(&arena, Prim::Some, deep);
+        }
+        let n = MICHELINE_DISPLAY_MAX_NODES;
+        assert_eq!(
+            display(&deep),
+            format!("{}..{}", "Some(".repeat(n), ")".repeat(n))
+        );
+    }
+
+    /// Wide and deep at the same time: the budget is shared by all levels.
+    #[test]
+    fn micheline_display_shares_the_budget_between_levels() {
+        let ints: Vec<Micheline> = (0..100).map(|n| Micheline::Int(n.into())).collect();
+        let seqs = vec![Micheline::Seq(&ints); 100];
+        let outer = Micheline::Seq(&seqs);
+        // Root, first inner sequence and its first 8 elements make 10 nodes.
+        let shown = (0..8).map(|n| format!("Int({n})")).collect::<Vec<_>>();
+        assert_eq!(display(&outer), format!("[[{}, ..], ..]", shown.join(", ")));
     }
 }

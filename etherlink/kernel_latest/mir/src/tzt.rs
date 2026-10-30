@@ -151,7 +151,7 @@ fn typecheck_stack<'a>(
     self_param: Option<(AddressHash, Option<Entrypoints>)>,
     m_other_contracts: Option<HashMap<AddressHash, Entrypoints>>,
     m_big_maps: Option<InMemoryLazyStorage<'a>>,
-) -> Result<Vec<(Type, TypedValue<'a>)>, TcError> {
+) -> Result<Vec<(Type, TypedValue<'a>)>, TcError<'a>> {
     let mut ctx = Ctx::default();
     populate_ctx_with_known_contracts(&mut ctx, self_param, m_other_contracts);
     ctx.big_map_storage = m_big_maps.unwrap_or_default();
@@ -181,7 +181,7 @@ fn typecheck_stack<'a>(
 fn typecheck_tzt_operation<'a>(
     v: &Micheline<'a>,
     ctx: &mut Ctx<'a>,
-) -> Result<TypedValue<'a>, TcError> {
+) -> Result<TypedValue<'a>, TcError<'a>> {
     match v {
         // `Emit <arg_ty> <value>`, with an optional field annotation carrying
         // the event tag (e.g. `Emit %tag nat 5`).
@@ -202,10 +202,7 @@ fn typecheck_tzt_operation<'a>(
                 0,
             ))
         }
-        _ => Err(TcError::InvalidValueForType(
-            format!("{v:?}"),
-            Type::Operation,
-        )),
+        _ => Err(TcError::InvalidValueForType(v.clone(), Type::Operation)),
     }
 }
 
@@ -235,7 +232,7 @@ fn set_tzt_field<T>(field_name: &str, t: &mut Option<T>, v: T) -> Result<(), Str
 
 use std::error::Error;
 impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
-    type Error = Box<dyn Error>;
+    type Error = Box<dyn Error + 'a>;
     fn try_from(tzt: Vec<TztEntity<'a>>) -> Result<Self, Self::Error> {
         use TestExpectation::*;
         use TztEntity::*;
@@ -442,7 +439,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                     let descr: rpds::RedBlackTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>> = elts
                         .iter()
                         .map(
-                            |elt| -> Result<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>), Box<dyn Error>> {
+                            |elt| -> Result<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>), Box<dyn Error + 'a>> {
                                 match elt {
                                 // If Micheline::App stores its arguments in a Vec,
                                 // pattern match with a condition to ensure length is 2
@@ -459,7 +456,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                             }
                             },
                         )
-                        .collect::<Result<rpds::RedBlackTreeMap<_, _>, Box<dyn Error>>>()?;
+                        .collect::<Result<rpds::RedBlackTreeMap<_, _>, Box<dyn Error + 'a>>>()?;
 
                     a.insert(idx, MapInfo::new(descr, key_ty, val_ty));
                 }
@@ -664,7 +661,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             amount: m_amount,
             balance: m_balance,
             chain_id: m_chain_id
-                .map(|v| -> Result<crate::ast::ChainId, Box<dyn Error>> {
+                .map(|v| -> Result<crate::ast::ChainId, Box<dyn Error + 'a>> {
                     let typed = typecheck_value(
                         &v,
                         &mut Ctx::default(),
@@ -702,11 +699,19 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
 #[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
 pub enum TestError<'a> {
     /// Error happened during typechecking.
-    #[error(transparent)]
-    TypecheckerError(#[from] TcError),
+    #[error("{0}")]
+    TypecheckerError(TcError<'a>),
     /// Error happened during interpretation.
     #[error(transparent)]
     InterpreterError(InterpretError<'a>),
+}
+
+// `TcError` borrows Micheline from an arena, so it cannot be a `#[from]`
+// (which makes it a `'static` error source).
+impl<'a> From<TcError<'a>> for TestError<'a> {
+    fn from(x: TcError<'a>) -> Self {
+        Self::TypecheckerError(x)
+    }
 }
 
 impl<'a> From<InterpretError<'a>> for TestError<'a> {

@@ -2773,7 +2773,7 @@ enum ScriptError<'a> {
     Decode(#[from] DecodeError),
     /// No `parameter`/`storage`/`code` toplevel, or ill-typed.
     #[error("script does not typecheck")]
-    Typecheck(#[from] TcError),
+    Typecheck(TcError<'a>),
     /// Execution failed: `FAILWITH`, an ill-typed parameter or storage,
     /// gas, or a lazy-storage fault.
     #[error("script execution failed")]
@@ -2784,6 +2784,12 @@ enum ScriptError<'a> {
     /// The resulting storage cannot be re-encoded.
     #[error("resulting storage cannot be re-encoded")]
     Encode(#[from] tezos_data_encoding::enc::BinError),
+}
+
+impl<'a> From<TcError<'a>> for ScriptError<'a> {
+    fn from(e: TcError<'a>) -> Self {
+        ScriptError::Typecheck(e)
+    }
 }
 
 /// Hand-written: `#[from]` refuses a non-`'static` source

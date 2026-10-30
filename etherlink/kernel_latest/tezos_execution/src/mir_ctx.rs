@@ -16,7 +16,7 @@ use crate::{
 use mir::parser::Parser;
 use mir::typechecker::{
     type_props::TypeProperty, typecheck_value, AllowForgedLazyStorageId,
-    MichelineContractScript, MichelineView,
+    MichelineContractScript, MichelineView, TcError,
 };
 use mir::{
     ast::{
@@ -232,7 +232,7 @@ impl ExecCtx {
     }
 }
 
-impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
+impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'_, Host> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         &mut self.operation_gas.remaining
     }
@@ -251,7 +251,24 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
     fn big_map_get_type(
         &mut self,
         id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
+        // Micheline nodes may appear as payload of typechecking
+        // errors. We don't care about reporting them here because a
+        // typecheck failure in this function can only mean gas
+        // exhaustion or corrupted storage. We convert typechecking
+        // errors to one of those two simple cases. Since we don't
+        // propagate any Micheline node as error payload, we are free
+        // to use a local arena to allocate the intermediate Micheline
+        // nodes.
+        let stored_type_error = |e: TcError<'_>| -> LazyStorageError<'static> {
+            match e {
+                TcError::OutOfGas(OutOfGas) | TcError::CostOverflow(_) => {
+                    LazyStorageError::OutOfGasError(OutOfGas)
+                }
+                _ => LazyStorageError::InvalidStoredType(id.clone()),
+            }
+        };
+
         let arena = Arena::new();
         let key_type_path = key_type_path(id)?;
         let value_type_path = value_type_path(id)?;
@@ -267,7 +284,8 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
             &encoded_key_type,
             &mut self.operation_gas.remaining,
         )??
-        .parse_ty(self.gas())?;
+        .parse_ty(self.gas())
+        .map_err(stored_type_error)?;
 
         let encoded_value_type = match self.host.store_read_all(&value_type_path) {
             Ok(key_type) => Ok(key_type),
@@ -279,7 +297,8 @@ impl<'a, Host: StorageV1> TypecheckingCtx<'a> for TcCtx<'a, Host> {
             &encoded_value_type,
             &mut self.operation_gas.remaining,
         )??
-        .parse_ty(self.gas())?;
+        .parse_ty(self.gas())
+        .map_err(stored_type_error)?;
 
         Ok(Some((key_type, value_type)))
     }
@@ -305,7 +324,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> TypecheckingCtx<'a>
     fn big_map_get_type(
         &mut self,
         id: &BigMapId,
-    ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+    ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
         self.tc_ctx.big_map_get_type(id)
     }
 }
@@ -429,7 +448,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
             Vec<u8>,
             i64,
         )>,
-        mir::context::LookupViewError,
+        mir::context::LookupViewError<'a>,
     > {
         use mir::context::LookupViewError;
         // `originated_from_kt1` only builds the contract's durable path
@@ -1103,7 +1122,10 @@ impl<Host: StorageV1> TcCtx<'_, Host> {
         );
     }
 
-    fn generate_id(&mut self, temporary: bool) -> Result<BigMapId, LazyStorageError> {
+    fn generate_id(
+        &mut self,
+        temporary: bool,
+    ) -> Result<BigMapId, LazyStorageError<'static>> {
         if temporary {
             Ok(self.temporary_big_map_id_allocator.allocate().into())
         } else {
@@ -1120,7 +1142,7 @@ impl<Host: StorageV1> TcCtx<'_, Host> {
 fn remove_big_map<Host: StorageV1>(
     host: &mut Host,
     id: &BigMapId,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'static>> {
     host.store_delete(&big_map_path(id)?)?;
 
     Ok(())
@@ -1135,7 +1157,7 @@ fn remove_big_map<Host: StorageV1>(
 pub fn clear_temporary_big_maps<Host: StorageV1>(
     host: &mut Host,
     allocator: &TemporaryBigMapIdAllocator,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'static>> {
     for id in (allocator.last_allocated()..0).rev() {
         let id: BigMapId = id.into();
         // An ID can have no storage: the frame that allocated it may have
@@ -1154,7 +1176,7 @@ pub fn clear_temporary_big_maps<Host: StorageV1>(
 fn hash_micheline_expr(
     expr: &Micheline<'_>,
     gas: &mut mir::gas::Gas,
-) -> Result<ScriptExprHash, LazyStorageError> {
+) -> Result<ScriptExprHash, LazyStorageError<'static>> {
     let bytes = expr.encode_for_pack()??;
     // L1 charges the key hash via `hash_comparable_data` -> `hash_bytes`
     // (`Cost_of.Interpreter.blake2b`). Charge MIR's blake2b model on the
@@ -1172,7 +1194,7 @@ fn hash_micheline_expr(
 /// here; keep the explicit conversion isolated in one helper instead of
 /// inlining `.map_err(|e| LazyStorageError::BinWriteError(...))` at
 /// each call site.
-fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError {
+fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError<'static> {
     LazyStorageError::BinWriteError(std::rc::Rc::new(
         tezos_data_encoding::enc::BinError::custom(e.to_string()),
     ))
@@ -1181,7 +1203,9 @@ fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError {
 /// Route a metered read's failure to the view-lookup error it means. Keeping
 /// out-of-gas apart from a store failure is what lets the runtime answer an
 /// over-budget view with a catchable 429 instead of a kernel fault.
-fn metered_read_to_lookup_view(err: MeteredReadError) -> mir::context::LookupViewError {
+fn metered_read_to_lookup_view(
+    err: MeteredReadError,
+) -> mir::context::LookupViewError<'static> {
     use mir::context::LookupViewError;
     match err {
         MeteredReadError::OutOfGas(err) => LookupViewError::OutOfGas(err),
@@ -1194,7 +1218,7 @@ fn read_big_map_value_metered(
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     host: &impl StorageV1,
     path: &impl tezos_smart_rollup_host::path::Path,
-) -> Result<Option<Vec<u8>>, LazyStorageError> {
+) -> Result<Option<Vec<u8>>, LazyStorageError<'static>> {
     consume_storage_read_milligas(operation_gas, 1, 0)?; // mem
     match host.store_value_size(path) {
         Ok(size) => {
@@ -1211,7 +1235,7 @@ fn read_big_map_value_metered(
 fn hash_key(
     key: TypedValue<'_>,
     gas: &mut Gas,
-) -> Result<ScriptExprHash, LazyStorageError> {
+) -> Result<ScriptExprHash, LazyStorageError<'static>> {
     let parser = Parser::new();
     let key_micheline = key.into_micheline_optimized_legacy(&parser.arena, gas)?;
     hash_micheline_expr(&key_micheline, gas)
@@ -1290,7 +1314,7 @@ const BYTES_SIZE_FOR_EMPTY: u64 = 33;
 fn total_bytes(
     host: &mut impl StorageV1,
     id: &BigMapId,
-) -> Result<Zarith, LazyStorageError> {
+) -> Result<Zarith, LazyStorageError<'static>> {
     let path = total_bytes_path(id)?;
     match read_optional_nom_value::<Zarith>(host, &path) {
         Ok(Some(total)) => Ok(total),
@@ -1304,17 +1328,17 @@ fn set_total_bytes(
     host: &mut impl StorageV1,
     id: &BigMapId,
     value: &Zarith,
-) -> Result<(), LazyStorageError> {
+) -> Result<(), LazyStorageError<'static>> {
     let path = total_bytes_path(id)?;
     store_bin(value, host, &path).map_err(storage_error_to_lazy)?;
     Ok(())
 }
 
-impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
+impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'_, Host> {
     /// The kernel's metered implementation: this is the one that has to bite,
     /// since the end-of-execution walk runs here over an attacker-shaped value
     /// inside a 4 GiB heap and against the PVM's tick ceiling.
-    fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError> {
+    fn consume_gas(&mut self, milligas: u32) -> Result<(), LazyStorageError<'a>> {
         Ok(self.gas().consume(milligas)?)
     }
 
@@ -1324,7 +1348,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         id: &BigMapId,
         key: &TypedValue,
         value_type: &Type,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
+    ) -> Result<Option<TypedValue<'a>>, LazyStorageError<'a>> {
         let value_path = value_path(id, &hash_key(key.clone(), self.gas())?)?;
         let Some(encoded_value) =
             read_big_map_value_metered(self.operation_gas, self.host, &value_path)?
@@ -1351,7 +1375,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         &mut self,
         id: &BigMapId,
         key: &TypedValue,
-    ) -> Result<bool, LazyStorageError> {
+    ) -> Result<bool, LazyStorageError<'a>> {
         let key_hashed = hash_key(key.clone(), self.gas())?;
         let path = value_path(id, &key_hashed)?;
         // Mirrors L1's carbonated `Big_map.Contents.mem`.
@@ -1364,7 +1388,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         id: &BigMapId,
         key: &TypedValue<'a>,
         value: Option<&TypedValue<'a>>,
-    ) -> Result<(), LazyStorageError> {
+    ) -> Result<(), LazyStorageError<'a>> {
         let parser = Parser::new();
         let micheline_expr = key.clone_into_micheline_optimized_legacy(
             &parser.arena,
@@ -1451,7 +1475,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         key_type: &Type,
         value_type: &Type,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError> {
+    ) -> Result<BigMapId, LazyStorageError<'a>> {
         let arena = Arena::new();
         let id = self.generate_id(temporary)?;
         let key_type_path = key_type_path(&id)?;
@@ -1482,7 +1506,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         &mut self,
         id: &BigMapId,
         temporary: bool,
-    ) -> Result<BigMapId, LazyStorageError> {
+    ) -> Result<BigMapId, LazyStorageError<'a>> {
         let dest_id = self.generate_id(temporary)?;
 
         let src_path = big_map_path(id)?;
@@ -1512,7 +1536,7 @@ impl<'a, Host: StorageV1> LazyStorage<'a> for TcCtx<'a, Host> {
         Ok(dest_id)
     }
 
-    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
+    fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError<'a>> {
         let total = total_bytes(self.host, id)?;
         self.interpret_context.record_lazy_storage_size_diff(
             id,
@@ -3519,7 +3543,7 @@ pub(crate) mod mock {
         fn big_map_get_type(
             &mut self,
             _id: &BigMapId,
-        ) -> Result<Option<(Type, Type)>, LazyStorageError> {
+        ) -> Result<Option<(Type, Type)>, LazyStorageError<'a>> {
             Ok(None)
         }
     }
@@ -3601,7 +3625,7 @@ pub(crate) mod mock {
             _arena: &'a Arena<Micheline<'a>>,
         ) -> Result<
             Option<(MichelineView<Micheline<'a>>, Micheline<'a>, Vec<u8>, i64)>,
-            mir::context::LookupViewError,
+            mir::context::LookupViewError<'a>,
         > {
             Ok(None)
         }

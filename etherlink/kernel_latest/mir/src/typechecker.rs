@@ -32,7 +32,7 @@ use crate::ast::michelson_address::AddressHash;
 use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
-use crate::bounded_fmt::BigIntDisplay;
+use crate::bounded_fmt::{BigIntDisplay, MichelineDisplay};
 use crate::context::TypecheckingCtx;
 use crate::gas::{self, tc_cost, CompareError, CostOverflow, Gas, OutOfGas};
 use crate::lexer::Prim;
@@ -40,7 +40,7 @@ use crate::stack::*;
 
 /// Typechecker error type.
 #[derive(PartialEq, Eq, Clone, thiserror::Error)]
-pub enum TcError {
+pub enum TcError<'a> {
     /// Two stacks didn't compare equal when they should have.
     #[error("type stacks not equal: {0:?} != {1:?}")]
     StacksNotEqual(TypeStack, TypeStack, StacksNotEqualReason),
@@ -101,12 +101,15 @@ pub enum TcError {
     #[error("{0} {1} is forbidden")]
     PairN01(Prim, u16),
     /// Failed typechecking the value as the given type.
-    #[error("value {0} is invalid for type {1:?}")]
-    InvalidValueForType(String, Type),
+    #[error("value {} is invalid for type {1:?}", MichelineDisplay(.0))]
+    InvalidValueForType(Micheline<'a>, Type),
     /// When typechecking a `map` or `big_map`, encountered a non-`Elt` element
     /// in a sequence.
-    #[error("value {0:?} is invalid element for container type {1:?}")]
-    InvalidEltForMap(String, Type),
+    #[error(
+        "value {} is invalid element for container type {1:?}",
+        MichelineDisplay(.0)
+    )]
+    InvalidEltForMap(Micheline<'a>, Type),
     /// Elements of a `map`, `set` or a `big_map` were not sorted in the
     /// ascending order.
     #[error("sequence elements must be in strictly ascending order for type {0:?}")]
@@ -158,8 +161,8 @@ pub enum TcError {
     #[error("entrypoint specified from two different sources")]
     EntrypointAmbiguity,
     /// Encountered unexpected Micheline syntax.
-    #[error("unexpected syntax: {0}")]
-    UnexpectedMicheline(String),
+    #[error("unexpected syntax: {}", MichelineDisplay(.0))]
+    UnexpectedMicheline(Micheline<'a>),
     /// When typechecking a complete script, encountered duplicate top-level
     /// field, viz. `code`, `parameter`, or `storage`.
     #[error("duplicate top-level element: {0}")]
@@ -253,7 +256,7 @@ pub enum TcError {
 /// `std::error::Error`, which `thiserror` implements, requires `Debug`. A
 /// derived `Debug` would print the payloads of the errors in full, so this
 /// `Debug` prints the `Display` text.
-impl std::fmt::Debug for TcError {
+impl std::fmt::Debug for TcError<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self, f)
     }
@@ -348,7 +351,7 @@ std::thread_local! {
 struct TypecheckDepthGuard;
 
 impl TypecheckDepthGuard {
-    fn enter() -> Result<Self, TcError> {
+    fn enter() -> Result<Self, TcError<'static>> {
         TYPECHECK_RECURSION_DEPTH.with(|d| {
             let cur = d.get();
             // L1 admits the call when `stack_depth <= 10000` (rejects on
@@ -379,13 +382,13 @@ impl Drop for TypecheckDepthGuard {
     }
 }
 
-impl From<TryFromBigIntError<()>> for TcError {
+impl From<TryFromBigIntError<()>> for TcError<'_> {
     fn from(error: TryFromBigIntError<()>) -> Self {
         TcError::NumericConversion(error)
     }
 }
 
-impl From<ByteReprError> for TcError {
+impl From<ByteReprError> for TcError<'_> {
     fn from(value: ByteReprError) -> Self {
         Self::ByteReprError(Type::Bytes, value)
     }
@@ -479,7 +482,7 @@ pub enum StacksNotEqualReason {
 pub struct TypesNotEqual(Type, Type);
 
 /// Check that name is a valid view name
-pub fn check_view_name(name: &str) -> Result<(), TcError> {
+pub fn check_view_name(name: &str) -> Result<(), TcError<'static>> {
     let is_valid = name.bytes().all(|b| {
         matches!(
             b,
@@ -551,7 +554,7 @@ fn parse_script_prefix<'x, 'a>(
     mich_views: HashMap<String, MichelineView<&'x Micheline<'a>>>,
     allow_lazy_storage_in_storage: bool,
     typecheck_views: TypecheckViews,
-) -> Result<ScriptPrefix<'a>, TcError> {
+) -> Result<ScriptPrefix<'a>, TcError<'a>> {
     let (entrypoints, annotations, parameter) =
         parse_parameter_ty_with_entrypoints(gas, parameter_ty)?;
     let storage = storage_ty.parse_ty(gas)?;
@@ -613,7 +616,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
         gas: &mut Gas,
         allow_lazy_storage_in_storage: bool,
         typecheck_views: bool,
-    ) -> Result<ContractScript<'arena>, TcError> {
+    ) -> Result<ContractScript<'arena>, TcError<'arena>> {
         let MichelineContractScript {
             parameter_ty,
             storage_ty,
@@ -692,7 +695,7 @@ impl<'a> Micheline<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         value_type: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<TypedValue<'a>, TcError<'a>> {
         let ty = parse_ty(ctx.gas(), value_type)?;
         typecheck_value(self, ctx, &ty, allow_forged_lazy_storage_id)
     }
@@ -709,31 +712,31 @@ impl<'a> Micheline<'a> {
         gas: &mut Gas,
         self_type: Option<&Micheline<'a>>,
         stack: &[Micheline<'a>],
-    ) -> Result<Instruction<'a>, TcError> {
+    ) -> Result<Instruction<'a>, TcError<'a>> {
         let entrypoints = self_type
             .map(|ty| {
                 let (entrypoints, _, ty) = parse_parameter_ty_with_entrypoints(gas, ty)?;
                 ty.ensure_prop(gas, TypeProperty::Passable)?;
-                Ok::<_, TcError>(entrypoints)
+                Ok::<_, TcError<'a>>(entrypoints)
             })
             .transpose()?;
 
         let TopIsLast(checked_stack) = stack
             .iter()
             .map(|ty| parse_ty(gas, ty))
-            .collect::<Result<_, TcError>>()?;
+            .collect::<Result<_, TcError<'a>>>()?;
         let mut opt_stack = FailingTypeStack::Ok(checked_stack);
         typecheck_instruction(self, gas, entrypoints.as_ref(), &mut opt_stack, false)
     }
 
     /// Parse `Micheline` as a type. Validates the type.
-    pub fn parse_ty(&self, gas: &mut Gas) -> Result<Type, TcError> {
+    pub fn parse_ty(&self, gas: &mut Gas) -> Result<Type, TcError<'a>> {
         parse_ty(gas, self)
     }
 
     /// Interpreting `Micheline` as a contract parameter type, collect its
     /// entrypoints into [Entrypoints].
-    pub fn get_entrypoints(&self, gas: &mut Gas) -> Result<Entrypoints, TcError> {
+    pub fn get_entrypoints(&self, gas: &mut Gas) -> Result<Entrypoints, TcError<'a>> {
         let (entrypoints, _, _) = parse_parameter_ty_with_entrypoints(gas, self)?;
         Ok(entrypoints)
     }
@@ -741,12 +744,12 @@ impl<'a> Micheline<'a> {
     /// Separate script into its components
     pub fn split_script(
         &self,
-    ) -> Result<MichelineContractScript<&'a Micheline<'a>>, TcError> {
+    ) -> Result<MichelineContractScript<&'a Micheline<'a>>, TcError<'a>> {
         let seq = match self {
             // top-level allows one level of nesting
             Micheline::Seq([Micheline::Seq(seq)]) => seq,
             Micheline::Seq(seq) => seq,
-            x => return Err(TcError::UnexpectedMicheline(format!("{x:?}"))),
+            x => return Err(TcError::UnexpectedMicheline(x.clone())),
         };
         let mut parameter_ty = None;
         let mut storage_ty = None;
@@ -756,7 +759,7 @@ impl<'a> Micheline<'a> {
             elt: Prim,
             var: &mut Option<T>,
             value: T,
-        ) -> Result<(), TcError> {
+        ) -> Result<(), TcError<'static>> {
             if var.is_none() {
                 *var = Some(value);
                 Ok(())
@@ -799,7 +802,7 @@ impl<'a> Micheline<'a> {
                 | micheline_types!()
                 | micheline_fields!()
                 | micheline_values!() => {
-                    return Err(TcError::UnexpectedMicheline(format!("{elt:?}")));
+                    return Err(TcError::UnexpectedMicheline(elt.clone()));
                 }
             }
         }
@@ -814,7 +817,10 @@ impl<'a> Micheline<'a> {
     }
 }
 
-pub(crate) fn parse_ty<'a>(gas: &mut Gas, ty: &Micheline<'a>) -> Result<Type, TcError> {
+pub(crate) fn parse_ty<'a>(
+    gas: &mut Gas,
+    ty: &Micheline<'a>,
+) -> Result<Type, TcError<'a>> {
     parse_ty_with_entrypoints(gas, ty, None, &mut HashMap::new(), Vec::new())
 }
 
@@ -924,7 +930,7 @@ fn finalize_node<'a>(
     entrypoints: Option<&mut Entrypoints>,
     routed_annotations: &mut HashMap<FieldAnnotation<'a>, (Vec<Direction>, Type)>,
     results: &mut Vec<Type>,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     if with_entrypoints {
         if let Option::Some(eps) = entrypoints {
             // we just ensured it's an application of some type primitive
@@ -957,7 +963,7 @@ fn parse_ty_with_entrypoints<'a, 'b>(
     mut entrypoints: Option<&mut Entrypoints>,
     routed_annotations: &mut HashMap<FieldAnnotation<'a>, (Vec<Direction>, Type)>,
     path: Vec<Direction>,
-) -> Result<Type, TcError> {
+) -> Result<Type, TcError<'a>> {
     use Micheline::*;
     let with_entrypoints_root = entrypoints.is_some();
     let mut frames: Vec<PtyFrame<'a, 'b>> = vec![PtyFrame::Visit {
@@ -986,7 +992,7 @@ fn parse_ty_with_entrypoints<'a, 'b>(
                         max: MICHELSON_MAXIMUM_TYPE_SIZE,
                     });
                 }
-                let unexpected = || Err(TcError::UnexpectedMicheline(format!("{ty:?}")));
+                let unexpected = || Err(TcError::UnexpectedMicheline(ty.clone()));
                 // Small helper that captures the current Visit's metadata so
                 // leaf arms can finalize in one short line.
                 macro_rules! emit_leaf {
@@ -1428,7 +1434,7 @@ fn parse_parameter_ty_with_entrypoints<'a>(
         HashMap<FieldAnnotation<'a>, (Vec<Direction>, Type)>,
         Type,
     ),
-    TcError,
+    TcError<'a>,
 > {
     let mut entrypoints = Entrypoints::new();
     let mut routed_annotations = HashMap::new();
@@ -1853,7 +1859,7 @@ fn drive<'a, 'b>(
     opt_stack: &mut FailingTypeStack,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<DriveOut<'a>, TcError> {
+) -> Result<DriveOut<'a>, TcError<'a>> {
     // One accumulator per active instruction block. The root accumulator is
     // at index 0; nested blocks — and value-level lambda bodies — push and
     // pop their own. Value frames accumulate into `value_results` instead.
@@ -2834,7 +2840,7 @@ fn typecheck<'a, 'b>(
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
     typecheck_views: TypecheckViews,
-) -> Result<Vec<Instruction<'a>>, TcError> {
+) -> Result<Vec<Instruction<'a>>, TcError<'a>> {
     let mut ctx = crate::context::PushableTypecheckingContext { gas };
     let frames = FrameStack(vec![WFrame::I(TcIFrame::NextInstr { block: ast, idx: 0 })]);
     let cur_self_entrypoints = match self_entrypoints {
@@ -2876,7 +2882,7 @@ macro_rules! nothing_to_none {
 /// Element at `idx` from the top of the type stack. Maps an out-of-range
 /// access to a descriptive [`TcError::InternalError`] — unreachable for valid
 /// Micheline, since the typechecker establishes the stack shape before access.
-fn stack_get(stack: &TypeStack, idx: usize) -> Result<&Type, TcError> {
+fn stack_get(stack: &TypeStack, idx: usize) -> Result<&Type, TcError<'static>> {
     stack.get(idx).map_err(|_| {
         TcError::InternalError(TcInvariant::TypeStackTooShort {
             index: idx,
@@ -2887,7 +2893,7 @@ fn stack_get(stack: &TypeStack, idx: usize) -> Result<&Type, TcError> {
 
 /// Mutable reference to the top of the type stack. Maps an empty stack to
 /// [`TcError::InternalError`] — unreachable for valid Micheline.
-fn stack_top_mut(stack: &mut TypeStack) -> Result<&mut Type, TcError> {
+fn stack_top_mut(stack: &mut TypeStack) -> Result<&mut Type, TcError<'static>> {
     stack
         .get_mut(0)
         .map_err(|_| TcError::InternalError(TcInvariant::EmptyTypeStack))
@@ -2899,7 +2905,7 @@ pub(crate) fn typecheck_instruction<'a>(
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
-) -> Result<Instruction<'a>, TcError> {
+) -> Result<Instruction<'a>, TcError<'a>> {
     typecheck_instruction_with_views(
         i,
         gas,
@@ -2920,7 +2926,7 @@ fn typecheck_instruction_with_views<'a>(
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
     typecheck_views: TypecheckViews,
-) -> Result<Instruction<'a>, TcError> {
+) -> Result<Instruction<'a>, TcError<'a>> {
     let mut results = typecheck(
         std::slice::from_ref(i),
         gas,
@@ -2947,7 +2953,7 @@ fn typecheck_instruction_step<'a, 'b>(
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
     typecheck_views: TypecheckViews,
-) -> Result<StepResult<'a, 'b>, TcError> {
+) -> Result<StepResult<'a, 'b>, TcError<'a>> {
     use Instruction as I;
     use NoMatchingOverloadReason as NMOR;
     use Type as T;
@@ -3085,7 +3091,7 @@ fn typecheck_instruction_step<'a, 'b>(
 
     macro_rules! unexpected_micheline {
         () => {
-            return Err(TcError::UnexpectedMicheline(format!("{i:?}")))
+            return Err(TcError::UnexpectedMicheline(i.clone()))
         };
     }
 
@@ -4745,7 +4751,7 @@ fn typecheck_instruction_step<'a, 'b>(
                     check_view_name(s)?;
                     s.clone()
                 }
-                _ => return Err(TcError::UnexpectedMicheline(format!("{name:?}"))),
+                _ => return Err(TcError::UnexpectedMicheline(name.clone())),
             };
             let arg_type = pop!();
             pop!();
@@ -4792,7 +4798,7 @@ pub(crate) fn typecheck_contract_address<'a>(
     address: Address,
     ep: Entrypoint,
     typ: &Type,
-) -> Result<Address, TcError> {
+) -> Result<Address, TcError<'a>> {
     // Among the entrypoints from the address and from the instruction, the defaults
     // ones are overridable by the non-default entrypoints. If both contain explicitly
     // specified non-default ones, then the result is None.
@@ -4875,7 +4881,7 @@ enum TvFrame<'a, 'b> {
     Visit { v: &'b Micheline<'a>, t: Type },
     /// Behave as `Visit { v: App(Pair, vs, NO_ANNS), t }` without
     /// constructing the synthetic Micheline (no arena is available).
-    VisitPairTail { vs: &'b [Micheline<'a>], t: Type },
+    VisitPairTail { vs: &'a [Micheline<'a>], t: Type },
     /// Pop two `TypedValue`s, push `TV::new_pair`.
     BuildPair,
     /// Pop one `TypedValue`, wrap as `Or::Left`.
@@ -4956,7 +4962,7 @@ fn set_ordering_check<'a>(
     set_ty: &Type,
     prev: &Option<TypedValue<'a>>,
     next: &TypedValue<'a>,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     if let Some(prev) = prev {
         gas::interpret_cost::compare(ctx.gas(), prev, next)?;
         match prev.cmp(next) {
@@ -4977,7 +4983,7 @@ fn map_key_ordering_check<'a>(
     map_ty: &Type,
     prev_key: &Option<TypedValue<'a>>,
     next_key: &TypedValue<'a>,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     if let Some(prev) = prev_key {
         gas::interpret_cost::compare(ctx.gas(), prev, next_key)?;
         match prev.cmp(next_key) {
@@ -5002,13 +5008,10 @@ fn map_key_ordering_check<'a>(
 fn expect_elt<'a, 'b>(
     elt: &'b Micheline<'a>,
     map_ty: &Type,
-) -> Result<(&'b Micheline<'a>, &'b Micheline<'a>), TcError> {
+) -> Result<(&'b Micheline<'a>, &'b Micheline<'a>), TcError<'a>> {
     match elt {
         Micheline::App(Prim::Elt, [k_expr, v_expr], _) => Ok((k_expr, v_expr)),
-        _ => Err(TcError::InvalidEltForMap(
-            format!("{elt:?}"),
-            map_ty.clone(),
-        )),
+        _ => Err(TcError::InvalidEltForMap(elt.clone(), map_ty.clone())),
     }
 }
 
@@ -5040,7 +5043,7 @@ pub fn typecheck_value<'a, 'b>(
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<TypedValue<'a>, TcError> {
+) -> Result<TypedValue<'a>, TcError<'a>> {
     typecheck_value_with_views(
         v,
         ctx,
@@ -5059,7 +5062,7 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
     t: &Type,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<TypedValue<'a>, TcError> {
+) -> Result<TypedValue<'a>, TcError<'a>> {
     // Run the shared worklist driver from a single value frame. A value-level
     // lambda body is instructions; routing them through `drive` (rather than a
     // synchronous `typecheck_lambda`) keeps container-hidden lambdas off the
@@ -5092,7 +5095,7 @@ fn step_typecheck_value<'a, 'b>(
     scope: &mut LambdaScope<'a, 'b, '_>,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     use Micheline as V;
     use Type as T;
     use TypedValue as TV;
@@ -5136,13 +5139,9 @@ fn step_typecheck_value<'a, 'b>(
                     Ok(())
                 }
                 _ => Err(TcError::InvalidValueForType(
-                    // Format via the same synthetic App the recursive
-                    // typecheck_value built. `Micheline`'s manual,
-                    // iterative `Debug` (L2-1436) is the contract that
-                    // keeps this rendering stable as `Annotations`' Debug
-                    // evolves — and that does not overflow the kernel
-                    // stack on adversarially deep payloads.
-                    format!("{:?}", Micheline::App(Prim::Pair, vs, NO_ANNS)),
+                    // Report the same synthetic App the recursive
+                    // typecheck_value built.
+                    Micheline::App(Prim::Pair, vs, NO_ANNS),
                     t,
                 )),
             }
@@ -5420,10 +5419,7 @@ fn step_typecheck_value<'a, 'b>(
                         }
                     }
                     other => {
-                        return Err(TcError::InvalidEltForMap(
-                            format!("{other:?}"),
-                            map_ty,
-                        ));
+                        return Err(TcError::InvalidEltForMap(other.clone(), map_ty));
                     }
                 }
                 Ok(())
@@ -5563,14 +5559,13 @@ fn step_typecheck_value<'a, 'b>(
                     }));
                     Ok(())
                 }
-                other => {
-                    // The synthetic pair value did not typecheck as a Pair,
-                    // which means the legacy ticket form was rejected.
-                    Err(TcError::InvalidValueForType(
-                        format!("{other:?}"),
-                        Type::new_ticket(content_type),
-                    ))
-                }
+                // The synthetic pair was typechecked against
+                // `pair address (pair content nat)`, so it is always a TV::Pair.
+                _ => Err(TcError::InternalError(
+                    TcInvariant::TypecheckValueWrongVariant {
+                        expected: "TV::Pair",
+                    },
+                )),
             }
         }
     }
@@ -5586,13 +5581,13 @@ fn visit_value<'a, 'b>(
     scope: &mut LambdaScope<'a, 'b, '_>,
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     use Micheline as V;
     use Type as T;
     use TypedValue as TV;
 
     ctx.gas().consume(gas::tc_cost::VALUE_STEP)?;
-    let invalid = || TcError::InvalidValueForType(format!("{v:?}"), t.clone());
+    let invalid = || TcError::InvalidValueForType(v.clone(), t.clone());
 
     match (&t, v) {
         (T::Nat, V::Int(n)) => results.push(TV::Nat(BigUint::try_from(n)?)),
@@ -6074,7 +6069,7 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
     finalize: MapFinalize,
     frames: &mut FrameStack<'a, 'b>,
     results: &mut Vec<TypedValue<'a>>,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'a>> {
     use TypedValue as TV;
 
     if let Some((first_elt, rest)) = vs.split_first() {
@@ -6118,7 +6113,7 @@ pub fn typecheck_view<'a>(
     gas: &mut Gas,
     in_ty: Type,
     out_ty: Type,
-) -> Result<Rc<[Instruction<'a>]>, TcError> {
+) -> Result<Rc<[Instruction<'a>]>, TcError<'a>> {
     typecheck_view_with_views(instrs, gas, in_ty, out_ty, TypecheckViews::Disabled)
 }
 
@@ -6131,14 +6126,14 @@ pub(crate) fn typecheck_view_with_views<'a>(
     in_ty: Type,
     out_ty: Type,
     typecheck_views: TypecheckViews,
-) -> Result<Rc<[Instruction<'a>]>, TcError> {
+) -> Result<Rc<[Instruction<'a>]>, TcError<'a>> {
     let stk = &mut tc_stk![in_ty];
     let code = Rc::from(typecheck(instrs, gas, None, stk, true, typecheck_views)?);
     unify_stacks(gas, stk, tc_stk![out_ty])?;
     Ok(code)
 }
 
-fn validate_u10(n: &BigInt) -> Result<u16, TcError> {
+fn validate_u10(n: &BigInt) -> Result<u16, TcError<'static>> {
     let res = u16::try_from(n).map_err(|_| TcError::ExpectedU10(n.clone()))?;
     if res >= 1024 {
         return Err(TcError::ExpectedU10(n.clone()));
@@ -6146,7 +6141,7 @@ fn validate_u10(n: &BigInt) -> Result<u16, TcError> {
     Ok(res)
 }
 
-fn validate_u11(n: &BigInt) -> Result<u16, TcError> {
+fn validate_u11(n: &BigInt) -> Result<u16, TcError<'static>> {
     let res = u16::try_from(n).map_err(|_| TcError::ExpectedU11(n.clone()))?;
     if res >= 2048 {
         return Err(TcError::ExpectedU11(n.clone()));
@@ -6156,7 +6151,11 @@ fn validate_u11(n: &BigInt) -> Result<u16, TcError> {
 
 /// Ensures type stack is at least of the required length, otherwise returns
 /// `Err(StackTooShort)`.
-fn ensure_stack_len(instr: Prim, stack: &TypeStack, l: usize) -> Result<(), TcError> {
+fn ensure_stack_len(
+    instr: Prim,
+    stack: &TypeStack,
+    l: usize,
+) -> Result<(), TcError<'static>> {
     if stack.len() >= l {
         Ok(())
     } else {
@@ -6178,7 +6177,7 @@ fn unify_stacks(
     gas: &mut Gas,
     dest: &mut FailingTypeStack,
     aux: FailingTypeStack,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'static>> {
     match &dest {
         FailingTypeStack::Ok(stack1) => {
             if let FailingTypeStack::Ok(stack2) = aux {
@@ -6197,7 +6196,7 @@ fn ensure_stacks_eq(
     gas: &mut Gas,
     stack1: &TypeStack,
     stack2: &TypeStack,
-) -> Result<(), TcError> {
+) -> Result<(), TcError<'static>> {
     if stack1.len() != stack2.len() {
         return Err(TcError::StacksNotEqual(
             stack1.clone(),
@@ -6216,7 +6215,11 @@ fn ensure_stacks_eq(
     Ok(())
 }
 
-pub(crate) fn ensure_ty_eq(gas: &mut Gas, ty1: &Type, ty2: &Type) -> Result<(), TcError> {
+pub(crate) fn ensure_ty_eq(
+    gas: &mut Gas,
+    ty1: &Type,
+    ty2: &Type,
+) -> Result<(), TcError<'static>> {
     gas.consume(gas::tc_cost::ty_eq(ty1.size_for_gas(), ty2.size_for_gas())?)?;
     if ty1 != ty2 {
         Err(TypesNotEqual(ty1.clone(), ty2.clone()).into())
@@ -6581,7 +6584,7 @@ mod typecheck_tests {
         i: &Micheline<'a>,
         gas: &mut Gas,
         opt_stack: &mut FailingTypeStack,
-    ) -> Result<Instruction<'a>, TcError> {
+    ) -> Result<Instruction<'a>, TcError<'a>> {
         super::typecheck_instruction(i, gas, None, opt_stack, false)
     }
 
@@ -7819,7 +7822,7 @@ mod typecheck_tests {
                 &mut Gas::default(),
                 &mut stack
             ),
-            Err(TcError::InvalidValueForType("Bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(), Type::Bls12381Fr))
+            Err(TcError::InvalidValueForType(Micheline::Bytes(vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), Type::Bls12381Fr))
         );
     }
 
@@ -7850,7 +7853,10 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "Bytes([64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(),
+                Micheline::Bytes(vec![
+                    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0
+                ]),
                 Type::Bls12381G1,
             ))
         );
@@ -7867,7 +7873,13 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "Bytes([64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(),
+                Micheline::Bytes(vec![
+                    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0
+                ]),
                 Type::Bls12381G1,
             ))
         );
@@ -7900,7 +7912,10 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "Bytes([64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(),
+                Micheline::Bytes(vec![
+                    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0
+                ]),
                 Type::Bls12381G2,
             ))
         );
@@ -7917,7 +7932,17 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "Bytes([64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(),
+                Micheline::Bytes(vec![
+                    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0
+                ]),
                 Type::Bls12381G2,
             ))
         );
@@ -8646,7 +8671,7 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "App(Unit, [], [])".into(),
+                Micheline::App(Prim::Unit, &[], NO_ANNS),
                 Type::Int
             ))
         );
@@ -8942,7 +8967,7 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "String(\"1\")".into(),
+                Micheline::String("1".to_owned()),
                 Type::Int
             ))
         );
@@ -9045,7 +9070,7 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
-                "String(\"1\")".into(),
+                Micheline::String("1".to_owned()),
                 Type::Int
             ))
         );
@@ -9061,7 +9086,7 @@ mod typecheck_tests {
                 &mut stack
             ),
             Err(TcError::InvalidEltForMap(
-                "String(\"bar\")".to_owned(),
+                Micheline::String("bar".to_owned()),
                 Type::new_map(Type::Int, Type::String)
             ))
         );
@@ -10246,7 +10271,7 @@ mod typecheck_tests {
     /// extra gas is charged.
     #[test]
     fn create_contract_validates_child_views_at_origination() {
-        fn origination(src: &str) -> Result<(), TcError> {
+        fn origination(src: &str) -> Result<(), TcError<'_>> {
             parse_contract_script(src)
                 .unwrap()
                 .split_script()
@@ -10254,7 +10279,7 @@ mod typecheck_tests {
                 .typecheck_script(&mut Gas::default(), true, true)
                 .map(|_| ())
         }
-        fn re_typecheck(src: &str) -> Result<(), TcError> {
+        fn re_typecheck(src: &str) -> Result<(), TcError<'_>> {
             parse_contract_script(src)
                 .unwrap()
                 .split_script()
@@ -10624,7 +10649,7 @@ mod typecheck_tests {
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
             ),
             Err(TcError::InvalidValueForType(
-                "String(\"a\")".into(),
+                Micheline::String("a".to_owned()),
                 Type::Int
             ))
         );
@@ -10638,7 +10663,7 @@ mod typecheck_tests {
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
             ),
             Err(TcError::InvalidEltForMap(
-                "Int(8)".into(),
+                Micheline::Int(8.into()),
                 Type::BigMap(PairBox::new(Type::Int, Type::Int))
             ))
         );
@@ -12361,7 +12386,7 @@ mod typecheck_tests {
                 .unwrap()
                 .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::InvalidValueForType(
-                "App(Unit, [], [])".to_owned(),
+                Micheline::App(Prim::Unit, &[], NO_ANNS),
                 Type::new_lambda(Type::Unit, Type::Unit)
             ))
         );
@@ -12640,7 +12665,7 @@ mod typecheck_tests {
     fn typecheck_nested_push_lambda<'a>(
         arena: &'a typed_arena::Arena<Micheline<'a>>,
         depth: usize,
-    ) -> Result<(), TcError> {
+    ) -> Result<(), TcError<'a>> {
         let unit_ty = Micheline::App(Prim::unit, &[], NO_ANNS);
         let lambda_ty = Micheline::App(
             Prim::lambda,
@@ -12849,7 +12874,7 @@ mod typecheck_tests {
     fn typecheck_nested_container_lambda<'a>(
         arena: &'a typed_arena::Arena<Micheline<'a>>,
         depth: usize,
-    ) -> Result<TypedValue<'a>, TcError> {
+    ) -> Result<TypedValue<'a>, TcError<'a>> {
         let unit_ty = Micheline::App(Prim::unit, &[], NO_ANNS);
         let lambda_ty = Micheline::App(
             Prim::lambda,
@@ -13504,11 +13529,10 @@ code { DROP ;
         }
     }
 
-    // Locks in the wording of `InvalidValueForType` when typechecking an
-    // over-long Pair literal against a shorter Pair type. The new iterative
-    // worklist hand-formats the synthetic-pair tail; this test guards that
-    // the format stays byte-identical with `format!("{:?}", App(Pair, vs,
-    // NO_ANNS))`, which is what the recursive code emitted.
+    // Locks in the payload of `InvalidValueForType` when typechecking an
+    // over-long Pair literal against a shorter Pair type: the iterative
+    // worklist must report the synthetic-pair tail `App(Pair, vs, NO_ANNS)`,
+    // which is what the recursive code reported.
     #[test]
     fn invalid_value_for_type_n_ary_pair_tail_wording() {
         let mut ctx = Ctx::default();
@@ -13521,11 +13545,10 @@ code { DROP ;
         // Three values for a 2-tuple: the third value (3) hits the
         // VisitPairTail fallback against the inner Type::Int.
         let msg = match result {
-            Err(TcError::InvalidValueForType(s, _)) => s,
+            Err(TcError::InvalidValueForType(s, _)) => format!("{s:?}"),
             other => panic!("expected InvalidValueForType, got {other:?}"),
         };
-        // Format must match what `format!("{:?}", App(Pair, [Int(2), Int(3)], NO_ANNS))`
-        // produces under the auto-derived Debug — same as the recursive code.
+        // The payload must be the tail `App(Pair, [Int(2), Int(3)], NO_ANNS)`.
         let expected = format!(
             "{:?}",
             Micheline::App(
@@ -14027,7 +14050,7 @@ code { DROP ;
                 stk
             ),
             Err(TcError::InvalidValueForType(
-                "String(\"ABCD\")".to_string(),
+                Micheline::String("ABCD".to_owned()),
                 Type::Timestamp
             ))
         );
@@ -14040,7 +14063,7 @@ code { DROP ;
                 stk
             ),
             Err(TcError::InvalidValueForType(
-                "String(\"3.5\")".to_string(),
+                Micheline::String("3.5".to_owned()),
                 Type::Timestamp
             ))
         );
@@ -14520,8 +14543,7 @@ code { DROP ;
                 stk
             ),
             Err(TcError::UnexpectedMicheline(
-                "App(EMIT, [App(nat, [], []), App(nat, [], [])], [Field(\"mytag\")])"
-                    .to_string()
+                parse("EMIT %mytag nat nat").unwrap()
             ))
         );
 
@@ -14669,9 +14691,7 @@ code { DROP ;
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(&parse("CAST nat nat").unwrap(), &mut gas, &mut stack),
-            Err(TcError::UnexpectedMicheline(
-                "App(CAST, [App(nat, [], []), App(nat, [], [])], [])".to_string()
-            ))
+            Err(TcError::UnexpectedMicheline(parse("CAST nat nat").unwrap()))
         );
     }
 
@@ -14681,9 +14701,7 @@ code { DROP ;
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(&parse("CAST").unwrap(), &mut gas, &mut stack),
-            Err(TcError::UnexpectedMicheline(
-                "App(CAST, [], [])".to_string()
-            ))
+            Err(TcError::UnexpectedMicheline(parse("CAST").unwrap()))
         );
     }
 
@@ -14708,21 +14726,21 @@ code { DROP ;
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(&parse("RENAME bool").unwrap(), &mut gas, &mut stack),
-            Err(TcError::UnexpectedMicheline(
-                "App(RENAME, [App(bool, [], [])], [])".to_string()
-            ))
+            Err(TcError::UnexpectedMicheline(parse("RENAME bool").unwrap()))
         );
     }
 
     // -- View restriction tests (L2-1049) --
     // Ref: https://octez.tezos.com/docs/active/views.html
 
-    fn typecheck_script_with_view(view_body: &str) -> Result<(), TcError> {
+    fn typecheck_script_with_view(view_body: &str) -> Result<(), TcError<'static>> {
         let src = format!(
             "parameter unit; storage unit; code {{ CAR; NIL operation; PAIR }}; \
              view \"v\" unit unit {{ {view_body} }};",
         );
-        parse_contract_script(&src)
+        // Leaked so that the returned error can borrow the parsed script.
+        let src: &'static str = Box::leak(src.into_boxed_str());
+        parse_contract_script(src)
             .unwrap()
             .split_script()
             .unwrap()
