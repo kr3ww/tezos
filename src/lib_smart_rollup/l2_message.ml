@@ -60,14 +60,16 @@ type t = {
   id : Id.t;
   content : string;
   scope : Opentelemetry.Scope.t option;
+  time : Ptime.t;
 }
 
 let make =
   let counter = ref Z.zero in
-  fun ?order ?scope ~unique content ->
+  fun ?order ?scope ?time ~unique content ->
     let counter_for_id = if unique then Some !counter else None in
     let id = id ?counter:counter_for_id content in
-    let m = {order; counter = !counter; id; content; scope} in
+    let time = Option.value_f time ~default:Ptime_clock.now in
+    let m = {order; counter = !counter; id; content; scope; time} in
     counter := Z.succ !counter ;
     m
 
@@ -108,15 +110,16 @@ let scope_encoding =
 let encoding =
   let open Data_encoding in
   conv
-    (fun {order; counter; id; content; scope} ->
-      (order, id, (content, counter), scope))
-    (fun (order, id, (content, counter), scope) ->
-      {order; counter; id; content; scope})
-  @@ obj4
+    (fun {order; counter; id; content; scope; time} ->
+      (order, id, (content, counter), scope, time))
+    (fun (order, id, (content, counter), scope, time) ->
+      {order; counter; id; content; scope; time})
+  @@ obj5
        (opt "order" n)
        (req "id" Id.encoding)
        (req "message" (obj2 (req "content" content_encoding) (req "counter" n)))
        (opt "traceparent" scope_encoding)
+       (req "time" Time.System.encoding)
 
 (* compare order messages in the following order: First are messages
    with an `order`, meaning the messages priority was set by the
@@ -135,3 +138,5 @@ let compare msg1 msg2 =
 let order {order; _} = order
 
 let scope {scope; _} = scope
+
+let time {time; _} = time

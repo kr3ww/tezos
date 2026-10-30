@@ -382,10 +382,12 @@ module Make (Parameters : PARAMETERS) = struct
 
   (** Mark operations as injected (in [oph]). *)
   let add_injected_operations state {pkh = signer_pkh; _} oph ~injection_level
-      operations =
+      ~time operations =
     let infos =
       List.map
-        (fun (op_index, op) -> (op.Inj_operation.id, {op; oph; op_index}))
+        (fun (op_index, (op : Inj_operation.t)) ->
+          op.injected_callback op.operation oph ~op_index time ;
+          (op.Inj_operation.id, {op; oph; op_index}))
         operations
     in
     Injected_operations.replace_seq
@@ -400,10 +402,11 @@ module Make (Parameters : PARAMETERS) = struct
     [operations] as included (in the L1 batch [oph]) in the Tezos block
     [l1_block] of level [l1_level]. *)
   let add_included_operations state l1_block l1_level
-      (operations : injected_info list) =
+      (operations : injected_info list) ~time =
     let infos =
       List.map
         (fun ({op; oph; op_index} : injected_info) ->
+          op.included_callback l1_block ~level:l1_level time ;
           (op.Inj_operation.id, {op; oph; op_index; l1_block; l1_level}))
         operations
     in
@@ -925,6 +928,7 @@ module Make (Parameters : PARAMETERS) = struct
                 oph
                 ~injection_level
                 injected_operations
+                ~time:(Ptime_clock.now ())
             in
             let nb_operations = List.length injected_operations in
             return (`Continue nb_operations)
@@ -1010,7 +1014,7 @@ module Make (Parameters : PARAMETERS) = struct
       of level [level], by moving the successful ones from the "injected" state
       to the "included" state, and re-queuing the operations that should be
       retried.  *)
-  let register_included_operation state block level oph =
+  let register_included_operation state block level oph ~time =
     let open Lwt_result_syntax in
     let injected_infos = remove_injected_operation state oph in
     match injected_infos with
@@ -1068,7 +1072,7 @@ module Make (Parameters : PARAMETERS) = struct
                (fun (o : injected_info) -> o.op.Inj_operation.id)
                included)
         in
-        add_included_operations state block level (List.rev included) ;
+        add_included_operations state block level (List.rev included) ~time ;
         List.iter_es
           (add_pending_operation ~retry:true state)
           (List.rev to_retry)
@@ -1096,14 +1100,14 @@ module Make (Parameters : PARAMETERS) = struct
 
   (** [register_included_operations state (block, level)] marks the known (by
       this injector) manager operations contained in [block] as being included. *)
-  let register_included_operations state (block_hash, level) =
+  let register_included_operations state (block_hash, level) ~time =
     let open Lwt_result_syntax in
     when_ (has_injected_operations state) @@ fun () ->
     let* operation_hashes =
       manager_operations_hashes_of_block state block_hash
     in
     List.iter_es
-      (fun oph -> register_included_operation state block_hash level oph)
+      (fun oph -> register_included_operation state block_hash level oph ~time)
       operation_hashes
 
   let has_included_operations state =
@@ -1143,11 +1147,25 @@ module Make (Parameters : PARAMETERS) = struct
     block which are below this level are also considered as confirmed and are
     removed from the "included" state. These operations cannot be part of a
     reorganization so there will be no need to re-inject them anymore. *)
-  let register_confirmed_level state confirmed_level =
+  let register_confirmed_level state confirmed_level ~time =
     let open Lwt_result_syntax in
     let*! () = Event.(emit1 confirmed_level) state confirmed_level in
     Included_in_blocks.iter_es
-      (fun block ({level = inclusion_level; _} : included_l1_op_content) ->
+      (fun block
+           ({level = inclusion_level; inj_ops} : included_l1_op_content)
+         ->
+        if
+          inclusion_level
+          = Int32.sub confirmed_level (Int32.of_int confirmations)
+        then
+          List.iter
+            (fun id ->
+              match
+                Included_operations.find state.included.included_operations id
+              with
+              | None -> ()
+              | Some {op; _} -> op.finalized_callback time)
+            inj_ops ;
         if
           inclusion_level
           <= Int32.sub confirmed_level (Int32.of_int state.retention_period)
@@ -1240,9 +1258,10 @@ module Make (Parameters : PARAMETERS) = struct
       head. It first reverts any blocks that are in the alternative branch of
       the reorganization and then registers the effect of the new branch (the
       newly included operation and confirmed operations).  *)
-  let on_new_tezos_head state
-      ({block_hash = head_hash; level = head_level} as head) =
+  let on_new_tezos_head state (head_hash, (header : Block_header.t)) =
     let open Lwt_result_syntax in
+    let head = {block_hash = head_hash; level = header.shell.level} in
+    let head_level = header.shell.level in
     Octez_telemetry.Trace.with_tzresult ~service_name "on_new_tezos_head"
     @@ fun scope ->
     Opentelemetry.Scope.add_attrs scope (fun () ->
@@ -1293,9 +1312,21 @@ module Make (Parameters : PARAMETERS) = struct
           revert_included_operations state removed_block)
         (List.rev reorg.old_chain)
     in
+    let head_timestamp =
+      header.shell.timestamp |> Time.System.of_protocol_exn
+    in
     let* () =
       List.iter_es
-        (fun added_block -> register_included_operations state added_block)
+        (fun added_block ->
+          let time =
+            if Block_hash.equal (fst added_block) head_hash then head_timestamp
+            else
+              (* We only have access to timestamp of head, we use the current
+                 time, i.e. when the head was seen to notify included operations
+                 for the callbacks. *)
+              Ptime_clock.now ()
+          in
+          register_included_operations state added_block ~time)
         reorg.new_chain
     in
     let* () = retry_expired_injected_operations state head_level in
@@ -1304,7 +1335,7 @@ module Make (Parameters : PARAMETERS) = struct
     let confirmed_level = Int32.sub head_level (Int32.of_int confirmations) in
     let* () =
       if confirmed_level >= 0l then
-        register_confirmed_level state confirmed_level
+        register_confirmed_level state confirmed_level ~time:head_timestamp
       else return_unit
     in
     set_last_head state head
@@ -1562,13 +1593,12 @@ module Make (Parameters : PARAMETERS) = struct
     let open Lwt_result_syntax in
     let*! res =
       Layer_1.iter_heads ~name:"injector" l1_ctxt @@ fun (head_hash, header) ->
-      let head = {block_hash = head_hash; level = header.shell.level} in
       let* next_protocol =
         next_protocol_of_block (cctxt :> Client_context.full) (head_hash, header)
       in
       update_protocol ~next_protocol ;
       (* Notify all workers of a new Tezos head *)
-      notify_new_tezos_head head
+      notify_new_tezos_head (head_hash, header)
     in
     (* Ignore errors *)
     let*! () =
@@ -1706,11 +1736,20 @@ module Make (Parameters : PARAMETERS) = struct
           tag
     | Some worker -> return worker
 
-  let add_pending_operation ?order op =
+  let add_pending_operation ?order ?injected_callback ?included_callback
+      ?finalized_callback op =
     let open Lwt_result_syntax in
     Octez_telemetry.Trace.with_tzresult ~service_name "add_pending_operation"
     @@ fun scope ->
-    let operation = Inj_operation.make ?order ~scope op in
+    let operation =
+      Inj_operation.make
+        ?order
+        ?injected_callback
+        ?included_callback
+        ?finalized_callback
+        ~scope
+        op
+    in
     let*? w = worker_of_tag (Parameters.operation_tag op) in
     let state = Worker.state w in
     Opentelemetry.Scope.add_attrs scope (fun () ->

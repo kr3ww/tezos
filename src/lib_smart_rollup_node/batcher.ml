@@ -30,8 +30,29 @@ module Batcher_events = Batcher_events.Declare (struct
   let worker_name = "batcher"
 end)
 
+type injected_info = {
+  op : L1_operation.t;
+  oph : Operation_hash.t;
+  op_index : int;
+  injected_time : Ptime.t;
+}
+
+type included_info = {
+  l1_block : Block_hash.t;
+  l1_level : int32;
+  included_time : Ptime.t;
+}
+
+type finalized_info = {finalized_time : Ptime.t}
+
 module L2_batched_message = struct
-  type t = {content : string; l1_id : Injector.Inj_operation.id}
+  type t = {
+    content : string;
+    l1_id : Injector.Inj_operation.id;
+    mutable injected_info : injected_info option;
+    mutable included_info : included_info option;
+    mutable finalized_info : finalized_info option;
+  }
 end
 
 module Batched_messages = Hash_queue.Make (L2_message.Id) (L2_batched_message)
@@ -85,6 +106,35 @@ let add_etherlink_events name state scope msgs =
         | _ -> ())
       msgs
 
+let mk_injector_callback state messages f =
+  List.iter
+    (fun msg ->
+      match Batched_messages.find_opt state.batched (L2_message.id msg) with
+      | None -> ()
+      | Some batched_msg -> f (msg, batched_msg))
+    messages
+
+let injected_messages_callback state messages op oph ~op_index injected_time =
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.injected_info <- Some {op; oph; op_index; injected_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff injected_time (L2_message.time msg) in
+  Metrics.Batcher.set_injected ~time ~etherlink_block:(L2_message.order msg)
+
+let included_messages_callback state messages l1_block ~level included_time =
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.included_info <- Some {l1_block; l1_level = level; included_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff included_time (L2_message.time msg) in
+  Metrics.Batcher.set_included ~time ~etherlink_block:(L2_message.order msg)
+
+let finalized_messages_callback state messages finalized_time =
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.finalized_info <- Some {finalized_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff finalized_time (L2_message.time msg) in
+  Metrics.Batcher.set_finalized ~time ~etherlink_block:(L2_message.order msg)
+
 let inject_batch ?order state (l2_messages : L2_message.t list) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.with_tzresult ~service_name:"Batcher" "inject_batch"
@@ -108,6 +158,9 @@ let inject_batch ?order state (l2_messages : L2_message.t list) =
       ?order
       state.node_ctxt.config.mode
       operation
+      ~injected_callback:(injected_messages_callback state l2_messages)
+      ~included_callback:(included_messages_callback state l2_messages)
+      ~finalized_callback:(finalized_messages_callback state l2_messages)
   in
   let+ l1_id =
     match l1_id with
@@ -120,7 +173,16 @@ let inject_batch ?order state (l2_messages : L2_message.t list) =
     (fun msg ->
       let content = L2_message.content msg in
       let id = L2_message.id msg in
-      Batched_messages.replace state.batched id {content; l1_id})
+      Batched_messages.replace
+        state.batched
+        id
+        {
+          content;
+          l1_id;
+          injected_info = None;
+          included_info = None;
+          finalized_info = None;
+        })
     l2_messages
 
 let inject_batches state =
@@ -219,10 +281,6 @@ let produce_batches state ~only_full =
     let*! () =
       Batcher_events.(emit batched) (List.length batches, nb_messages_batched)
     in
-    Metrics.wrap (fun () ->
-        let inject_timestamp = Time.System.now () in
-        Metrics.Batcher.set_inject_time
-        @@ Ptime.diff inject_timestamp get_timestamp) ;
     return_unit
 
 let message_already_batched state msg =
@@ -236,7 +294,7 @@ let message_already_batched state msg =
          `retention_period`) and the user wants to re-inject it. *)
       Option.is_some @@ Injector.operation_status l1_id
 
-let make_l2_messages ?order ~unique state (messages : string list) =
+let make_l2_messages ?order ~unique ~time state (messages : string list) =
   let module Plugin = (val state.plugin) in
   let max_size_msg =
     min
@@ -249,7 +307,7 @@ let make_l2_messages ?order ~unique state (messages : string list) =
     (fun i message ->
       if message_size message > max_size_msg then
         error_with "Message %d is too large (max size is %d)" i max_size_msg
-      else Ok (L2_message.make ?order ?scope ~unique message))
+      else Ok (L2_message.make ?order ?scope ~unique ~time message))
     messages
 
 type error += Heap_insertion_failed of string
@@ -285,10 +343,11 @@ let add_messages_into_heap ~drop_duplicate state =
 
 let on_register ?order ~drop_duplicate state (messages : string list) =
   let open Lwt_result_syntax in
+  let time = Ptime_clock.now () in
   let module Plugin = (val state.plugin) in
   add_etherlink_attrs state order ;
   let*? messages =
-    make_l2_messages ?order ~unique:(not drop_duplicate) state messages
+    make_l2_messages ?order ~unique:(not drop_duplicate) ~time state messages
   in
   let*! () = Batcher_events.(emit queue) (List.length messages) in
   let* ids = add_messages_into_heap ~drop_duplicate state messages in
@@ -529,7 +588,7 @@ let message_status state msg_id =
   | Some msg -> Some (Pending_batch, L2_message.content msg)
   | None -> (
       match Batched_messages.find_opt state.batched msg_id with
-      | Some {content; l1_id} -> Some (Batched l1_id, content)
+      | Some {content; l1_id; _ (* TODO *)} -> Some (Batched l1_id, content)
       | None -> None)
 
 let message_status msg_id =

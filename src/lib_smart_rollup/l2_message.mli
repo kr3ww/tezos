@@ -26,13 +26,18 @@
 (** Type of L2 messages.  *)
 type t
 
-(** [make ~unique message] constructs a message with content
-    [message]. If [unique = true] the returned value will be unique
-    (multiple identical calls to [make] will return different values)
-    because it will be given a unique id. Using [unique = false], on the
-    contrary, makes the call idempotent. *)
+(** [make ?order ?scope ?time ~unique message] constructs a message with content
+    [message]. If [unique = true] the returned value will be unique (multiple
+    identical calls to [make] will return different values) because it will be
+    given a unique id. Using [unique = false], on the contrary, makes the call
+    idempotent. [time] is used to track the creation time of the message. *)
 val make :
-  ?order:Z.t -> ?scope:Opentelemetry.Scope.t -> unique:bool -> string -> t
+  ?order:Z.t ->
+  ?scope:Opentelemetry.Scope.t ->
+  ?time:Ptime.t ->
+  unique:bool ->
+  string ->
+  t
 
 (** [content message] returns the string content of [message], i.e.
     [content (make s) = s]. *)
@@ -57,5 +62,7 @@ val counter : t -> Z.t
 val order : t -> Z.t option
 
 val scope : t -> Opentelemetry.Scope.t option
+
+val time : t -> Ptime.t
 
 val compare : t -> t -> int

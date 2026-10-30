@@ -117,10 +117,22 @@ module type INJECTOR_OPERATION = sig
     operation : operation;
     scope : Opentelemetry.Scope.t option;
     mutable errors : errors;
+    injected_callback :
+      operation -> Operation_hash.t -> op_index:int -> Ptime.t -> unit;
+    included_callback : Block_hash.t -> level:int32 -> Ptime.t -> unit;
+    finalized_callback : Ptime.t -> unit;
   }
 
   (** [make op] returns an L1 operation with the corresponding hash. *)
-  val make : ?order:Z.t -> ?scope:Opentelemetry.Scope.t -> operation -> t
+  val make :
+    ?order:Z.t ->
+    ?scope:Opentelemetry.Scope.t ->
+    ?injected_callback:
+      (operation -> Operation_hash.t -> op_index:int -> Ptime.t -> unit) ->
+    ?included_callback:(Block_hash.t -> level:int32 -> Ptime.t -> unit) ->
+    ?finalized_callback:(Ptime.t -> unit) ->
+    operation ->
+    t
 
   (** Encoding for L1 operations *)
   val encoding : t Data_encoding.t
@@ -349,8 +361,21 @@ module type S = sig
     unit tzresult Lwt.t
 
   (** Add an operation as pending injection in the injector. It returns the id
-      of the operation in the injector queue. *)
-  val add_pending_operation : ?order:Z.t -> operation -> Id.t tzresult Lwt.t
+      of the operation in the injector queue. It is possible to provide
+      callbacks functions that should be called when the operation changes
+      status, i.e. becomes injected, included in a block, or finalized. *)
+  val add_pending_operation :
+    ?order:Z.t ->
+    ?injected_callback:
+      (Inj_operation.operation ->
+      Operation_hash.t ->
+      op_index:int ->
+      Ptime.t ->
+      unit) ->
+    ?included_callback:(Block_hash.t -> level:int32 -> Ptime.t -> unit) ->
+    ?finalized_callback:(Ptime.t -> unit) ->
+    Inj_operation.operation ->
+    Id.t tzresult Lwt.t
 
   (** Trigger an injection of the pending operations for all workers. If [tags]
       is given, only the workers which have a tag in [tags] inject their pending

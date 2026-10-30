@@ -46,5 +46,13 @@ include
 val check_and_add_pending_operation :
   Configuration.mode ->
   ?order:Z.t ->
+  ?injected_callback:
+    (Inj_operation.operation ->
+    Operation_hash.t ->
+    op_index:int ->
+    Ptime.t ->
+    unit) ->
+  ?included_callback:(Block_hash.t -> level:int32 -> Ptime.t -> unit) ->
+  ?finalized_callback:(Ptime.t -> unit) ->
   L1_operation.t ->
   Inj_operation.id option tzresult Lwt.t

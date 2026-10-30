@@ -176,9 +176,17 @@ end
 include Injector_functor.Make (Parameters)
 
 let check_and_add_pending_operation (mode : Configuration.mode) ?order
+    ?injected_callback ?included_callback ?finalized_callback
     (operation : L1_operation.t) =
   let open Lwt_result_syntax in
   if Configuration.(can_inject mode (Parameters.operation_tag operation)) then
-    let* hash = add_pending_operation ?order operation in
+    let* hash =
+      add_pending_operation
+        ?order
+        ?injected_callback
+        ?included_callback
+        ?finalized_callback
+        operation
+    in
     return (Some hash)
   else return None
