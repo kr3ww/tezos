@@ -92,6 +92,8 @@ pub enum ValidityError {
     InsufficientFee,
     #[error("The public key hash {0} is inconsistent with the public key provided.")]
     InconsistentPublicKey(PublicKeyHash),
+    #[error("Amount is outside the mutez domain.")]
+    AmountOutOfDomain,
 }
 
 /// `std::error::Error`, which `thiserror` implements, requires `Debug`. A

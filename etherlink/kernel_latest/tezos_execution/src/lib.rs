@@ -4860,6 +4860,206 @@ mod tests {
         );
     }
 
+    // A transfer amount past the mutez domain makes the operation invalid
+    #[test]
+    fn apply_operation_amount_out_of_domain_is_invalid() {
+        let mut host = MockKernelHost::default();
+
+        let source = bootstrap1();
+
+        let dest = bootstrap2();
+
+        let source_account = init_account(&mut host, &source.pkh, 50);
+        reveal_account(&mut host, &source);
+
+        init_account(&mut host, &dest.pkh, 50);
+
+        let amount: Narith = (1u64 << 63).into();
+        let operation = make_transfer_operation(
+            15,
+            1,
+            21040,
+            5,
+            source,
+            amount,
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        let result = validate_and_apply_operation(
+            &mut host,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        );
+
+        assert_eq!(
+            result,
+            Err(OperationError::Validation(ValidityError::AmountOutOfDomain))
+        );
+        assert_eq!(
+            source_account.balance(&host).unwrap(),
+            50_u64.into(),
+            "Fees should not have been taken"
+        );
+        assert_eq!(
+            source_account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
+    }
+
+    // The largest amount of the mutez domain passes validation
+    #[test]
+    fn apply_operation_max_mutez_amount_is_valid() {
+        let mut host = MockKernelHost::default();
+
+        let source = bootstrap1();
+
+        let dest = bootstrap2();
+
+        let source_account = init_account(&mut host, &source.pkh, 50);
+        reveal_account(&mut host, &source);
+
+        init_account(&mut host, &dest.pkh, 50);
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            21040,
+            5,
+            source,
+            (i64::MAX as u64).into(),
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        validate_and_apply_operation(
+            &mut host,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        )
+        .expect("The operation should pass validation");
+
+        assert_eq!(
+            source_account.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
+    }
+
+    // An origination balance past the mutez domain makes the operation invalid
+    #[test]
+    fn apply_operation_origination_balance_out_of_domain_is_invalid() {
+        let mut host = MockKernelHost::default();
+
+        let source = bootstrap1();
+
+        let source_account = init_account(&mut host, &source.pkh, 50);
+        reveal_account(&mut host, &source);
+
+        let balance = 1u64 << 63;
+        let operation = make_origination_operation(
+            15,
+            1,
+            5000,
+            500,
+            source,
+            balance,
+            Script {
+                code: hex::decode(
+                    "02000000170500036805010368050202000000080316053d036d0342",
+                )
+                .unwrap(),
+                storage: hex::decode("010000000568656c6c6f").unwrap(),
+            },
+        );
+
+        let result = validate_and_apply_operation(
+            &mut host,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        );
+
+        assert_eq!(
+            result,
+            Err(OperationError::Validation(ValidityError::AmountOutOfDomain))
+        );
+        assert_eq!(
+            source_account.balance(&host).unwrap(),
+            50_u64.into(),
+            "Fees should not have been taken"
+        );
+        assert_eq!(
+            source_account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
+    }
+
+    // The largest origination balance of the mutez domain passes validation
+    #[test]
+    fn apply_operation_max_mutez_origination_balance_is_valid() {
+        let mut host = MockKernelHost::default();
+
+        let source = bootstrap1();
+
+        let source_account = init_account(&mut host, &source.pkh, 50);
+        reveal_account(&mut host, &source);
+
+        let operation = make_origination_operation(
+            15,
+            1,
+            5000,
+            500,
+            source,
+            i64::MAX as u64,
+            Script {
+                code: hex::decode(
+                    "02000000170500036805010368050202000000080316053d036d0342",
+                )
+                .unwrap(),
+                storage: hex::decode("010000000568656c6c6f").unwrap(),
+            },
+        );
+
+        validate_and_apply_operation(
+            &mut host,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        )
+        .expect("The operation should pass validation");
+
+        assert_eq!(
+            source_account.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
+    }
+
     // Test an invalid transfer operation, source has not enough balance to fulfill the Transfer
     #[test]
     fn apply_transfer_with_not_enough_balance() {
