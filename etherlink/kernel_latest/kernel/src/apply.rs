@@ -249,7 +249,7 @@ where
     };
     let capped_gas_limit = u64::min(gas_limit, limits.maximum_gas_limit);
 
-    // The gas limit covers the intrinsic gas.
+    // The gas limit covers the intrinsic gas and its EIP-7623 floor.
     let intrinsic_gas = calculate_initial_tx_gas(
         block_constant.spec_id,
         &transaction.data,
@@ -265,7 +265,7 @@ where
             .as_ref()
             .map_or(0, |list| list.len() as u64),
     );
-    if capped_gas_limit < intrinsic_gas.initial_gas {
+    if capped_gas_limit < intrinsic_gas.initial_gas.max(intrinsic_gas.floor_gas) {
         log!(Benchmarking, "Transaction status: ERROR_INTRINSIC_GAS.");
         return Ok(Validity::InvalidIntrinsicGas);
     }
@@ -2109,6 +2109,130 @@ pub(crate) mod tests {
             Validity::InvalidIntrinsicGas,
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
+        );
+    }
+
+    #[test]
+    fn test_tx_invalid_below_calldata_floor() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        // Non-zero calldata costs more in the floor than in the intrinsic gas, so
+        // that initial_gas < floor_gas.
+        let data = vec![1u8; 1000];
+        let gas =
+            calculate_initial_tx_gas(block_constants.spec_id, &data, false, 0, 0, 0);
+        assert!(gas.initial_gas < gas.floor_gas);
+        let fee_gas = gas_for_fees(
+            block_constants.block_fees.da_fee_per_byte(),
+            block_constants.block_fees.minimum_base_fee_per_gas(),
+            &data,
+            &[],
+            0,
+        )
+        .expect("should have been able to calculate fees");
+        set_balance(
+            &mut host,
+            &address,
+            U256::from(fee_gas + gas.floor_gas) * gas_price,
+        );
+
+        for is_delayed in [false, true] {
+            let fee_gas = if is_delayed { 0 } else { fee_gas };
+            for (execution_gas, expected) in [
+                (gas.initial_gas, Validity::InvalidIntrinsicGas),
+                (gas.floor_gas - 1, Validity::InvalidIntrinsicGas),
+                (gas.floor_gas, Validity::Valid(address, gas.floor_gas)),
+            ] {
+                let mut transaction = valid_tx(fee_gas + execution_gas);
+                transaction.data = data.clone();
+                let res = is_valid_ethereum_transaction_common(
+                    &mut host,
+                    &resign(transaction),
+                    &block_constants,
+                    gas_price,
+                    is_delayed,
+                    &EvmLimits::default(),
+                );
+                assert_eq!(
+                    expected,
+                    res.expect("Verification should not have raise an error"),
+                    "Unexpected validity with execution gas {execution_gas} (delayed: {is_delayed})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_delayed_creation_invalid_below_intrinsic_gas() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        let block_constants = mock_block_constants();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        // A creation's intrinsic gas exceeds both 21000 and its floor.
+        let gas = calculate_initial_tx_gas(block_constants.spec_id, &[], true, 0, 0, 0);
+        assert!(gas.initial_gas > gas.floor_gas.max(21000));
+        set_balance(&mut host, &address, U256::from(gas.initial_gas) * gas_price);
+
+        for (gas_limit, expected) in [
+            (gas.initial_gas - 1, Validity::InvalidIntrinsicGas),
+            (gas.initial_gas, Validity::Valid(address, gas.initial_gas)),
+        ] {
+            let mut transaction = valid_tx(gas_limit);
+            transaction.to = None;
+            let res = is_valid_ethereum_transaction_common(
+                &mut host,
+                &resign(transaction),
+                &block_constants,
+                gas_price,
+                true,
+                &EvmLimits::default(),
+            );
+            assert_eq!(
+                expected,
+                res.expect("Verification should not have raise an error"),
+                "Unexpected validity with gas limit {gas_limit}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_tx_valid_below_calldata_floor_before_prague() {
+        use revm::interpreter::gas::calculate_initial_tx_gas;
+
+        let mut host = MockKernelHost::default();
+        let mut block_constants = mock_block_constants();
+        block_constants.spec_id = SpecId::CANCUN;
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
+        let data = vec![1u8; 1000];
+        let gas =
+            calculate_initial_tx_gas(block_constants.spec_id, &data, false, 0, 0, 0);
+        assert_eq!(gas.floor_gas, 0);
+        set_balance(&mut host, &address, U256::from(gas.initial_gas) * gas_price);
+
+        let mut transaction = valid_tx(gas.initial_gas);
+        transaction.data = data;
+        let res = is_valid_ethereum_transaction_common(
+            &mut host,
+            &resign(transaction),
+            &block_constants,
+            gas_price,
+            true,
+            &EvmLimits::default(),
+        );
+        assert_eq!(
+            Validity::Valid(address, gas.initial_gas),
+            res.expect("Verification should not have raise an error"),
+            "Before Prague, the intrinsic gas should be enough"
         );
     }
 
