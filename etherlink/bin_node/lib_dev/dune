@@ -20,6 +20,7 @@
   octez-libs.stdlib-unix
   octez-evm-node-libs.evm_node_lib_dev_encoding
   octez-evm-node-libs.evm_node_lib_dev_tezlink
+  octez-libs.micheline
   lwt-watcher
   lwt-exit
   octez-l2-libs.sqlite

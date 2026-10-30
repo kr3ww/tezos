@@ -367,6 +367,7 @@ let evm_node_lib_dev =
         octez_stdlib_unix |> open_;
         evm_node_lib_dev_encoding |> open_;
         evm_node_lib_dev_tezlink |> open_;
+        octez_micheline;
         lwt_watcher;
         lwt_exit;
         octez_sqlite |> open_;
