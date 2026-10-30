@@ -1869,6 +1869,48 @@ mod tests {
         );
     }
 
+    // An alias creation that runs out of gas reports `OutOfGas`, so the
+    // caller knows the whole budget was used: with half the budget it needs,
+    // which runs out while originating the forwarder, and with one
+    // unit short of it.
+    #[test]
+    fn ensure_alias_out_of_gas_is_reported_as_such() {
+        let evm_address = "0x1234567890abcdef1234567890abcdef12345678";
+        let create = |budget: u64| {
+            let mut host = test_host();
+            let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+            test_runtime()
+                .ensure_alias(
+                    &NotWiredRegistry,
+                    &mut host,
+                    &mut journal,
+                    evm_alias_info(evm_address),
+                    None,
+                    test_context(),
+                    budget,
+                )
+                .map(|_| ())
+        };
+        // The budget the creation needs: the smallest that succeeds.
+        let (mut lo, mut hi) = (0u64, 5_000_000u64);
+        assert_eq!(create(hi), Ok(()));
+        while lo + 1 < hi {
+            let mid = (lo + hi) / 2;
+            if create(mid).is_ok() {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        for budget in [hi / 2, hi - 1] {
+            assert_eq!(
+                create(budget),
+                Err(TezosXRuntimeError::OutOfGas),
+                "budget {budget} of the {hi} needed"
+            );
+        }
+    }
+
     #[test]
     fn ensure_alias_materializes_code_less() {
         let mut host = test_host();
