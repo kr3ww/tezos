@@ -166,6 +166,10 @@ pub struct MockRegistry {
     /// so tests can exercise the caller-side accumulation of
     /// `delegated_storage_cost`. Default `None` (no delegation).
     pub alias_delegated_storage_cost: Option<u64>,
+    /// When `Some(n)`, `ensure_alias` runs out of gas, as an alias creation
+    /// given too small a budget does, from its `n`-th call on: the previous
+    /// ones succeed. Default `None`.
+    pub alias_creation_out_of_gas_after: Option<usize>,
     pub ensure_alias_calls: RefCell<Vec<(AliasInfo, RuntimeId)>>,
     pub serve_calls: RefCell<Vec<http::Request<Vec<u8>>>>,
 }
@@ -177,9 +181,17 @@ impl MockRegistry {
             serve_override: None,
             injective_aliases: false,
             alias_delegated_storage_cost: None,
+            alias_creation_out_of_gas_after: None,
             ensure_alias_calls: RefCell::new(Vec::new()),
             serve_calls: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Have `ensure_alias` run out of gas from its `calls`-th call on, the
+    /// previous ones succeeding.
+    pub fn with_alias_creation_out_of_gas_after(mut self, calls: usize) -> Self {
+        self.alias_creation_out_of_gas_after = Some(calls);
+        self
     }
 
     /// Replace the default 200 OK `serve()` response with a caller-
@@ -226,6 +238,12 @@ impl Registry for MockRegistry {
     where
         Host: StorageV1,
     {
+        if self
+            .alias_creation_out_of_gas_after
+            .is_some_and(|calls| self.ensure_alias_calls.borrow().len() >= calls)
+        {
+            return Err(TezosXRuntimeError::OutOfGas);
+        }
         self.ensure_alias_calls
             .borrow_mut()
             .push((alias_info, target_runtime));

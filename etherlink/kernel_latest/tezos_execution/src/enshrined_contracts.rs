@@ -998,6 +998,27 @@ fn inject_context_headers_raw(
     Ok(())
 }
 
+/// Map a failed alias creation to the error of the gateway call.
+///
+/// An alias creation that runs out of gas used the whole budget it was given:
+/// the call is charged for it, not only for the lookups done before, so that
+/// the failed attempt can't be repeated for cheap.
+fn alias_creation_error(
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+    budget_milligas: u64,
+    error: TezosXRuntimeError,
+) -> TransferError {
+    match error {
+        TezosXRuntimeError::OutOfGas => TransferError::OutOfGas(
+            operation_gas
+                .cast_and_consume_milligas(budget_milligas)
+                .err()
+                .unwrap_or(OutOfGas),
+        ),
+        _ => TransferError::GatewayError(error.to_string()),
+    }
+}
+
 /// Inject trusted X-Tezos-* context headers derived from `ctx` into `request`.
 ///
 /// The target runtime is derived from the request URI host (e.g. `"ethereum"`,
@@ -1123,23 +1144,21 @@ where
         } else {
             None
         };
-        let (sender_alias, sender_resolution) = {
+        let sender_resolution = {
             let (host, journal, registry) = ctx.cross_runtime_split();
-            registry
-                .ensure_alias(
-                    host,
-                    journal,
-                    alias_info,
-                    sender_pubkey,
-                    target_runtime,
-                    context.clone(),
-                    target_budget,
-                )
-                .map_err(|e| match e {
-                    TezosXRuntimeError::OutOfGas => TransferError::OutOfGas(OutOfGas),
-                    _ => TransferError::GatewayError(e.to_string()),
-                })?
+            registry.ensure_alias(
+                host,
+                journal,
+                alias_info,
+                sender_pubkey,
+                target_runtime,
+                context.clone(),
+                target_budget,
+            )
         };
+        let (sender_alias, sender_resolution) = sender_resolution.map_err(|e| {
+            alias_creation_error(ctx.operation_gas(), remaining_milligas, e)
+        })?;
         if let Some(v) = sender_resolution.delegated_storage_cost {
             ctx.add_delegated_storage_cost(v);
         }
@@ -1186,20 +1205,21 @@ where
             let target_budget =
                 convert_gas(RuntimeId::Tezos, target_runtime, remaining_milligas)
                     .ok_or(OutOfGas)?;
-            let (source_alias, source_resolution) = {
+            let source_resolution = {
                 let (host, journal, registry) = ctx.cross_runtime_split();
-                registry
-                    .ensure_alias(
-                        host,
-                        journal,
-                        alias_info,
-                        Some(&source_public_key),
-                        target_runtime,
-                        context,
-                        target_budget,
-                    )
-                    .map_err(|e| TransferError::GatewayError(e.to_string()))?
+                registry.ensure_alias(
+                    host,
+                    journal,
+                    alias_info,
+                    Some(&source_public_key),
+                    target_runtime,
+                    context,
+                    target_budget,
+                )
             };
+            let (source_alias, source_resolution) = source_resolution.map_err(|e| {
+                alias_creation_error(ctx.operation_gas(), remaining_milligas, e)
+            })?;
             if let Some(v) = source_resolution.delegated_storage_cost {
                 ctx.add_delegated_storage_cost(v);
             }
@@ -2599,6 +2619,50 @@ pub(crate) mod tests {
             2 * ALIAS_LOOKUP_MILLIGAS,
             consumed
         );
+    }
+
+    // An alias creation that runs out of gas used the whole budget it was
+    // given: the call is charged for it, not only for the lookups done
+    // before, so that the failed attempt can't be repeated for cheap.
+    // `calls_before_out_of_gas` picks the sender alias (0) or the source
+    // alias (1), which resolve one after the other.
+    fn dispatch_with_alias_creation_out_of_gas(calls_before_out_of_gas: usize) {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string())
+            .with_alias_creation_out_of_gas_after(calls_before_out_of_gas);
+
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+        let dest = "0x1234567890123456789012345678901234567890";
+
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+        let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 500);
+
+        let err =
+            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap())
+                .unwrap_err();
+        assert!(
+            matches!(err, CracError::Operation(TransferError::OutOfGas(_))),
+            "{err}"
+        );
+        assert_eq!(ctx.operation_gas().remaining.milligas(), Some(0));
+        assert_eq!(
+            registry.ensure_alias_calls.borrow().len(),
+            calls_before_out_of_gas
+        );
+    }
+
+    #[test]
+    fn test_sender_alias_out_of_gas_is_charged_the_whole_budget() {
+        dispatch_with_alias_creation_out_of_gas(0)
+    }
+
+    #[test]
+    fn test_source_alias_out_of_gas_is_charged_the_whole_budget() {
+        dispatch_with_alias_creation_out_of_gas(1)
     }
 
     #[test]
