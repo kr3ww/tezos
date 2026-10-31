@@ -213,7 +213,7 @@ let register_split store =
 
 let wrap_store_init ?(patch_context = dummy_patch_context)
     ?(history_mode = History_mode.Archive) ?(allow_testchains = true)
-    ?(keep_dir = false) ?(with_gc = true) ?block_cache_limit
+    ?(keep_dir = false) ?(with_gc = true) ?block_cache_size
     ?(manual_close = false) k _ () : unit Lwt.t =
   let open Lwt_result_syntax in
   let prefix_dir = "tezos_indexed_store_test_" in
@@ -232,7 +232,7 @@ let wrap_store_init ?(patch_context = dummy_patch_context)
         let data_dir = base_dir in
         let* store =
           Store.init
-            ?block_cache_limit
+            ?block_cache_size
             ~patch_context
             ~history_mode
             ~store_dir
@@ -286,7 +286,7 @@ let wrap_store_init ?(patch_context = dummy_patch_context)
   | Ok r -> Lwt.return r
 
 let wrap_test ?history_mode ?(speed = `Quick) ?patch_context ?keep_dir ?with_gc
-    ?block_cache_limit ?manual_close (name, f) =
+    ?block_cache_size ?manual_close (name, f) =
   test_case
     name
     speed
@@ -295,7 +295,7 @@ let wrap_test ?history_mode ?(speed = `Quick) ?patch_context ?keep_dir ?with_gc
        ?history_mode
        ?keep_dir
        ?with_gc
-       ?block_cache_limit
+       ?block_cache_size
        ?manual_close
        f)
 

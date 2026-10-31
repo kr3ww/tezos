@@ -11,8 +11,8 @@ license: "MIT"
 homepage: "https://www.tezos.com/"
 bug-reports: "https://gitlab.com/tezos/tezos/issues"
 depends: [
-  "aches" {= "1.1.0"}
-  "aches-lwt" {= "1.1.0"}
+  "aches" {= "dev"}
+  "aches-lwt" {= "dev"}
   "afl-persistent" {= "1.4"}
   "alcotest" {= "1.9.1"}
   "alcotest-lwt" {= "1.9.1"}
@@ -244,7 +244,7 @@ depends: [
   "react" {= "1.2.2"}
   "repr" {= "0.7.0"}
   "result" {= "1.5"}
-  "ringo" {= "1.1.0"}
+  "ringo" {= "dev"}
   "rope" {= "0.6.3"}
   "rresult" {= "0.7.0"}
   "rusage" {= "1.0.0"}
@@ -344,5 +344,17 @@ pin-depends: [
   [
     "memtrace.0.2.3"
     "git+https://github.com/mattiasdrp/memtrace.git#16f4b8dfd3956768526c78ce3795276bed176360"
+  ]
+  [
+    "ringo.dev"
+    "git+https://gitlab.com/nomadic-labs/ringo.git#22a8d025328672a115a959a626620f63bf843aa5"
+  ]
+  [
+    "aches.dev"
+    "git+https://gitlab.com/nomadic-labs/ringo.git#22a8d025328672a115a959a626620f63bf843aa5"
+  ]
+  [
+    "aches-lwt.dev"
+    "git+https://gitlab.com/nomadic-labs/ringo.git#22a8d025328672a115a959a626620f63bf843aa5"
   ]
 ]

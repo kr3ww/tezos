@@ -91,7 +91,7 @@ let store_block block_store block resulting_context_hash =
 
 let caboose {caboose; _} = Lwt.return caboose
 
-let create ?block_cache_limit:_ _chain_dir ~genesis_block =
+let create ?block_cache_size:_ _chain_dir ~genesis_block =
   let open Lwt_result_syntax in
   let block_store =
     {

@@ -115,7 +115,7 @@ val find_resulting_context_hash :
 (** [read_block floating_store hash] reads from the file the block of
     [hash] if the block is stored in [floating_store], returns [None]
     otherwise. *)
-val read_block : t -> Block_hash.t -> Block_repr.t option Lwt.t
+val read_block : t -> Block_hash.t -> (Block_repr.t * int) option Lwt.t
 
 (** [read_block_and_info floating_store hash] same as
     [read_block] but also returns the block's info. Returns
@@ -134,7 +134,7 @@ val append_block :
   ?log_metrics:bool ->
   info ->
   Block_repr.block ->
-  unit tzresult Lwt.t
+  int tzresult Lwt.t
 
 (** [append_all floating_store chunk] stores the [chunk] of (blocks x
     info) in [floating_store] updating its index accordingly. *)

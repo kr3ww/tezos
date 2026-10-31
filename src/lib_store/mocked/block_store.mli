@@ -214,13 +214,13 @@ val store_block :
 (** In this faked implementation, the caboose is always equal to the genesis block. *)
 val caboose : block_store -> Store_types.block_descriptor Lwt.t
 
-(** [create ?block_cache_limit ~chain_dir ~genesis_block] instantiates
+(** [create ?block_cache_size ~chain_dir ~genesis_block] instantiates
    a fresh [block_store] in directory [chain_dir] and stores the
    [genesis_block] in it. It fails if the given [chain_dir] is already
-   populated. Setting the [block_cache_limit] allows to override the
-   default block cache size. *)
+   populated. Setting [block_cache_size] allows to override the
+   default block cache byte budget. *)
 val create :
-  ?block_cache_limit:int ->
+  ?block_cache_size:int ->
   [`Chain_dir] Naming.directory ->
   genesis_block:Block_repr.t ->
   block_store tzresult Lwt.t

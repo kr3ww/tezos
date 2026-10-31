@@ -176,7 +176,7 @@ type chain_store
 (** {3 Initialization} *)
 
 (** [init ?patch_context ?commit_genesis ?history_mode ?readonly
-    ?block_cache_limit ?disable_context_pruning ?maintenance_delay ~store_dir
+    ?block_cache_size ?disable_context_pruning ?maintenance_delay ~store_dir
     ~data_dir ~allow_testchains genesis] initializes the store and a main chain
     store. If [store_dir] (resp. [data_dir]) does not exist, a fresh store
     (resp. context) is created. Otherwise, it loads the store (resp. context)
@@ -207,8 +207,8 @@ type chain_store
       the corresponding store {b and} context.
       Default: false
 
-    @param block_cache_limit allows to override the size of the block
-    cache to use. The minimal value is 1.
+    @param block_cache_size allows to override the block cache byte
+    budget.
 
     @param disable_context_pruning a flag that, if set to true,
       prevent the store to trigger the context pruning. Note that the
@@ -226,7 +226,7 @@ val init :
   ?commit_genesis:(chain_id:Chain_id.t -> Context_hash.t tzresult Lwt.t) ->
   ?history_mode:History_mode.t ->
   ?readonly:bool ->
-  ?block_cache_limit:int ->
+  ?block_cache_size:int ->
   ?disable_context_pruning:bool ->
   ?maintenance_delay:Storage_maintenance.delay ->
   store_dir:string ->

@@ -1468,7 +1468,7 @@ module Chain = struct
         validated_blocks;
       }
 
-  let create_chain_store ?block_cache_limit global_store chain_dir ?target
+  let create_chain_store ?block_cache_size global_store chain_dir ?target
       ~chain_id ?(expiration = None) ?genesis_block ~genesis ~genesis_context
       history_mode =
     let open Lwt_result_syntax in
@@ -1480,7 +1480,7 @@ module Chain = struct
     in
     (* Block_store.create also stores genesis *)
     let* block_store =
-      Block_store.create ?block_cache_limit chain_dir ~genesis_block
+      Block_store.create ?block_cache_size chain_dir ~genesis_block
     in
     let chain_config = {history_mode; genesis; expiration} in
     let* () =
@@ -1783,7 +1783,7 @@ module Protocol = struct
     Lwt_watcher.create_stream protocol_watcher
 end
 
-let create_store ?block_cache_limit ~context_index ~chain_id ~genesis
+let create_store ?block_cache_size ~context_index ~chain_id ~genesis
     ~genesis_context ?(history_mode = History_mode.default) ~allow_testchains
     store_dir =
   let open Lwt_result_syntax in
@@ -1804,7 +1804,7 @@ let create_store ?block_cache_limit ~context_index ~chain_id ~genesis
   in
   let* main_chain_store =
     Chain.create_chain_store
-      ?block_cache_limit
+      ?block_cache_size
       global_store
       chain_dir
       ~chain_id
@@ -1824,8 +1824,8 @@ let store_dirs = ref []
 let context_dirs = ref []
 
 let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
-    ?block_cache_limit ?disable_context_pruning:_ ?maintenance_delay:_
-    ~store_dir ~data_dir ~allow_testchains genesis =
+    ?block_cache_size ?disable_context_pruning:_ ?maintenance_delay:_ ~store_dir
+    ~data_dir ~allow_testchains genesis =
   let context_dir = Tezos_context_ops.Context_ops.context_dir data_dir in
   let open Lwt_result_syntax in
   if List.mem ~equal:String.equal context_dir !context_dirs then
@@ -1873,7 +1873,7 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
     (* Fresh store *)
     let* genesis_context = commit_genesis ~chain_id in
     create_store
-      ?block_cache_limit
+      ?block_cache_size
       store_dir
       ~context_index
       ~chain_id

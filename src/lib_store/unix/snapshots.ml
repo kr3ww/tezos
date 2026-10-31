@@ -1969,7 +1969,8 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
                     extra_cycle.start_level
                 in
                 match res with
-                | Some block -> Store.Unsafe.block_of_repr block |> return
+                | Some (block, _byte_len) ->
+                    Store.Unsafe.block_of_repr block |> return
                 | None -> tzfail Cannot_retrieve_block_interval
               in
               let* to_block =
@@ -1980,7 +1981,8 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
                     extra_cycle.end_level
                 in
                 match res with
-                | Some block -> Store.Unsafe.block_of_repr block |> return
+                | Some (block, _byte_len) ->
+                    Store.Unsafe.block_of_repr block |> return
                 | None -> tzfail Cannot_retrieve_block_interval
               in
               let* floating_blocks =
@@ -2011,7 +2013,8 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
                     last_filtered_cycle.start_level
                 in
                 match res with
-                | Some block -> Store.Unsafe.block_of_repr block |> return
+                | Some (block, _byte_len) ->
+                    Store.Unsafe.block_of_repr block |> return
                 | None -> tzfail Cannot_retrieve_block_interval
               in
               let* to_block =
@@ -2022,7 +2025,8 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
                     export_block_level
                 in
                 match res with
-                | Some block -> Store.Unsafe.block_of_repr block |> return
+                | Some (block, _byte_len) ->
+                    Store.Unsafe.block_of_repr block |> return
                 | None -> tzfail Cannot_retrieve_block_interval
               in
               let* floating_blocks =

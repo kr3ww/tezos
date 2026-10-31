@@ -230,7 +230,10 @@ val get_highest_cemented_level : t -> int32 option
     exists. It also tries to retrieves the metadata depending on
     [read_metadata] but do not fail if no metadata is available. *)
 val get_cemented_block_by_level :
-  t -> read_metadata:bool -> int32 -> Block_repr.block option tzresult Lwt.t
+  t ->
+  read_metadata:bool ->
+  int32 ->
+  (Block_repr.block * int) option tzresult Lwt.t
 
 (** [get_cemented_block_by_hash ~read_metadata cemented_store hash]
     reads the cemented block of [hash] in [cemented_store], if it
@@ -240,7 +243,7 @@ val get_cemented_block_by_hash :
   read_metadata:bool ->
   t ->
   Block_hash.t ->
-  Block_repr.block option tzresult Lwt.t
+  (Block_repr.block * int) option tzresult Lwt.t
 
 (** The type used to describe reading sequences used to perform
     buffered block cementing. *)
