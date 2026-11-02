@@ -3185,9 +3185,13 @@ where
     // Block-cumulative internal-operation counter: the block's prior count
     // (`internal_operations_base`) plus what this batch already produced
     // (`nonce_counter`). The MIR cap fires at L1's 65,535 limit against this.
+    // `nonce_counter` misses the receipts of re-entrant cross-runtime calls
+    // spliced into earlier operations of the batch; the journal counter,
+    // written back below, accounts for them.
     let mut counter = block_ctx
         .internal_operations_base
-        .saturating_add(u128::from(*nonce_counter));
+        .saturating_add(u128::from(*nonce_counter))
+        .max(journal.michelson.internal_operation_counter());
     let storage_limit = &validated_operation.content.storage_limit;
     let balance_updates = validated_operation.balance_updates;
     let receipt = match &validated_operation.content.operation {
@@ -3257,6 +3261,13 @@ where
                     // backtracks every internal receipt regardless.
                     Err(e) => (Err(e), 0, SubtreeStatus::AllApplied),
                 };
+            // Keep the journal counter at least at this operation's counter,
+            // which includes the re-entrant cross-runtime calls it made, for
+            // the next operation of the batch.
+            let journal_counter = journal.michelson.internal_operation_counter();
+            journal.michelson.set_internal_operation_counter(
+                journal_counter.max(*operation_ctx.counter),
+            );
             // Drain any re-entrant CRAC ops that accumulated during the
             // top-level gateway call, mirroring `execute_internal_operations`.
             let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
