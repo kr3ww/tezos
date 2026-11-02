@@ -968,6 +968,11 @@ pub trait HasCrossRuntime<Host: StorageV1>: HasJournal + HasRegistry {
         &mut tezosx_journal::TezosXJournal,
         &<Self as HasRegistry>::R,
     );
+
+    /// The frame's internal-operation counter. A cross-runtime dispatch
+    /// hands it to the journal, so that a nested Michelson frame resumes
+    /// from it, and takes back the value the nested frames reached.
+    fn internal_operation_counter_mut(&mut self) -> &mut u128;
 }
 
 impl<'a, 'operation, Host: StorageV1, R: tezosx_interfaces::Registry> HasContractAccount
@@ -1021,6 +1026,10 @@ impl<'a, 'operation, Host: StorageV1, R: tezosx_interfaces::Registry>
         &mut self,
     ) -> (&mut Host, &mut tezosx_journal::TezosXJournal, &R) {
         (self.tc_ctx.host, self.journal, self.registry)
+    }
+
+    fn internal_operation_counter_mut(&mut self) -> &mut u128 {
+        self.operation_ctx.counter
     }
 }
 
@@ -3482,6 +3491,10 @@ pub(crate) mod mock {
             &mut self,
         ) -> (&mut Host, &mut tezosx_journal::TezosXJournal, &R) {
             (self.host, self.journal, self.registry)
+        }
+
+        fn internal_operation_counter_mut(&mut self) -> &mut u128 {
+            &mut self.operation_counter
         }
     }
 

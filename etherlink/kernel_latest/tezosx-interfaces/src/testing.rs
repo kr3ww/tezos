@@ -170,6 +170,9 @@ pub struct MockRegistry {
     /// given too small a budget does, from its `n`-th call on: the previous
     /// ones succeed. Default `None`.
     pub alias_creation_out_of_gas_after: Option<usize>,
+    /// Internal operations a nested Michelson frame adds to the journal
+    /// counter during `serve`, to model a re-entrant call.
+    pub nested_internal_operations: u128,
     pub ensure_alias_calls: RefCell<Vec<(AliasInfo, RuntimeId)>>,
     pub serve_calls: RefCell<Vec<http::Request<Vec<u8>>>>,
 }
@@ -182,6 +185,7 @@ impl MockRegistry {
             injective_aliases: false,
             alias_delegated_storage_cost: None,
             alias_creation_out_of_gas_after: None,
+            nested_internal_operations: 0,
             ensure_alias_calls: RefCell::new(Vec::new()),
             serve_calls: RefCell::new(Vec::new()),
         }
@@ -289,13 +293,17 @@ impl Registry for MockRegistry {
     fn serve<Host>(
         &self,
         _host: &mut Host,
-        _journal: &mut TezosXJournal,
+        journal: &mut TezosXJournal,
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
         Host: StorageV1,
     {
         self.serve_calls.borrow_mut().push(request);
+        let counter = journal.michelson.internal_operation_counter();
+        journal
+            .michelson
+            .set_internal_operation_counter(counter + self.nested_internal_operations);
         match &self.serve_override {
             None => http::Response::builder()
                 .status(200)
