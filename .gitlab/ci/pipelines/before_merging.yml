@@ -456,9 +456,12 @@ documentation.build_all:
   - . $HOME/.venv/bin/activate
   - make -C docs -j sphinx
   - make -C docs -j _build/octezdoc.txt
+  - ./scripts/ci/doc_artifact_switcher.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    OCTEZ_DOCS_SWITCHER_URL: https://${CI_PROJECT_NAMESPACE}.gitlab.io/-/${CI_PROJECT_NAME}/-/jobs/${CI_JOB_ID}/artifacts/docs/_build/switcher.json
   artifacts:
     expire_in: 1 week
     paths:

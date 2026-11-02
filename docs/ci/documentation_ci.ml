@@ -171,8 +171,14 @@ let job_docgen =
     ~sccache:(Cacio.sccache ())
     ~script:["eval $(opam env)"; "make -C docs -j docexes-gen"]
 
+(* Set the CI variable OCTEZ_DOCS_SWITCHER_URL depending on the build target.
+   [`prod_root]: published at the website root; no switcher dropdown for now.
+   [`artifact]: browsed through the GitLab artifact browser; the switcher URL
+   points inside the job's own artifacts (same origin, so no CORS; see
+   scripts/ci/doc_artifact_switcher.sh). *)
 let job_build_all =
   Cacio.parameterize @@ fun mode ->
+  Cacio.parameterize @@ fun target ->
   CI.job
     "build_all"
     ~__POS__
@@ -181,6 +187,15 @@ let job_build_all =
     ~description:"Build the RSTs. Include material from previous build jobs."
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
+    ~variables:
+      (match target with
+      | `prod_root -> []
+      | `artifact ->
+          [
+            ( "OCTEZ_DOCS_SWITCHER_URL",
+              "https://${CI_PROJECT_NAMESPACE}.gitlab.io/-/${CI_PROJECT_NAME}/-/jobs/${CI_JOB_ID}/artifacts/docs/_build/switcher.json"
+            );
+          ])
     ~needs:
       [
         (Artifacts, job_odoc mode);
@@ -194,12 +209,16 @@ let job_build_all =
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
          ["docs/_build/"])
     ~script:
-      [
-        "eval $(opam env)";
-        ". $HOME/.venv/bin/activate";
-        "make -C docs -j sphinx";
-        "make -C docs -j _build/octezdoc.txt";
-      ]
+      ([
+         "eval $(opam env)";
+         ". $HOME/.venv/bin/activate";
+         "make -C docs -j sphinx";
+         "make -C docs -j _build/octezdoc.txt";
+       ]
+      @
+      match target with
+      | `artifact -> ["./scripts/ci/doc_artifact_switcher.sh"]
+      | _ -> [])
 
 let job_linkcheck =
   Cacio.parameterize @@ fun mode ->
@@ -215,7 +234,9 @@ let job_linkcheck =
       [
         (Artifacts, job_manuals);
         (Artifacts, job_docgen);
-        (Artifacts, job_build_all mode);
+        (* linkcheck only runs in merge request and daily pipelines, so it
+           must reference their build_all instance ([`artifact]). *)
+        (Artifacts, job_build_all mode `artifact);
       ]
     ~allow_failure:Yes
     ~script:
@@ -234,7 +255,7 @@ let job_publish =
     ~image:Tezos_ci.Images.Base_images.alpine_test
     ~stage:Publish
     ~description:"Publish the documentation to octez.com/docs."
-    ~needs:[(Artifacts, job_build_all `full)]
+    ~needs:[(Artifacts, job_build_all `full `prod_root)]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~environment:Gitlab_ci.Types.{name = "documentation"; action = Some Access}
@@ -261,7 +282,7 @@ let () =
     [
       (Immediate, job_rst_check);
       (Auto, job_install_python `debian_trixie `current_branch);
-      (Auto, job_build_all `lite);
+      (Auto, job_build_all `lite `artifact);
       (Manual, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline
@@ -272,7 +293,7 @@ let () =
       (Auto, job_install_python `ubuntu_22_04 `master);
       (Auto, job_install_python `ubuntu_24_04 `master);
       (Auto, job_install_python `debian_trixie `master);
-      (Auto, job_build_all `lite);
+      (Auto, job_build_all `lite `artifact);
       (Auto, job_linkcheck `lite);
     ] ;
   CI.register_scheduled_pipeline
