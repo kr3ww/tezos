@@ -71,41 +71,8 @@ let checkout_nds nds_repo commit_id =
         (Hex.show (Hex.of_bytes commit_id))
         (Printexc.to_string exn)
 
-(* Persist the [Normal]-mode registry carried by [nds_state] to the rocksdb
-   repo.  [Normal.Registry.commit] writes the registry and returns its commit
-   id, which equals the registry's content hash — the exact bytes the
-   dual-state encoder already stamped into the [/pvm/nds_hash] marker.  We
-   re-check that equality (the same drift guard the encoder applies on decode)
-   so a divergence between the NDS hashing and commit schemes fails loudly
-   here, rather than as a silent checkout miss after a restart.
-
-   No-op for pre-activation states ([Inactive]) and for non-[Normal] handles
-   (transient [Prove]/[Verify] states are never reached through a context
-   commit).
-
-   MUST run before the Irmin commit: the durable [/pvm/nds_hash] marker must
-   never become durable ahead of the registry it points at, or a restart would
-   check out a commit id that is absent from rocksdb. *)
-let persist_nds = function
-  | Dual_state.Inactive -> ()
-  | Dual_state.Active nds -> (
-      match Octez_riscv_nds_disk.unwrap_normal nds with
-      | None -> ()
-      | Some registry ->
-          let commit_id =
-            Octez_riscv_nds_disk.Normal.Registry.commit registry
-          in
-          if
-            not
-              (Bytes.equal
-                 commit_id
-                 (Octez_riscv_nds_common.Nds.registry_hash nds))
-          then
-            invalid_arg
-              "Wasm_2_0_0_dual_state.persist_nds: the rocksdb commit id \
-               differs from the registry content hash stamped at /pvm/nds_hash \
-               — the NDS hashing and commit schemes have diverged, so a \
-               restart would fail to check the registry out")
+(* Run before the Irmin commit: the marker must not point at a lost registry. *)
+let persist_nds = Dual_state.persist
 
 type repo = {irmin : Irmin_context.repo; nds : nds_repo}
 
@@ -143,10 +110,6 @@ module Dual_context :
       Context_sigs.Equality_witness.make (),
       Context_sigs.Equality_witness.make () )
 
-  (* [Dual_state.to_imm] / [from_imm] sever the NDS handle (CoW), so the
-     generic [PVMState.copy] / [imm_copy] / [mut_copy] built on them
-     yield genuinely independent snapshots — the dissection cache must
-     not alias the live handle mutated by later evaluation. *)
   let to_imm = Dual_state.to_imm
 
   let from_imm = Dual_state.from_imm
@@ -159,19 +122,13 @@ module Dual_context :
        same as [Irmin_context.PVMState.key]. *)
   let pvm_state_key = ["pvm_state"]
 
-  (** Reconstruct the {!Dual_state.nds_state} half from the
-        [/pvm/nds_hash] marker found under [prefix] in [tree]: absent
-        marker is a pre-activation state; a present marker is the
-        rocksdb commit id {!persist_nds} wrote at commit time, checked
-        out from [nds_repo]. *)
+  (** The NDS handle of the [/pvm/nds_hash] marker under [prefix] in [tree]. *)
   let restore_nds ?(prefix = []) nds_repo tree =
     let open Lwt.Syntax in
     let+ marker =
       Irmin_context.Tree.find tree (prefix @ Dual_state.nds_hash_path)
     in
-    match marker with
-    | None -> Dual_state.Inactive
-    | Some commit_id -> Dual_state.Active (checkout_nds nds_repo commit_id)
+    Option.map (checkout_nds nds_repo) marker
 
   (* TODO: https://linear.app/tezos/issue/L2-1990
      [create_nds_repo] ignores [mode]: the disk API has no read-only entry. *)
@@ -199,10 +156,6 @@ module Dual_context :
 
   let readonly (i : [> `Read] index) = (i :> [`Read] index)
 
-  (* [checkout] / [empty] build the mut record directly rather than
-     through [from_imm]: the handle from [restore_nds] is a fresh
-     rocksdb checkout, already independent, so a copy would be
-     redundant. *)
   let checkout (i : 'a index) hash =
     let open Lwt.Syntax in
     let* irmin_ctxt = Irmin_context.checkout (irmin_index i) hash in
@@ -214,32 +167,22 @@ module Dual_context :
         Some
           {
             Context_sigs.index = i;
-            state = {Dual_state.irmin = context_tree; nds};
+            state = Dual_state.create ~irmin:context_tree nds;
           }
 
   let empty (i : 'a index) : 'a t =
     let irmin_ctxt = Irmin_context.empty (irmin_index i) in
     let context_tree = Irmin_context.to_imm irmin_ctxt.state in
-    {
-      Context_sigs.index = i;
-      state = {Dual_state.irmin = context_tree; nds = Dual_state.Inactive};
-    }
+    {Context_sigs.index = i; state = Dual_state.create ~irmin:context_tree None}
 
-  (** Persist the NDS half then commit the Irmin half.  The encoder has
-        already stamped the registry's content hash into [/pvm/nds_hash];
-        {!persist_nds} writes the registry to the rocksdb repo under that same
-        id, and must run before the Irmin commit so the marker never becomes
-        durable ahead of the registry it points at. *)
+  (** Persist the NDS half, then commit the Irmin half. *)
   let commit ?message (ctxt : [> `Write] t) =
-    let ({irmin = context_tree; nds} : Dual_state.state) =
-      Dual_state.read ctxt.state
-    in
-    persist_nds nds ;
+    persist_nds ctxt.state ;
     Irmin_context.commit
       ?message
       {
         Context_sigs.index = irmin_index ctxt.index;
-        state = Irmin_context.from_imm context_tree;
+        state = Irmin_context.from_imm (Dual_state.irmin ctxt.state);
       }
 
   (* GC and split delegate to Irmin: pruning also removes the NDS markers. *)
@@ -268,64 +211,50 @@ module Dual_context :
     type value = mut_state
 
     let empty () : value =
-      {
-        Dual_state.irmin = Irmin_context.to_imm (Irmin_context.PVMState.empty ());
-        nds = Dual_state.Inactive;
-      }
+      Dual_state.create
+        ~irmin:(Irmin_context.to_imm (Irmin_context.PVMState.empty ()))
+        None
 
-    (* Rocksdb can lack the registry of the live handle. *)
+    (* The PVM state owns a copy of the NDS handle of the context. *)
     let find (ctxt : _ t) =
       let open Lwt.Syntax in
-      let ({irmin = context_tree; nds} : Dual_state.state) =
-        Dual_state.read ctxt.state
+      let* pvm_tree =
+        Irmin_context.Tree.find_tree (Dual_state.irmin ctxt.state) pvm_state_key
       in
-      let* pvm_tree = Irmin_context.Tree.find_tree context_tree pvm_state_key in
       match pvm_tree with
       | None -> Lwt.return_none
-      | Some pvm_tree -> (
-          match nds with
-          | Dual_state.Active _ ->
-              (* [from_imm] copies the handle for an independent state. *)
-              Lwt.return_some
-                (Dual_state.from_imm {Dual_state.irmin = pvm_tree; nds})
-          | Dual_state.Inactive ->
-              let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
-              Some {Dual_state.irmin = pvm_tree; nds})
+      | Some pvm_tree ->
+          if Dual_state.is_active ctxt.state then
+            let s = Dual_state.to_imm ctxt.state in
+            Lwt.return_some
+              (Dual_state.from_imm {s with Dual_state.irmin = pvm_tree})
+          else
+            let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
+            Some (Dual_state.create ~irmin:pvm_tree nds)
 
     let lookup (state : value) path =
-      let ({irmin = pvm_tree; _} : Dual_state.state) = Dual_state.read state in
-      Irmin_context.Tree.find pvm_tree path
+      Irmin_context.Tree.find (Dual_state.irmin state) path
 
-    (* Splice the (mutated) PVM subtree back into the enclosing context
-       tree, and adopt the state's NDS handle as the context's: kernel
-       eval mutated that handle in place, and it also carries any
-       [Inactive -> Active] activation flip, which cannot propagate
-       through handle aliasing. *)
+    (* The context adopts the NDS handle of [state] and its activation. *)
     let set (ctxt : _ t) (state : value) =
       let open Lwt.Syntax in
-      let ({irmin = context_tree; _} : Dual_state.state) =
-        Dual_state.read ctxt.state
-      in
-      let ({irmin = pvm_tree; nds} : Dual_state.state) =
-        Dual_state.read state
-      in
       let+ context_tree =
-        Irmin_context.Tree.add_tree context_tree pvm_state_key pvm_tree
+        Irmin_context.Tree.add_tree
+          (Dual_state.irmin ctxt.state)
+          pvm_state_key
+          (Dual_state.irmin state)
       in
-      Dual_state.write ctxt.state {Dual_state.irmin = context_tree; nds}
+      Dual_state.replace ctxt.state ~by:state ~irmin:context_tree
 
     let cache_preference = Context_sigs.In_memory
 
     (* Persist the NDS half before committing the PVM-state tree, for the same
        ordering reason as {!Dual_context.commit}. *)
     let commit (i : [> `Write] index) (state : value) =
-      let ({irmin = pvm_tree; nds} : Dual_state.state) =
-        Dual_state.read state
-      in
-      persist_nds nds ;
+      persist_nds state ;
       Irmin_context.PVMState.commit
         (irmin_index i)
-        (Irmin_context.from_imm pvm_tree)
+        (Irmin_context.from_imm (Dual_state.irmin state))
 
     let checkout (i : _ index) hash =
       let open Lwt.Syntax in
@@ -335,7 +264,7 @@ module Dual_context :
       | Some pvm_tree ->
           let pvm_tree = Irmin_context.to_imm pvm_tree in
           let+ nds = restore_nds i.repo.nds pvm_tree in
-          Some {Dual_state.irmin = pvm_tree; nds}
+          Some (Dual_state.create ~irmin:pvm_tree nds)
   end
 
   module Internal_for_tests = struct

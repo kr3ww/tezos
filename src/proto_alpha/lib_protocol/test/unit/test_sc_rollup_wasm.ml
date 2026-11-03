@@ -796,7 +796,8 @@ let test_activation_tick_verified_by_protocol () =
   in
   (match pre_state.nds with
   | Inactive -> ()
-  | Active _ -> Test.fail ~__LOC__ "the NDS started before the reboot boundary") ;
+  | Active _ | In_step _ ->
+      Test.fail ~__LOC__ "the NDS started before the reboot boundary") ;
   let*@ proof =
     Dual_prover.produce_proof context ~is_reveal_enabled None pre_state
   in
@@ -807,7 +808,8 @@ let test_activation_tick_verified_by_protocol () =
   let*! (post_state : Dual.state) = Dual_prover.eval pre_state in
   (match post_state.nds with
   | Active _ -> ()
-  | Inactive -> Test.fail ~__LOC__ "the reboot boundary did not start the NDS") ;
+  | Inactive | In_step _ ->
+      Test.fail ~__LOC__ "the reboot boundary did not start the NDS") ;
   let (module Verifier) =
     Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
   in
@@ -964,6 +966,7 @@ let state_before_uncovered_read () =
       inactive
   in
   let verify = verify_session_of (blinded_nds_proof registry) in
+  Dual.Internal_for_tests.with_step_handle verify @@ fun nds ->
   let rec boot (state : Dual.state) budget =
     if budget <= 0 then Stdlib.failwith "boot exceeded its budget"
     else
@@ -974,7 +977,7 @@ let state_before_uncovered_read () =
           boot state (budget - 1)
       | _ -> return state
   in
-  let* state = boot {irmin = activated.irmin; nds = Active verify} 100_000 in
+  let* state = boot {irmin = activated.irmin; nds} 100_000 in
   let* state =
     Dual_machine.set_input_step
       (input_info 1l Z.zero)

@@ -1374,10 +1374,7 @@ let register_with_backend (backend : (module BACKEND)) =
     (register_pbt ~long:true ~long_factor:5 backend)
     [test_sequence_hash_determinism; test_independent_ops_commute]
 
-(** {!Nds.copy} over the erased handle: a copy of a [Normal]-mode handle
-    is independent of its source, a [Prove]- or [Verify]-mode handle is
-    refused.  The fast engine's interpreter fallback replays from such a
-    copy. *)
+(** Snapshots and writable copies of the erased NDS handle. *)
 module Make_nds_copy_tests (B : sig
   include VERIFY_LIFECYCLE_BACKEND
 
@@ -1397,13 +1394,20 @@ struct
 
   let hex nds = Hex.show (Hex.of_bytes (Nds.registry_hash nds))
 
-  let test_copy_is_independent () =
+  let snapshot_hex s = Hex.show (Hex.of_bytes (Nds.Snapshot.registry_hash s))
+
+  let source () =
     let source =
       Nds.wrap B.normal_tag (module B.Normal) (B.create_normal_with_dbs 1)
     in
     set_exn ~__LOC__ source "before" ;
+    source
+
+  let test_copy_is_independent () =
+    let source = source () in
     let source_hash = hex source in
-    let copy = Nds.copy source in
+    let snapshot = Nds.Snapshot.take source in
+    let copy = Nds.Snapshot.writable_copy snapshot in
     Check.(
       (hex copy = source_hash)
         string
@@ -1423,15 +1427,20 @@ struct
       (hex copy = copy_hash)
         string
         ~error_msg:"mutating the source changed the copy hash to %L from %R") ;
+    Check.(
+      (snapshot_hex snapshot = source_hash)
+        string
+        ~error_msg:"the writes changed the snapshot hash to %L from %R") ;
     unit
 
   let expect_invalid_argument ~__LOC__ what nds =
-    match Nds.copy nds with
+    match Nds.Snapshot.take nds with
     | exception Invalid_argument _ -> ()
     | _ ->
         Test.fail
           ~__LOC__
-          "Nds.copy accepted a %s-mode handle; it should raise Invalid_argument"
+          "Nds.Snapshot.take accepted a %s-mode handle; it should raise \
+           Invalid_argument"
           what
 
   let test_copy_rejects_transient_handles () =
@@ -1457,9 +1466,11 @@ struct
         ~tags:["unit"; "nds"; "copy"; B.name]
         body
     in
-    register "Nds.copy is independent of its source" test_copy_is_independent ;
     register
-      "Nds.copy rejects Prove and Verify handles"
+      "a snapshot and its writable copy are independent of their source"
+      test_copy_is_independent ;
+    register
+      "Nds.Snapshot.take rejects Prove and Verify handles"
       test_copy_rejects_transient_handles
 end
 

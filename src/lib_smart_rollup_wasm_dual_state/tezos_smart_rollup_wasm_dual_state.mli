@@ -47,16 +47,8 @@ module type NDS_BACKEND = sig
       [proof]. *)
   val open_verify_session : Proof.t -> Octez_riscv_nds_common.Nds.t
 
-  (** [copy nds] returns a handle independent of [nds]: mutations to
-      either handle are invisible to the other; both stay backed by the
-      same underlying store.  Copy-on-write — at most one lazy copy of
-      the registry state, deferred to the next mutation of either side.
-
-      Only [Normal]-mode handles can be copied — [Prove]/[Verify]
-      handles are transient in-step sessions and never live in a state
-      at rest.  Raises [Invalid_argument] otherwise (same precedent as
-      {!open_prove_session}). *)
-  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t
+  (** [persist nds] makes the registry of [nds] durable; returns its commit id. *)
+  val persist : Octez_riscv_nds_common.Nds.t -> bytes
 end
 
 (** The durable path of the active registry hash. Usable without {!Make}. *)
@@ -71,6 +63,9 @@ val nds_hash_path : string list
     [Dual_state.verify_proof] catches this and rejects the proof rather
     than letting it escape into the protocol. *)
 exception Marker_handle_mismatch of string
+
+(** Raised on an NDS access that the ownership rules forbid. *)
+exception Invalid_nds_access of string
 
 (** Content hash of an empty NDS registry — the expected
     [/pvm/nds_hash] marker on the (host-function-free) activation tick.
@@ -109,47 +104,51 @@ module Make
     end)
     (Backend : NDS_BACKEND) : sig
   module Dual_state : sig
-    (** Activation tag carried alongside the Irmin tree: [Inactive] is
-        pre-activation, [Active nds] carries the live NDS handle. *)
-    type nds_state = Inactive | Active of Octez_riscv_nds_common.Nds.t
+    (** The NDS handle that a running step uses. *)
+    type step_handle
 
-    (** The dual state: the Irmin durable tree paired with the NDS
-        activation tag.
+    (** [Inactive] before activation, [Active] after it; a step sees [In_step]. *)
+    type nds_state =
+      | Inactive
+      | Active of Octez_riscv_nds_common.Nds.Snapshot.t
+      | In_step of step_handle
 
-        {b Beware}: an [Active] handle is intrinsically mutable, so a
-        [state] value is only as immutable as the discipline around it.
-        Values obtained from {!to_imm} are genuine snapshots (the handle
-        is severed); values built by hand share whatever handle was put
-        in them. *)
+    (** The Irmin durable tree paired with the NDS activation tag. *)
     type state = {irmin : Irmin.state; nds : nds_state}
 
-    (** Mutable counterpart of [state], for in-place PVM evaluation:
-        [irmin] is replaced whole on every step (the tree is
-        persistent); [nds] is replaced on the activation flip and
-        mutated through the live handle during kernel execution. *)
-    type mut_state = {mutable irmin : Irmin.state; mutable nds : nds_state}
+    (** The only holder of a writeable NDS handle, shared by its aliases. *)
+    type mut_state
 
-    (** [to_imm m] snapshots [m]: the [Active] NDS handle is severed
-        with {!NDS_BACKEND.copy}, so later evaluation through [m] leaves
-        the snapshot unchanged.  Copy-on-write, at most one lazy copy. *)
+    (** [create ~irmin nds] takes ownership of [nds]: no other value holds it. *)
+    val create :
+      irmin:Irmin.state -> Octez_riscv_nds_common.Nds.t option -> mut_state
+
+    (** The Irmin half of a mutable state. *)
+    val irmin : mut_state -> Irmin.state
+
+    (** [true] when the NDS of the mutable state is activated. *)
+    val is_active : mut_state -> bool
+
+    (** [share m ~irmin] shares the NDS handle of [m] with the tree [irmin]. *)
+    val share : mut_state -> irmin:Irmin.state -> mut_state
+
+    (** An alias that {!run_step} refuses. *)
+    val readonly : mut_state -> mut_state
+
+    (** [replace m ~by ~irmin] makes [m] an alias of [by] with tree [irmin]. *)
+    val replace : mut_state -> by:mut_state -> irmin:Irmin.state -> unit
+
+    (** [persist m] makes the registry of [m] durable. *)
+    val persist : mut_state -> unit
+
+    (** [run_step m step] runs [step] on the handle of [m], then installs it. *)
+    val run_step : mut_state -> (state -> (state * 'a) Lwt.t) -> 'a Lwt.t
+
+    (** [to_imm m] is a snapshot of [m]. *)
     val to_imm : mut_state -> state
 
-    (** [from_imm s] is a fresh mutable state seeded from [s]; the
-        [Active] NDS handle is severed with {!NDS_BACKEND.copy}, so
-        evaluation through the result leaves [s] unchanged. *)
+    (** [from_imm s] is a new mutable state that owns a copy of [s]. *)
     val from_imm : state -> mut_state
-
-    (** [read m] is [m]'s current state {b without} severing the NDS
-        handle — the result aliases [m]'s live handle.  For the PVM's
-        mutable-state wrapper (read, evaluate, {!write} back); use
-        {!to_imm} for snapshots. *)
-    val read : mut_state -> state
-
-    (** [write m s] installs [s] into [m] (both fields, no copy) —
-        including the [Inactive -> Active] activation flip, which cannot
-        propagate through handle aliasing since [Inactive] carries no
-        handle. *)
-    val write : mut_state -> state -> unit
 
     (** Durable path of the NDS marker, relative to the PVM state root.
         Consumers reconstructing the NDS half from a persisted state
@@ -229,6 +228,13 @@ module Make
       (** Read the NDS-hash marker from the Irmin state, or [None] when
           the [/pvm/nds_hash] path is unset (a pre-activation state). *)
       val read_nds_hash : Irmin.state -> bytes option Lwt.t
+
+      (** [with_step_handle nds f] runs [f] on [nds] as a proof replay does. *)
+      val with_step_handle :
+        Octez_riscv_nds_common.Nds.t -> (nds_state -> 'a Lwt.t) -> 'a Lwt.t
+
+      (** The registry hash of a mutable state, [None] before activation. *)
+      val registry_hash : mut_state -> bytes option
     end
   end
 

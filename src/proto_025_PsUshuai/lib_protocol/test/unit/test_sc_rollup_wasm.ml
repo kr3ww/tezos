@@ -796,7 +796,8 @@ let test_activation_tick_verified_by_protocol () =
   in
   (match pre_state.nds with
   | Inactive -> ()
-  | Active _ -> Test.fail ~__LOC__ "the NDS started before the reboot boundary") ;
+  | Active _ | In_step _ ->
+      Test.fail ~__LOC__ "the NDS started before the reboot boundary") ;
   let*@ proof =
     Dual_prover.produce_proof context ~is_reveal_enabled None pre_state
   in
@@ -807,7 +808,8 @@ let test_activation_tick_verified_by_protocol () =
   let*! (post_state : Dual.state) = Dual_prover.eval pre_state in
   (match post_state.nds with
   | Active _ -> ()
-  | Inactive -> Test.fail ~__LOC__ "the reboot boundary did not start the NDS") ;
+  | Inactive | In_step _ ->
+      Test.fail ~__LOC__ "the reboot boundary did not start the NDS") ;
   let (module Verifier) =
     Sc_rollup_wasm.V2_0_0.protocol_implementation ~config:nds_signals
   in

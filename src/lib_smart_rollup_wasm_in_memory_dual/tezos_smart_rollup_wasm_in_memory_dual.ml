@@ -37,6 +37,8 @@ module In_memory_backend :
   let produce_proof prove_registry =
     Octez_riscv_nds_memory.Prove.produce_proof prove_registry
 
+  let persist = Octez_riscv_nds_common.Nds.registry_hash
+
   let open_verify_session nds_proof =
     let verify_registry =
       Octez_riscv_nds_memory.Verify.start_verify nds_proof
@@ -45,9 +47,6 @@ module In_memory_backend :
       Octez_riscv_nds_memory.Verify_tag
       (module Octez_riscv_nds_memory.Verify)
       verify_registry
-
-  (* [Nds.copy] raises [Invalid_argument] on a [Prove]/[Verify] handle. *)
-  let copy = Octez_riscv_nds_common.Nds.copy
 end
 
 module Irmin = struct

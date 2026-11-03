@@ -11,43 +11,73 @@
 
 (** The dual PVM state and its composite proof. *)
 module Dual_state : sig
-  (** Activation tag carried alongside the Irmin tree: pre-activation states
-      carry no NDS handle, post-activation ones carry the live handle. *)
-  type nds_state = Inactive | Active of Octez_riscv_nds_common.Nds.t
+  (** The NDS handle that a running step uses. *)
+  type step_handle
 
-  (** Durable path of the NDS marker, relative to the PVM state root: the
-      registry hash the encoder stamps and {!Dual_context} checkouts read
-      to reconstruct the NDS half. *)
+  (** [Inactive] before activation, [Active] after it; a step sees [In_step]. *)
+  type nds_state =
+    | Inactive
+    | Active of Octez_riscv_nds_common.Nds.Snapshot.t
+    | In_step of step_handle
+
+  (** Durable path of the NDS marker, relative to the PVM state root. *)
   val nds_hash_path : string list
 
-  (** The node-facing dual state: the Irmin durable tree paired with the NDS
-      activation tag.  An [Active] handle is intrinsically mutable — values
-      obtained from {!to_imm} are genuine snapshots (the handle is severed);
-      values built by hand share whatever handle was put in them. *)
+  (** The Irmin durable tree paired with the NDS activation tag. *)
   type state = {irmin : Wasm_2_0_0_irmin_state.state; nds : nds_state}
 
-  (** Mutable counterpart of [state], for in-place PVM evaluation. *)
-  type mut_state = {
-    mutable irmin : Wasm_2_0_0_irmin_state.state;
-    mutable nds : nds_state;
-  }
+  (** The only holder of a writeable NDS handle, shared by its aliases. *)
+  type mut_state
 
-  (** [to_imm m] snapshots [m], severing the NDS handle (copy-on-write):
-      later evaluation through [m] leaves the snapshot unchanged. *)
+  (** [create ~irmin nds] takes ownership of [nds]: no other value holds it. *)
+  val create :
+    irmin:Wasm_2_0_0_irmin_state.state ->
+    Octez_riscv_nds_common.Nds.t option ->
+    mut_state
+
+  (** The Irmin half of a mutable state. *)
+  val irmin : mut_state -> Wasm_2_0_0_irmin_state.state
+
+  (** [true] when the NDS of the mutable state is activated. *)
+  val is_active : mut_state -> bool
+
+  (** [share m ~irmin] shares the NDS handle of [m] with the tree [irmin]. *)
+  val share : mut_state -> irmin:Wasm_2_0_0_irmin_state.state -> mut_state
+
+  (** An alias that {!run_step} refuses. *)
+  val readonly : mut_state -> mut_state
+
+  (** [replace m ~by ~irmin] makes [m] an alias of [by] with tree [irmin]. *)
+  val replace :
+    mut_state -> by:mut_state -> irmin:Wasm_2_0_0_irmin_state.state -> unit
+
+  (** [persist m] makes the registry of [m] durable. *)
+  val persist : mut_state -> unit
+
+  (** [run_step m step] runs [step] on the handle of [m], then installs it. *)
+  val run_step : mut_state -> (state -> (state * 'a) Lwt.t) -> 'a Lwt.t
+
+  (** [to_imm m] is a snapshot of [m]. *)
   val to_imm : mut_state -> state
 
-  (** [from_imm s] is a fresh mutable state seeded from [s], severing the
-      NDS handle symmetrically to {!to_imm}. *)
+  (** [from_imm s] is a new mutable state that owns a copy of [s]. *)
   val from_imm : state -> mut_state
 
-  (** [read m] is [m]'s current state {b without} severing the NDS handle —
-      for the PVM's read / evaluate / {!write} cycle; use {!to_imm} for
-      snapshots. *)
-  val read : mut_state -> state
+  (** The storage half of the dual-state encoder. *)
+  module Encoding_runner : sig
+    val decode_storage :
+      state -> Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_storage Lwt.t
 
-  (** [write m s] installs [s] into [m] (both fields, no copy), including
-      the [Inactive -> Active] activation flip. *)
-  val write : mut_state -> state -> unit
+    val encode_storage :
+      Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_storage ->
+      state ->
+      state Lwt.t
+  end
+
+  module Internal_for_tests : sig
+    (** The registry hash of a mutable state, [None] before activation. *)
+    val registry_hash : mut_state -> bytes option
+  end
 
   (** Per-step composite proof: an Irmin proof of the durable transition plus,
       post-activation, an NDS proof of the step's host-function operations. *)

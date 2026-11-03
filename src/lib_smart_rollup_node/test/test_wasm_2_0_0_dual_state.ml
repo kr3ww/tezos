@@ -15,8 +15,8 @@
                   (Irmin + rocksdb NDS): Active-state commit/checkout
                   roundtrips, the persist-before-commit ordering (including
                   across a restart), snapshot independence at the context
-                  boundary, checkout-handle independence, and the Inactive
-                  lifecycle. *)
+                  boundary, the ownership of the NDS handle, and the
+                  Inactive lifecycle. *)
 
 module D = Wasm_2_0_0_dual_state.Dual_state
 module DC = Wasm_2_0_0_dual_state.Dual_context
@@ -28,16 +28,33 @@ let load_ctxt dir =
     Read_write
     (Configuration.default_context_dir dir)
 
-let nds_handle_exn ~__LOC__:loc (s : D.state) =
+let ro_hash_exn ~__LOC__:loc (s : D.state) =
   match s with
-  | {nds = D.Active nds; _} -> nds
-  | {nds = D.Inactive; _} ->
+  | {nds = D.Active s; _} -> Nds.Snapshot.registry_hash s
+  | {nds = D.Inactive | D.In_step _; _} ->
       Stdlib.failwith (loc ^ ": expected an Active dual state")
+
+let live_hash ~__LOC__:loc m =
+  match D.Internal_for_tests.registry_hash m with
+  | Some hash -> hash
+  | None -> Stdlib.failwith (loc ^ ": expected an active mutable state")
 
 let resize_exn nds n =
   match Nds.resize nds n with
   | Ok () -> ()
   | Error _ -> Stdlib.failwith "failed to resize the NDS registry"
+
+(** A step that resizes the registry of [m] to [n] and stamps the marker. *)
+let resize_step m n =
+  D.run_step m (fun s ->
+      let open Lwt_syntax in
+      let* storage = D.Encoding_runner.decode_storage s in
+      (match storage with
+      | Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual {nds; _} ->
+          resize_exn nds n
+      | Durable_only _ -> Stdlib.failwith "the NDS is not active") ;
+      let+ s = D.Encoding_runner.encode_storage storage s in
+      (s, ()))
 
 let check_hash ~__LOC__:loc msg expected actual =
   if not (Bytes.equal expected actual) then
@@ -51,51 +68,47 @@ let check_hash ~__LOC__:loc msg expected actual =
       Hex.pp
       (Hex.of_bytes actual)
 
-(** Build a mutable PVM state whose tree carries the [/pvm/nds_hash] marker
-    of a fresh empty handle backed by [index]'s rocksdb repository — the
-    shape the dual-state encoder produces right after NDS activation. *)
+(** A mutable PVM state whose tree carries the marker of a fresh empty handle
+    of the rocksdb repository of [index], as right after NDS activation. *)
 let make_active_pvm_state index =
   let open Lwt_syntax in
   let nds = Wasm_2_0_0_dual_state.make_empty_nds index () in
-  let m = DC.PVMState.empty () in
-  let ({irmin = tree; _} : D.state) = D.read m in
-  let* tree =
-    Irmin_context.Tree.add tree D.nds_hash_path (Nds.registry_hash nds)
+  let h0 = Nds.registry_hash nds in
+  let+ tree =
+    Irmin_context.Tree.add (D.irmin (DC.PVMState.empty ())) D.nds_hash_path h0
   in
-  D.write m {irmin = tree; nds = D.Active nds} ;
-  return (m, nds)
+  (D.create ~irmin:tree (Some nds), h0)
+
+let find_exn ctxt =
+  let open Lwt_syntax in
+  let+ found = DC.PVMState.find ctxt in
+  match found with
+  | Some m -> m
+  | None -> Stdlib.failwith "PVMState.find returned None"
 
 (** Active-state lifecycle: [PVMState.set] then [commit] persists both
-    halves; [checkout] reconstructs an [Active] handle whose registry hash
-    equals the marker.  The restored handle is independent (a fresh rocksdb
-    checkout), and — persist-before-commit — the registry survives closing
-    and reloading the context (restart simulation), even after the restored
-    handle was mutated and abandoned in between. *)
+    halves; [checkout] restores the registry of the marker, also after a
+    restart, and after a step wrote the restored handle. *)
 let test_active_roundtrip_and_restart data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
   let ctxt = DC.empty index in
-  let*! m, nds0 = make_active_pvm_state index in
-  let h0 = Nds.registry_hash nds0 in
+  let*! m, h0 = make_active_pvm_state index in
   let*! () = DC.PVMState.set ctxt m in
   let*! hash = DC.commit ctxt in
-  (* Same-process checkout. *)
   let*! ctxt' = DC.checkout index hash in
   let ctxt' =
     match ctxt' with
     | Some c -> c
     | None -> Stdlib.failwith "checkout of the committed hash failed"
   in
-  let nds' = nds_handle_exn ~__LOC__ (D.read ctxt'.Context_sigs.state) in
   check_hash
     ~__LOC__
     "restored handle disagrees with the committed registry"
     h0
-    (Nds.registry_hash nds') ;
-  (* The restored handle is a fresh checkout: mutating and abandoning it
-     must not damage what later checkouts restore. *)
-  resize_exn nds' 1L ;
-  (* Restart simulation: close everything, reload from disk. *)
+    (live_hash ~__LOC__ ctxt'.Context_sigs.state) ;
+  let*! m' = find_exn ctxt' in
+  let*! () = resize_step m' 1L in
   let*! () = DC.close index in
   let* index2 = load_ctxt data_dir in
   let*! ctxt2 = DC.checkout index2 hash in
@@ -104,28 +117,28 @@ let test_active_roundtrip_and_restart data_dir =
     | Some c -> c
     | None -> Stdlib.failwith "checkout after restart failed"
   in
-  let nds2 = nds_handle_exn ~__LOC__ (D.read ctxt2.Context_sigs.state) in
   check_hash
     ~__LOC__
     "registry restored after restart disagrees with the marker"
     h0
-    (Nds.registry_hash nds2) ;
+    (live_hash ~__LOC__ ctxt2.Context_sigs.state) ;
   let*! () = DC.close index2 in
   return_unit
 
 (** Inactive lifecycle: an empty context stays pre-activation through
-    commit and checkout — no marker, no handle, no PVM state. *)
+    commit and checkout. *)
 let test_inactive_lifecycle data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
   let ctxt = DC.empty index in
-  (* Seed a non-empty pre-activation PVM state: irmin-pack refuses to
-     persist a completely empty tree. *)
-  let m = DC.PVMState.empty () in
-  let ({irmin = tree; _} : D.state) = D.read m in
-  let*! tree = Irmin_context.Tree.add tree ["seed"] (Bytes.of_string "1") in
-  D.write m {irmin = tree; nds = D.Inactive} ;
-  let*! () = DC.PVMState.set ctxt m in
+  (* irmin-pack refuses to persist a completely empty tree. *)
+  let*! tree =
+    Irmin_context.Tree.add
+      (D.irmin (DC.PVMState.empty ()))
+      ["seed"]
+      (Bytes.of_string "1")
+  in
+  let*! () = DC.PVMState.set ctxt (D.create ~irmin:tree None) in
   let*! hash = DC.commit ctxt in
   let*! ctxt' = DC.checkout index hash in
   let ctxt' =
@@ -133,112 +146,81 @@ let test_inactive_lifecycle data_dir =
     | Some c -> c
     | None -> Stdlib.failwith "checkout of the empty commit failed"
   in
-  (match D.read ctxt'.Context_sigs.state with
-  | {nds = D.Inactive; _} -> ()
-  | {nds = D.Active _; _} ->
-      Stdlib.failwith "pre-activation context restored an Active NDS handle") ;
-  let*! pvm_state = DC.PVMState.find ctxt' in
-  (match pvm_state with
-  | Some m' -> (
-      match D.read m' with
-      | {nds = D.Inactive; _} -> ()
-      | {nds = D.Active _; _} ->
-          Stdlib.failwith "pre-activation PVM state carries an Active handle")
-  | None -> Stdlib.failwith "the seeded PVM state was not restored") ;
+  if D.is_active ctxt'.Context_sigs.state then
+    Stdlib.failwith "pre-activation context restored an Active NDS handle" ;
+  let*! m' = find_exn ctxt' in
+  if D.is_active m' then
+    Stdlib.failwith "pre-activation PVM state carries an Active handle" ;
   let*! () = DC.close index in
   return_unit
 
-(** Context-boundary snapshot independence: [Dual_context.to_imm] (the
-    conversion the generic [PVMState.imm_copy]/[copy] machinery uses for the
-    interpreter's dissection cache) severs the NDS handle — mutating the
-    live handle afterwards leaves the snapshot at its capture-time hash.
-    Guards the wiring: [Dual_context.to_imm] regressing to an aliasing
-    dereference would pass every other test until a refutation game. *)
+(** [Dual_context.to_imm], the conversion of the dissection cache, is a
+    snapshot: a later step on the live state leaves it unchanged. *)
 let test_to_imm_severs_at_context_boundary data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
-  let*! m, nds0 = make_active_pvm_state index in
-  let h0 = Nds.registry_hash nds0 in
+  let*! m, h0 = make_active_pvm_state index in
   let snapshot = DC.to_imm m in
-  resize_exn (nds_handle_exn ~__LOC__ (D.read m)) 1L ;
+  let*! () = resize_step m 1L in
   check_hash
     ~__LOC__
-    "mutating the live handle changed the to_imm snapshot"
+    "a step on the live state changed the to_imm snapshot"
     h0
-    (Nds.registry_hash (nds_handle_exn ~__LOC__ snapshot)) ;
-  (* Sanity: the live handle did change. *)
-  if Bytes.equal (Nds.registry_hash nds0) h0 then
-    Stdlib.failwith "sanity: resize should have changed the live hash" ;
+    (ro_hash_exn ~__LOC__ snapshot) ;
+  if Bytes.equal (live_hash ~__LOC__ m) h0 then
+    Stdlib.failwith "sanity: the step should have changed the live hash" ;
   let*! () = DC.close index in
   return_unit
 
-(** Checkout-handle independence ([PVMState.find]): every [find] restores a
-    fresh handle from rocksdb, so mutating and abandoning one (a failed
-    evaluation attempt) leaves both the context's own state and later
-    [find]s untouched — the daemon can always retry from a clean handle. *)
+(** [PVMState.find] gives a state that owns a copy of the NDS handle of the
+    context: a step on the found state leaves the context and later [find]s
+    unchanged. *)
 let test_find_yields_independent_handles data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
   let ctxt = DC.empty index in
-  let*! m, nds0 = make_active_pvm_state index in
-  let h0 = Nds.registry_hash nds0 in
+  let*! m, h0 = make_active_pvm_state index in
   let*! () = DC.PVMState.set ctxt m in
   let*! _hash = DC.commit ctxt in
-  let find_exn () =
-    let open Lwt_syntax in
-    let+ found = DC.PVMState.find ctxt in
-    match found with
-    | Some m -> m
-    | None -> Stdlib.failwith "PVMState.find returned None"
-  in
-  let*! m1 = find_exn () in
-  (* Failed-evaluation simulation: mutate and abandon. *)
-  resize_exn (nds_handle_exn ~__LOC__ (D.read m1)) 1L ;
-  let*! m2 = find_exn () in
+  let*! m1 = find_exn ctxt in
+  let*! () = resize_step m1 1L in
+  if Bytes.equal (live_hash ~__LOC__ m1) h0 then
+    Stdlib.failwith "sanity: the step should have changed the live hash" ;
+  let*! m2 = find_exn ctxt in
   check_hash
     ~__LOC__
-    "a fresh find was polluted by a previously mutated find"
+    "a step on a found state changed a later find"
     h0
-    (Nds.registry_hash (nds_handle_exn ~__LOC__ (D.read m2))) ;
+    (live_hash ~__LOC__ m2) ;
   check_hash
     ~__LOC__
-    "the context's own handle was polluted by a mutated find"
+    "a step on a found state changed the context"
     h0
-    (Nds.registry_hash
-       (nds_handle_exn ~__LOC__ (D.read ctxt.Context_sigs.state))) ;
+    (live_hash ~__LOC__ ctxt.Context_sigs.state) ;
   let*! () = DC.close index in
   return_unit
 
-(** Full evaluation cycle: mutate the live handle (as kernel execution
-    does), re-stamp the marker (as the encoder does), [set], [commit],
-    [checkout] — the restored handle carries the mutation.  The earlier
-    commit still restores the pre-mutation registry: rocksdb keeps both. *)
+(** Full evaluation cycle: a step writes the handle and stamps the marker,
+    then [set], [commit] and [checkout] restore the result.  The earlier
+    commit still restores the registry before the step. *)
 let test_eval_cycle_roundtrip data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
   let ctxt = DC.empty index in
-  let*! m, nds0 = make_active_pvm_state index in
-  let h0 = Nds.registry_hash nds0 in
+  let*! m, h0 = make_active_pvm_state index in
   let*! () = DC.PVMState.set ctxt m in
   let*! hash1 = DC.commit ctxt in
-  (* One evaluation cycle on the live handle. *)
-  resize_exn (nds_handle_exn ~__LOC__ (D.read m)) 1L ;
-  let h1 = Nds.registry_hash (nds_handle_exn ~__LOC__ (D.read m)) in
+  let*! () = resize_step m 1L in
+  let h1 = live_hash ~__LOC__ m in
   if Bytes.equal h1 h0 then
     Stdlib.failwith "sanity: the evaluation should have changed the registry" ;
-  (* Re-stamp the marker, as the dual-state encoder does on encode. *)
-  let ({irmin = tree; nds = tag} : D.state) = D.read m in
-  let*! tree = Irmin_context.Tree.add tree D.nds_hash_path h1 in
-  D.write m {irmin = tree; nds = tag} ;
   let*! () = DC.PVMState.set ctxt m in
   let*! hash2 = DC.commit ctxt in
   let checkout_registry_hash hash =
     let open Lwt_syntax in
     let+ ctxt = DC.checkout index hash in
     match ctxt with
-    | Some c ->
-        Nds.registry_hash
-          (nds_handle_exn ~__LOC__ (D.read c.Context_sigs.state))
+    | Some c -> live_hash ~__LOC__ c.Context_sigs.state
     | None -> Stdlib.failwith "checkout failed"
   in
   let*! restored2 = checkout_registry_hash hash2 in

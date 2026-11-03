@@ -17,10 +17,12 @@ module type NDS_BACKEND = sig
 
   val open_verify_session : Proof.t -> Octez_riscv_nds_common.Nds.t
 
-  val copy : Octez_riscv_nds_common.Nds.t -> Octez_riscv_nds_common.Nds.t
+  val persist : Octez_riscv_nds_common.Nds.t -> bytes
 end
 
 exception Marker_handle_mismatch of string
+
+exception Invalid_nds_access of string
 
 (* Documented in the .mli.  Hardcoded as a literal — rather than
    computed from an in-memory registry — so this library need not link
@@ -49,9 +51,37 @@ module Make
     (Backend : NDS_BACKEND) =
 struct
   module Dual_state = struct
-    type nds_state = Inactive | Active of Octez_riscv_nds_common.Nds.t
+    module Nds = Octez_riscv_nds_common.Nds
+
+    type step = {mutable running : bool}
+
+    type step_handle = {handle : Nds.t option; step : step}
+
+    type nds_state =
+      | Inactive
+      | Active of Nds.Snapshot.t
+      | In_step of step_handle
 
     type state = {irmin : Irmin.state; nds : nds_state}
+
+    let invalid_access msg = raise (Invalid_nds_access ("Dual_state: " ^ msg))
+
+    let step_handle_exn {handle; step} =
+      if step.running then handle
+      else invalid_access "the step that used this NDS handle has ended"
+
+    let handle_of = function
+      | Inactive -> `Inactive
+      | Active snapshot -> `Snapshot snapshot
+      | In_step step_handle -> (
+          match step_handle_exn step_handle with
+          | None -> `Inactive
+          | Some nds -> `Step nds)
+
+    let nds_active = function
+      | Inactive -> false
+      | Active _ -> true
+      | In_step {handle; _} -> Option.is_some handle
 
     type context = Irmin.context
 
@@ -154,33 +184,33 @@ struct
           {!verify_proof} turns into a rejected proof — there the marker
           comes from an untrusted tree.  Elsewhere it propagates. *)
       let reconstruct_pvm_storage_of_marker durable marker nds_state =
-        match (marker, nds_state) with
-        | None, Inactive ->
-            (* Pre-activation state: no marker, tag agrees. *)
+        let check_marker marker hash =
+          if not (Bytes.equal marker hash) then
+            raise
+              (Marker_handle_mismatch
+                 "Dual_state.Encoding_runner.reconstruct_pvm_storage_of_marker: \
+                  the nds_hash marker does not match the registry hash of the \
+                  Nds.t handle — the marker and the handle were sourced from \
+                  stores that have drifted apart")
+        in
+        match (marker, handle_of nds_state) with
+        | None, `Inactive ->
             Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Durable_only
               {durable}
-        | Some marker, Active nds ->
-            (* Post-activation state: marker present and the tag carries a
-               live [Nds.t] handle.  Reattach it only if the handle's
-               registry hash matches the marker — otherwise the marker and
-               the handle were sourced from stores that have drifted. *)
-            if Bytes.equal marker (Octez_riscv_nds_common.Nds.registry_hash nds)
-            then
-              Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual {durable; nds}
-            else
-              raise
-                (Marker_handle_mismatch
-                   "Dual_state.Encoding_runner.reconstruct_pvm_storage_of_marker: \
-                    the nds_hash marker does not match the registry hash of \
-                    the live Nds.t handle — the marker and the handle were \
-                    sourced from stores that have drifted apart")
-        | None, Active _ ->
+        | Some marker, `Snapshot snapshot ->
+            check_marker marker (Nds.Snapshot.registry_hash snapshot) ;
+            Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual
+              {durable; nds = Nds.Snapshot.writable_copy snapshot}
+        | Some marker, `Step nds ->
+            check_marker marker (Nds.registry_hash nds) ;
+            Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual {durable; nds}
+        | None, (`Snapshot _ | `Step _) ->
             raise
               (Marker_handle_mismatch
                  "Dual_state.Encoding_runner.reconstruct_pvm_storage_of_marker: \
                   nds_state is Active but the state carries no nds_hash marker \
                   — the producer broke the marker / tag invariant")
-        | Some _, Inactive ->
+        | Some _, `Inactive ->
             raise
               (Marker_handle_mismatch
                  "Dual_state.Encoding_runner.reconstruct_pvm_storage_of_marker: \
@@ -191,16 +221,16 @@ struct
          {!write_nds_hash_marker}, after the base encoder has written the
          durable and PVM metadata.  Pre-activation states write no
          marker, so their state hash stays Irmin-only. *)
-      let stamp_marker irmin_state = function
-        | Inactive -> Lwt.return {irmin = irmin_state; nds = Inactive}
-        | Active nds ->
-            let open Lwt.Syntax in
-            let+ irmin_state =
-              write_nds_hash_marker
-                irmin_state
-                (Octez_riscv_nds_common.Nds.registry_hash nds)
-            in
-            {irmin = irmin_state; nds = Active nds}
+      let stamp_marker irmin_state nds_state =
+        let open Lwt.Syntax in
+        let stamp hash =
+          let+ irmin_state = write_nds_hash_marker irmin_state hash in
+          {irmin = irmin_state; nds = nds_state}
+        in
+        match handle_of nds_state with
+        | `Inactive -> Lwt.return {irmin = irmin_state; nds = nds_state}
+        | `Snapshot snapshot -> stamp (Nds.Snapshot.registry_hash snapshot)
+        | `Step nds -> stamp (Nds.registry_hash nds)
 
       (* The storage's handle is authoritative: usually the one [decode]
          attached, but an evaluation may replace it — the activation tick
@@ -209,16 +239,19 @@ struct
          [Active] tag is a producer error: deactivation is not part of
          the kernel contract. *)
       let nds_state_of_storage storage nds_state =
-        match (storage, nds_state) with
+        match (storage, handle_of nds_state) with
         | ( Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Durable_only _,
-            Inactive ) ->
+            `Inactive ) ->
             nds_state
-        | ( Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Durable_only _,
-            Active _ ) ->
+        | Durable_only _, (`Snapshot _ | `Step _) ->
             invalid_arg
               "Dual_state.encode: pvm storage is Durable_only but nds_state is \
                Active — deactivation is not part of the kernel contract"
-        | Dual {nds; _}, (Inactive | Active _) -> Active nds
+        | Dual {nds; _}, _ -> (
+            match nds_state with
+            | In_step step_handle ->
+                In_step {step_handle with handle = Some nds}
+            | Inactive | Active _ -> Active (Nds.Snapshot.take nds))
 
       let encode pvm_state {irmin = irmin_state; nds = nds_state} =
         let open Lwt.Syntax in
@@ -273,19 +306,14 @@ struct
       Bytes.equal (Backend.Proof.start_state nds_proof) expected_pre
       && Bytes.equal (Backend.Proof.stop_state nds_proof) expected_post
 
-    module Internal_for_tests = struct
-      let insert_failure {irmin = irmin_state; nds = nds_state} =
-        let open Lwt.Syntax in
-        let+ irmin' = Irmin.Internal_for_tests.insert_failure irmin_state in
-        {irmin = irmin'; nds = nds_state}
-
-      let make_dual_proof ~irmin_proof ~nds_proof =
-        Dual {irmin_proof; nds_proof}
-
-      let write_nds_hash = write_nds_hash_marker
-
-      let read_nds_hash = read_nds_hash_marker
-    end
+    (* A step uses [handle] through the [In_step] state only while [f] runs. *)
+    let with_step_handle handle f =
+      let step = {running = true} in
+      Lwt.finalize
+        (fun () -> f (In_step {handle; step}))
+        (fun () ->
+          step.running <- false ;
+          Lwt.return_unit)
 
     (** Produce the proof for a post-activation step ([Active]
         pre-state): open a [Prove]-mode session over the handle
@@ -298,13 +326,14 @@ struct
       let open Lwt.Syntax in
       let prove_session, prove_nds = Backend.open_prove_session nds in
       let* pre_nds_hash = read_nds_hash_marker irmin_state in
+      with_step_handle (Some prove_nds) @@ fun prove_nds ->
       let irmin_step irmin_state =
         (* Step's returned [nds_state] is discarded: deactivation is
            forbidden by the kernel contract and rejected one layer
            up in {!Encoding_runner.encode}, so a step reaching here
            can only return [Active _]. *)
         let* {irmin = irmin'; nds = nds'}, a =
-          step {irmin = irmin_state; nds = Active prove_nds}
+          step {irmin = irmin_state; nds = prove_nds}
         in
         let+ post_nds_hash = read_nds_hash_marker irmin' in
         (irmin', (nds', post_nds_hash, a))
@@ -319,9 +348,9 @@ struct
              have written [/pvm/nds_hash] both before and after the
              step.  A missing hash on either side is a broken encoder
              invariant — refuse to emit rather than paper over it. *)
-          match (nds', pre_nds_hash, post_nds_hash) with
-          | Inactive, _, _ | _, None, _ | _, _, None -> Lwt.return_none
-          | Active _, Some pre, Some post ->
+          match (nds_active nds', pre_nds_hash, post_nds_hash) with
+          | false, _, _ | _, None, _ | _, _, None -> Lwt.return_none
+          | true, Some pre, Some post ->
               let nds_proof = Backend.produce_proof prove_session in
               if
                 nds_proof_endpoints_match
@@ -357,6 +386,7 @@ struct
       | Some (irmin, (Inactive, None, a)) ->
           (* Stayed pre-activation: Irmin proof alone is canonical. *)
           Lwt.return_some (Irmin_only irmin, a)
+      | Some (_, (In_step _, _, _)) -> Lwt.return_none
       | Some (_, (Inactive, Some _, _)) ->
           (* [Inactive] tag with a present [/pvm/nds_hash] is a
              broken encoder invariant — reject. *)
@@ -380,9 +410,15 @@ struct
         dispatch on the pre-state's tag — [Active] to
         {!produce_dual_proof}, [Inactive] to {!produce_irmin_only_proof}. *)
     let produce_proof context {irmin = irmin_state; nds = nds_state} step =
-      match nds_state with
-      | Active nds -> produce_dual_proof context ~irmin:irmin_state ~nds step
-      | Inactive -> produce_irmin_only_proof context irmin_state step
+      match handle_of nds_state with
+      | `Snapshot snapshot ->
+          produce_dual_proof
+            context
+            ~irmin:irmin_state
+            ~nds:(Nds.Snapshot.writable_copy snapshot)
+            step
+      | `Step nds -> produce_dual_proof context ~irmin:irmin_state ~nds step
+      | `Inactive -> produce_irmin_only_proof context irmin_state step
 
     (** Verify a [Dual] proof, mirroring {!produce_dual_proof}: open a
         [Verify]-mode session against the NDS proof
@@ -394,24 +430,24 @@ struct
     let verify_dual_proof {irmin_proof; nds_proof} step =
       let open Lwt.Syntax in
       let verify_nds = Backend.open_verify_session nds_proof in
+      with_step_handle (Some verify_nds) @@ fun step_nds ->
       (* Snapshot the [/pvm/nds_hash] marker before and after the
          kernel's step and thread the readings through ['a] so the
          cross-check below sees them. *)
-      let irmin_step verify_nds irmin_state =
+      let irmin_step irmin_state =
         let* pre = read_nds_hash_marker irmin_state in
         (* Step's returned [nds_state] is discarded: deactivation is
            forbidden by the execution, so a step reaching here can only
            return [Active _]. *)
         let* {irmin = irmin'; _}, a =
-          step {irmin = irmin_state; nds = Active verify_nds}
+          step {irmin = irmin_state; nds = step_nds}
         in
         let+ post = read_nds_hash_marker irmin' in
         (irmin', (pre, post, a))
       in
       let* result =
-        Octez_riscv_nds_common.Nds.with_verification verify_nds
-        @@ fun verify_nds ->
-        Irmin.verify_proof irmin_proof (irmin_step verify_nds)
+        Nds.with_verification verify_nds @@ fun _ ->
+        Irmin.verify_proof irmin_proof irmin_step
       in
       match result with
       | Error _ | Ok None -> Lwt.return_none
@@ -428,7 +464,7 @@ struct
                   ~expected_pre:pre
                   ~expected_post:post
                   nds_proof
-              then Lwt.return_some ({irmin = irmin'; nds = Active verify_nds}, a)
+              then Lwt.return_some ({irmin = irmin'; nds = step_nds}, a)
               else Lwt.return_none)
 
     (** Verify an [Irmin_only] proof: replay [step] from [Inactive] and
@@ -459,6 +495,8 @@ struct
         | Active nds ->
             let+ post_nds_hash = read_nds_hash_marker irmin' in
             (irmin', (`Activated (nds, post_nds_hash), v))
+        | In_step _ ->
+            invalid_access "a replay from Inactive returned a step handle"
       in
       let* result = Irmin.verify_proof irmin_p irmin_step in
       match result with
@@ -506,43 +544,146 @@ struct
         (function
           | Marker_handle_mismatch _ -> Lwt.return_none | exn -> Lwt.reraise exn)
 
-    (* Mutable counterpart of [state], for in-place PVM evaluation.
-       The [irmin] slot is replaced whole (the tree is persistent); the
-       [nds] slot is replaced on the activation flip and mutated
-       through the live handle during kernel execution.
+    (* The single holder of a writeable handle. *)
+    type owner = {
+      mutable handle : Nds.t option;
+      mutable writes : int;
+      mutable step_running : bool;
+    }
 
-       Declared after the [state]-consuming code above so its labels —
-       deliberately the same as [state]'s — don't shadow them there. *)
-    type mut_state = {mutable irmin : Irmin.state; mutable nds : nds_state}
+    type mut_state = {
+      mutable irmin : Irmin.state;
+      mutable owner : owner;
+      mutable writes_seen : int;
+      writable : bool;
+    }
 
-    let copy_nds = function
-      | Inactive -> Inactive
-      | Active nds -> Active (Backend.copy nds)
+    let ensure_up_to_date m =
+      if m.owner.step_running then
+        invalid_access "a step is running on this NDS handle"
+      else if m.writes_seen <> m.owner.writes then
+        invalid_access
+          "another state wrote this NDS handle since this state read it"
 
-    (* [to_imm] / [from_imm] are the snapshot boundary: the [Active]
-       handle is intrinsically mutable, so both directions sever it
-       with {!Backend.copy} — otherwise a "snapshot" would keep
-       mutating under later evaluation of the source (or vice versa).
-       The eval loop itself goes through {!read} / {!write}, which
-       alias, so per-step evaluation pays no copy here.  With
-       [--slow-vm-fallback], the fast engine copies the handle once per
-       [kernel_run] to replay from ([Tezos_scoru_wasm_fast.Vm]). *)
-    let to_imm (m : mut_state) : state = {irmin = m.irmin; nds = copy_nds m.nds}
+    let create ~irmin handle =
+      {
+        irmin;
+        owner = {handle; writes = 0; step_running = false};
+        writes_seen = 0;
+        writable = true;
+      }
 
-    let from_imm (s : state) : mut_state =
-      {irmin = s.irmin; nds = copy_nds s.nds}
+    let irmin m = m.irmin
 
-    (* Alias-preserving conversions for the PVM's mutable-state
-       wrapper: [read] exposes the current state without severing the
-       NDS handle (kernel execution is meant to mutate it in place);
-       [write] installs a step's result, including the
-       [Inactive -> Active] activation flip, which cannot propagate
-       through the handle since [Inactive] carries none. *)
-    let read (m : mut_state) : state = {irmin = m.irmin; nds = m.nds}
+    let is_active m = Option.is_some m.owner.handle
 
-    let write (m : mut_state) (s : state) =
-      m.irmin <- s.irmin ;
-      m.nds <- s.nds
+    let share m ~irmin =
+      ensure_up_to_date m ;
+      {m with irmin}
+
+    let readonly m = {m with writable = false}
+
+    let replace m ~by ~irmin =
+      ensure_up_to_date by ;
+      m.irmin <- irmin ;
+      m.owner <- by.owner ;
+      m.writes_seen <- by.writes_seen
+
+    let registry_hash m =
+      ensure_up_to_date m ;
+      Option.map Nds.registry_hash m.owner.handle
+
+    let persist m =
+      ensure_up_to_date m ;
+      Option.iter
+        (fun nds ->
+          if not (Bytes.equal (Backend.persist nds) (Nds.registry_hash nds))
+          then
+            invalid_arg
+              "Dual_state.persist: the commit id differs from the registry \
+               hash; the NDS hashing and commit schemes have diverged")
+        m.owner.handle
+
+    let to_imm m =
+      ensure_up_to_date m ;
+      {
+        irmin = m.irmin;
+        nds =
+          (match m.owner.handle with
+          | None -> Inactive
+          | Some nds -> Active (Nds.Snapshot.take nds));
+      }
+
+    let from_imm s =
+      let handle =
+        match handle_of s.nds with
+        | `Inactive -> None
+        | `Snapshot snapshot -> Some (Nds.Snapshot.writable_copy snapshot)
+        | `Step nds -> Some Nds.Snapshot.(writable_copy (take nds))
+      in
+      create ~irmin:s.irmin handle
+
+    let run_step m f =
+      let open Lwt.Syntax in
+      if not m.writable then
+        invalid_access "a read-only state cannot be evaluated" ;
+      ensure_up_to_date m ;
+      let owner = m.owner in
+      owner.step_running <- true ;
+      let step = {running = true} in
+      let install (s : state) =
+        let handle =
+          match s.nds with
+          | In_step step_handle when step_handle.step == step ->
+              step_handle.handle
+          | In_step _ ->
+              invalid_access "a step returned a handle it did not use"
+          | Active snapshot -> Some (Nds.Snapshot.writable_copy snapshot)
+          | Inactive ->
+              if Option.is_some owner.handle then
+                invalid_access "a step deactivated the NDS" ;
+              None
+        in
+        m.irmin <- s.irmin ;
+        owner.handle <- handle ;
+        owner.writes <- owner.writes + 1 ;
+        m.writes_seen <- owner.writes
+      in
+      Lwt.finalize
+        (fun () ->
+          Lwt.catch
+            (fun () ->
+              let+ s, a =
+                f {irmin = m.irmin; nds = In_step {handle = owner.handle; step}}
+              in
+              install s ;
+              a)
+            (fun exn ->
+              (* The step may have written the handle: no state can use it. *)
+              owner.writes <- owner.writes + 1 ;
+              Lwt.reraise exn))
+        (fun () ->
+          step.running <- false ;
+          owner.step_running <- false ;
+          Lwt.return_unit)
+
+    module Internal_for_tests = struct
+      let insert_failure {irmin = irmin_state; nds = nds_state} =
+        let open Lwt.Syntax in
+        let+ irmin' = Irmin.Internal_for_tests.insert_failure irmin_state in
+        {irmin = irmin'; nds = nds_state}
+
+      let make_dual_proof ~irmin_proof ~nds_proof =
+        Dual {irmin_proof; nds_proof}
+
+      let write_nds_hash = write_nds_hash_marker
+
+      let read_nds_hash = read_nds_hash_marker
+
+      let with_step_handle handle f = with_step_handle (Some handle) f
+
+      let registry_hash = registry_hash
+    end
   end
 
   let wasm_pvm_machine_dual ~config ~make_empty_nds =
@@ -581,17 +722,14 @@ struct
         include Dual_state.Encoding_runner
 
         let decode (state : state) =
-          match state.nds with
-          | Inactive when not nds_signalled ->
-              Irmin.Encoding_runner.decode state.irmin
-          | Inactive | Active _ -> Dual_state.Encoding_runner.decode state
+          if (not nds_signalled) && not (nds_active state.nds) then
+            Irmin.Encoding_runner.decode state.irmin
+          else Dual_state.Encoding_runner.decode state
 
         let decode_storage (state : state) =
-          match state.nds with
-          | Inactive when not nds_signalled ->
-              Irmin.Encoding_runner.decode_storage state.irmin
-          | Inactive | Active _ ->
-              Dual_state.Encoding_runner.decode_storage state
+          if (not nds_signalled) && not (nds_active state.nds) then
+            Irmin.Encoding_runner.decode_storage state.irmin
+          else Dual_state.Encoding_runner.decode_storage state
       end
     end in
     (module Tezos_scoru_wasm.Wasm_pvm.Make_pvm (Vm) (State)
