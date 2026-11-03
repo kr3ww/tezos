@@ -57,6 +57,9 @@ Operation receipts
 Errors
 ------
 
+- Added the type of the value raised by the ``FAILWITH`` Michelson
+  instruction as a new ``ty`` field of the
+  ``michelson_v1.script_rejected`` error. (MR :gl:`!23101`)
 
 Protocol parameters
 -------------------
