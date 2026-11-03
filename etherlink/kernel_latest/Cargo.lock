@@ -3777,6 +3777,7 @@ dependencies = [
  "http",
  "michelson-types",
  "mir",
+ "proptest",
  "revm",
  "rlp",
  "tezos-evm-logging-latest",

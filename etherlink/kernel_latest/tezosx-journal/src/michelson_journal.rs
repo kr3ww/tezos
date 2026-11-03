@@ -827,6 +827,7 @@ impl MichelsonJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
     use tezos_smart_rollup_mock::MockHost;
 
     fn world_path() -> OwnedPath {
@@ -2299,5 +2300,122 @@ mod tests {
             "the frame was popped; reaching this line at all is the point, the \
              unclamped drain panicked here"
         );
+    }
+
+    const GENESIS: &[u8] = b"toto";
+    const WROTE: &[u8] = b"tata";
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        // An inbound CRAC
+        Crac { commit: bool, body: Vec<Op> },
+        // A nested EVM frame
+        Frame { commit: bool, body: Vec<Op> },
+    }
+
+    fn op_tree() -> impl Strategy<Value = Op> {
+        any::<bool>()
+            .prop_map(|commit| Op::Crac {
+                commit,
+                body: vec![],
+            })
+            .prop_recursive(4, 24, 3, |inner| {
+                prop_oneof![
+                    2 => (any::<bool>(), prop::collection::vec(inner.clone(), 0..3))
+                        .prop_map(|(commit, body)| Op::Crac { commit, body }),
+                    1 => (any::<bool>(), prop::collection::vec(inner, 0..3))
+                        .prop_map(|(commit, body)| Op::Frame { commit, body }),
+                ]
+            })
+    }
+
+    fn crac_count(ops: &[Op]) -> usize {
+        ops.iter()
+            .map(|op| match op {
+                Op::Crac { body, .. } => 1 + crac_count(body),
+                Op::Frame { body, .. } => crac_count(body),
+            })
+            .sum()
+    }
+
+    fn live_snaps(host: &MockHost, world: &OwnedPath) -> usize {
+        (0..).take_while(|i| has_snap(host, *i, world)).count()
+    }
+
+    fn run_ops(
+        host: &mut MockHost,
+        journal: &mut MichelsonJournal,
+        ops: &[Op],
+    ) -> Result<(), TestCaseError> {
+        let world = world_path();
+        for op in ops {
+            match op {
+                Op::Crac { commit, body } => {
+                    let before = live_snaps(host, &world);
+                    let idx = journal.checkpoint(host, &world).unwrap();
+                    write_data(host, &world, WROTE);
+                    run_ops(host, journal, body)?;
+                    if *commit {
+                        journal.checkpoint_commit(host, idx).unwrap();
+                    } else {
+                        journal.checkpoint_revert(host, idx).unwrap();
+                    }
+                    // Closing at `idx` drains every snapshot above it.
+                    // A commit keeps its own for the parent to revert through.
+                    let expected = if *commit { before + 1 } else { before };
+                    prop_assert_eq!(
+                        live_snaps(host, &world),
+                        expected,
+                        "closing a CRAC left the snapshot stack at the wrong depth"
+                    );
+                }
+                Op::Frame { commit, body } => {
+                    journal.push_external_checkpoint();
+                    run_ops(host, journal, body)?;
+                    if *commit {
+                        journal.commit_frame(host).unwrap();
+                    } else {
+                        journal.revert_frame(host).unwrap();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    proptest! {
+        #[test]
+        fn prop_i4_outermost_revert_restores_world_state(
+            ops in prop::collection::vec(op_tree(), 0..5)
+        ) {
+            let mut host = MockHost::default();
+            let mut journal = MichelsonJournal::default();
+            let world = world_path();
+            write_data(&mut host, &world, GENESIS);
+
+            journal.push_external_checkpoint();
+            run_ops(&mut host, &mut journal, &ops)?;
+            journal.revert_frame(&mut host).unwrap();
+
+            prop_assert_eq!(read_data(&host, &world), GENESIS.to_vec());
+        }
+
+        #[test]
+        fn prop_i4_outermost_commit_leaves_no_snapshot(
+            ops in prop::collection::vec(op_tree(), 0..5)
+        ) {
+            let mut host = MockHost::default();
+            let mut journal = MichelsonJournal::default();
+            let world = world_path();
+            write_data(&mut host, &world, GENESIS);
+
+            journal.push_external_checkpoint();
+            run_ops(&mut host, &mut journal, &ops)?;
+            journal.commit_frame(&mut host).unwrap();
+
+            for i in 0..=crac_count(&ops) {
+                prop_assert!(!has_snap(&host, i, &world));
+            }
+        }
     }
 }
