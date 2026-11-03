@@ -130,7 +130,7 @@ where
     /// pays for the copy.
     #[inline(always)]
     pub fn snapshot(state: &DsRegistry<RO::Writeable, G>) -> Result<Self, OperationalError> {
-        Ok(Self::Snapshot(state.to_imm_state()?))
+        Ok(Self::Snapshot(state.share()))
     }
 
     /// Recover a live, writeable registry.

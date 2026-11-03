@@ -58,8 +58,7 @@ impl<T> From<MutableState<T>> for ImmutableState<T> {
     /// Very cheap conversion from [`MutableState<T>`] to [`ImmutableState<T>`]
     fn from(value: MutableState<T>) -> Self {
         match value.0.into_inner() {
-            MutableInner::Owned(t) => ImmutableState::new(t),
-            MutableInner::Borrowed(arc) => ImmutableState(arc),
+            MutableInner::Owned(arc) | MutableInner::Borrowed(arc) => ImmutableState(arc),
         }
     }
 }
@@ -126,8 +125,9 @@ crate::impl_ocaml_custom! {
 pub struct MutableState<T>(RwLock<MutableInner<T>>);
 
 enum MutableInner<T> {
-    /// Owned variant of the state. When a mutating function is applied, the state is NOT copied, saving memory.
-    Owned(T),
+    /// Owned variant of the state: no other [`Arc`] points to it. When a mutating function is
+    /// applied, the state is NOT copied, saving memory.
+    Owned(Arc<T>),
     /// Borrowed variant of the state.
     Borrowed(Arc<T>),
 }
@@ -142,7 +142,7 @@ impl<T> From<ImmutableState<T>> for MutableState<T> {
 impl<T> MutableState<T> {
     /// Construct a `MutableState<T>` from an owned `T`.
     pub fn owned(t: T) -> Self {
-        MutableState(RwLock::new(MutableInner::Owned(t)))
+        MutableState(RwLock::new(MutableInner::Owned(Arc::new(t))))
     }
 
     /// Construct a `MutableState<T>` from an `Arc<T>` without cloning the underlying data.
@@ -160,9 +160,25 @@ impl<T> MutableState<T> {
             "Shouldn't try to read a MutableState that is being written to. See `move_semantics::MutableState`",
         );
         match guard.deref() {
-            MutableInner::Owned(t) => Ok(ImmutableState::new(t.try_clone()?)),
+            MutableInner::Owned(t) => Ok(ImmutableState::new(t.as_ref().try_clone()?)),
             MutableInner::Borrowed(arc) => Ok(ImmutableState(Arc::clone(arc))),
         }
+    }
+
+    /// Create an [`ImmutableState`] that shares the state without copying it. The state becomes
+    /// borrowed, so the next mutation through this [`MutableState`] pays for the copy.
+    #[inline]
+    pub fn share(&self) -> ImmutableState<T> {
+        let mut guard = self
+            .0
+            .try_write()
+            .expect("Shouldn't be competing for write access. See `move_semantics::MutableState`");
+        let inner = guard.deref_mut();
+        let arc = match inner {
+            MutableInner::Owned(arc) | MutableInner::Borrowed(arc) => Arc::clone(arc),
+        };
+        *inner = MutableInner::Borrowed(Arc::clone(&arc));
+        ImmutableState(arc)
     }
 
     /// Apply a read-only function `f` over the underlying state. Never clones data.
@@ -175,8 +191,7 @@ impl<T> MutableState<T> {
             "Shouldn't try to read a MutableState that is being written to. See `move_semantics::MutableState`",
         );
         match guard.deref() {
-            MutableInner::Owned(t) => f(t),
-            MutableInner::Borrowed(arc) => f(arc),
+            MutableInner::Owned(arc) | MutableInner::Borrowed(arc) => f(arc),
         }
     }
 
@@ -193,12 +208,13 @@ impl<T> MutableState<T> {
             .expect("Shouldn't be competing for write access. See `move_semantics::MutableState`");
         let inner = guard.deref_mut();
         match inner {
-            MutableInner::Owned(t) => Ok(f(t)),
+            MutableInner::Owned(arc) => Ok(f(Arc::get_mut(arc)
+                .expect("An owned state is not shared. See `move_semantics::MutableState`"))),
             MutableInner::Borrowed(arc) => {
                 let mut t = arc.as_ref().try_clone()?;
                 let res = f(&mut t);
 
-                *inner = MutableInner::Owned(t);
+                *inner = MutableInner::Owned(Arc::new(t));
                 Ok(res)
             }
         }

@@ -228,7 +228,7 @@ pub fn octez_riscv_durable_in_memory_registry_new() -> OcamlFallible<SafePointer
 pub fn octez_riscv_durable_in_memory_registry_to_imm(
     state: SafePointer<Registry>,
 ) -> OcamlFallible<SafePointer<ImmRegistry>> {
-    Ok(SafePointer::from(state.to_imm_state()?))
+    Ok(SafePointer::from(state.share()))
 }
 
 #[ocaml::func]
