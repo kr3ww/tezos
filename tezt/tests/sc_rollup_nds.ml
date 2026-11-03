@@ -726,6 +726,80 @@ let test_dual_writes_stay_coherent =
   let* _ = send_commands client rollup_node Cmd.[check "/dual/k2"] in
   check_outcome ~__LOC__ rollup_node "ok"
 
+(* NDS metrics of [rollup_node]: the in-memory registry copies and the live
+   registry handles. *)
+type nds_metrics = {copies : int; live : (string * int) list}
+
+let nds_metrics rollup_node =
+  let addr, port = Sc_rollup_node.metrics rollup_node in
+  let*! text = Curl.get_raw (sf "http://%s:%d/metrics" addr port) in
+  let labelled_rex =
+    rex
+      {|^octez_sc_rollup_node_nds_registries\{kind="([a-z_]+)"\} ([0-9.e+]+)$|}
+  in
+  let copies_rex =
+    rex {|^octez_sc_rollup_node_nds_registry_copies ([0-9.e+]+)$|}
+  in
+  let to_int value = int_of_float (float_of_string value) in
+  let lines = String.split_on_char '\n' text in
+  let live =
+    List.filter_map
+      (fun line ->
+        line =~** labelled_rex
+        |> Option.map (fun (kind, value) -> (kind, to_int value)))
+      lines
+  in
+  let copies =
+    match List.filter_map (fun line -> line =~* copies_rex) lines with
+    | [copies] -> to_int copies
+    | _ -> Test.fail ~__LOC__ "Expected one sample of nds_registry_copies"
+  in
+  return {copies; live}
+
+(* Per block, two copies to evaluate and two read-only finds; one per
+   commitment. *)
+let expected_copies ~blocks = (4 * blocks) + (blocks / commitment_period)
+
+(* The node evaluates blocks with NDS writes on an activated rollup. It copies
+   [expected_copies] NDS registries. *)
+let test_registry_copies_per_block =
+  register_test
+    ~title:"NDS registry copies per block"
+    ~tags:["metrics"; "copies"]
+  @@ fun protocol ->
+  let* ({client; rollup_node; _} as setup) = setup protocol in
+  let* _activation_level = activate_nds setup in
+  let* _ = send_commands client rollup_node Cmd.[write "/dual/k0" "v0"] in
+  let* () = check_outcome ~__LOC__ rollup_node "ok" in
+  let* before = nds_metrics rollup_node in
+  (* An even number of blocks, so that it holds a whole number of commitment
+     periods. *)
+  let blocks = 6 in
+  let* () =
+    Lwt_list.iter_s
+      (fun i ->
+        let* _ =
+          send_commands
+            client
+            rollup_node
+            Cmd.[write (sf "/dual/k%d" i) (sf "v%d" i)]
+        in
+        unit)
+      (range 1 blocks)
+  in
+  let* after = nds_metrics rollup_node in
+  List.iter
+    (fun (kind, live) -> Log.info "Live NDS %s handles: %d" kind live)
+    after.live ;
+  let copies = after.copies - before.copies in
+  Log.info "NDS registry copies: %d over %d blocks" copies blocks ;
+  Check.(
+    (copies = expected_copies ~blocks)
+      int
+      ~__LOC__
+      ~error_msg:"The node copied %L NDS registries, expected %R") ;
+  unit
+
 (** Make the Layer 1 endpoint of [node] refuse both reads of the signals. *)
 let refuse_signal_reads node =
   let* () = Node.terminate node in
@@ -2073,4 +2147,5 @@ let register ~protocols =
   test_nds_follows_reorg protocols ;
   test_dual_proof_wins_refutation protocols ;
   test_irmin_only_proof_wins_refutation protocols ;
-  test_refutation_across_activation protocols
+  test_refutation_across_activation protocols ;
+  test_registry_copies_per_block protocols
