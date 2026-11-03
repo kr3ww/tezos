@@ -64,6 +64,10 @@
 # TYPE octez_sc_rollup_node_lpc_level_l1 gauge
 # HELP octez_sc_rollup_node_lpc_level_local Last published commitment by operator
 # TYPE octez_sc_rollup_node_lpc_level_local gauge
+# HELP octez_sc_rollup_node_nds_registries Number of live NDS registry handles
+# TYPE octez_sc_rollup_node_nds_registries gauge
+# HELP octez_sc_rollup_node_nds_registry_copies Number of NDS working registries copied in memory
+# TYPE octez_sc_rollup_node_nds_registry_copies counter
 # HELP octez_sc_rollup_node_node_info General information on the node
 # TYPE octez_sc_rollup_node_node_info counter
 # HELP octez_sc_rollup_node_number_of_conflicts Number of conflicts

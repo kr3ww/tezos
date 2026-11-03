@@ -24,6 +24,15 @@
     This module is protocol-agnostic; the protocol plugin packages {!Machine}
     into a [Pvm_sig.S] through [Sc_rollup.Wasm_2_0_0PVM.Make_pvm]. *)
 
+let () =
+  let module Stats = Octez_riscv_nds_common.Stats in
+  Metrics.Nds.register
+    ~live:(fun () ->
+      List.map
+        (fun kind -> (Stats.kind_label kind, Stats.live_count kind))
+        Stats.all_kinds)
+    ~copies:Octez_riscv_nds_disk.registry_copy_count
+
 (** The shared Irmin durable, extended with the [/pvm/nds_hash] marker
     accessors the dual-state functor needs. *)
 module Irmin = struct

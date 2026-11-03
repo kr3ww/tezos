@@ -29,6 +29,12 @@ val listing : disable_performance_metrics:bool -> string Lwt.t
 (** The collector registry for the rollup node metrics. *)
 val sc_rollup_node_registry : Prometheus.CollectorRegistry.t
 
+module Nds : sig
+  (** Samples the live NDS handles and the in-memory registry copies. *)
+  val register :
+    live:(unit -> (string * int) list) -> copies:(unit -> int64) -> unit
+end
+
 (** Enables the wrapper variable *)
 val active_metrics : Configuration.t -> unit
 
