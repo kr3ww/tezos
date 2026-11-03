@@ -46,75 +46,128 @@ module Proof = struct
     | Error msg -> Result_syntax.tzfail (Proof_deserialisation_error msg)
 end
 
+(* A registry is a snapshot or a commit until its first write. *)
+type imm_cell = {imm : Api.imm_registry; mutable committed : bool}
+
+type cell = Imm of imm_cell | Mut of Api.registry
+
+let imm_of_registry registry =
+  Stats.track_live
+    Immutable
+    (Api.octez_riscv_durable_on_disk_registry_to_imm registry)
+
+let registry_of_imm imm =
+  Stats.track_live
+    Mutable
+    (Api.octez_riscv_durable_on_disk_registry_from_imm imm)
+
 module Normal = struct
   module Registry = struct
-    type t = Api.registry
+    type t = {mutable cell : cell}
 
-    let hash registry = Api.octez_riscv_durable_on_disk_registry_hash registry
+    (* The working registry of [t], made at its first write. *)
+    let force t =
+      match t.cell with
+      | Mut registry -> registry
+      | Imm {imm; _} ->
+          let registry = registry_of_imm imm in
+          t.cell <- Mut registry ;
+          registry
 
-    let size registry = Api.octez_riscv_durable_on_disk_registry_size registry
+    let hash t =
+      match t.cell with
+      | Mut registry -> Api.octez_riscv_durable_on_disk_registry_hash registry
+      | Imm {imm; _} -> Api.octez_riscv_durable_on_disk_imm_registry_hash imm
 
-    let resize registry n =
-      Api.octez_riscv_durable_on_disk_registry_resize registry n |> wrap_error
+    let size t =
+      match t.cell with
+      | Mut registry -> Api.octez_riscv_durable_on_disk_registry_size registry
+      | Imm {imm; _} -> Api.octez_riscv_durable_on_disk_imm_registry_size imm
 
-    let copy_database registry ~src ~dst =
-      Api.octez_riscv_durable_on_disk_registry_copy registry src dst
+    let resize t n =
+      Api.octez_riscv_durable_on_disk_registry_resize (force t) n |> wrap_error
+
+    let copy_database t ~src ~dst =
+      Api.octez_riscv_durable_on_disk_registry_copy (force t) src dst
       |> wrap_error
 
-    let move_database registry ~src ~dst =
-      Api.octez_riscv_durable_on_disk_registry_move registry src dst
+    let move_database t ~src ~dst =
+      Api.octez_riscv_durable_on_disk_registry_move (force t) src dst
       |> wrap_error
 
-    let clear registry db_index =
-      Api.octez_riscv_durable_on_disk_registry_clear registry db_index
+    let clear t db_index =
+      Api.octez_riscv_durable_on_disk_registry_clear (force t) db_index
       |> wrap_error
 
     let create repo =
-      Stats.track_live Mutable (Api.octez_riscv_durable_on_disk_registry_new repo)
+      {
+        cell =
+          Mut
+            (Stats.track_live
+               Mutable
+               (Api.octez_riscv_durable_on_disk_registry_new repo));
+      }
 
-    let commit registry =
-      Api.octez_riscv_durable_on_disk_registry_commit registry
+    let commit t =
+      match t.cell with
+      | Mut registry -> Api.octez_riscv_durable_on_disk_registry_commit registry
+      | Imm {imm; committed = true} ->
+          Api.octez_riscv_durable_on_disk_imm_registry_hash imm
+      | Imm ({imm; committed = false} as imm_cell) ->
+          let commit_id =
+            Api.octez_riscv_durable_on_disk_registry_commit
+              (registry_of_imm imm)
+          in
+          imm_cell.committed <- true ;
+          commit_id
 
     let checkout repo commit_id =
-      Stats.track_live
-        Mutable
-        (Api.octez_riscv_durable_on_disk_registry_checkout repo commit_id)
+      let imm =
+        Stats.track_live
+          Immutable
+          (Api.octez_riscv_durable_on_disk_registry_checkout_read_only
+             repo
+             commit_id)
+      in
+      {cell = Imm {imm; committed = true}}
 
-    type imm = Api.imm_registry
+    type imm = imm_cell
 
-    let to_imm registry =
-      Stats.track_live
-        Immutable
-        (Api.octez_riscv_durable_on_disk_registry_to_imm registry)
+    let to_imm t =
+      match t.cell with
+      | Imm imm_cell -> imm_cell
+      | Mut registry -> {imm = imm_of_registry registry; committed = false}
 
-    let from_imm imm =
-      Stats.track_live
-        Mutable
-        (Api.octez_riscv_durable_on_disk_registry_from_imm imm)
+    let from_imm imm_cell = {cell = Imm imm_cell}
 
-    (* [to_imm] then [from_imm] copies unshared state up to twice: once now,
-       and once at the first mutation of the duplicate.  The interpreter
-       fallback of the fast engine ([--slow-vm-fallback]) duplicates the live
-       registry once per [kernel_run], so this copy can slow down that
-       fallback.  On disk, a copy writes a RocksDB checkpoint per database. *)
-    (* TODO: https://linear.app/tezos/issue/L2-2190
-       Make the snapshot of the interpreter fallback cheap.
-    *)
-    let duplicate registry = from_imm (to_imm registry)
+    let duplicate t = from_imm (to_imm t)
+
+    let start_proof t =
+      match t.cell with
+      | Mut registry -> registry
+      | Imm {imm; _} -> registry_of_imm imm
   end
 
   module Database = struct
     let exists registry ~db_index ~key =
-      Api.octez_riscv_durable_on_disk_database_exists registry db_index key
+      (match registry.Registry.cell with
+      | Mut registry ->
+          Api.octez_riscv_durable_on_disk_database_exists registry db_index key
+      | Imm {imm; _} ->
+          Api.octez_riscv_durable_on_disk_imm_database_exists imm db_index key)
       |> wrap_error
 
     let set registry ~db_index ~key ~value =
-      Api.octez_riscv_durable_on_disk_database_set registry db_index key value
+      Api.octez_riscv_durable_on_disk_database_set
+        (Registry.force registry)
+        db_index
+        key
+        value
       |> wrap_error
 
     let write registry ~db_index ~key ~offset ~value =
       Api.octez_riscv_durable_on_disk_database_write
-        registry
+        (Registry.force registry)
         db_index
         key
         offset
@@ -122,27 +175,50 @@ module Normal = struct
       |> wrap_error
 
     let read registry ~db_index ~key ~offset ~len =
-      Api.octez_riscv_durable_on_disk_database_read
-        registry
-        db_index
-        key
-        offset
-        len
+      (match registry.Registry.cell with
+      | Mut registry ->
+          Api.octez_riscv_durable_on_disk_database_read
+            registry
+            db_index
+            key
+            offset
+            len
+      | Imm {imm; _} ->
+          Api.octez_riscv_durable_on_disk_imm_database_read
+            imm
+            db_index
+            key
+            offset
+            len)
       |> wrap_error
 
     let value_length registry ~db_index ~key =
-      Api.octez_riscv_durable_on_disk_database_value_length
-        registry
+      (match registry.Registry.cell with
+      | Mut registry ->
+          Api.octez_riscv_durable_on_disk_database_value_length
+            registry
+            db_index
+            key
+      | Imm {imm; _} ->
+          Api.octez_riscv_durable_on_disk_imm_database_value_length
+            imm
+            db_index
+            key)
+      |> wrap_error
+
+    let delete registry ~db_index ~key =
+      Api.octez_riscv_durable_on_disk_database_delete
+        (Registry.force registry)
         db_index
         key
       |> wrap_error
 
-    let delete registry ~db_index ~key =
-      Api.octez_riscv_durable_on_disk_database_delete registry db_index key
-      |> wrap_error
-
     let hash registry ~db_index =
-      Api.octez_riscv_durable_on_disk_database_hash registry db_index
+      (match registry.Registry.cell with
+      | Mut registry ->
+          Api.octez_riscv_durable_on_disk_database_hash registry db_index
+      | Imm {imm; _} ->
+          Api.octez_riscv_durable_on_disk_imm_database_hash imm db_index)
       |> wrap_error
   end
 end
@@ -226,7 +302,10 @@ module Prove = struct
   module Proof = Proof
 
   let start_proof registry =
-    Stats.track_live Prove (Api.octez_riscv_durable_on_disk_start_proof registry)
+    Stats.track_live
+      Prove
+      (Api.octez_riscv_durable_on_disk_start_proof
+         (Normal.Registry.start_proof registry))
 
   let produce_proof registry_prove =
     Api.octez_riscv_durable_on_disk_produce_proof registry_prove

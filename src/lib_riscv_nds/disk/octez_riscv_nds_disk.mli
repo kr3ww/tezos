@@ -44,28 +44,16 @@ module Normal : sig
         commit identifier that can be used with {!checkout}. *)
     val commit : t -> bytes
 
-    (** [checkout repo commit_id] restores the registry to the state
-        recorded at [commit_id]. *)
+    (** [checkout repo id] reads commit [id] in place until its first write. *)
     val checkout : Repo.t -> bytes -> t
 
-    (** Immutable snapshot of a registry.  Only obtainable through
-        {!to_imm}; carries no operations of its own. *)
+    (** Immutable snapshot of a registry. *)
     type imm
 
-    (** [to_imm registry] captures the current contents of [registry] —
-        including operations not yet {!commit}ted — as an immutable
-        snapshot.  Mutations to [registry] after the call are not
-        observable through the snapshot.  Copy-on-write of the in-memory
-        state: eager (one copy now) if [registry] holds unshared state,
-        free if it is already shared with another handle, after which the
-        next mutation on either side pays the copy.  Nothing is written
-        to the repository. *)
+    (** [to_imm registry] is a snapshot of [registry], not committed. *)
     val to_imm : t -> imm
 
-    (** [from_imm imm] recovers a live registry from a snapshot, backed
-        by the same repository.  The returned registry is independent of
-        every other registry recovered from the same snapshot
-        (copy-on-write, as {!to_imm}). *)
+    (** [from_imm imm] is a new registry over [imm] until its first write. *)
     val from_imm : imm -> t
   end
 

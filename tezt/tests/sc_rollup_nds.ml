@@ -756,11 +756,15 @@ let nds_metrics rollup_node =
   in
   return {copies; live}
 
-(* A block evaluates and reads the NDS handle of the context in place. *)
-let expected_copies ~blocks:_ = 0
+(* The NDS registries that the node copies over [run]. *)
+let measure rollup_node run =
+  let* before = nds_metrics rollup_node in
+  let* () = run () in
+  let* after = nds_metrics rollup_node in
+  return (after.copies - before.copies, after)
 
-(* The node evaluates blocks with NDS writes on an activated rollup. It copies
-   [expected_copies] NDS registries. *)
+(* The node evaluates blocks with NDS writes and serves RPCs that read the
+   state of an activated rollup. Neither copies an NDS registry. *)
 let test_registry_copies_per_block =
   register_test
     ~title:"NDS registry copies per block"
@@ -770,11 +774,9 @@ let test_registry_copies_per_block =
   let* _activation_level = activate_nds setup in
   let* _ = send_commands client rollup_node Cmd.[write "/dual/k0" "v0"] in
   let* () = check_outcome ~__LOC__ rollup_node "ok" in
-  let* before = nds_metrics rollup_node in
-  (* An even number of blocks, so that it holds a whole number of commitment
-     periods. *)
   let blocks = 6 in
-  let* () =
+  let* copies, after =
+    measure rollup_node @@ fun () ->
     Lwt_list.iter_s
       (fun i ->
         let* _ =
@@ -786,17 +788,36 @@ let test_registry_copies_per_block =
         unit)
       (range 1 blocks)
   in
-  let* after = nds_metrics rollup_node in
   List.iter
     (fun (kind, live) -> Log.info "Live NDS %s handles: %d" kind live)
     after.live ;
-  let copies = after.copies - before.copies in
   Log.info "NDS registry copies: %d over %d blocks" copies blocks ;
   Check.(
-    (copies = expected_copies ~blocks)
+    (copies = 0)
       int
       ~__LOC__
-      ~error_msg:"The node copied %L NDS registries, expected %R") ;
+      ~error_msg:"The node copied %L NDS registries over the blocks") ;
+  let rpcs = 3 in
+  let* copies, _ =
+    measure rollup_node @@ fun () ->
+    Lwt_list.iter_s
+      (fun i ->
+        let* () =
+          check_durable
+            ~__LOC__
+            rollup_node
+            (sf "/dual/k%d" i)
+            (Some (sf "v%d" i))
+        in
+        let* _ = state_hash rollup_node in
+        unit)
+      (range 1 rpcs)
+  in
+  Check.(
+    (copies = 0)
+      int
+      ~__LOC__
+      ~error_msg:"The node copied %L NDS registries to serve RPCs") ;
   unit
 
 (** Make the Layer 1 endpoint of [node] refuse both reads of the signals. *)
