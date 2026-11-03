@@ -225,7 +225,13 @@ let test_json_roundtrip_err name e () =
 
 let error_encoding_tests =
   let contract_zero = Contract.Implicit Implicit_account_repr.zero in
-  let script_expr_int = Micheline.strip_locations (Micheline.Int (0, Z.zero)) in
+  let script_expr_zero =
+    Micheline.strip_locations (Micheline.Int (0, Z.zero))
+  in
+  let script_expr_int =
+    Micheline.strip_locations
+      (Micheline.Prim (0, Michelson_v1_primitives.T_int, [], []))
+  in
   List.map
     (fun (name, e) ->
       Tztest.tztest
@@ -233,7 +239,7 @@ let error_encoding_tests =
         `Quick
         (test_json_roundtrip_err name e))
     [
-      ("Reject", Reject (0, script_expr_int, None));
+      ("Reject", Reject (0, script_expr_int, script_expr_zero, None));
       ("Overflow", Overflow (0, None));
       ("Runtime_contract_error", Runtime_contract_error Contract_hash.zero);
       ("Bad_contract_parameter", Bad_contract_parameter contract_zero);

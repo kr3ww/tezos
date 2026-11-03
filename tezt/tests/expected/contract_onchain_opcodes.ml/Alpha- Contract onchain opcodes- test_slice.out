@@ -149,7 +149,7 @@ Runtime error in contract [CONTRACT_HASH]:
   42:          PAIR } }
 At line 31 characters 9 to 15,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed
 
@@ -216,7 +216,7 @@ Runtime error in contract [CONTRACT_HASH]:
   42:          PAIR } }
 At line 18 characters 15 to 27,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed
 
@@ -283,7 +283,7 @@ Runtime error in contract [CONTRACT_HASH]:
   42:          PAIR } }
 At line 22 characters 15 to 27,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed
 
@@ -350,7 +350,7 @@ Runtime error in contract [CONTRACT_HASH]:
   42:          PAIR } }
 At line 26 characters 15 to 27,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed
 
@@ -417,7 +417,7 @@ Runtime error in contract [CONTRACT_HASH]:
   42:          PAIR } }
 At line 11 characters 9 to 20,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed
 

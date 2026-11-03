@@ -16,7 +16,8 @@ open Alpha_context
 open Script_typed_ir
 
 type error +=
-  | Reject of Script.location * Script.expr * execution_trace option
+  | Reject of
+      Script.location * Script.expr * Script.expr * execution_trace option
   | Overflow of Script.location * execution_trace option
   | Runtime_contract_error of Contract_hash.t
   | Bad_contract_parameter of Contract.t (* `Permanent *)

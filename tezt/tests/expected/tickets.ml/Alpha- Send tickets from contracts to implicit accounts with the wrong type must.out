@@ -194,6 +194,6 @@ Runtime error in contract [CONTRACT_HASH]:
   19:          PAIR } }
 At line 5 characters 9 to 20,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed

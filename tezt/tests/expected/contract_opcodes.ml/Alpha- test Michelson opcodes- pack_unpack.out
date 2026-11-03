@@ -68,7 +68,7 @@ Runtime error in contract KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi:
   7: 
 At line 4 characters 14 to 26,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 trace
   - location: 15 (just consumed gas: 19.185)
     [ (Pair (Pair (Pair (Pair "toto" { 3 ; 7 ; 9 ; 1 }) { 1 ; 2 ; 3 })
