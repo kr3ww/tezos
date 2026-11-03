@@ -145,6 +145,7 @@ where
         match self {
             Self::Snapshot(imm) => Ok(imm.to_mut_state()),
             Self::Committed(imm) => {
+                crate::registry::count_registry_copy();
                 let registry =
                     imm.apply_ro(|registry: &Registry<RO, Normal>| registry.to_writeable())?;
 

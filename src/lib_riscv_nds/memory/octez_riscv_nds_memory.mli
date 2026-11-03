@@ -14,6 +14,9 @@
 
 open Intf
 
+(** Number of working registries this process copied so far, for metrics. *)
+val registry_copy_count : unit -> int64
+
 (** Proof objects for the in-memory durable storage. *)
 module Proof : PROOF
 

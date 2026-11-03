@@ -208,6 +208,13 @@ impl From<Infallible> for InvalidArgumentError {
 
 // Normal mode — registry
 
+/// Number of working registries copied by this process, for metrics.
+#[ocaml::func]
+#[ocaml::sig("unit -> int64")]
+pub fn octez_riscv_durable_in_memory_registry_copy_count() -> u64 {
+    octez_riscv_durable_storage_common::registry::registry_copy_count()
+}
+
 #[ocaml::func]
 #[ocaml::sig("unit -> registry")]
 pub fn octez_riscv_durable_in_memory_registry_new() -> OcamlFallible<SafePointer<Registry>> {

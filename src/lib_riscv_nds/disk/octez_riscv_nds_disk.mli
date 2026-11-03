@@ -14,6 +14,9 @@
 
 open Intf
 
+(** Number of working registries this process copied so far, for metrics. *)
+val registry_copy_count : unit -> int64
+
 (** On-disk repository handle.
 
     A repository is the root of the on-disk storage.  Opening a
