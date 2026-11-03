@@ -101,6 +101,8 @@ let from_imm imm_state = ref imm_state
 
 let to_imm mut_state = !mut_state
 
+let readonly_state mut_state = ref !mut_state
+
 let context_hash_of_hash h =
   IStore.Hash.to_raw_string h |> Smart_rollup_context_hash.of_string_exn
 

@@ -114,6 +114,8 @@ module Dual_context :
 
   let from_imm = Dual_state.from_imm
 
+  let readonly_state = Dual_state.readonly
+
   (** Project the Irmin half of an index, preserving the access mode. *)
   let irmin_index (i : 'a index) : ('a, Irmin_context.repo) Context_sigs.index =
     {Context_sigs.path = i.path; repo = i.repo.irmin}

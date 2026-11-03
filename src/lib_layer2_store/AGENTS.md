@@ -37,6 +37,7 @@ To add a new context backend: implement `Context_sigs.S` (in `context_sigs.ml`) 
 - `pvmstate` (mutable) -- used during evaluation, modified in place
 - `imm_pvmstate` (immutable) -- used for caching dissection states in refutation
 - `PVMState.copy`, `imm_copy`, `mut_copy` -- safe conversions between representations
+- `Wrapper.of_node_pvmstate` gives the backend's `readonly_state` for a `[`Read]` pvmstate
 
 ## Key files
 

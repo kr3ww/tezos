@@ -27,6 +27,9 @@ let from_imm = Backend.Mutable_state.from_imm
 
 let to_imm = Backend.Mutable_state.to_imm
 
+(* A RISC-V state has no read-only form. *)
+let readonly_state state = state
+
 let equality_witness : (repo, state, mut_state) Context_sigs.equality_witness =
   ( Context_sigs.Equality_witness.make (),
     Context_sigs.Equality_witness.make (),
