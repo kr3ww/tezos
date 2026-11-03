@@ -756,9 +756,8 @@ let nds_metrics rollup_node =
   in
   return {copies; live}
 
-(* Per block, two copies to evaluate and two read-only finds; one per
-   commitment. *)
-let expected_copies ~blocks = (4 * blocks) + (blocks / commitment_period)
+(* A block evaluates and reads the NDS handle of the context in place. *)
+let expected_copies ~blocks:_ = 0
 
 (* The node evaluates blocks with NDS writes on an activated rollup. It copies
    [expected_copies] NDS registries. *)
