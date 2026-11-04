@@ -79,6 +79,10 @@ let cache_root () =
    absence means the entry was not created by [from_url]. *)
 let checksum_file = ".tezt-binary-source.sha256"
 
+(* Name of the file, inside a cache entry, holding the URL the archive was
+   downloaded from. Written with [checksum_file]. *)
+let url_file = ".tezt-binary-source.url"
+
 let rec mkdir_p dir =
   if not (Sys.file_exists dir) then (
     mkdir_p (Filename.dirname dir) ;
@@ -106,7 +110,7 @@ let is_sha256 digest =
        (function '0' .. '9' | 'a' .. 'f' -> true | _ -> false)
        digest
 
-let check_entry ~label ~checksum entry =
+let check_entry ~label ~checksum ~url entry =
   if not (Sys.is_directory entry) then
     Test.fail "Binary source cache entry '%s' is not a directory" entry ;
   let marker = Filename.concat entry checksum_file in
@@ -118,15 +122,29 @@ let check_entry ~label ~checksum entry =
       checksum_file ;
   let recorded = String.trim (read_file marker) in
   match checksum with
-  | Some expected when not (String.equal expected recorded) ->
-      Test.fail
-        "Checksum mismatch for binary source '%s': expected %s, cache entry %s \
-         was unpacked from an archive with checksum %s"
-        label
-        expected
-        entry
-        recorded
-  | _ -> ()
+  | Some expected ->
+      if not (String.equal expected recorded) then
+        Test.fail
+          "Checksum mismatch for binary source '%s': expected %s, cache entry \
+           %s was unpacked from an archive with checksum %s"
+          label
+          expected
+          entry
+          recorded
+  | None ->
+      (* Without a checksum, detect a [cache_key] reused for another URL. *)
+      let url_marker = Filename.concat entry url_file in
+      let recorded_url =
+        if Sys.file_exists url_marker then Some (read_file url_marker) else None
+      in
+      if recorded_url <> Some url then
+        Test.fail
+          "URL mismatch for binary source '%s': expected %s, cache entry %s \
+           was unpacked from %s. Use another cache_key or remove the entry."
+          label
+          url
+          entry
+          (Option.value recorded_url ~default:"an unknown URL")
 
 (* The single top-level directory of an extracted archive, if any. *)
 let content_root extracted =
@@ -218,10 +236,11 @@ let fetch ~label ~checksum ~url archive =
   return digest
 
 (* Unpack [archive] into [extracted] and publish the result as [entry]. *)
-let unpack ~digest ~archive ~extracted entry =
+let unpack ~digest ~url ~archive ~extracted entry =
   Unix.mkdir extracted 0o755 ;
   let* () = Process.run "tar" ["-xf"; archive; "-C"; extracted] in
   let content = content_root extracted in
+  write_file (Filename.concat content url_file) ~contents:url ;
   write_file (Filename.concat content checksum_file) ~contents:digest ;
   (match Unix.rename content entry with
   | () -> ()
@@ -243,6 +262,7 @@ let download ~label ~checksum ~url ~cache_dir ~cache_key entry =
       let* digest = fetch ~label ~checksum ~url archive in
       unpack
         ~digest
+        ~url
         ~archive
         ~extracted:(Filename.concat staging "extracted")
         entry)
@@ -275,5 +295,5 @@ let from_url ?checksum ?label ?cache_dir ~cache_key ~url () =
     if Sys.file_exists entry then unit
     else download ~label ~checksum ~url ~cache_dir ~cache_key entry
   in
-  check_entry ~label ~checksum entry ;
+  check_entry ~label ~checksum ~url entry ;
   return {root = Unix.realpath entry; label}

@@ -118,12 +118,15 @@ val cache_root : unit -> string
     - [cache_key] names the cache entry. It must be made of letters, digits,
       ['.'], ['_'] and ['-'], and must not start with ['.']. Reusing a key
       reuses the unpacked entry without downloading.
-    - [url] is passed to [curl], so [file://] URLs are supported.
+    - [url] is passed to [curl], so [file://] URLs are supported. It is
+      recorded in the cache entry: without [checksum], reusing an entry fails
+      if it was downloaded from another URL.
     - [checksum] is the expected SHA-256 hex digest of the archive. It is
       checked after download. On subsequent calls, it is compared with the
       digest recorded in the cache entry when it was unpacked: the unpacked
       files are trusted like the rest of the local file system and are not
-      hashed again.
+      hashed again. The URL is then not compared, so that mirrors can share
+      an entry.
     - [label] defaults to [cache_key].
     - [cache_dir] defaults to {!cache_root}[ ()].
 
@@ -142,8 +145,8 @@ val cache_root : unit -> string
     read.
 
     Fails with {!Test.fail} if the download or the extraction fails, if the
-    checksum does not match, or if an existing entry was not created by this
-    function.
+    checksum (or, without checksum, the URL) does not match, or if an existing
+    entry was not created by this function.
 
     @raise Invalid_argument if [cache_key] or [checksum] is malformed. *)
 val from_url :
