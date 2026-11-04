@@ -327,12 +327,18 @@ module type COMPONENT_API = sig
       The actual name of the pipeline will automatically be prefixed
       by the name of the component.
 
+      [if_] adds a condition to the schedule selection rule.
+
       This does not actually register the pipeline in GitLab.
       The pipeline must manually be set up in GitLab
       to run with variable [TZ_SCHEDULE_KIND] equal to the name of the pipeline
       (including the prefix, which is the component's name). *)
   val register_scheduled_pipeline :
-    description:string -> string -> (trigger * job) list -> unit
+    description:string ->
+    ?if_:Gitlab_ci.If.t ->
+    string ->
+    (trigger * job) list ->
+    unit
 
   (** {2 Releases} *)
 
@@ -471,6 +477,20 @@ val new_global_pipeline :
 
 (** Add jobs to a given global pipeline. *)
 val register_jobs : global_pipeline -> (trigger * job) list -> unit
+
+(** Add an optional manual job to a global pipeline that starts a child pipeline.
+    All child jobs and their dependencies run on the parent's commit.
+    The trigger is always included, independently of changed files, and does not
+    wait for the parent's other jobs. Child jobs have no changeset filtering. *)
+val register_manual_child_pipeline :
+  __POS__:string * int * int * int ->
+  name:string ->
+  description:string ->
+  ?variables:Gitlab_ci.Types.variables ->
+  if_:Gitlab_ci.If.t ->
+  global_pipeline ->
+  (trigger * job) list ->
+  unit
 
 (** {2 Listing registered jobs and more} *)
 

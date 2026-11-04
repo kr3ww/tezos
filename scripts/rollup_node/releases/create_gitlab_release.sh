@@ -6,6 +6,16 @@ set -eu
 # In case of failures with this pipeline, contact the maintainer.
 # Maintainer: Alain Mebsout <alain.mebsout@functori.com>
 
+dry_run=false
+case "$#:${1:-}" in
+0:) ;;
+1:--dry-run) dry_run=true ;;
+*)
+  echo "Usage: $0 [--dry-run]" >&2
+  exit 1
+  ;;
+esac
+
 # shellcheck source=./scripts/rollup_node/releases/release.sh
 . ./scripts/rollup_node/releases/release.sh
 
@@ -36,6 +46,11 @@ gitlab_upload() {
   local_path="${1}"
   remote_file="${2}"
   url="${3-${gitlab_octez_package_url}}"
+  if [ "${dry_run}" = true ]; then
+    test -f "${local_path}"
+    echo "Would upload ${local_path} to ${url}/${remote_file}"
+    return
+  fi
   echo "Upload to ${url}/${remote_file}"
 
   i=0
@@ -104,6 +119,12 @@ for architecture in ${architectures}; do
     "octez-binaries/${architecture}/octez-smart-rollup-node.sha512" \
     "$os-${architecture}-octez-smart-rollup-node.sha512"
 done
+
+if [ "${dry_run}" = true ]; then
+  echo "Dry-run: skipping package URL query and GitLab release creation."
+  echo "Would create '${gitlab_release_name}' for '${CI_COMMIT_TAG}'."
+  exit 0
+fi
 
 echo "Query GitLab to get generic package URL"
 

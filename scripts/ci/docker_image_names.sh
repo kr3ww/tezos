@@ -36,7 +36,7 @@ else
   docker_image_name="${GCP_RELEASE_REGISTRY}/${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}/"
 fi
 
-image_tag=""
+image_tag="${DOCKER_IMAGE_TAG_OVERRIDE:-}"
 if [ $# -eq 2 ] && [ "$1" = "--image-tag" ]; then
   image_tag="$2"
 elif [ $# -ne 0 ]; then

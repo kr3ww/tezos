@@ -520,19 +520,17 @@ let job_gitlab_release =
       ]
     ?variables:
       (match mode with
-      (* Scheduled test release pipelines are not triggered by a tag, so there
-         is no [CI_COMMIT_TAG]. Fake one so that the release scripts can compute
-         a version, just like the Octez scheduled test release does. *)
-      | `scheduled_test -> Some [("CI_COMMIT_TAG", "octez-evm-node-v0.0")]
+      (* Tagless tests need a synthetic version for the release scripts. *)
+      | `test -> Some [("CI_COMMIT_TAG", "octez-evm-node-v0.0")]
       | `real -> None)
     ~description:"Create a GitLab release for Etherlink."
     ~script:
       ((match mode with
-       | `scheduled_test -> ["git tag octez-evm-node-v0.0"]
+       | `test -> ["git tag octez-evm-node-v0.0"]
        | `real -> [])
       @ [
           ("./scripts/ci/create_gitlab_octez_evm_node_release.sh"
-          ^ match mode with `scheduled_test -> " --dry-run" | `real -> "");
+          ^ match mode with `test -> " --dry-run" | `real -> "");
         ])
 
 let job_docker_merge =
@@ -646,24 +644,28 @@ let () =
   CI.register_dedicated_test_prerelease_pipeline
     ~tag_rex:octez_evm_node_prerelease_tag_re
     [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `real)] ;
-  (* Test release pipeline that does not require pushing a tag: it is triggered
-     as a scheduled pipeline (see [ci/run_pipeline/schedule_test_release_evm_node.sh]).
-     Its purpose is to test changes to the release pipeline (e.g. the 'ci-release'
-     image) without publishing anything, and it must be safe even when run on
-     tezos/tezos (this pipeline is not restricted to forks). Therefore:
-     - it uses [job_docker_merge] rather than [job_docker_promote_to_latest], so
-       the 'octez-evm-node-latest' tag is never moved (the built images are only
-       pushed to the GCP registry under the branch name, in [`test] mode which
-       also disables any Docker Hub push);
-     - the GitLab release job runs in [`scheduled_test] mode, which fakes the
-       release tag and passes --dry-run, so no package is uploaded and no GitLab
-       release is created. *)
+  Cacio.register_manual_child_pipeline
+    ~__POS__
+    ~name:"etherlink.manual_test_release"
+    ~if_:Gitlab_ci.If.(var "CI_PROJECT_PATH" != str "tezos/tezos")
+    ~variables:[("DOCKER_IMAGE_TAG_OVERRIDE", "evm-test-$CI_PIPELINE_ID")]
+    ~description:
+      "Test the EVM node release on the MR commit without pushing a release \
+       tag. Packages and GitLab releases are dry-run; Docker images use the \
+       test registry."
+    Tezos_ci_pipelines.before_merging
+    [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `test)] ;
+  (* Tagless release test for forks. Docker images are pushed under the branch
+     name; package uploads and GitLab release creation are skipped.
+     See [ci/run_pipeline/schedule_test_release_evm_node.sh]. *)
   CI.register_scheduled_pipeline
     "scheduled_test_release"
+    ~if_:Gitlab_ci.If.(var "CI_PROJECT_PATH" != str "tezos/tezos")
     ~description:
       "Test release pipeline for the EVM node, triggered as a scheduled \
-       pipeline instead of by pushing a tag. Does not publish anything."
-    [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `scheduled_test)] ;
+       pipeline in forks. Pushes test Docker images; packages and GitLab \
+       releases are dry-run."
+    [(Auto, job_docker_merge `test); (Auto, job_gitlab_release `test)] ;
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for Etherlink."

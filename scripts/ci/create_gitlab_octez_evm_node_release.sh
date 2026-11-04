@@ -7,8 +7,7 @@ set -eu
 # Maintainer: Thomas Letan <lthms@nomadic-labs.com>
 
 # Checks if running in dry-run mode. In dry-run mode nothing is uploaded and no
-# release is created; it is used by the scheduled test release pipeline, which
-# has no release tag.
+# release is created; it is used by tagless test release pipelines.
 for arg in "$@"; do
   case $arg in
   "--dry-run")

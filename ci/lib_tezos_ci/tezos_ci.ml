@@ -228,6 +228,7 @@ module Pipeline = struct
     inherit_ : Gitlab_ci.Types.inherit_ option;
     default : Gitlab_ci.Types.default;
     jobs : tezos_job list;
+    if_ : Gitlab_ci.If.t;
   }
 
   type t = Pipeline of pipeline | Child_pipeline of child_pipeline
@@ -284,12 +285,30 @@ module Pipeline = struct
       (Pipeline {variables; if_; name; jobs; auto_cancel; description})
 
   let register_child ?auto_cancel ?inherit_ ?(default = default_config)
-      ~description ~jobs name =
+      ?(if_ = Rules.always) ~description ~jobs name =
     let child_pipeline =
-      {name; inherit_; jobs; auto_cancel; default; description}
+      {name; inherit_; jobs; auto_cancel; default; description; if_}
     in
     register_raw (Child_pipeline child_pipeline) ;
     child_pipeline
+
+  let trigger_job ~__POS__ ~stage ~name ?(variables = [])
+      (pipeline : child_pipeline) =
+    {
+      job =
+        Trigger_job
+          (Gitlab_ci.Util.trigger_job
+             ~name
+             ~stage:(Stage.name stage)
+             ~variables:(("PIPELINE_TYPE", pipeline.name) :: variables)
+             ~rules:[Gitlab_ci.Util.job_rule ~if_:pipeline.if_ ~when_:Manual ()]
+             ~needs:[]
+             (path ~name:pipeline.name));
+      source_position = __POS__;
+      description = Some pipeline.description;
+      stage;
+      template = None;
+    }
 
   let all () = List.rev !pipelines
 
@@ -430,13 +449,12 @@ module Pipeline = struct
           in
           workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ()
     in
-    let include_of_pipeline = function
-      | {name; if_; _} ->
-          (* Note that variables associated to the pipeline are not
-             set in the include rule, they are set in the workflow
-             rule *)
-          let rule = include_rule ~if_ ~when_:Always () in
-          Gitlab_ci.Types.{subkey = Local (path ~name); rules = [rule]}
+    let include_of_pipeline ({name; if_; _} : pipeline) =
+      (* Note that variables associated to the pipeline are not
+         set in the include rule, they are set in the workflow
+         rule *)
+      let rule = include_rule ~if_ ~when_:Always () in
+      Gitlab_ci.Types.{subkey = Local (path ~name); rules = [rule]}
     in
     let pipelines =
       all ()
@@ -507,12 +525,12 @@ module Pipeline = struct
         | Child_pipeline _ -> [Gitlab_ci.Types.Default (default pipeline)])
       @ (match pipeline with
         | Pipeline _ -> []
-        | Child_pipeline _ ->
+        | Child_pipeline {if_; _} ->
             Gitlab_ci.Types.
               [
                 Workflow
                   {
-                    rules = [Gitlab_ci.Util.workflow_rule ~if_:Rules.always ()];
+                    rules = [Gitlab_ci.Util.workflow_rule ~if_ ()];
                     name = None;
                     auto_cancel = None;
                   };

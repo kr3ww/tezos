@@ -6,6 +6,7 @@ stages:
 - sanity
 - build
 - test
+- manual
 
 audit_riscv_deps:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-d74b3dc3
@@ -6049,3 +6050,31 @@ trigger:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+
+octez-smart-rollup-node.manual_test_release:
+  stage: manual
+  variables:
+    PIPELINE_TYPE: octez-smart-rollup-node.manual_test_release
+    DOCKER_IMAGE_TAG_OVERRIDE: rollup-test-$CI_PIPELINE_ID
+  rules:
+  - if: $CI_PROJECT_PATH != "tezos/tezos"
+    when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/octez-smart-rollup-node.manual_test_release.yml
+    strategy: depend
+
+etherlink.manual_test_release:
+  stage: manual
+  variables:
+    PIPELINE_TYPE: etherlink.manual_test_release
+    DOCKER_IMAGE_TAG_OVERRIDE: evm-test-$CI_PIPELINE_ID
+  rules:
+  - if: $CI_PROJECT_PATH != "tezos/tezos"
+    when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/etherlink.manual_test_release.yml
+    strategy: depend

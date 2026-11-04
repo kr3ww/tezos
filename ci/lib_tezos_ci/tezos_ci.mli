@@ -110,16 +110,30 @@ module Pipeline : sig
 
       The [description] is printed in {!list_pipelines}.
 
+      [if_] guards both the child workflow and its manual trigger job.
+      It must be valid in both the parent and child pipeline contexts.
+
       Child pipelines cannot be launched without a trigger job that is
       included in a regular pipeline (see {!trigger_job}). *)
   val register_child :
     ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
     ?inherit_:Gitlab_ci.Types.inherit_ ->
     ?default:Gitlab_ci.Types.default ->
+    ?if_:Gitlab_ci.If.t ->
     description:string ->
     jobs:tezos_job list ->
     string ->
     child_pipeline
+
+  (** An optional manual job that starts a child pipeline on the parent's commit.
+      It does not wait for other jobs in the parent pipeline. *)
+  val trigger_job :
+    __POS__:string * int * int * int ->
+    stage:Stage.t ->
+    name:string ->
+    ?variables:Gitlab_ci.Types.variables ->
+    child_pipeline ->
+    tezos_job
 
   (** Writes the set of registered pipelines.
 

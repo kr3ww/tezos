@@ -71,7 +71,8 @@ workflow:
     variables:
       PIPELINE_TYPE: etherlink.test_prerelease
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "etherlink.scheduled_test_release"
+  - if: $CI_PROJECT_PATH != "tezos/tezos" && $CI_PIPELINE_SOURCE == "schedule" &&
+      $TZ_SCHEDULE_KIND == "etherlink.scheduled_test_release"
     variables:
       PIPELINE_TYPE: etherlink.scheduled_test_release
     when: always
@@ -348,7 +349,8 @@ include:
     when: always
 - local: .gitlab/ci/pipelines/etherlink.scheduled_test_release.yml
   rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "etherlink.scheduled_test_release"
+  - if: $CI_PROJECT_PATH != "tezos/tezos" && $CI_PIPELINE_SOURCE == "schedule" &&
+      $TZ_SCHEDULE_KIND == "etherlink.scheduled_test_release"
     when: always
 - local: .gitlab/ci/pipelines/etherlink.daily.yml
   rules:

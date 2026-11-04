@@ -844,7 +844,11 @@ module type COMPONENT_API = sig
     job
 
   val register_scheduled_pipeline :
-    description:string -> string -> (trigger * job) list -> unit
+    description:string ->
+    ?if_:Gitlab_ci.If.t ->
+    string ->
+    (trigger * job) list ->
+    unit
 
   val register_dedicated_release_pipeline :
     ?tag_rex:string -> (trigger * job) list -> unit
@@ -874,6 +878,15 @@ end
    defining it at toplevel would change how [job] field accesses are
    disambiguated in the rest of this file. *)
 module Global_pipeline = struct
+  type child_pipeline = {
+    source_position : string * int * int * int;
+    name : string;
+    description : string;
+    if_ : Gitlab_ci.If.t;
+    variables : Gitlab_ci.Types.variables;
+    jobs : (trigger * job) list;
+  }
+
   type t = {
     name : string;
     rule : Gitlab_ci.If.t Lazy.t;
@@ -887,6 +900,7 @@ module Global_pipeline = struct
     with_datadog_pipeline_trace : bool;
     allow_manual_jobs : bool;
     mutable jobs : (trigger * job) list;
+    mutable child_pipelines : child_pipeline list;
   }
 end
 
@@ -923,6 +937,7 @@ let new_global_pipeline ?variables ?auto_cancel ?interruptible_pipeline
         with_datadog_pipeline_trace;
         allow_manual_jobs;
         jobs = [];
+        child_pipelines = [];
       }
   in
   global_pipelines := pipeline :: !global_pipelines ;
@@ -983,6 +998,15 @@ let get_jobs (pipeline : global_pipeline) =
       (if pipeline.with_job_trigger then Some job_trigger else None)
     jobs
 
+let register_manual_child_pipeline ~__POS__ ~name ~description ?(variables = [])
+    ~if_ (pipeline : global_pipeline) jobs =
+  check_not_closed (sf "child pipeline %s" name) ;
+  if not pipeline.allow_manual_jobs then
+    error __POS__ "pipeline %s does not allow manual jobs" pipeline.name ;
+  pipeline.child_pipelines <-
+    {source_position = __POS__; name; description; if_; variables; jobs}
+    :: pipeline.child_pipelines
+
 (* Register all pipelines that were defined with [new_global_pipeline] with CIAO.
 
    Pipelines cannot be registered with CIAO as soon as they are defined,
@@ -994,11 +1018,29 @@ let close () =
   Fun.flip List.iter (List.rev !global_pipelines)
   @@ fun (pipeline : global_pipeline) ->
   let open Global_pipeline in
+  let child_triggers =
+    List.rev_map
+      (fun {source_position; name; description; if_; variables; jobs} ->
+        let child =
+          Tezos_ci.Pipeline.register_child
+            ~description
+            ~if_
+            ~jobs:(convert_jobs jobs)
+            name
+        in
+        Tezos_ci.Pipeline.trigger_job
+          ~__POS__:source_position
+          ~stage:Tezos_ci.Stages.manual
+          ~name
+          ~variables
+          child)
+      pipeline.child_pipelines
+  in
   Tezos_ci.Pipeline.register
     ?variables:pipeline.variables
     ?auto_cancel:pipeline.auto_cancel
     ~description:pipeline.description
-    ~jobs:(get_jobs pipeline)
+    ~jobs:(get_jobs pipeline @ child_triggers)
     pipeline.name
     (Lazy.force pipeline.rule)
 
@@ -1504,7 +1546,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       (make_name name)
       rules
 
-  let register_scheduled_pipeline ~description name jobs =
+  let register_scheduled_pipeline ~description ?if_ name jobs =
     (* Scheduled pipelines are non-interruptible:
        we don't want them to be canceled just because
        a new commit was merged into master. *)
@@ -1513,9 +1555,14 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       ~description
       ~interruptible_pipeline:false
       ~jobs
-      Tezos_ci.Rules.(
-        Gitlab_ci.If.(
-          scheduled && var "TZ_SCHEDULE_KIND" == str (make_name name)))
+      (let rule =
+         Tezos_ci.Rules.(
+           Gitlab_ci.If.(
+             scheduled && var "TZ_SCHEDULE_KIND" == str (make_name name)))
+       in
+       match if_ with
+       | None -> rule
+       | Some condition -> Gitlab_ci.If.(condition && rule))
 
   (* Use this function to get the release tag regular expression,
      as it makes sure that it is registered only once. *)

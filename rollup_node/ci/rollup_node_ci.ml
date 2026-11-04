@@ -166,6 +166,7 @@ let job_deploy_release_page_assets =
     ~retry:no_retry
 
 let job_gitlab_release =
+  Cacio.parameterize @@ fun mode ->
   CI.job
     "gitlab:octez-smart-rollup-node-release"
     ~__POS__
@@ -178,16 +179,34 @@ let job_gitlab_release =
       ]
     ~retry:no_retry
     ~description:"Create the gitlab release for the Octez Smart Rollup."
-    ~script:["./scripts/rollup_node/releases/create_gitlab_release.sh"]
+    ?variables:
+      (match mode with
+      | `test -> Some [("CI_COMMIT_TAG", "octez-smart-rollup-node-v0.0")]
+      | `real -> None)
+    ~script:
+      [
+        ("./scripts/rollup_node/releases/create_gitlab_release.sh"
+        ^ match mode with `test -> " --dry-run" | `real -> "");
+      ]
 
 let () =
+  Cacio.register_manual_child_pipeline
+    ~__POS__
+    ~name:"octez-smart-rollup-node.manual_test_release"
+    ~if_:Gitlab_ci.If.(var "CI_PROJECT_PATH" != str "tezos/tezos")
+    ~variables:[("DOCKER_IMAGE_TAG_OVERRIDE", "rollup-test-$CI_PIPELINE_ID")]
+    ~description:
+      "Test the smart rollup node release on the MR commit without pushing a \
+       tag."
+    Tezos_ci_pipelines.before_merging
+    [(Auto, job_docker_merge_manifests `test); (Auto, job_gitlab_release `test)] ;
   CI.register_dedicated_test_release_pipeline
     ~tag_rex:octez_smart_rollup_node_release_tag_re
     [
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
       (Auto, job_docker_merge_manifests `test);
-      (Auto, job_gitlab_release);
+      (Auto, job_gitlab_release `real);
       (Manual, job_deploy_release_page_assets `test);
       (* Re-render the whole site once the Rollup node's assets are deployed. *)
       ( Auto,
@@ -201,7 +220,7 @@ let () =
       (Auto, job_build_static_binaries Arm64);
       (Auto, job_build_static_binaries Amd64);
       (Auto, job_docker_merge_manifests `real);
-      (Auto, job_gitlab_release);
+      (Auto, job_gitlab_release `real);
       (Manual, job_deploy_release_page_assets `real);
       (* Re-render the whole site once the Rollup node's assets are deployed. *)
       ( Auto,
