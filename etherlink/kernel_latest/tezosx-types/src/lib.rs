@@ -29,6 +29,7 @@ pub use wei::{Wei, WeiToMutezError, ONE_MUTEZ_WEI};
 
 use primitive_types::U256;
 use tezos_data_encoding::{enc::BinWriter, encoding::HasEncoding, nom::NomReader};
+use tezos_evm_runtime::snapshot::SnapshotError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
@@ -180,6 +181,10 @@ pub enum TezosXRuntimeError {
     OutOfGas,
     #[error("Native address verification error: {0}")]
     CheckNativeAddressError(CheckNativeAddressError),
+    /// A savepoint of a snapshot of the Michelson accounts could
+    /// not be opened or rolled back.
+    #[error("Snapshot error: {0}")]
+    Snapshot(#[from] SnapshotError),
 }
 
 impl From<tezos_smart_rollup_keyspace::KeySpaceError> for TezosXRuntimeError {

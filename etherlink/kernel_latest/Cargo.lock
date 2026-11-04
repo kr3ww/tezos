@@ -3827,6 +3827,7 @@ dependencies = [
  "nom",
  "num-bigint",
  "primitive-types",
+ "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezos-smart-rollup-keyspace",
  "tezos_data_encoding",
