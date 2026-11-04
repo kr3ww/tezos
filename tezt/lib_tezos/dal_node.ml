@@ -656,7 +656,7 @@ let spawn_snapshot_aux cmd dal_node ?(extra = []) ?endpoint ?min_published_level
     @ ["snapshot"; cmd] @ ["--data-dir"; data_dir] @ endpoint_args
     @ min_level_args @ max_level_args @ slot_args @ extra @ [output_file]
   in
-  Process.spawn dal_node.path args
+  spawn_command dal_node args
 
 let snapshot_aux cmd dal_node ?extra ?endpoint ?min_published_level
     ?max_published_level ?slots output_file =
