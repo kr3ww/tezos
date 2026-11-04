@@ -286,6 +286,22 @@ let check_checksum_mismatches ~cache_dir archive other_archive =
   check_cache_entries ~__LOC__ cache_dir ["fake"] ;
   unit
 
+let check_url_mismatches ~cache_dir archive other_archive =
+  Log.info "Without a checksum, reject a cache entry from another URL." ;
+  let* () =
+    expect_failure ~__LOC__ ~sub:"URL mismatch" @@ fun () ->
+    from_url ~cache_dir ~checksum:false ~cache_key:"fake" other_archive
+  in
+  Log.info "With a checksum, accept a cache entry from another URL (mirror)." ;
+  let mirror = Temp.file "mirror.tar.gz" in
+  let* () = Process.run "cp" [archive.file; mirror] in
+  let* reused = from_url ~cache_dir ~cache_key:"fake" archive in
+  let* mirrored =
+    from_url ~cache_dir ~cache_key:"fake" {archive with file = mirror}
+  in
+  check_same_root ~__LOC__ mirrored reused ;
+  unit
+
 let check_concurrent_downloads ~cache_dir archive =
   Log.info "Concurrent downloads of the same entry both succeed." ;
   let* first, second =
@@ -342,6 +358,16 @@ let check_errors ~cache_dir source archive =
          Constant.octez_node)
   in
   let* () =
+    let dangling = cache_dir // "dangling" in
+    Unix.symlink (cache_dir // "does-not-exist") dangling ;
+    let* () =
+      expect_failure ~__LOC__ ~sub:"is not a directory" @@ fun () ->
+      from_url ~cache_dir ~cache_key:"dangling" archive
+    in
+    Sys.remove dangling ;
+    unit
+  in
+  let* () =
     expect_failure ~__LOC__ ~sub:"invalid cache_key" @@ fun () ->
     from_url ~cache_dir ~cache_key:"../fake" archive
   in
@@ -349,8 +375,8 @@ let check_errors ~cache_dir source archive =
   from_url ~cache_dir ~cache_key:"fake" {archive with checksum = "abc"}
 
 (* [from_url] unpacks an archive once, reuses the cache entry, verifies
-   checksums on download and on cache hits, and leaves nothing behind on
-   failure. The test declares no [~uses]: wrappers given a [~binary_source]
+   checksums (or, without checksum, URLs) on download and on cache hits, and
+   leaves nothing behind on failure. The test declares no [~uses]: wrappers given a [~binary_source]
    outside the build tree must not call [Uses.path]. *)
 let test_from_url () =
   Test.register
@@ -370,6 +396,7 @@ let test_from_url () =
   let* v2 = make ~name:"v2" ~version:"fake-v2" in
   let* source = check_download_and_reuse ~cache_dir v1 in
   let* () = check_checksum_mismatches ~cache_dir v1 v2 in
+  let* () = check_url_mismatches ~cache_dir v1 v2 in
   let* () = check_concurrent_downloads ~cache_dir v2 in
   let* () = check_stale_staging_cleanup ~cache_dir v1 in
   check_errors ~cache_dir source v1
