@@ -111,7 +111,8 @@ let is_sha256 digest =
        digest
 
 let check_entry ~label ~checksum ~url entry =
-  if not (Sys.is_directory entry) then
+  (* [Sys.is_directory] raises on a dangling symbolic link. *)
+  if not (try Sys.is_directory entry with Sys_error _ -> false) then
     Test.fail "Binary source cache entry '%s' is not a directory" entry ;
   let marker = Filename.concat entry checksum_file in
   if not (Sys.file_exists marker) then
@@ -246,7 +247,12 @@ let unpack ~digest ~url ~archive ~extracted entry =
   | () -> ()
   | exception Unix.Unix_error ((EEXIST | ENOTEMPTY), _, _) ->
       (* Another process published the entry first. *)
-      ()) ;
+      ()
+  | exception Unix.Unix_error (error, _, _) ->
+      Test.fail
+        "Cannot publish binary source cache entry %s: %s"
+        entry
+        (Unix.error_message error)) ;
   unit
 
 (* Download and unpack into a staging directory next to [entry], then rename
@@ -292,8 +298,12 @@ let from_url ?checksum ?label ?cache_dir ~cache_key ~url () =
   let* () = remove_stale_staging ~cache_dir ~cache_key in
   let entry = Filename.concat cache_dir cache_key in
   let* () =
-    if Sys.file_exists entry then unit
-    else download ~label ~checksum ~url ~cache_dir ~cache_key entry
+    (* [lstat], unlike [Sys.file_exists], does not follow symbolic links: a
+       dangling link is an existing entry, rejected by [check_entry]. *)
+    match Unix.lstat entry with
+    | _ -> unit
+    | exception Unix.Unix_error (ENOENT, _, _) ->
+        download ~label ~checksum ~url ~cache_dir ~cache_key entry
   in
   check_entry ~label ~checksum ~url entry ;
   return {root = Unix.realpath entry; label}
