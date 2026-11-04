@@ -876,7 +876,7 @@ where
         }
         // The alias is materialized under a world-state snapshot, which no
         // EVM frame releases here.
-        let snapshots = journal.michelson.snapshot_count();
+        let savepoints = journal.michelson.savepoint_count();
         let resolution = registry.ensure_alias(
             rk,
             journal,
@@ -892,15 +892,10 @@ where
         // Released on success; on failure, the state is restored from them,
         // without relying on a rollback of the enclosing operation.
         if resolution.is_ok() {
-            journal
-                .michelson
-                .release_snapshots_from(rk.host_mut(), snapshots)
+            journal.michelson.release_snapshots_from(rk, savepoints)?;
         } else {
-            journal
-                .michelson
-                .revert_snapshots_from(rk.host_mut(), snapshots)
+            journal.michelson.revert_snapshots_from(rk, savepoints)?;
         }
-        .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
         let (alias, resolution) = match resolution {
             Ok(resolution) => resolution,
             // Running out of gas means the creation used the whole budget.

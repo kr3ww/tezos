@@ -56,8 +56,6 @@ use tezosx_interfaces::{
 };
 use tezosx_journal::{DispatchSlotError, TezosXJournal};
 
-use tezos_smart_rollup_host::path::OwnedPath;
-
 /// Re-export the canonical null PKH from `tezos_execution` so the rest
 /// of this crate can keep its short name.  Both the synthetic CRAC
 /// markers built here and the `synthetic_crac_marker_tag` helper in
@@ -1147,17 +1145,7 @@ impl RuntimeInterface for TezosRuntime {
             ))
         })?;
 
-        let world_state = OwnedPath::from(
-            &tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH,
-        );
-        journal
-            .michelson
-            .checkpoint(rk.host_mut(), &world_state)
-            .map_err(|e| {
-                TezosXRuntimeError::Custom(format!(
-                    "Failed to snapshot world state for alias: {e:?}"
-                ))
-            })?;
+        journal.michelson.checkpoint(rk)?;
 
         // Deploy the forwarder via the
         // shared `originate_contract` path, passing `Origin::Alias` so

@@ -2358,12 +2358,9 @@ where
         .map_err(|oog: OutOfGas| CracTransferError::from(TransferError::from(oog)))?
         .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
-    let world_state = tezos_smart_rollup_host::path::OwnedPath::from(
-        &tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH,
-    );
     let checkpoint_index = journal
         .michelson
-        .checkpoint(tc_ctx.rk.host_mut(), &world_state)
+        .checkpoint(tc_ctx.rk)
         .map_err(|e| CracTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
@@ -2401,7 +2398,7 @@ where
                 // promote: discard the snapshot, keep changes
                 journal
                     .michelson
-                    .checkpoint_commit(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_commit(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
 
                 let target: TransferTarget = success.into();
@@ -2426,7 +2423,7 @@ where
                 // revert: restore the snapshot
                 journal
                     .michelson
-                    .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                    .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
                 internal_receipts
                     .iter_mut()
@@ -2465,7 +2462,7 @@ where
         Err(e) => {
             journal
                 .michelson
-                .checkpoint_revert(tc_ctx.rk.host_mut(), checkpoint_index)
+                .checkpoint_revert(tc_ctx.rk, checkpoint_index)
                 .map_err(|e| CracTransferError::from(gw(e)))?;
             internal_receipts
                 .iter_mut()
@@ -2987,6 +2984,7 @@ where
     if block_ctx.http_trace_enabled {
         safe_host.promote_http_trace()?;
     }
+
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
     let mut processed_ops = apply_batch_on_safe_host(
@@ -3067,6 +3065,11 @@ fn apply_fee_refund(
 /// Apply a validated batch in a fresh mirror of `safe_host`: promote the
 /// mirror if every operation applied, revert it otherwise.
 ///
+/// The batch's journal checkpoints are savepoints of the snapshot of the
+/// mirrored accounts it writes, not of the caller's. They are all released
+/// before the mirror is promoted or reverted, so the mirror's
+/// `RuntimeKeyspaces` does not outlive the application.
+///
 /// On a `BlockAbort`, the mirror is left as is: the block is dropped.
 fn apply_batch_on_safe_host<Host>(
     safe_host: &mut SafeStorage<&mut Host>,
@@ -3093,15 +3096,16 @@ where
         // Loaded under the mirror, so the batch's account writes follow the
         // promote or revert below.
         let mut rk = RuntimeKeyspaces::init(&mut *safe_host)?;
-        apply_batch(
+        let applied = apply_batch(
             &mut rk,
             registry,
             journal,
             validation_info,
             block_ctx,
             &mut nonce_counter,
-        )
-        .map_err(OperationError::BlockAbort)?
+        );
+        journal.michelson.release_all(&mut rk);
+        applied.map_err(OperationError::BlockAbort)?
     };
 
     if applied {

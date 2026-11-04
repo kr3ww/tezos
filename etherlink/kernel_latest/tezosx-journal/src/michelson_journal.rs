@@ -5,11 +5,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use tezos_crypto_rs::hash::OperationHash;
-use tezos_smart_rollup_host::{
-    path::{concat, OwnedPath, Path, RefPath},
-    runtime::RuntimeError,
-    storage::StorageV1,
-};
+use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotError;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::{
     block::AppliedOperation,
     operation_result::{
@@ -42,8 +40,8 @@ fn backtrack_receipt(receipt: &mut AppliedOperation) {
 
 #[derive(Debug, PartialEq, Eq)]
 struct ExternalCheckpoint {
-    /// Index into `snapshots` at the time the checkpoint was created.
-    snapshot_watermark: usize,
+    /// `savepoints` at the time the checkpoint was created.
+    savepoint_watermark: usize,
     /// Length of `pending_crac_receipts` at the time the checkpoint was
     /// created.  On revert, receipts are truncated back to this count.
     receipt_count: usize,
@@ -107,22 +105,14 @@ struct DispatchSlot {
 
 impl std::error::Error for DispatchSlotError {}
 
-/// A pending revert target: the indexed location where the world-state
-/// subtree was copied at checkpoint time, paired with the original path
-/// it was copied from. On revert we [`store_move`] the snapshot back to
-/// `from_path`, so each snapshot must remember its own origin — different
-/// CRACs may snapshot different subtrees (e.g. `/tez/tez_accounts`
-/// for the Michelson context), and the EVM frame revert path must not
-/// hard-code one of them.
-#[derive(Debug, PartialEq, Eq)]
-struct Snapshot {
-    snapshot_path: OwnedPath,
-    from_path: OwnedPath,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct MichelsonJournal {
-    snapshots: Vec<Snapshot>,
+    /// Number of savepoints opened by the checkpoint functions and not yet
+    /// released or rolled back, across the accounts snapshots of the
+    /// [`RuntimeKeyspaces`] they were given: the block's and, inside it, a
+    /// Tezos operation batch's. Callers must route every savepoint of a
+    /// snapshot through these functions to keep the two in sync.
+    savepoints: usize,
     external_checkpoints: Vec<ExternalCheckpoint>,
     /// Per-Michelson-dispatch slot stack for the `%collect_result`
     /// payload.  Pushed and popped exclusively by `TezosRuntime::serve`,
@@ -283,7 +273,7 @@ impl MichelsonJournal {
     /// [`crate::TezosXJournal::synthetic_operation_hash`].
     pub fn new(operation_hash: OperationHash) -> Self {
         Self {
-            snapshots: Vec::new(),
+            savepoints: 0,
             external_checkpoints: Vec::new(),
             dispatch_result_slots: Vec::new(),
             pending_crac_receipts: Vec::new(),
@@ -467,20 +457,14 @@ impl MichelsonJournal {
     }
 }
 
-pub fn indexed_path<T: Path>(depth: usize, path: &T) -> Result<OwnedPath, RuntimeError> {
-    let path_bytes = format!("/{depth}");
-    let indexed_path = RefPath::assert_from(path_bytes.as_bytes());
-    concat(&indexed_path, path).map_err(|_| RuntimeError::PathNotFound)
-}
-
 impl MichelsonJournal {
     // Called by an external journal on checkpoint creation.
-    // Records the current snapshot count, receipt count and
+    // Records the current savepoint count, receipt count and
     // origination-nonce index as the lower boundary for this call
     // frame.
     pub fn push_external_checkpoint(&mut self) {
         self.external_checkpoints.push(ExternalCheckpoint {
-            snapshot_watermark: self.snapshots.len(),
+            savepoint_watermark: self.savepoints,
             receipt_count: self.pending_crac_receipts.len(),
             origination_index: self.origination_index,
             internal_operation_counter: self.internal_operation_counter,
@@ -494,7 +478,7 @@ impl MichelsonJournal {
         self.external_checkpoints
             .pop()
             .unwrap_or(ExternalCheckpoint {
-                snapshot_watermark: 0,
+                savepoint_watermark: 0,
                 receipt_count: 0,
                 origination_index: 0,
                 internal_operation_counter: 0,
@@ -621,16 +605,33 @@ impl MichelsonJournal {
             .map(|slot| slot.payload)
     }
 
+    /// Release every savepoint this journal opened on the accounts snapshot
+    /// of `rk`, keeping their writes, and count the open savepoints back to
+    /// those of the enclosing snapshots.
+    ///
+    /// The snapshot lives as long as `rk`, e.g. a whole block, so this must
+    /// be called on every path once the journal is done with `rk`, error
+    /// paths included. Otherwise the savepoints stay held: the next journal
+    /// over `rk` would count them as its own, and every later index,
+    /// watermark and release would be off by that many.
+    pub fn release_all<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+    ) {
+        self.savepoints = self.snapshot_base(rk);
+        rk.tez_accounts_snapshot_mut().commit();
+    }
+
     // Called by EVM journal on checkpoint commit.
     //
     // Pops the current frame's watermark. If a parent EVM frame exists,
-    // leaves the snapshot at watermark for the parent's potential revert.
-    // If this is the outermost frame, deletes it too.
+    // leaves the savepoint at the watermark for the parent's potential
+    // revert. If this is the outermost frame, releases it too.
     // Receipts are kept (commit preserves them).
-    pub fn commit_frame<Host>(&mut self, host: &mut Host) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
+    pub fn commit_frame<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+    ) -> Result<(), SnapshotError> {
         let checkpoint = self.pop_external_checkpoint();
         // The saved origination index is dropped on commit: any
         // increments performed during this frame are kept, so a later
@@ -643,184 +644,188 @@ impl MichelsonJournal {
         // replay identity (L2-1676).
         let _ = checkpoint.internal_operation_counter;
         let _ = checkpoint.alias_internals_count;
-        // Clamp both branches. The `+ 1` overshoots on purpose: the snapshot
-        // at the watermark is left for the parent.
-        let drain_from = if self.external_checkpoints.is_empty() {
-            checkpoint.snapshot_watermark.min(self.snapshots.len())
+        // The savepoint at the watermark is left for the parent frame, if any.
+        let height = if self.external_checkpoints.is_empty() {
+            checkpoint.savepoint_watermark
         } else {
-            (checkpoint.snapshot_watermark + 1).min(self.snapshots.len())
+            checkpoint.savepoint_watermark + 1
         };
-        for snapshot in self.snapshots.drain(drain_from..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        Ok(())
+        self.release_to(rk, height)
     }
 
     // Called by EVM journal on checkpoint revert.
     //
-    // Pops the current frame's watermark, reverts durable storage to
-    // the state captured at the start of this call frame, and migrates
+    // Pops the current frame's watermark, restores the accounts of `rk`
+    // to their state at the start of this call frame, and migrates
     // applied CRAC receipts pushed during this frame to the
     // backtracked list with every result transformed to `BackTracked`.
     // The state effects of those CRACs are rolled back via the
-    // snapshot mechanism — the receipt is kept purely as an indexer
-    // record of what was attempted (matching L1 manager-op semantics
-    // where applied internals reverted by a later failure appear as
-    // `backtracked` rather than vanishing). The revert target is
-    // recovered from the snapshot itself — see [`Snapshot`] for why
-    // this must not be a caller-supplied parameter.
-    pub fn revert_frame<Host>(&mut self, host: &mut Host) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
+    // snapshot — the receipt is kept purely as an indexer record of
+    // what was attempted (matching L1 manager-op semantics where
+    // applied internals reverted by a later failure appear as
+    // `backtracked` rather than vanishing).
+    pub fn revert_frame<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+    ) -> Result<(), SnapshotError> {
         let checkpoint = self.pop_external_checkpoint();
         self.backtrack_frame(&checkpoint);
-        if checkpoint.snapshot_watermark >= self.snapshots.len() {
+        if checkpoint.savepoint_watermark >= self.savepoints {
             return Ok(());
         }
-        for snapshot in self.snapshots.drain(checkpoint.snapshot_watermark + 1..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        if let Some(snapshot) = self.snapshots.pop() {
-            host.store_move(&snapshot.snapshot_path, &snapshot.from_path)?;
-        }
-        Ok(())
+        self.release_to(rk, checkpoint.savepoint_watermark + 1)?;
+        self.rollback(rk)
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Creates a temporary copy of the provided path before execution
-    // and returns an index used to commit or revert.
-    pub fn checkpoint<Host>(
+    // Backs up the accounts of `rk` in a new savepoint before
+    // execution and returns an index used to commit or revert.
+    pub fn checkpoint<Host: KeySpaceLoader>(
         &mut self,
-        host: &mut Host,
-        from_path: &OwnedPath,
-    ) -> Result<usize, RuntimeError>
-    where
-        Host: StorageV1,
-    {
-        let new_index = self.snapshots.len();
-        let snapshot_path = indexed_path(new_index, from_path)?;
-        host.store_copy(from_path, &snapshot_path)?;
-        self.snapshots.push(Snapshot {
-            snapshot_path,
-            from_path: from_path.clone(),
-        });
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+    ) -> Result<usize, SnapshotError> {
+        let new_index = self.savepoints;
+        rk.tez_accounts_savepoint()?;
+        self.savepoints += 1;
         Ok(new_index)
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Removes snapshots taken after checkpoint_index, keeping the snapshot at
-    // checkpoint_index so a parent caller can still revert through it.
-    pub fn checkpoint_commit<Host>(
+    // Releases the savepoints opened after `checkpoint_index`, keeping the
+    // one at `checkpoint_index` so a parent caller can still revert through
+    // it.
+    pub fn checkpoint_commit<Host: KeySpaceLoader>(
         &mut self,
-        host: &mut Host,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
         checkpoint_index: usize,
-    ) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
-        let start = (checkpoint_index + 1).min(self.snapshots.len());
-        for snapshot in self.snapshots.drain(start..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        Ok(())
-    }
-
-    /// Number of snapshots currently held, to be passed to
-    /// [`Self::release_snapshots_from`].
-    pub fn snapshot_count(&self) -> usize {
-        self.snapshots.len()
-    }
-
-    /// Whether the snapshot at `index` is the revert point of the open EVM
-    /// frame, which [`Self::revert_frame`] restores: it must outlive the work
-    /// that took it.
-    fn is_frame_revert_point(&self, index: usize) -> bool {
-        self.external_checkpoints
-            .last()
-            .is_some_and(|frame| frame.snapshot_watermark == index)
-    }
-
-    /// Release the snapshots taken since `watermark` (a [`Self::snapshot_count`])
-    /// by work that succeeded, e.g. an alias materialized from a Michelson
-    /// operation, whose snapshot no EVM frame would otherwise clean up.
-    ///
-    /// The revert point of an open EVM frame is kept. It is one of these
-    /// snapshots only if the work took the first snapshot of the frame: on the
-    /// paths that reach this, a cross-runtime transfer took one before, so all
-    /// of them are released.
-    pub fn release_snapshots_from<Host>(
-        &mut self,
-        host: &mut Host,
-        watermark: usize,
-    ) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
-        let start = if self.is_frame_revert_point(watermark) {
-            watermark.saturating_add(1)
-        } else {
-            watermark
-        }
-        .min(self.snapshots.len());
-        for snapshot in self.snapshots.drain(start..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        Ok(())
-    }
-
-    /// Undo work that failed after taking snapshots since `watermark` (a
-    /// [`Self::snapshot_count`]): restore the world state from the first of
-    /// them, and release them. Nothing is restored if the work took none.
-    ///
-    /// As in [`Self::release_snapshots_from`], the revert point of an open EVM
-    /// frame is restored from but kept.
-    pub fn revert_snapshots_from<Host>(
-        &mut self,
-        host: &mut Host,
-        watermark: usize,
-    ) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
-        if self.snapshots.len() <= watermark {
-            return Ok(());
-        }
-        for snapshot in self.snapshots.drain(watermark.saturating_add(1)..) {
-            host.store_delete(&snapshot.snapshot_path)?;
-        }
-        if self.is_frame_revert_point(watermark) {
-            if let Some(snapshot) = self.snapshots.last() {
-                host.store_copy(&snapshot.snapshot_path, &snapshot.from_path)?;
-            }
-        } else if let Some(snapshot) = self.snapshots.pop() {
-            host.store_move(&snapshot.snapshot_path, &snapshot.from_path)?;
-        }
-        Ok(())
+    ) -> Result<(), SnapshotError> {
+        self.release_to(rk, checkpoint_index + 1)
     }
 
     // Called by Michelson CRAC logic.
     //
-    // Removes snapshots taken after checkpoint_index, then restores durable
-    // storage from the snapshot at checkpoint_index. The revert target is
-    // recovered from the snapshot itself.
-    pub fn checkpoint_revert<Host>(
+    // Releases the savepoints opened after `checkpoint_index`, then rolls
+    // the accounts of `rk` back to the savepoint at `checkpoint_index`.
+    // Fails `NoSavepoint`, leaving everything untouched, if the accounts
+    // snapshot of `rk` does not hold that savepoint: it was released
+    // already, or it belongs to an enclosing snapshot.
+    pub fn checkpoint_revert<Host: KeySpaceLoader>(
         &mut self,
-        host: &mut Host,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
         checkpoint_index: usize,
-    ) -> Result<(), RuntimeError>
-    where
-        Host: StorageV1,
-    {
-        let start = (checkpoint_index + 1).min(self.snapshots.len());
-        for snapshot in self.snapshots.drain(start..) {
-            host.store_delete(&snapshot.snapshot_path)?;
+    ) -> Result<(), SnapshotError> {
+        if checkpoint_index < self.snapshot_base(rk)
+            || checkpoint_index >= self.savepoints
+        {
+            return Err(SnapshotError::NoSavepoint);
         }
-        if let Some(snapshot) = self.snapshots.pop() {
-            host.store_move(&snapshot.snapshot_path, &snapshot.from_path)?;
+        self.release_to(rk, checkpoint_index + 1)?;
+        self.rollback(rk)
+    }
+
+    /// Number of savepoints currently open, to be passed to
+    /// [`Self::release_snapshots_from`].
+    pub fn savepoint_count(&self) -> usize {
+        self.savepoints
+    }
+
+    /// Release the savepoints opened since `watermark` (a
+    /// [`Self::savepoint_count`]) by work that succeeded, e.g. an alias
+    /// materialized from a Michelson operation, whose savepoint no EVM frame
+    /// would otherwise release.
+    ///
+    /// The revert point of an open EVM frame is kept. It is one of these
+    /// savepoints only if the work opened the first savepoint of the frame:
+    /// on the paths that reach this, a cross-runtime transfer opened one
+    /// before, so all of them are released.
+    pub fn release_snapshots_from<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        watermark: usize,
+    ) -> Result<(), SnapshotError> {
+        let height = if self.is_frame_revert_point(watermark) {
+            watermark.saturating_add(1)
+        } else {
+            watermark
+        };
+        self.release_to(rk, height)
+    }
+
+    /// Undo work that failed after opening savepoints since `watermark` (a
+    /// [`Self::savepoint_count`]): restore the accounts of `rk` from the
+    /// first of them, and release them. Nothing is restored if the work
+    /// opened none.
+    ///
+    /// As in [`Self::release_snapshots_from`], the revert point of an open
+    /// EVM frame is restored from but kept.
+    pub fn revert_snapshots_from<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        watermark: usize,
+    ) -> Result<(), SnapshotError> {
+        if self.savepoints <= watermark {
+            return Ok(());
         }
+        self.release_to(rk, watermark.saturating_add(1))?;
+        if self.is_frame_revert_point(watermark) {
+            rk.tez_accounts_snapshot_mut().restore_top()
+        } else {
+            self.rollback(rk)
+        }
+    }
+
+    /// Whether the savepoint at `index` is the revert point of the open EVM
+    /// frame, which [`Self::revert_frame`] restores: it must outlive the work
+    /// that opened it.
+    fn is_frame_revert_point(&self, index: usize) -> bool {
+        self.external_checkpoints
+            .last()
+            .is_some_and(|frame| frame.savepoint_watermark == index)
+    }
+
+    /// Number of savepoints open on the enclosing snapshots of the accounts
+    /// snapshot of `rk`.
+    fn snapshot_base<Host: KeySpaceLoader>(
+        &self,
+        rk: &RuntimeKeyspaces<'_, Host>,
+    ) -> usize {
+        self.savepoints
+            .saturating_sub(rk.tez_accounts_snapshot().len())
+    }
+
+    /// Release the savepoints above the `height` oldest, keeping their
+    /// writes.
+    ///
+    /// `height` may be one above the savepoints held: a frame that opened
+    /// no savepoint keeps the one above the top for its parent, and there
+    /// is nothing to release. Fails `ReleaseAboveHeight` if it is higher:
+    /// the caller asks to keep savepoints that no longer exist.
+    fn release_to<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        height: usize,
+    ) -> Result<(), SnapshotError> {
+        let base = self.snapshot_base(rk);
+        let snapshot = rk.tez_accounts_snapshot_mut();
+        let height = height.saturating_sub(base);
+        if height != snapshot.len() + 1 {
+            snapshot.release_to(height)?;
+        }
+        self.savepoints = base + snapshot.len();
+        Ok(())
+    }
+
+    /// Restore the accounts of `rk` from the top savepoint, and release it.
+    fn rollback<Host: KeySpaceLoader>(
+        &mut self,
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+    ) -> Result<(), SnapshotError> {
+        let base = self.snapshot_base(rk);
+        let snapshot = rk.tez_accounts_snapshot_mut();
+        snapshot.rollback()?;
+        self.savepoints = base + snapshot.len();
         Ok(())
     }
 }

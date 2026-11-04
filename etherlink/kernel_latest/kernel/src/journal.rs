@@ -59,7 +59,9 @@ fn prepare_tezosx_journal(
 }
 
 /// Close the journal at the end of a transaction application, performing
-/// the necessary bookkeeping required by each supported runtime.
+/// the necessary bookkeeping required by each supported runtime, starting
+/// with releasing its savepoints of the Michelson accounts of `rk`: their
+/// snapshot outlives the transaction.
 ///
 /// Must be called on every code path (error paths pass `result: None`) so
 /// extending the close logic cannot miss one; taking the journal by value
@@ -68,13 +70,15 @@ fn prepare_tezosx_journal(
 /// Also reports a leaked EVM frame checkpoint, which mis-points the CRAC receipt
 /// watermarks, by returning an error that aborts the block.
 fn close_tezosx_journal<Host>(
-    host: &mut Host,
+    rk: &mut RuntimeKeyspaces<'_, Host>,
     mut journal: TezosXJournal,
     result: Option<&ExecutionResult>,
 ) -> Result<(), JournalCloseError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
+    journal.michelson.release_all(rk);
+    let host = rk.host_mut();
     // A collection of fallible clean-up routines.
     let errors: Vec<EvmRunError> = [
         // Temporary big maps are scoped to the transaction.
@@ -176,7 +180,7 @@ where
         tracer_input,
     );
     let outcome = apply(rk, &mut journal);
-    let close_outcome = close_tezosx_journal(rk.host_mut(), journal, outcome.result());
+    let close_outcome = close_tezosx_journal(rk, journal, outcome.result());
 
     let res = outcome?;
     close_outcome.map_err(EvmRunError::from)?;

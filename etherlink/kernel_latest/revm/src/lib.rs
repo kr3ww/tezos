@@ -654,7 +654,7 @@ where
             if let Some(cp) = credit_checkpoint {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
             }
-            return Err(EvmKernelError::Runtime(err).into());
+            return Err(EvmKernelError::Snapshot(err).into());
         }
 
         if let Some(cp) = credit_checkpoint {
@@ -729,7 +729,7 @@ where
             if let Some(cp) = credit_checkpoint {
                 evm_context.ctx.journaled_state.checkpoint_revert(cp);
             }
-            return Err(EvmKernelError::Runtime(err).into());
+            return Err(EvmKernelError::Snapshot(err).into());
         }
 
         if let Some(cp) = credit_checkpoint {

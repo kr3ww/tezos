@@ -262,7 +262,7 @@ fn execute_transaction(
     transaction_value.to_little_endian(&mut bytes);
     let registry = kernel::registry_impl::RegistryImpl::default();
     let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
-    run_transaction(
+    let outcome = run_transaction(
         rk,
         &registry,
         &mut journal,
@@ -277,7 +277,11 @@ fn execute_transaction(
         None,
         false,
         TransactionOrigin::UserInput { access_list },
-    )
+    );
+    // The kernel releases the journal's savepoints of the Michelson accounts
+    // after each transaction (`with_tezosx_journal`); so does the evaluation.
+    journal.michelson.release_all(rk);
+    outcome
 }
 
 fn data_to_skip(name: &str, data: &[u8], skip_data: &SkipData) -> bool {

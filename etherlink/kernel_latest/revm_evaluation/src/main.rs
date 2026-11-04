@@ -450,6 +450,10 @@ pub fn main() {
                             access_list: access_lists,
                         },
                     );
+                    // The kernel releases the journal's savepoints of the
+                    // Michelson accounts after each transaction
+                    // (`with_tezosx_journal`); so does the evaluation.
+                    journal.michelson.release_all(&mut rk);
 
                     let total_gas_refunded =
                         U256::from(extract_gas_refunded(&execution_result))
