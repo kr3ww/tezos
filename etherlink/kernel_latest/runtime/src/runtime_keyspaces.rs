@@ -23,6 +23,7 @@ use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name};
 
 use crate::runtime::MockKernelHost;
+use crate::snapshot::{Snapshot, SnapshotError};
 
 /// Name of the `/base` keyspace, holding kernel configuration and
 /// node-interaction values that do not belong to any world state.
@@ -95,12 +96,34 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
 
     /// Returns the `/tez/tez_accounts` keyspace.
     pub fn tez_accounts(&self) -> &Host::KeySpace {
-        &self.keyspaces.tez_accounts
+        self.keyspaces.tez_accounts.live()
     }
 
     /// Returns the `/tez/tez_accounts` keyspace for writing.
     pub fn tez_accounts_mut(&mut self) -> &mut Host::KeySpace {
+        self.keyspaces.tez_accounts.live_mut()
+    }
+
+    /// The snapshot of `/tez/tez_accounts`, on which the Michelson journal
+    /// opens, releases and rolls back the savepoints of its checkpoints.
+    ///
+    /// It lives as long as the handle, e.g. a whole block: its users release
+    /// what they hold before they return, e.g. at the end of each
+    /// transaction.
+    pub fn tez_accounts_snapshot(&self) -> &Snapshot<Host::KeySpace> {
+        &self.keyspaces.tez_accounts
+    }
+
+    /// The snapshot of `/tez/tez_accounts`, to release or roll back its
+    /// savepoints.
+    pub fn tez_accounts_snapshot_mut(&mut self) -> &mut Snapshot<Host::KeySpace> {
         &mut self.keyspaces.tez_accounts
+    }
+
+    /// Opens a savepoint of `/tez/tez_accounts`, loading its backup through
+    /// the host the keyspace was loaded from.
+    pub fn tez_accounts_savepoint(&mut self) -> Result<(), SnapshotError> {
+        self.keyspaces.tez_accounts.savepoint(&mut *self.host)
     }
 
     /// Returns the `/evm/world_state` keyspace.
@@ -146,7 +169,7 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
             host,
             keyspaces: Keyspaces {
                 eth_accounts,
-                tez_accounts,
+                tez_accounts: Snapshot::new(tez_accounts),
                 evm_world_state,
                 tez_world_state,
             },
@@ -155,9 +178,10 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
 }
 
 /// The keyspaces the handle lends out.
-struct Keyspaces<KS> {
+struct Keyspaces<KS: KeySpace> {
     eth_accounts: KS,
-    tez_accounts: KS,
+    /// Owned by its snapshot, which backs it up and restores it.
+    tez_accounts: Snapshot<KS>,
     evm_world_state: KS,
     tez_world_state: KS,
 }
