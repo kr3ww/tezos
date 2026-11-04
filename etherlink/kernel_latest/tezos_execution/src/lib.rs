@@ -2987,68 +2987,15 @@ where
     if block_ctx.http_trace_enabled {
         safe_host.promote_http_trace()?;
     }
-    safe_host.start()?;
-
-    // Each operation uses 0-based nonces; block-sequential nonces are
-    // assigned at block finalization by renumber_nonces().
-    let mut nonce_counter: u16 = 0;
-    // The origination nonce lives on the journal.
-    // Snapshot the index so the revert branch below can put it back: unlike an EVM-driven frame,
-    // this path never opens a journal frame, so `revert_frame` does not roll it back for us — and a
-    // backtracked batch must not consume indices, since on L1 the nonce dies with the reverted
-    // context.
-    let origination_index_before = journal.michelson.origination_index();
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
-    let (mut processed_ops, applied) = {
-        // Loaded under the mirror, so the batch's account writes follow the
-        // promote or revert below.
-        let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
-        apply_batch(
-            &mut rk,
-            registry,
-            journal,
-            validation_info,
-            block_ctx,
-            &mut nonce_counter,
-        )
-        .map_err(OperationError::BlockAbort)?
-    };
-
-    if applied {
-        log!(
-            Debug,
-            "Committing the changes because the batch was successfully applied."
-        );
-        safe_host.promote()?;
-        if block_ctx.tracing_enabled {
-            safe_host.promote_trace()?;
-        }
-        if block_ctx.http_trace_enabled {
-            safe_host.promote_http_trace()?;
-        }
-    } else {
-        log!(
-            Debug,
-            "Reverting the changes because some operation failed."
-        );
-        log!(Debug, "Processed operations: {processed_ops:#?}");
-        safe_host.revert()?;
-        // Clear the in-memory EVM journal: `safe_host.revert()` only rolls
-        // back durable storage and cannot affect the in-memory REVM
-        // JournalInner. Without this, commit_evm_journal_from_external()
-        // would persist EVM state changes from a backtracked operation.
-        journal.evm.clear();
-        // The captured cross-runtime originator now lives on the shared
-        // journal (not `evm`), so drop it here too — a backtracked
-        // operation's originator must not leak into the next one.
-        journal.reset_original_source();
-        // Give the origination-nonce indices back: none of this batch's
-        // originations survived, so none of them may consume an index.
-        journal
-            .michelson
-            .restore_origination_index(origination_index_before);
-    }
+    let mut processed_ops = apply_batch_on_safe_host(
+        &mut safe_host,
+        registry,
+        journal,
+        validation_info,
+        block_ctx,
+    )?;
 
     // `apply_fee_refund` writes through `rk` outside `safe_host`, so a failed operation
     // keeps the refund. A rollback of the storage under `rk` drops the refund too.
@@ -3115,6 +3062,84 @@ fn apply_fee_refund(
     });
 
     Ok(())
+}
+
+/// Apply a validated batch in a fresh mirror of `safe_host`: promote the
+/// mirror if every operation applied, revert it otherwise.
+///
+/// On a `BlockAbort`, the mirror is left as is: the block is dropped.
+fn apply_batch_on_safe_host<Host>(
+    safe_host: &mut SafeStorage<&mut Host>,
+    registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
+    journal: &mut TezosXJournal,
+    validation_info: validate::ValidatedBatch,
+    block_ctx: &BlockCtx,
+) -> Result<Vec<ProcessedOperation>, OperationError>
+where
+    Host: StorageV1 + KeySpaceLoader,
+{
+    safe_host.start()?;
+
+    // Each operation uses 0-based nonces; block-sequential nonces are
+    // assigned at block finalization by renumber_nonces().
+    let mut nonce_counter: u16 = 0;
+    // The origination nonce lives on the journal.
+    // Snapshot the index so the revert branch below can put it back: unlike an EVM-driven frame,
+    // this path never opens a journal frame, so `revert_frame` does not roll it back for us — and a
+    // backtracked batch must not consume indices, since on L1 the nonce dies with the reverted
+    // context.
+    let origination_index_before = journal.michelson.origination_index();
+    let (processed_ops, applied) = {
+        // Loaded under the mirror, so the batch's account writes follow the
+        // promote or revert below.
+        let mut rk = RuntimeKeyspaces::init(&mut *safe_host)?;
+        apply_batch(
+            &mut rk,
+            registry,
+            journal,
+            validation_info,
+            block_ctx,
+            &mut nonce_counter,
+        )
+        .map_err(OperationError::BlockAbort)?
+    };
+
+    if applied {
+        log!(
+            Debug,
+            "Committing the changes because the batch was successfully applied."
+        );
+        safe_host.promote()?;
+        if block_ctx.tracing_enabled {
+            safe_host.promote_trace()?;
+        }
+        if block_ctx.http_trace_enabled {
+            safe_host.promote_http_trace()?;
+        }
+    } else {
+        log!(
+            Debug,
+            "Reverting the changes because some operation failed."
+        );
+        log!(Debug, "Processed operations: {processed_ops:#?}");
+        safe_host.revert()?;
+        // Clear the in-memory EVM journal: `safe_host.revert()` only rolls
+        // back durable storage and cannot affect the in-memory REVM
+        // JournalInner. Without this, commit_evm_journal_from_external()
+        // would persist EVM state changes from a backtracked operation.
+        journal.evm.clear();
+        // The captured cross-runtime originator now lives on the shared
+        // journal (not `evm`), so drop it here too — a backtracked
+        // operation's originator must not leak into the next one.
+        journal.reset_original_source();
+        // Give the origination-nonce indices back: none of this batch's
+        // originations survived, so none of them may consume an index.
+        journal
+            .michelson
+            .restore_origination_index(origination_index_before);
+    }
+
+    Ok(processed_ops)
 }
 
 fn apply_batch<Host>(
