@@ -12648,15 +12648,7 @@ mod tests {
         where
             Host: StorageV1 + KeySpaceLoader,
         {
-            journal
-                .michelson
-                .checkpoint(
-                    rk.host_mut(),
-                    &OwnedPath::from(
-                        &tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH,
-                    ),
-                )
-                .unwrap();
+            journal.michelson.checkpoint(rk).unwrap();
             journal
                 .michelson
                 .push_pending_alias_origination_internal(parked_alias_origination());
@@ -12844,11 +12836,13 @@ mod tests {
             .michelson
             .take_pending_alias_origination_internals()
             .is_empty());
-        assert_eq!(journal.michelson.snapshot_count(), 0);
-        // Where the journal keeps the first snapshot of the accounts.
-        let snapshot =
-            tezos_smart_rollup_host::path::RefPath::assert_from(b"/0/tez/tez_accounts");
-        assert_eq!(rk.host().store_has(&snapshot).unwrap(), None);
+        assert_eq!(journal.michelson.savepoint_count(), 0);
+        // Where the operation's snapshot keeps its backups, in the mirror
+        // and once promoted.
+        for backups in [&b"/tmp/__savepoint"[..], &b"/__savepoint"[..]] {
+            let backups = tezos_smart_rollup_host::path::RefPath::assert_from(backups);
+            assert_eq!(rk.host().store_has(&backups).unwrap(), None);
+        }
     }
 
     // --- Tezos alias forwarder tests ---

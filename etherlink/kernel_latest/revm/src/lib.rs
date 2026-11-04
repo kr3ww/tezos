@@ -6376,7 +6376,7 @@ mod test {
         journal
             .journal
             .michelson
-            .checkpoint(journal.database.rk.host_mut(), &world)
+            .checkpoint(journal.database.rk)
             .expect("michelson world-state snapshot");
         journal
             .database
