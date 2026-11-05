@@ -232,7 +232,6 @@ let init (dynamic_store : Store.t option ref) parameters
   let* stored_status = Stored_data.load status_file in
   let*! initial_status = Stored_data.get stored_status in
   let* store = init_store ~allow_testchains:false ~readonly:true parameters in
-  let _ = Tezos_shell_services.Monitor_services.applied_blocks rpc_ctxt () in
   dynamic_store := Some store ;
   Daemon.make_stream_daemon
     ~on_head:
