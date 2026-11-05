@@ -59,6 +59,9 @@ type mode =
 
 type history_mode = Archive | Full
 
+(** Values of [--commit-on]. *)
+type commit_on = Block | Commitment
+
 (** Octez smart rollup node command-line arguments. *)
 type argument =
   | Data_dir of string
@@ -83,6 +86,8 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  | Commit_on of commit_on
+  | L1_monitor_finalized
 
 type event = {name : string; value : JSON.t; timestamp : float}
 
@@ -220,7 +225,8 @@ val base_dir : t -> string
 (** Get the PVM kind of an rollup node *)
 val kind : t -> string
 
-(** Returns if the rollup node only monitors finalized L1 heads. *)
+(** Returns if the rollup node only monitors finalized L1 heads: a node of a
+    RISC-V rollup, or a node running with {!L1_monitor_finalized}. *)
 val monitors_finalized : t -> bool
 
 (** Get the metrics address and port of a node. *)

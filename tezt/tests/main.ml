@@ -214,6 +214,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Script_conversion.register ~protocols ;
   Script_illtyped.register ~protocols ;
   Sc_rollup.register ~protocols ;
+  Sc_rollup_nds.register ~protocols ;
   Self_address_transfer.register ~protocols ;
   Signer_test.register ~protocols ;
   Slashed_delegate_stake_from_unstaked_tez.register ~protocols ;
