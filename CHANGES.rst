@@ -143,6 +143,14 @@ Baker
   each delegate is now counted exactly once when tracking the progress of a
   (pre)quorum.
 
+- Fixed the agnostic baker exiting with ``Fatal error: Not_found`` when a node
+  answered one of its RPCs with an error status (e.g. while shutting down), and
+  exiting when a node became unreachable while one of its heads was being
+  processed. A node that is unreachable or answers with a ``5xx`` status is now
+  reported and retried, and the baker keeps supervising its nodes. A ``4xx``
+  status, which denotes a misconfiguration (e.g. an RPC ACL denying the call),
+  stops the baker with an explicit error. (MR :gl:`!23113`)
+
 Accuser
 -------
 

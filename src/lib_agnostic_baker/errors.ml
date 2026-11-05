@@ -10,6 +10,7 @@ type error +=
   | Lost_node_connection
   | Cannot_connect_to_node of string
   | Cannot_decode_node_data of string
+  | Unexpected_node_response of {uri : string; status : int}
   | Missing_current_agent of string
   | Agent_process_error of string
   | Node_version_incompatible of {
@@ -59,6 +60,21 @@ let () =
     Data_encoding.(obj1 (req "err" string))
     (function Cannot_decode_node_data err -> Some err | _ -> None)
     (fun err -> Cannot_decode_node_data err) ;
+  Error_monad.register_error_kind
+    `Temporary
+    ~id:"agnostic_agent.unexpected_node_response"
+    ~title:"Unexpected node response"
+    ~description:"The node answered an RPC with an unexpected status code."
+    ~pp:(fun ppf (uri, status) ->
+      Format.fprintf
+        ppf
+        "Cannot fetch from node %s. Response status code %d"
+        uri
+        status)
+    Data_encoding.(obj2 (req "uri" string) (req "status" int31))
+    (function
+      | Unexpected_node_response {uri; status} -> Some (uri, status) | _ -> None)
+    (fun (uri, status) -> Unexpected_node_response {uri; status}) ;
   Error_monad.register_error_kind
     `Permanent
     ~id:"agnostic_agent.missing_current_agent"
