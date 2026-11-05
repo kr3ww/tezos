@@ -128,6 +128,20 @@ module File = struct
       in
       replace_f ~regex ~f
 
+    let insert ~error ~regex ~value ?after file =
+      let f gp =
+        match Re.Group.get_opt gp 1 with
+        | None ->
+            Log.error "Group not found in insertion" ;
+            error () ;
+            Stdlib.exit 1
+        | Some context -> (
+            match after with
+            | None -> Format.asprintf {|%s%s|} value context
+            | Some () -> Format.asprintf {|%s%s|} context value)
+      in
+      replace_f ~regex ~f file
+
     type warn = Msg of string | Loc of string
 
     let check_modif_count ~warn f file =
@@ -144,6 +158,10 @@ module File = struct
 
     let replace_assoc_all ~error ~regex ~assoc files =
       List.map (replace_assoc ~error ~regex ~assoc) files
+      |> List.fold_left ( + ) 0
+
+    let insert_all ~error ~regex ~value ?after files =
+      List.map (insert ~error ~regex ~value ?after) files
       |> List.fold_left ( + ) 0
 
     let check_modif_count_all ~warn f files =

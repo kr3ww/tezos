@@ -597,22 +597,16 @@ let link =
                   ]
                 |> group |> compile
               in
-              let f gp =
-                match Re.Group.get_opt gp 1 with
-                | None ->
-                    Log.error "Group not found in manifest" ;
-                    State.exit ~__LOC__ state
-                | Some matched ->
-                    Format.asprintf
-                      {|let _%s = active (Name.dev "%s")@.%s@.|}
-                      (State.Target.get_name state)
-                      (State.Target.get_name state)
-                      matched
+              let value =
+                Format.asprintf
+                  {|let _%s = active (Name.dev "%s")@.|}
+                  (State.Target.get_name state)
+                  (State.Target.get_name state)
               in
               Utils.File.Content.(
                 check_modif_count
                   ~warn:(Msg "No modifications in manifest has been done.")
-                  (replace_f ~regex ~f)
+                  (insert ~error:(error ~__LOC__ state) ~regex ~value)
                   (file state)) ;
               state))
     |> Command.register
@@ -678,9 +672,459 @@ let copy_source =
   in
   Command.of_fifo commands
 
+(** Update comment headers of target protocol tests. *)
+let test_invocation_headers =
+  let open Command.FIFO in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln
+                "Replace test invocation headers that mentions protocol source" ;
+              state)
+            (fun state ->
+              let files =
+                Utils.File.find
+                  ~error:(error ~__LOC__ state)
+                  ~dir:(State.Target.Dir.Absolute.get_src_proto state)
+                  ~opts:"-type f -path \\*/test/\\*.ml"
+              in
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str "Invocation:";
+                         group (rep notnl);
+                         str (State.Source.Dir.Relative.get_src_proto state);
+                         group (rep notnl);
+                       ]))
+              in
+              let f gp =
+                match (Re.Group.get_opt gp 1, Re.Group.get_opt gp 2) with
+                | None, _ | _, None ->
+                    Log.error "Group not found in protocol test headers" ;
+                    State.exit ~__LOC__ state
+                | Some prefix, Some suffix ->
+                    Format.asprintf
+                      "Invocation:%s%s%s"
+                      prefix
+                      (State.Target.Dir.Relative.get_src_proto state)
+                      suffix
+              in
+              let replacements =
+                Utils.File.Content.replace_f_all ~regex ~f files
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in protocol test headers has been done." ;
+              state))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun _state ->
+              "tests: fix test invocation headers"))
+  in
+  Command.of_fifo commands
+
+(** Update regression tests of target protocol *)
+let test_registration =
+  let open Command.FIFO in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln "Update regression tests of target protocol" ;
+              state)
+            (fun state ->
+              let files =
+                Utils.File.find
+                  ~error:(error ~__LOC__ state)
+                  ~dir:(State.Target.Dir.Absolute.get_src_proto state)
+                  ~opts:"-type f"
+              in
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str
+                           (Format.asprintf
+                              "[%s]"
+                              (State.Source.get_constructor state));
+                       ]))
+              in
+              let by =
+                Format.asprintf "[%s]" (State.Target.get_constructor state)
+              in
+              let replacements =
+                Utils.File.Content.replace_string_all ~regex ~by files
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in protocol tests registrations has been \
+                   done." ;
+              state))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun _state ->
+              "tests: fix tests registrations"))
+  in
+  Command.of_fifo commands
+
+(** Update scoru wasm migration test. *)
+let scoru_wasm =
+  let open Command.FIFO in
+  let file_test_proto_migration =
+    "src" // "lib_scoru_wasm" // "test" // "test_protocol_migration.ml"
+  in
+  let file_pvm_input_kind = "src" // "lib_scoru_wasm" // "pvm_input_kind.ml" in
+  let file_pvm_input_kind_mli =
+    "src" // "lib_scoru_wasm" // "pvm_input_kind.mli"
+  in
+  let file_constants = "src" // "lib_scoru_wasm" // "constants.ml" in
+  let file_wasm_vm = "src" // "lib_scoru_wasm" // "wasm_vm.ml" in
+  let files =
+    [
+      file_test_proto_migration;
+      file_pvm_input_kind;
+      file_pvm_input_kind_mli;
+      file_constants;
+      file_wasm_vm;
+    ]
+  in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln "Update scoru wasm migration test" ;
+              state)
+            (fun state ->
+              let file = State.make_absolute file_test_proto_migration state in
+              (* Add target protocol name in the test. *)
+              let regex =
+                Re.(
+                  compile
+                    (group
+                       (str
+                          (Format.asprintf
+                             {|Proto_%s -> "Proto_%s"|}
+                             (State.Source.get_name state)
+                             (State.Source.get_name state)))))
+              in
+              let value =
+                Format.asprintf
+                  {|%s -> "%s" | |}
+                  (State.Target.get_constructor state)
+                  (State.Target.get_constructor state)
+              in
+              let replacements =
+                Utils.File.Content.insert
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~value
+                  file
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done."
+                  file_test_proto_migration ;
+              (* Associate environement version to target protocol in test. *)
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str "(";
+                         group
+                           (seq
+                              [
+                                str "V"; rep notnl; str ", V"; rep notnl; str ",";
+                              ]);
+                         str
+                           (Format.asprintf
+                              " Proto_%s);"
+                              (State.Source.get_name state));
+                       ]))
+              in
+              let f gp =
+                match Re.Group.get_opt gp 1 with
+                | None ->
+                    Log.error
+                      "Group not found in environement update of scoru wasm \
+                       migration test" ;
+                    State.exit ~__LOC__ state
+                | Some matched ->
+                    Format.asprintf
+                      {|(%s Proto_%s); (%s %s);|}
+                      matched
+                      (State.Source.get_name state)
+                      matched
+                      (State.Target.get_constructor state)
+              in
+              let replacements = Utils.File.Content.replace_f ~regex ~f file in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done to update environement \
+                   versions."
+                  file_test_proto_migration ;
+              state))
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln "Update lib scoru wasm" ;
+              state)
+            (fun state ->
+              let file_pvm_input_kind =
+                State.make_absolute file_pvm_input_kind state
+              in
+              let file_pvm_input_kind_mli =
+                State.make_absolute file_pvm_input_kind_mli state
+              in
+              let file_constants = State.make_absolute file_constants state in
+              let file_wasm_vm = State.make_absolute file_wasm_vm state in
+              (* Add target protocol to pvm_input_kind. *)
+              let regex =
+                Re.(compile (group (seq [str "type protocol ="; rep notnl])))
+              in
+              let value =
+                Format.asprintf {| | %s|} (State.Target.get_constructor state)
+              in
+              let replacements =
+                Utils.File.Content.insert_all
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~value
+                  ~after:()
+                  [file_pvm_input_kind; file_pvm_input_kind_mli]
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s or %s has been done to add target \
+                   protocol."
+                  file_pvm_input_kind
+                  file_pvm_input_kind_mli ;
+              (* Add target protocol to constants. *)
+              let regex =
+                Re.(
+                  compile
+                    (group
+                       (seq
+                          [
+                            str
+                              (Format.asprintf
+                                 "let proto_%s_name = "
+                                 (State.Source.get_name state));
+                            rep notnl;
+                          ])))
+              in
+              let value =
+                Format.asprintf
+                  {|let proto_%s_name = "%s"|}
+                  (State.Target.get_name state)
+                  (State.Target.get_name state)
+              in
+              let replacements =
+                Utils.File.Content.insert
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~value
+                  file_constants
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done to add target protocol."
+                  file_constants ;
+              (* Add payload case to pvm input kind. *)
+              let regex =
+                Re.(
+                  compile
+                    (group
+                       (str
+                          (Format.asprintf
+                             "| payload when String.equal payload \
+                              Constants.proto_%s_name ->"
+                             (State.Source.get_name state)))))
+              in
+              let value =
+                Format.asprintf
+                  "| payload when String.equal payload Constants.proto_%s_name \
+                   -> Some (Protocol_migration %s) "
+                  (State.Target.get_name state)
+                  (State.Target.get_constructor state)
+              in
+              let replacements =
+                Utils.File.Content.insert
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~value
+                  file_pvm_input_kind
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done to add payload case."
+                  file_pvm_input_kind ;
+              (* Add data encoding to pvm input kind. *)
+              let regex =
+                Re.(
+                  compile
+                    (group
+                       (str
+                          (Format.asprintf
+                             "Data_encoding.(Binary.to_string_exn string \
+                              Constants.proto_%s_name)"
+                             (State.Source.get_name state)))))
+              in
+              let value =
+                Format.asprintf
+                  " | %s ->Data_encoding.(Binary.to_string_exn string \
+                   Constants.proto_%s_name)"
+                  (State.Target.get_constructor state)
+                  (State.Target.get_name state)
+              in
+              let replacements =
+                Utils.File.Content.insert
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~value
+                  ~after:()
+                  file_pvm_input_kind
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done to add Data_encoding."
+                  file_pvm_input_kind ;
+              (* Associate environment version to target protocol in wasm_vm.*)
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str
+                           (Format.asprintf
+                              "Proto_%s -> "
+                              (State.Source.get_name state));
+                         group (seq [str "V"; rep notnl]);
+                       ]))
+              in
+              let f gp =
+                match Re.Group.get_opt gp 1 with
+                | None ->
+                    Log.error
+                      "Group not found in environement version update of scoru \
+                       wasm vm" ;
+                    State.exit ~__LOC__ state
+                | Some matched ->
+                    Format.asprintf
+                      {| Proto_%s -> %s | %s -> %s|}
+                      (State.Source.get_name state)
+                      matched
+                      (State.Target.get_constructor state)
+                      matched
+              in
+              let replacements =
+                Utils.File.Content.replace_f ~regex ~f file_wasm_vm
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in %s has been done to update environement \
+                   version."
+                  file_wasm_vm ;
+              state))
+    |> Command.register
+         (Command.File.ocamlformat ~__LOC__ (fun state ->
+              List.map (fun file -> State.make_absolute file state) files))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun _state ->
+              "scoru: update scoru_wasm protocol_migration"))
+  in
+  Command.of_fifo commands
+
+(** Update SC rollup tests. *)
+let test_sc_rollup =
+  let open Command.FIFO in
+  let file state =
+    State.Target.Dir.Relative.get_lib_protocol state
+    // "test" // "unit" // "test_sc_rollup_wasm.ml"
+  in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln "Update %s" (file state) ;
+              state)
+            (fun state ->
+              let regex =
+                Re.(
+                  compile
+                    (alt
+                       [
+                         group
+                           ~name:"proto"
+                           (str
+                              (Format.asprintf
+                                 "Proto_%s"
+                                 (State.Source.get_name state)));
+                         group
+                           ~name:"migration"
+                           (str
+                              (Format.asprintf
+                                 "(Protocol_migration %s)"
+                                 (State.Source.get_constructor state)));
+                         group
+                           ~name:"name"
+                           (str
+                              (Format.asprintf
+                                 "Tezos_scoru_wasm.Constants.proto_%s_name"
+                                 (State.Source.get_name state)));
+                       ]))
+              in
+              let assoc =
+                [
+                  ("proto", State.Target.get_constructor state);
+                  ( "migration",
+                    Format.asprintf
+                      "(Protocol_migration %s)"
+                      (State.Target.get_constructor state) );
+                  ( "name",
+                    Format.asprintf
+                      "Tezos_scoru_wasm.Constants.proto_%s_name"
+                      (State.Target.get_name state) );
+                ]
+              in
+              let replacements =
+                Utils.File.Content.replace_assoc
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~assoc
+                  (State.make_absolute (file state) state)
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in sc rollup wasm test has been done." ;
+              state))
+    |> Command.register
+         (Command.File.ocamlformat ~__LOC__ (fun state ->
+              [State.make_absolute (file state) state]))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun state ->
+              Format.asprintf
+                "sc_rollup: update proto_%s/test/unit/test_sc_rollup_wasm"
+                (State.Target.get_name state)))
+  in
+  Command.of_fifo commands
+
 let update_protocol_tests =
-  let commands = Command.FIFO.empty in
-  (* TODO *) Command.of_fifo commands
+  let open Command.FIFO in
+  let commands =
+    empty
+    |> Command.register test_invocation_headers
+    |> Command.register test_registration
+    |> Command.register scoru_wasm
+    |> Command.register test_sc_rollup
+  in
+  Command.of_fifo commands
 
 let update_source =
   let commands = Command.FIFO.empty in
