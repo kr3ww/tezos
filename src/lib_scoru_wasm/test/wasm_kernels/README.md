@@ -73,3 +73,18 @@ cargo make wasm-tx-kernel-no-sig-verif
 cp target/wasm32-unknown-unknown/release/kernel_core.wasm tx-kernel-no-sig-verif.wasm
 wasm-strip tx-kernel-no-sig-verif.wasm
 ```
+
+## [nds_dual_write_kernel.wasm](./nds_dual_write_kernel.wasm)
+
+A test kernel that writes and reads the same keys through the Irmin durable
+storage (`store_*`) and the New Durable Storage (`nds_*`), reports whether the
+two agree, and can emit the `nds_host_functions` canonical-rollup signal. Its
+commands and outcome keys are documented in
+[`src/kernel_nds_dual_write`](../../../kernel_nds_dual_write/README.md).
+
+Unlike the kernels above it is built from this repository. Refresh the binary
+after changing the source with, from the repository root:
+
+``` shell
+make -f kernels.mk nds_dual_write_kernel
+```
