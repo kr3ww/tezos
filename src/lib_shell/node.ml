@@ -250,6 +250,9 @@ let create ?(sandboxed = false) ?sandbox_parameters
       }
     in
     if singleprocess then
+      (* The node process owns the read-write context and may spawn domains
+         (e.g. the mempool's task workers), after which [Unix.fork] is
+         forbidden: run the context GC in a domain. *)
       let* store =
         Store.init
           ?patch_context
@@ -260,6 +263,7 @@ let create ?(sandboxed = false) ?sandbox_parameters
           ~readonly:false
           ~disable_context_pruning
           ?maintenance_delay
+          ~async_domain:true
           genesis
       in
       let main_chain_store = Store.main_chain_store store in

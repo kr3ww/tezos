@@ -401,8 +401,158 @@ let test_auto_maintenance_delay =
   (* Run several steps to get various "auto" (random) delays. *)
   run_steps 3
 
+(* In single-process mode, the node process owns the read-write context, and
+   OCaml 5 forbids [Unix.fork] in a process once it has spawned a domain.
+   [singleprocess_node_after_gcs protocol] starts a single-process node
+   ([node]) that receives its blocks and consensus operations from a
+   multi-process node ([baker_node]) running the baker. [node] classifies them
+   in its mempool with batches of at least two sub-batches, so that the
+   mempool's task workers spawn domains. It then waits for [expected_gcs]
+   successful context GCs on [node], and checks that domains were spawned
+   before the first one: otherwise, a GC relying on [Unix.fork] would succeed
+   and the test would not detect it. *)
+let singleprocess_node_after_gcs protocol =
+  let expected_gcs = 2 in
+  (* Same as [Tezos_bees.Task_worker.number_of_domains] in [node]. *)
+  let number_of_domains =
+    max (min (Domain.recommended_domain_count () / 2) 8) 1
+  in
+  let* baker_node =
+    Node.init
+      ~name:"baker_node"
+      Node.[Synchronisation_threshold 0; Storage_maintenance_delay "disabled"]
+  in
+  let* node =
+    Node.init
+      ~name:"singleprocess_node"
+      ~patch_config:
+        (Node.Config_file.set_prevalidator
+           ~operations_batch_size:(2 * number_of_domains))
+      Node.
+        [
+          Singleprocess;
+          Synchronisation_threshold 0;
+          Storage_maintenance_delay "disabled";
+          Peer (Node.point_str baker_node);
+        ]
+  in
+  let domains_spawned =
+    Node.wait_for node "bees_started_task.v0" (fun _ -> Some ())
+  in
+  let domains_spawned_for =
+    Node.wait_for node "bees_started_for_task.v0" (fun _ -> Some ())
+  in
+  let domains_spawned = Lwt.pick [domains_spawned; domains_spawned_for] in
+  let gc_failed =
+    let fail name =
+      Node.wait_for node name @@ fun json ->
+      Some (Format.sprintf "%s: %s" name (JSON.encode json))
+    in
+    Lwt.pick
+      [fail "merge_error.v0"; fail "gc_failure.v0"; fail "gc_launch_failure.v0"]
+  in
+  let first_gc_started =
+    Node.wait_for node "starting_gc.v0" (fun _ -> Some ())
+  in
+  let gcs = ref 0 in
+  let gcs_done =
+    Node.wait_for node "ending_gc.v0" @@ fun _json ->
+    incr gcs ;
+    if !gcs >= expected_gcs then Some () else None
+  in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let* baker_client = Client.init ~endpoint:(Node baker_node) () in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [(["blocks_per_cycle"], `Int 4); (["nonce_revelation_threshold"], `Int 2)]
+  in
+  let* () =
+    Client.activate_protocol_and_wait
+      ~timestamp:Now
+      ~parameter_file
+      ~protocol
+      ~node:baker_node
+      baker_client
+  in
+  let delegates =
+    Array.to_list
+    @@ Array.map (fun key -> Account.(key.alias)) Account.Bootstrap.keys
+  in
+  let* _baker = Agnostic_baker.init ~delegates baker_node baker_client in
+  (* [Lwt.choose] rather than [Lwt.pick] below, as the latter would cancel
+     [fail_on_gc_failure], which is used twice. *)
+  let fail_on_gc_failure =
+    let* error = gc_failed in
+    Test.fail "Storage maintenance failed in single-process mode: %s" error
+  in
+  Log.info "Waiting for the mempool of %s to spawn domains" (Node.name node) ;
+  let* () =
+    Lwt.choose
+      [
+        domains_spawned;
+        (let* () = first_gc_started in
+         Test.fail
+           "A context GC started before %s spawned any domain: the test cannot \
+            detect a GC relying on Unix.fork"
+           (Node.name node));
+        fail_on_gc_failure;
+      ]
+  in
+  Log.info "Waiting for %d successful context GCs" expected_gcs ;
+  let* () = Lwt.choose [gcs_done; fail_on_gc_failure] in
+  return (node, client)
+
+(* Regression test: the context GC triggered by the storage maintenance of a
+   single-process node must not rely on [Unix.fork], and neither must the
+   [/stats/memory] RPC. *)
+let test_singleprocess_maintenance =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"storage maintenance in single-process mode"
+    ~tags:[team; "storage"; "maintenance"; "singleprocess"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  let* node, _client = singleprocess_node_after_gcs protocol in
+  Log.info "Check that the memory stats RPC does not rely on Unix.fork" ;
+  let* (_ : JSON.t) = Node.RPC.call node RPC.get_stats_memory in
+  unit
+
+(* Regression test: compiling a protocol must not rely on [Unix.fork]. A
+   single-process node is used, as it is guaranteed to have spawned domains
+   once its context GC ran. *)
+let test_singleprocess_protocol_injection =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"protocol injection in single-process mode after a context GC"
+    ~tags:
+      [
+        team;
+        "storage";
+        "maintenance";
+        "singleprocess";
+        "injection";
+        "not_static";
+      ]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  let* node, client = singleprocess_node_after_gcs protocol in
+  let protocol_path = "src/bin_client/test/proto_test_injection" in
+  Log.info "Inject protocol %s in %s" protocol_path (Node.name node) ;
+  let* protocol_hash = Client.Admin.inject_protocol ~protocol_path client in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.list_mem
+    Check.string
+    ~__LOC__
+    protocol_hash
+    protocols
+    ~error_msg:"Expected the injected protocol %L to be in the node's list %R" ;
+  unit
+
 let register ~protocols =
   test_context_pruning_call protocols ;
   test_disabled_maintenance_delay protocols ;
   test_custom_maintenance_delay protocols ;
-  test_auto_maintenance_delay protocols
+  test_auto_maintenance_delay protocols ;
+  test_singleprocess_maintenance protocols ;
+  test_singleprocess_protocol_injection protocols

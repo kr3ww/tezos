@@ -45,12 +45,17 @@ val do_not_use__brassaia_dir : string -> string
 
 (** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND') to select the
     `Disk backend between `Shell and `Brassaia. [data_dir] stands for the root
-    directory in which the context directory is expected to be find. *)
+    directory in which the context directory is expected to be find.
+    [async_domain] makes the Irmin and Brassaia disk backends run their garbage
+    collection in a domain rather than a forked process; other backends ignore
+    it (see
+    {!Tezos_context_sigs.Context.TEZOS_CONTEXT.init}). *)
 val init :
   kind:[`Disk | `Memory] ->
   ?patch_context:(t -> (t, tztrace) result Lwt.t) ->
   ?readonly:bool ->
   ?index_log_size:int ->
+  ?async_domain:bool ->
   data_dir:string ->
   unit ->
   index tzresult Lwt.t

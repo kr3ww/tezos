@@ -106,6 +106,11 @@ Node
   now, it now controls the value returned by the ``SENDER``
   instruction in the called view. (MR :gl:`!22791`)
 
+- Fixed the storage maintenance of nodes running with ``--singleprocess``:
+  merges failed with ``Unix.fork may not be called after any domain has been
+  spawned``, leaving the store unpruned and inconsistent. The context garbage
+  collection now runs in a separate domain in that mode. (MR :gl:`!23113`)
+
 Client
 ------
 

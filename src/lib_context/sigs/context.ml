@@ -661,11 +661,21 @@ module type TEZOS_CONTEXT = sig
 
       The indexing_strategy, which determines whether newly-exported
       objects by this store handle should also be added to the store's
-      index, is set to [`Minimal] by default. *)
+      index, is set to [`Minimal] by default.
+
+      When [async_domain] is [true] (default [false]), the context garbage
+      collection runs in a separate domain instead of a forked process. This is
+      required when the calling process may have spawned OCaml domains, as
+      [Unix.fork] is then forbidden. Unlike a forked process, a garbage
+      collection running in a domain is not cancelled by [close]: it keeps
+      running until it ends or the process exits, and its partial files are
+      cleaned up when the context is next opened. In-memory backends ignore
+      it. *)
   val init :
     ?patch_context:(context -> context tzresult Lwt.t) ->
     ?readonly:bool ->
     ?index_log_size:int ->
+    ?async_domain:bool ->
     string ->
     index Lwt.t
 

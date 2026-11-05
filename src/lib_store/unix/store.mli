@@ -218,6 +218,15 @@ type chain_store
     @param maintenance_delay a flag that, if set, will disable the
     storage maintenance by a certain delay.
       Default: Disabled
+
+    @param async_domain a flag that, if set to true, runs the context
+    garbage collection in a domain instead of a forked process. Must be
+    set when the read-write context is opened by a process that may
+    spawn OCaml domains, as [Unix.fork] is then forbidden. A garbage
+    collection running in a domain cannot be cancelled when the store is
+    closed. Ignored when the context is opened read-only, i.e. when
+    [readonly] is [true] or [commit_genesis] is given.
+      Default: false
 *)
 val init :
   ?patch_context:
@@ -229,6 +238,7 @@ val init :
   ?block_cache_limit:int ->
   ?disable_context_pruning:bool ->
   ?maintenance_delay:Storage_maintenance.delay ->
+  ?async_domain:bool ->
   store_dir:string ->
   data_dir:string ->
   allow_testchains:bool ->

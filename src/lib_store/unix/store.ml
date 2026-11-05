@@ -3122,8 +3122,8 @@ let check_history_mode_consistency chain_dir history_mode =
 
 let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
     ?block_cache_limit ?(disable_context_pruning = false)
-    ?(maintenance_delay = Storage_maintenance.Auto) ~store_dir ~data_dir
-    ~allow_testchains genesis =
+    ?(maintenance_delay = Storage_maintenance.Auto) ?async_domain ~store_dir
+    ~data_dir ~allow_testchains genesis =
   let open Lwt_result_syntax in
   let*! () =
     Store_events.(emit init_store) (readonly, disable_context_pruning)
@@ -3147,7 +3147,13 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
         return (context_index, commit_genesis)
     | None ->
         let* context_index =
-          Context_ops.init ~kind:`Disk ~readonly ?patch_context ~data_dir ()
+          Context_ops.init
+            ~kind:`Disk
+            ~readonly
+            ?patch_context
+            ?async_domain
+            ~data_dir
+            ()
         in
         let commit_genesis ~chain_id =
           Context_ops.commit_genesis

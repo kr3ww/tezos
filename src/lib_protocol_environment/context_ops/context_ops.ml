@@ -94,7 +94,8 @@ let do_not_use__is_duo () =
   | "duo" -> true
   | _ | (exception Not_found) -> false
 
-let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
+let init ~kind ?patch_context ?readonly ?index_log_size ?async_domain ~data_dir
+    () =
   let open Lwt_result_syntax in
   let irmin_dir = context_dir data_dir in
   let init_context () =
@@ -108,7 +109,12 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
         patch_context
     in
     let*! index =
-      Context.init ?patch_context ?readonly ?index_log_size irmin_dir
+      Context.init
+        ?patch_context
+        ?readonly
+        ?index_log_size
+        ?async_domain
+        irmin_dir
     in
     let* () = Context_metadata.write_metadata_file irmin_dir Irmin in
     return index
@@ -126,7 +132,12 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
         patch_context
     in
     let*! index =
-      Brassaia.init ?patch_context ?readonly ?index_log_size brassaia_dir
+      Brassaia.init
+        ?patch_context
+        ?readonly
+        ?index_log_size
+        ?async_domain
+        brassaia_dir
     in
     let* () = Context_metadata.write_metadata_file brassaia_dir Brassaia in
     return index
@@ -193,7 +204,7 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
    [data_dir] stands for the root directory in which the context directory is
    expected to be find. *)
 let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
-    ~data_dir () =
+    ?async_domain ~data_dir () =
   let open Lwt_result_syntax in
   (* Gather the initialisation profiling otherwise aggregates will behave
      like records and create a section for each call *)
@@ -210,7 +221,14 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
   in
   match (backend_env_var, existing_backend) with
   | Some "tezedge", None | None, Some Tezedge | Some "tezedge", Some Tezedge ->
-      init ~kind:`Tezedge ?patch_context ?readonly ?index_log_size ~data_dir ()
+      init
+        ~kind:`Tezedge
+        ?patch_context
+        ?readonly
+        ?index_log_size
+        ?async_domain
+        ~data_dir
+        ()
   (* TODO: handle duo_context mode *)
   | Some "duo_tezedge", _ ->
       init
@@ -218,10 +236,18 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
         ?patch_context
         ?readonly
         ?index_log_size
+        ?async_domain
         ~data_dir
         ()
   | Some "irmin", None | None, Some Irmin | Some "irmin", Some Irmin ->
-      init ~kind ?patch_context ?readonly ?index_log_size ~data_dir ()
+      init
+        ~kind
+        ?patch_context
+        ?readonly
+        ?index_log_size
+        ?async_domain
+        ~data_dir
+        ()
   | Some "brassaia", None
   | None, Some Brassaia
   | Some "brassaia", Some Brassaia
@@ -233,6 +259,7 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
             ?patch_context
             ?readonly
             ?index_log_size
+            ?async_domain
             ~data_dir
             ()
       | `Memory ->
@@ -241,6 +268,7 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
             ?patch_context
             ?readonly
             ?index_log_size
+            ?async_domain
             ~data_dir
             ())
   | Some "duo", _ -> (
@@ -252,6 +280,7 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
             ?patch_context
             ?readonly
             ?index_log_size
+            ?async_domain
             ~data_dir
             ()
       | `Memory ->
@@ -261,6 +290,7 @@ let init ~(kind : [`Disk | `Memory]) ?patch_context ?readonly ?index_log_size
             ?patch_context
             ?readonly
             ?index_log_size
+            ?async_domain
             ~data_dir
             ())
   | Some backend_env_var, Some backend ->

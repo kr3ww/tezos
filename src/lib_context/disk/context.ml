@@ -704,8 +704,8 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
   (*-- Initialisation ----------------------------------------------------------*)
 
-  let init ?patch_context ?(readonly = false) ?index_log_size:tbl_log_size root
-      =
+  let init ?patch_context ?(readonly = false) ?index_log_size:tbl_log_size
+      ?async_domain root =
     let open Lwt_syntax in
     (* Forces the context to use the minimal indexing strategy. *)
     let indexing_strategy = Irmin_pack.Indexing_strategy.minimal in
@@ -726,6 +726,7 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
            ~indexing_strategy
            ~index_log_size
            ~lru_size
+           ?async_domain
            root)
     in
     {path = root; repo; patch_context; readonly}
