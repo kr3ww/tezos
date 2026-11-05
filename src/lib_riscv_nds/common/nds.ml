@@ -7,17 +7,25 @@
 
 type 'a tag = ..
 
-type t =
+type any =
   | T : {
       tag : 'a tag;
       impl : (module Intf.NORMAL with type Registry.t = 'a);
       value : 'a;
     }
-      -> t
+      -> any
+
+type 'a handle = any constraint 'a = [< `Read | `Write > `Read]
+
+type t = [`Read | `Write] handle
+
+type reader = [`Read] handle
 
 let wrap (type a) (tag : a tag)
-    (impl : (module Intf.NORMAL with type Registry.t = a)) (value : a) =
+    (impl : (module Intf.NORMAL with type Registry.t = a)) (value : a) : t =
   T {tag; impl; value}
+
+let readonly handle = handle
 
 type packed =
   | Packed : {
@@ -44,9 +52,6 @@ let clear (T {impl = (module M); value; _}) db_index =
 
 let registry_hash (T {impl = (module M); value; _}) = M.Registry.hash value
 
-let copy (T {tag; impl = (module M) as impl; value}) =
-  T {tag; impl; value = M.Registry.duplicate value}
-
 let exists (T {impl = (module M); value; _}) ~db_index ~key =
   M.Database.exists value ~db_index ~key
 
@@ -67,6 +72,20 @@ let value_length (T {impl = (module M); value; _}) ~db_index ~key =
 
 let hash (T {impl = (module M); value; _}) ~db_index =
   M.Database.hash value ~db_index
+
+let duplicate (T {tag; impl = (module M) as impl; value}) =
+  T {tag; impl; value = M.Registry.duplicate value}
+
+module Snapshot = struct
+  (* Nobody writes a snapshot: [writable_copy] duplicates it. *)
+  type t = any
+
+  let take = duplicate
+
+  let writable_copy = duplicate
+
+  let registry_hash = registry_hash
+end
 
 let with_verification t f =
   Lwt.catch

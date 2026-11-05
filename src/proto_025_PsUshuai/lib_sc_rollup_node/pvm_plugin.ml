@@ -53,9 +53,7 @@ let wasm_durable_tree state =
   if Context_wrapper.Irmin.handles_pvmstate state then
     !(Context_wrapper.Irmin.of_node_pvmstate state)
   else if Dual_wrapper.handles_pvmstate state then
-    (Wasm_2_0_0_dual_state.Dual_state.read
-       (Dual_wrapper.of_node_pvmstate state))
-      .irmin
+    Wasm_2_0_0_dual_state.Dual_state.irmin (Dual_wrapper.of_node_pvmstate state)
   else
     invalid_arg
       "Pvm_plugin.wasm_durable_tree: state does not belong to a WASM PVM \

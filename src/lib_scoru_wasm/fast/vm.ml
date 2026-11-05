@@ -213,28 +213,34 @@ module Make_vm (P : Wasm_vm.Params) = struct
         in
         match pvm_state.tick_state with
         | Snapshot when hooks.fast_exec.fallback -> (
-            (* Unlike [Durable.t], an NDS handle mutates in place, so a
-               [kernel_run] the fast engine abandons halfway leaves its
-               trace in the handle.  Replay from a snapshot of it, as from
-               the input and output buffer snapshots.  The snapshot copies
-               the registry at once, at every [kernel_run]
-               ({!Octez_riscv_nds_common.Nds.copy}). *)
+            (* The interpreter replays an abandoned [kernel_run] from here. *)
             (* TODO: https://linear.app/tezos/issue/L2-2190
                Make this snapshot cheap.
             *)
             let snapshot =
               match pvm_state.storage with
-              | Durable_only _ as storage -> Some storage
+              | Durable_only _ as storage -> Some (fun () -> storage)
               | Dual {durable; nds} -> (
-                  match Octez_riscv_nds_common.Nds.copy nds with
-                  | nds -> Some (Dual {durable; nds})
+                  match Octez_riscv_nds_common.Nds.Snapshot.take nds with
+                  | snapshot ->
+                      Some
+                        (fun () ->
+                          Dual
+                            {
+                              durable;
+                              nds =
+                                Octez_riscv_nds_common.Nds.Snapshot
+                                .writable_copy
+                                  snapshot;
+                            })
                   | exception ((Stack_overflow | Out_of_memory) as exn) ->
                       raise exn
                   | exception _ -> None)
             in
             match snapshot with
             | Some storage ->
-                Lwt.catch go_like_the_wind (fun _ -> backup ~storage pvm_state)
+                Lwt.catch go_like_the_wind (fun _ ->
+                    backup ~storage:(storage ()) pvm_state)
             | None ->
                 (* The copy failed before the fast engine ran, so the
                    handle in [pvm_state] is intact. The interpreter

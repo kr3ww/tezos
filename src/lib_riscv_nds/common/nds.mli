@@ -24,8 +24,17 @@
     constructors that refine ['a] to a concrete [Registry.t]. *)
 type 'a tag = ..
 
-(** Opaque NDS handle that erases the concrete backend type. *)
-type t
+(** An NDS handle over any backend; ['a] is its access. *)
+type 'a handle constraint 'a = [< `Read | `Write > `Read]
+
+(** A handle that can read and write its registry. *)
+type t = [`Read | `Write] handle
+
+(** A handle that can only read its registry. *)
+type reader = [`Read] handle
+
+(** [readonly handle] reads the registry of [handle] in place. *)
+val readonly : _ handle -> reader
 
 (** [wrap tag impl value] packages a concrete NDS backend [impl] and its
     state [value] into an opaque {!t} handle, carrying the [tag] that
@@ -63,7 +72,7 @@ val unpack : t -> packed
     wrapped backend. *)
 
 (** [size t] returns the number of databases in the registry. *)
-val size : t -> int64
+val size : _ handle -> int64
 
 (** [resize t n] adjusts the registry to contain exactly [n] databases. *)
 val resize : t -> int64 -> (unit, Nds_errors.invalid_argument_error) result
@@ -86,20 +95,12 @@ val move_database :
 val clear : t -> int64 -> (unit, Nds_errors.invalid_argument_error) result
 
 (** [registry_hash t] returns the Merkle root hash of the registry. *)
-val registry_hash : t -> bytes
-
-(** [copy t] is an independent handle over a duplicate of [t]'s registry
-    ({!Intf.REGISTRY.duplicate}): mutations to either are invisible to the
-    other, and both stay backed by the same store.  A live handle usually
-    holds unshared state, so the copy happens at once: on disk, it writes a
-    RocksDB checkpoint of every database.  Raises [Invalid_argument] on a
-    [Prove]- or [Verify]-mode handle. *)
-val copy : t -> t
+val registry_hash : _ handle -> bytes
 
 (** [exists t ~db_index ~key] checks whether [key] exists in database
     [db_index]. *)
 val exists :
-  t ->
+  _ handle ->
   db_index:int64 ->
   key:bytes ->
   (bool, Nds_errors.invalid_argument_error) result
@@ -107,7 +108,7 @@ val exists :
 (** [read t ~db_index ~key ~offset ~len] reads bytes from database
     [db_index]. *)
 val read :
-  t ->
+  _ handle ->
   db_index:int64 ->
   key:bytes ->
   offset:int64 ->
@@ -145,7 +146,7 @@ val delete :
 (** [value_length t ~db_index ~key] returns the length of the value for
     [key] in database [db_index]. *)
 val value_length :
-  t ->
+  _ handle ->
   db_index:int64 ->
   key:bytes ->
   (int64, Nds_errors.invalid_argument_error) result
@@ -153,7 +154,27 @@ val value_length :
 (** [hash t ~db_index] returns the Merkle root hash of database
     [db_index]. *)
 val hash :
-  t -> db_index:int64 -> (bytes, Nds_errors.invalid_argument_error) result
+  _ handle ->
+  db_index:int64 ->
+  (bytes, Nds_errors.invalid_argument_error) result
+
+(** {2 Snapshots} *)
+
+module Snapshot : sig
+  type nds := t
+
+  (** A snapshot of a registry: nobody can write it. *)
+  type t
+
+  (** [take nds] is a snapshot of [nds]; the next write on either pays a copy. *)
+  val take : nds -> t
+
+  (** [writable_copy s] is a new handle that no other value holds. *)
+  val writable_copy : t -> nds
+
+  (** [registry_hash s] is the Merkle root hash of the registry of [s]. *)
+  val registry_hash : t -> bytes
+end
 
 (** {2 Verify-mode boundary} *)
 

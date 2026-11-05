@@ -77,6 +77,22 @@ struct
       now that the dual state is a record. *)
   let dual irmin nds : Dual.state = {irmin; nds}
 
+  (** An [Active] tag over a snapshot of [nds]. *)
+  let active nds = Dual.Active (Octez_riscv_nds_common.Nds.Snapshot.take nds)
+
+  (** The registry hash of a mutable state. *)
+  let live_hash m =
+    match Dual.Internal_for_tests.registry_hash m with
+    | Some hash -> hash
+    | None -> Test.fail ~__LOC__ "expected an active mutable state"
+
+  (** The registry hash of an [Active] state. *)
+  let ro_hash (s : Dual.state) =
+    match s.nds with
+    | Dual.Active s -> Octez_riscv_nds_common.Nds.Snapshot.registry_hash s
+    | Dual.Inactive | Dual.In_step _ ->
+        Test.fail ~__LOC__ "expected an Active state"
+
   (** Persist a bare [durable] into the state.  [encode_storage] on a
       [Durable_only] variant is the exact equivalent — both encode the
       same [durable_storage_encoding]. *)
@@ -139,7 +155,7 @@ struct
     let nds = make_empty_nds () in
     let*! irmin_state_active = stamp_nds_marker irmin_state_inactive nds in
     let*! activated_hash =
-      Dual.state_hash (dual irmin_state_active (Dual.Active nds))
+      Dual.state_hash (dual irmin_state_active (active nds))
     in
     Check.(
       (inactive_hash <> activated_hash)
@@ -168,7 +184,7 @@ struct
     let*! state' =
       Dual.Encoding_runner.encode_storage
         dual_storage
-        (dual irmin (Dual.Active (make_empty_nds ())))
+        (dual irmin (active (make_empty_nds ())))
     in
     (* The encoded state's hash now reflects the NDS hash via the
      [/pvm/nds_hash] path. *)
@@ -245,7 +261,7 @@ struct
           let* activated =
             Dual.Encoding_runner.encode_storage
               dual_storage
-              (dual inactive (Dual.Active nds))
+              (dual inactive (active nds))
           in
           let+ activated_hash = Dual.state_hash activated in
           Check.list_not_mem
@@ -508,18 +524,21 @@ struct
     (* The stamped marker must agree with the live handle's registry
        hash before we feed the state to [produce_proof]. *)
     let*! () = check_nds_hash_marker activated_irmin nds in
-    let state = dual activated_irmin (Dual.Active nds) in
+    let state = dual activated_irmin (active nds) in
     (* Real storage decode/encode round-trip: [decode_storage]
      reattaches the (prove-mode) NDS handle from the [Active] tag and
      [encode_storage] writes its registry hash back to
      [/pvm/nds_hash], exactly as the production [compute_step]
      pipeline does each tick. *)
     let step (st : Dual.state) =
-      (* Read the entry back through the (prove/verify-mode) NDS handle so
-         the database index is recorded as accessed during the proof. *)
-      let*! value =
-        match st with
-        | {Dual.nds = Dual.Active nds; _} -> (
+      let*! storage = Dual.Encoding_runner.decode_storage st in
+      match storage with
+      | Durable_only _ -> Test.fail ~__LOC__ "Nds is inactive"
+      | Dual {nds; _} ->
+          (* Read the entry back through the (prove/verify-mode) NDS handle
+             so the database index is recorded as accessed during the
+             proof. *)
+          let value =
             match
               Octez_riscv_nds_common.Nds.read
                 nds
@@ -528,19 +547,14 @@ struct
                 ~offset:0L
                 ~len:5L
             with
-            | Ok value -> Lwt.return value
-            | _ -> Test.fail ~__LOC__ "missing value in nds")
-        | {Dual.nds = Dual.Inactive; _} -> Test.fail ~__LOC__ "Nds is inactive"
-      in
-      Check.(
-        (value = Bytes.of_string "value")
-          bytes_typ
-          ~__LOC__
-          ~error_msg:"nds read returned %L, expected %R") ;
-      let*! storage = Dual.Encoding_runner.decode_storage st in
-      match storage with
-      | Durable_only _ -> Test.fail ~__LOC__ "Nds is inactive"
-      | Dual _ ->
+            | Ok value -> value
+            | _ -> Test.fail ~__LOC__ "missing value in nds"
+          in
+          Check.(
+            (value = Bytes.of_string "value")
+              bytes_typ
+              ~__LOC__
+              ~error_msg:"nds read returned %L, expected %R") ;
           let*! st' = Dual.Encoding_runner.encode_storage storage st in
           Lwt.return (st', ())
     in
@@ -586,7 +600,7 @@ struct
     let*! activated_irmin =
       Dual.Internal_for_tests.write_nds_hash (Irmin.empty_state ()) bogus_hash
     in
-    let state = dual activated_irmin (Dual.Active (make_empty_nds ())) in
+    let state = dual activated_irmin (active (make_empty_nds ())) in
     let step state = Lwt.return (state, ()) in
     let*! proof_opt = Dual.produce_proof context state step in
     match proof_opt with
@@ -714,7 +728,8 @@ struct
         in
         match verify_res with
         | `Returned (Some ({Dual.nds = Dual.Inactive; _}, ())) -> return_unit
-        | `Returned (Some ({Dual.nds = Dual.Active _; _}, ())) ->
+        | `Returned (Some ({Dual.nds = Dual.Active _ | Dual.In_step _; _}, ()))
+          ->
             Test.fail
               ~__LOC__
               "dual verify_proof promoted a pre-activation single-state proof \
@@ -765,7 +780,7 @@ struct
         let*! verify_opt = Dual.verify_proof proof dual_cross_step in
         match verify_opt with
         | Some ({Dual.nds = Dual.Inactive; _}, ()) -> return_unit
-        | Some ({Dual.nds = Dual.Active _; _}, ()) ->
+        | Some ({Dual.nds = Dual.Active _ | Dual.In_step _; _}, ()) ->
             Test.fail
               ~__LOC__
               "dual verify_proof promoted a pre-activation single-state proof \
@@ -840,7 +855,7 @@ struct
     let open Lwt.Syntax in
     let fresh_nds = make_empty_nds () in
     let+ irmin' = stamp_nds_marker irmin_state fresh_nds in
-    (dual irmin' (Dual.Active fresh_nds), ())
+    (dual irmin' (active fresh_nds), ())
 
   (** Activation tick produce + verify: from [Inactive], the step
       writes the canonical empty-registry hash and flips to [Active].
@@ -874,7 +889,7 @@ struct
               "verify_proof rejected an honest activation proof produced by \
                the same step"
         | Some ({Dual.nds = Dual.Active _; _}, ()) -> return_unit
-        | Some ({Dual.nds = Dual.Inactive; _}, ()) ->
+        | Some ({Dual.nds = Dual.Inactive | Dual.In_step _; _}, ()) ->
             Test.fail
               ~__LOC__
               "verify_proof returned Inactive for an activation tick — the \
@@ -898,7 +913,7 @@ struct
           irmin_state
           (Bytes.make 32 '\xff')
       in
-      (dual irmin' (Dual.Active fresh_nds), ())
+      (dual irmin' (active fresh_nds), ())
     in
     let*! proof_opt = Dual.produce_proof context state bogus_step in
     match proof_opt with
@@ -924,7 +939,7 @@ struct
     (* don't touch NDS at all during the proof *)
     let step st = Lwt.return (st, ()) in
     let*! proof_empty_opt =
-      Dual.produce_proof context (dual irmin_empty (Dual.Active nds_empty)) step
+      Dual.produce_proof context (dual irmin_empty (active nds_empty)) step
     in
     let dual_empty =
       match proof_empty_opt with
@@ -935,10 +950,7 @@ struct
             "produce_proof for empty-NDS state did not emit a Dual proof"
     in
     let*! proof_size_1_opt =
-      Dual.produce_proof
-        context
-        (dual irmin_size_1 (Dual.Active nds_size_1))
-        step
+      Dual.produce_proof context (dual irmin_size_1 (active nds_size_1)) step
     in
     let dual_size_1 =
       match proof_size_1_opt with
@@ -970,7 +982,7 @@ struct
     let open Lwt_result_syntax in
     let context = make_empty_context () in
     let*! irmin = make_seeded_active_state () in
-    let state = dual irmin (Dual.Active (make_empty_nds ())) in
+    let state = dual irmin (active (make_empty_nds ())) in
     let step_noop state = Lwt.return (state, ()) in
     let step_mutate ({irmin = irmin_state; nds = nds_state} : Dual.state) =
       let open Lwt.Syntax in
@@ -1063,7 +1075,7 @@ struct
     let* irmin = make_seeded_inactive_state () in
     let* irmin = stamp_nds_marker irmin nds in
     let+ proof_opt =
-      Dual.produce_proof context (dual irmin (Dual.Active nds)) decoding_step
+      Dual.produce_proof context (dual irmin (active nds)) decoding_step
     in
     match proof_opt with
     | Some (Dual.Dual {nds_proof; _}, ()) -> nds_proof
@@ -1226,7 +1238,7 @@ struct
     let open Lwt_result_syntax in
     let context = make_empty_context () in
     let*! irmin = make_seeded_active_state () in
-    let pre_state = dual irmin (Dual.Active (make_empty_nds ())) in
+    let pre_state = dual irmin (active (make_empty_nds ())) in
     let*! pre_hash = Dual.state_hash pre_state in
     (* Mutating step so start_state <> stop_state — otherwise the
      stop_state assertion would be satisfied vacuously by [pre_hash]. *)
@@ -1325,7 +1337,7 @@ struct
     let open Lwt_result_syntax in
     let context = make_empty_context () in
     let*! irmin = make_seeded_active_state () in
-    let pre_state = dual irmin (Dual.Active (make_empty_nds ())) in
+    let pre_state = dual irmin (active (make_empty_nds ())) in
     (* Mutating step so the honest proof's stop_state differs from its
      start_state — otherwise [cast_read_only]'s stop->start collapse
      would be satisfied vacuously by a no-op proof. *)
@@ -1393,12 +1405,12 @@ struct
      verifier must reject. *)
     let activating_hint_step ({irmin = irmin_state; _} : Dual.state) =
       let fresh_nds = make_empty_nds () in
-      Lwt.return (dual irmin_state (Dual.Active fresh_nds), ())
+      Lwt.return (dual irmin_state (active fresh_nds), ())
     in
     let*! verify_opt = Dual.verify_proof proof activating_hint_step in
     match verify_opt with
     | None -> return_unit
-    | Some ({Dual.nds = Dual.Inactive; _}, ()) ->
+    | Some ({Dual.nds = Dual.Inactive | Dual.In_step _; _}, ()) ->
         Test.fail
           ~__LOC__
           "verify_proof on Irmin_only silently demoted to Inactive — the \
@@ -1437,7 +1449,7 @@ struct
           {validity_period = 0l; message_limit = Z.zero};
       }
     in
-    let storage_state = dual irmin (Dual.Active (make_empty_nds ())) in
+    let storage_state = dual irmin (active (make_empty_nds ())) in
     let*! raised =
       Lwt.catch
         (fun () ->
@@ -1453,13 +1465,8 @@ struct
         "Encoding_runner.encode accepted Durable_only + Active — deactivation \
          contract not enforced"
 
-  (** The encoder takes the NDS handle of the storage.  The state is
-      tagged [Active a] and the [Dual] storage holds a different handle
-      [b], with different contents.  Both [Encoding_runner.encode] and
-      [Encoding_runner.encode_storage] answer [Active b], and stamp the
-      registry hash of [b] in the marker.  The interpreter fallback of the
-      fast engine leaves a replayed copy in the storage, so the encoder
-      must take that copy. *)
+  (** The encoder takes the NDS handle of the storage, not the one of the tag:
+      a snapshot of it for an [Active] tag, the handle itself when lent. *)
   let test_encode_takes_the_storage_handle () =
     let open Lwt_result_syntax in
     let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
@@ -1494,13 +1501,16 @@ struct
     in
     let check_takes_b encoder (state : Dual.state) =
       (match state.nds with
-      | Dual.Active nds when nds == b -> ()
-      | Dual.Active _ ->
-          Test.fail
-            ~__LOC__
-            "%s answered an Active handle that is not the handle of the storage"
-            encoder
-      | Dual.Inactive -> Test.fail ~__LOC__ "%s answered Inactive" encoder) ;
+      | Dual.Active ro ->
+          Check.(
+            (Octez_riscv_nds_common.Nds.Snapshot.registry_hash ro = b_hash)
+              bytes_typ
+              ~__LOC__
+              ~error_msg:
+                "the answered snapshot has the registry hash %L, expected the \
+                 hash of the storage handle %R")
+      | Dual.In_step _ | Dual.Inactive ->
+          Test.fail ~__LOC__ "%s did not answer a snapshot" encoder) ;
       let*! () = check_nds_hash_marker state.irmin b in
       (* The marker matches the handle, so the decoder accepts the state. *)
       let*! decoded = Dual.Encoding_runner.decode_storage state in
@@ -1518,216 +1528,233 @@ struct
           Test.fail ~__LOC__ "%s: expected Dual storage after decode" encoder
     in
     let*! encoded =
-      Dual.Encoding_runner.encode pvm_state (dual irmin (Dual.Active a))
+      Dual.Encoding_runner.encode pvm_state (dual irmin (active a))
     in
     let* () = check_takes_b "encode" encoded in
     let*! encoded =
-      Dual.Encoding_runner.encode_storage storage (dual irmin (Dual.Active a))
+      Dual.Encoding_runner.encode_storage storage (dual irmin (active a))
     in
-    check_takes_b "encode_storage" encoded
+    let* () = check_takes_b "encode_storage" encoded in
+    let*! decoded =
+      Dual.Internal_for_tests.with_step_handle a @@ fun lent ->
+      let open Lwt.Syntax in
+      let* encoded = Dual.Encoding_runner.encode pvm_state (dual irmin lent) in
+      Dual.Encoding_runner.decode_storage encoded
+    in
+    match decoded with
+    | Dual {nds; _} when nds == b -> return_unit
+    | Dual _ | Durable_only _ ->
+        Test.fail ~__LOC__ "a lent encode did not answer the storage handle"
 
   (* -------------------------------------------------------------------- *)
-  (* Mutable-state conversions: snapshot independence                      *)
+  (* Mutable-state conversions: ownership of the NDS handle               *)
   (* -------------------------------------------------------------------- *)
-
-  let nds_handle_exn (s : Dual.state) =
-    match s with
-    | {nds = Dual.Active nds; _} -> nds
-    | {nds = Dual.Inactive; _} -> Test.fail ~__LOC__ "expected an Active state"
 
   let resize_exn nds n =
     match Octez_riscv_nds_common.Nds.resize nds n with
     | Ok () -> ()
     | Error _ -> Test.fail ~__LOC__ "failed to resize"
 
-  (** [to_imm] severs the NDS handle: mutating the live handle through
-      the mut_state after taking a snapshot must not change the
-      snapshot's registry hash.  This is the dissection-cache scenario —
-      an aliasing [to_imm] would let later evaluation corrupt cached
-      refutation-game states. *)
+  (** A step that resizes the NDS registry to [n], as a kernel does. *)
+  let resize_step n (s : Dual.state) =
+    let open Lwt.Syntax in
+    let* storage = Dual.Encoding_runner.decode_storage s in
+    (match storage with
+    | Wasm_pvm_state.Internal_state.Dual {nds; _} -> resize_exn nds n
+    | Durable_only _ -> Test.fail ~__LOC__ "the NDS is not active") ;
+    let+ s = Dual.Encoding_runner.encode_storage storage s in
+    (s, ())
+
+  (** An [Active] mutable state over a coherent marker. *)
+  let active_mut_state () =
+    let open Lwt.Syntax in
+    let nds = make_empty_nds () in
+    let+ irmin = stamp_nds_marker (Irmin.empty_state ()) nds in
+    Dual.create ~irmin (Some nds)
+
+  let raises_misuse f =
+    Lwt.catch
+      (fun () ->
+        let open Lwt.Syntax in
+        let+ _ = f () in
+        false)
+      (function
+        | Tezos_smart_rollup_wasm_dual_state.Invalid_nds_access _ ->
+            Lwt.return_true
+        | exn -> Lwt.reraise exn)
+
+  let check_misuse ~__LOC__ what f =
+    let open Lwt.Syntax in
+    let+ raised = raises_misuse f in
+    if not raised then Test.fail ~__LOC__ "%s did not raise" what
+
+  (** A snapshot keeps its registry hash while a step writes the state. *)
   let test_to_imm_snapshot_independent () =
     let open Lwt_result_syntax in
-    let irmin = Irmin.empty_state () in
-    let m = Dual.from_imm (dual irmin (Dual.Active (make_empty_nds ()))) in
+    let*! m = active_mut_state () in
     let snapshot = Dual.to_imm m in
-    let h0 =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn snapshot)
-    in
-    (* Mutate the live handle through the mut_state, as kernel eval
-       does; [Dual.read] aliases, so this is the same handle [m]
-       carries. *)
-    let live = nds_handle_exn (Dual.read m) in
-    resize_exn live 1L ;
-    let h_live = Octez_riscv_nds_common.Nds.registry_hash live in
+    let h0 = ro_hash snapshot in
+    let*! () = Dual.run_step m (resize_step 1L) in
+    let h_live = live_hash m in
     Check.(
       (h_live <> h0)
         bytes_typ
         ~__LOC__
-        ~error_msg:"sanity: resize should have changed the live hash (= %L)") ;
-    let h_snapshot =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn snapshot)
-    in
+        ~error_msg:"sanity: the step left the live hash at %L") ;
     Check.(
-      (h_snapshot = h0)
+      (ro_hash snapshot = h0)
         bytes_typ
         ~__LOC__
-        ~error_msg:
-          "mutating the live handle changed the to_imm snapshot: %L, expected \
-           %R") ;
+        ~error_msg:"a write to the live state changed the snapshot to %L") ;
     return_unit
 
-  (** [from_imm] severs symmetrically: evaluating through the returned
-      mut_state must leave the source state unchanged. *)
+  (** A state from [from_imm] owns its handle: writing it leaves the source. *)
   let test_from_imm_independent () =
     let open Lwt_result_syntax in
-    let irmin = Irmin.empty_state () in
-    let source = dual irmin (Dual.Active (make_empty_nds ())) in
-    let h0 = Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn source) in
+    let*! source = active_mut_state () in
+    let source = Dual.to_imm source in
+    let h0 = ro_hash source in
     let m = Dual.from_imm source in
-    resize_exn (nds_handle_exn (Dual.read m)) 1L ;
-    let h_source =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn source)
-    in
+    let*! () = Dual.run_step m (resize_step 1L) in
     Check.(
-      (h_source = h0)
+      (ro_hash source = h0)
         bytes_typ
         ~__LOC__
-        ~error_msg:
-          "mutating through from_imm's mut_state changed the source: %L, \
-           expected %R") ;
+        ~error_msg:"a write through from_imm changed the source to %L") ;
     return_unit
 
-  (** The [Inactive -> Active] activation flip propagates through the
-      read / step / write cycle the PVM's mutable-state wrapper uses —
-      it cannot propagate through handle aliasing since [Inactive]
-      carries no handle. *)
-  let test_write_propagates_activation_flip () =
+  (** [run_step] installs the activation flip of the step. *)
+  let test_run_step_installs_activation_flip () =
     let open Lwt_result_syntax in
     let*! irmin = make_seeded_inactive_state () in
-    let m = Dual.from_imm (dual irmin Dual.Inactive) in
-    let*! post, () = activation_step (Dual.read m) in
-    Dual.write m post ;
-    match Dual.read m with
-    | {nds = Dual.Active _; _} -> return_unit
-    | {nds = Dual.Inactive; _} ->
-        Test.fail
-          ~__LOC__
-          "activation flip written through Dual.write is not visible through \
-           Dual.read"
+    let m = Dual.create ~irmin None in
+    let*! () = Dual.run_step m activation_step in
+    if Dual.is_active m then return_unit
+    else Test.fail ~__LOC__ "run_step did not install the activation"
 
-  (** [read] aliases: a mutation through the handle [read] exposes is
-      the same mutation kernel evaluation performs — a later [to_imm]
-      must observe it (evaluation effects are never lost), and the
-      snapshot must equal the live hash at capture time. *)
-  let test_read_aliases_live_handle () =
+  (** A step writes the handle in place, and a later snapshot sees it. *)
+  let test_run_step_writes_in_place () =
     let open Lwt_result_syntax in
-    let irmin = Irmin.empty_state () in
-    let m = Dual.from_imm (dual irmin (Dual.Active (make_empty_nds ()))) in
-    let h0 =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn (Dual.read m))
-    in
-    resize_exn (nds_handle_exn (Dual.read m)) 1L ;
-    let snapshot = Dual.to_imm m in
-    let h_snapshot =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn snapshot)
-    in
-    let h_live =
-      Octez_riscv_nds_common.Nds.registry_hash (nds_handle_exn (Dual.read m))
-    in
+    let*! m = active_mut_state () in
+    let h0 = live_hash m in
+    let*! () = Dual.run_step m (resize_step 1L) in
+    let h_snapshot = ro_hash (Dual.to_imm m) in
     Check.(
       (h_snapshot <> h0)
         bytes_typ
         ~__LOC__
-        ~error_msg:
-          "mutation through [read]'s handle was lost — to_imm still snapshots \
-           the pre-mutation content (%L)") ;
+        ~error_msg:"the snapshot misses the write of the step (%L)") ;
     Check.(
-      (h_snapshot = h_live)
+      (h_snapshot = live_hash m)
         bytes_typ
         ~__LOC__
-        ~error_msg:"to_imm snapshot (%L) should equal the live hash (%R)") ;
+        ~error_msg:"the snapshot (%L) differs from the live state (%R)") ;
     return_unit
 
-  (** [write] installs the state verbatim: [read] after [write] returns
-      the same Irmin tree and the {e same physical} NDS handle — write
-      is alias-preserving by design (the copy boundary is
-      [to_imm]/[from_imm], not [write]). *)
-  let test_write_installs_verbatim () =
+  (** An alias that missed a write of another alias can no longer be used. *)
+  let test_stale_alias_rejected () =
     let open Lwt_result_syntax in
-    let*! irmin' = make_seeded_inactive_state () in
-    let m = Dual.from_imm (dual (Irmin.empty_state ()) Dual.Inactive) in
-    let nds = make_empty_nds () in
-    let s = dual irmin' (Dual.Active nds) in
-    Dual.write m s ;
-    let r = Dual.read m in
-    (match r with
-    | {nds = Dual.Active h; _} ->
-        if not (h == nds) then
-          Test.fail
-            ~__LOC__
-            "write should install the NDS handle without copying (physical \
-             equality expected)"
-    | {nds = Dual.Inactive; _} ->
-        Test.fail ~__LOC__ "write dropped the Active tag") ;
-    let*! h_r = Irmin.state_hash (match r with {irmin; _} -> irmin) in
-    let*! h_s = Irmin.state_hash irmin' in
-    Check.(
-      (h_r = h_s)
-        state_hash_typ
-        ~__LOC__
-        ~error_msg:"write should install the Irmin tree verbatim (%L <> %R)") ;
+    let*! m = active_mut_state () in
+    let stale = Dual.share m ~irmin:(Dual.irmin m) in
+    let*! () = Dual.run_step m (resize_step 1L) in
+    let*! () =
+      check_misuse ~__LOC__ "a read of a stale alias" (fun () ->
+          Lwt.return (Dual.Internal_for_tests.registry_hash stale))
+    in
+    let*! () =
+      check_misuse ~__LOC__ "a step on a stale alias" (fun () ->
+          Dual.run_step stale (resize_step 2L))
+    in
     return_unit
 
-  (** Pre-activation states pass through the conversions untouched:
-      [to_imm]/[from_imm] on [Inactive] never mint or copy a handle. *)
+  (** A read-only alias reads the state, and no step can write it. *)
+  let test_read_only_alias_rejects_steps () =
+    let open Lwt_result_syntax in
+    let*! m = active_mut_state () in
+    let reader = Dual.readonly m in
+    let _ = live_hash reader in
+    let*! () =
+      check_misuse ~__LOC__ "a step on a read-only alias" (fun () ->
+          Dual.run_step reader (resize_step 1L))
+    in
+    return_unit
+
+  (** A second step cannot start while a step runs on the same handle. *)
+  let test_nested_step_rejected () =
+    let open Lwt_result_syntax in
+    let*! m = active_mut_state () in
+    let alias = Dual.share m ~irmin:(Dual.irmin m) in
+    let*! () =
+      Dual.run_step m (fun s ->
+          let open Lwt.Syntax in
+          let* () =
+            check_misuse ~__LOC__ "a nested step" (fun () ->
+                Dual.run_step alias (resize_step 1L))
+          in
+          let+ () =
+            check_misuse ~__LOC__ "a read during a step" (fun () ->
+                Lwt.return (Dual.Internal_for_tests.registry_hash alias))
+          in
+          (s, ()))
+    in
+    return_unit
+
+  (** A borrowed handle cannot be used after its step ends. *)
+  let test_lent_handle_expires () =
+    let open Lwt_result_syntax in
+    let*! m = active_mut_state () in
+    let*! escaped = Dual.run_step m (fun s -> Lwt.return (s, s)) in
+    let*! () =
+      check_misuse ~__LOC__ "a decode of an escaped handle" (fun () ->
+          Dual.Encoding_runner.decode_storage escaped)
+    in
+    return_unit
+
+  (** A failed step leaves the handle unusable through every alias. *)
+  let test_failed_step_poisons_state () =
+    let open Lwt_result_syntax in
+    let*! m = active_mut_state () in
+    let*! () =
+      Lwt.catch
+        (fun () -> Dual.run_step m (fun _ -> Stdlib.failwith "step failure"))
+        (function Failure _ -> Lwt.return_unit | exn -> Lwt.reraise exn)
+    in
+    let*! () =
+      check_misuse ~__LOC__ "a read after a failed step" (fun () ->
+          Lwt.return (Dual.Internal_for_tests.registry_hash m))
+    in
+    return_unit
+
+  (** Pre-activation states pass through the conversions untouched. *)
   let test_inactive_passthrough () =
     let open Lwt_result_syntax in
     let s = dual (Irmin.empty_state ()) Dual.Inactive in
     let m = Dual.from_imm s in
-    (match Dual.read m with
-    | {nds = Dual.Inactive; _} -> ()
-    | {nds = Dual.Active _; _} ->
-        Test.fail ~__LOC__ "from_imm minted a handle on an Inactive state") ;
+    if Dual.is_active m then
+      Test.fail ~__LOC__ "from_imm minted a handle on an Inactive state" ;
     (match Dual.to_imm m with
     | {nds = Dual.Inactive; _} -> ()
-    | {nds = Dual.Active _; _} ->
+    | {nds = Dual.Active _ | Dual.In_step _; _} ->
         Test.fail ~__LOC__ "to_imm minted a handle on an Inactive state") ;
     return_unit
 
-  (** Conversions preserve marker coherence: on a state whose
-      [/pvm/nds_hash] marker matches its handle, [from_imm] then
-      [to_imm] still decode — the copy preserves the registry hash, so
-      {!Dual.Encoding_runner.decode_storage}'s cross-check passes. *)
+  (** A snapshot of a mutable state with a coherent marker still decodes. *)
   let test_conversions_preserve_marker_coherence () =
     let open Lwt_result_syntax in
-    let nds = make_empty_nds () in
-    let*! irmin = stamp_nds_marker (Irmin.empty_state ()) nds in
-    let m = Dual.from_imm (dual irmin (Dual.Active nds)) in
-    let snapshot = Dual.to_imm m in
+    let*! m = active_mut_state () in
+    let snapshot = Dual.to_imm (Dual.from_imm (Dual.to_imm m)) in
     let*! storage = Dual.Encoding_runner.decode_storage snapshot in
-    (match storage with
-    | Wasm_pvm_state.Internal_state.Dual _ -> ()
+    match storage with
+    | Wasm_pvm_state.Internal_state.Dual _ -> return_unit
     | Wasm_pvm_state.Internal_state.Durable_only _ ->
-        Test.fail ~__LOC__ "expected Dual storage after conversions") ;
-    return_unit
+        Test.fail ~__LOC__ "expected Dual storage after conversions"
 
-  (** Regression for the aliasing bug this design fixes: snapshot a
-      mut_state ([to_imm], as the interpreter's dissection cache does),
-      keep evaluating through the live handle, then decode the
-      snapshot.  Under the old [to_imm = (!)] the snapshot shared the
-      live handle, whose registry hash no longer matched the
-      snapshot's [/pvm/nds_hash] marker —
-      [reconstruct_pvm_storage_of_marker] raised
-      [Marker_handle_mismatch] and the refutation game lost its cached
-      state. *)
+  (** A snapshot still decodes after a step writes the live state. *)
   let test_snapshot_decodes_after_live_mutation () =
     let open Lwt_result_syntax in
-    let nds = make_empty_nds () in
-    let*! irmin = stamp_nds_marker (Irmin.empty_state ()) nds in
-    let m = Dual.from_imm (dual irmin (Dual.Active nds)) in
+    let*! m = active_mut_state () in
     let snapshot = Dual.to_imm m in
-    (* Kernel evaluation on the live state, after the snapshot. *)
-    resize_exn (nds_handle_exn (Dual.read m)) 1L ;
+    let*! () = Dual.run_step m (resize_step 1L) in
     let*! storage =
       Lwt.catch
         (fun () ->
@@ -1745,23 +1772,16 @@ struct
     | None ->
         Test.fail
           ~__LOC__
-          "decoding the snapshot raised Marker_handle_mismatch — the live \
-           handle's mutation reached the snapshot (the dissection-cache \
-           aliasing bug)"
+          "decoding the snapshot raised Marker_handle_mismatch: the write of \
+           the live state reached the snapshot"
 
-  (** {!NDS_BACKEND.copy} is [Normal]-mode only: a transient
-      [Prove]-mode session handle cannot be copied — a snapshot of a
-      recording session would be meaningless. *)
-  let test_copy_rejects_prove_handle () =
+  (** A [Prove]-mode session handle has no snapshot. *)
+  let test_snapshot_rejects_prove_handle () =
     let open Lwt_result_syntax in
     let _session, prove_nds = Backend.open_prove_session (make_empty_nds ()) in
-    match Backend.copy prove_nds with
+    match Octez_riscv_nds_common.Nds.Snapshot.take prove_nds with
     | exception Invalid_argument _ -> return_unit
-    | _ ->
-        Test.fail
-          ~__LOC__
-          "Backend.copy accepted a Prove-mode handle; it should raise \
-           Invalid_argument"
+    | _ -> Test.fail ~__LOC__ "Nds.Snapshot.take accepted a Prove-mode handle"
 
   (* -------------------------------------------------------------------- *)
   (* Suite                                                                *)
@@ -1910,7 +1930,7 @@ struct
         test_dual_proof_with_swapped_nds_half_rejected;
       (* Mutable-state conversions *)
       tztest
-        "mut_state: to_imm snapshot unaffected by later live-handle mutation"
+        "mut_state: to_imm snapshot unaffected by a later step"
         `Quick
         test_to_imm_snapshot_independent;
       tztest
@@ -1918,17 +1938,33 @@ struct
         `Quick
         test_from_imm_independent;
       tztest
-        "mut_state: activation flip propagates through read/write"
+        "mut_state: run_step installs the activation flip"
         `Quick
-        test_write_propagates_activation_flip;
+        test_run_step_installs_activation_flip;
       tztest
-        "mut_state: read aliases the live handle (eval effects reach to_imm)"
+        "mut_state: run_step writes the handle in place"
         `Quick
-        test_read_aliases_live_handle;
+        test_run_step_writes_in_place;
       tztest
-        "mut_state: write installs the state verbatim (no copy)"
+        "mut_state: a stale alias is rejected"
         `Quick
-        test_write_installs_verbatim;
+        test_stale_alias_rejected;
+      tztest
+        "mut_state: a read-only alias rejects steps"
+        `Quick
+        test_read_only_alias_rejects_steps;
+      tztest
+        "mut_state: a nested step is rejected"
+        `Quick
+        test_nested_step_rejected;
+      tztest
+        "mut_state: a borrowed handle expires with its step"
+        `Quick
+        test_lent_handle_expires;
+      tztest
+        "mut_state: a failed step poisons the state"
+        `Quick
+        test_failed_step_poisons_state;
       tztest
         "mut_state: Inactive passes through the conversions untouched"
         `Quick
@@ -1938,14 +1974,13 @@ struct
         `Quick
         test_conversions_preserve_marker_coherence;
       tztest
-        "regression: snapshot still decodes after live-handle mutation \
-         (dissection-cache aliasing bug)"
+        "regression: snapshot still decodes after a step on the live state"
         `Quick
         test_snapshot_decodes_after_live_mutation;
       tztest
-        "backend: copy rejects a Prove-mode handle"
+        "backend: a snapshot rejects a Prove-mode handle"
         `Quick
-        test_copy_rejects_prove_handle;
+        test_snapshot_rejects_prove_handle;
     ]
 end
 

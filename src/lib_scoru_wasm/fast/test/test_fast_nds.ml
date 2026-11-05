@@ -562,12 +562,15 @@ let recorded_data state cmd =
       Stdlib.failwith (Printf.sprintf "no data recorded for command %c" cmd)
 
 let is_active (state : Dual.Dual_state.state) =
-  match state.nds with Active _ -> true | Inactive -> false
+  match state.nds with
+  | Active _ -> true
+  | Inactive -> false
+  | In_step _ -> Stdlib.failwith "a state outside a step holds a step handle"
 
 let registry_size (state : Dual.Dual_state.state) =
   match state.nds with
-  | Active nds -> Octez_riscv_nds_common.Nds.size nds
-  | Inactive -> Stdlib.failwith "the NDS is not active"
+  | Active s -> Octez_riscv_nds_common.Nds.(size (Snapshot.writable_copy s))
+  | Inactive | In_step _ -> Stdlib.failwith "the NDS is not active"
 
 let check_code ?index state cmd expected =
   let open Lwt.Syntax in

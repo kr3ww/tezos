@@ -242,7 +242,7 @@ module Wrapper : sig
        permissions at the backend level (in the protocol plugins). We may need
        to add this information if needed.  *)
 
-    (** WARNING: erase access permissions information. *)
+    (** A read-only [pvmstate] gives the backend's {!Context_sigs.S.readonly_state}. *)
     val of_node_pvmstate : _ pvmstate -> mut_state
 
     val to_imm : mut_state -> state

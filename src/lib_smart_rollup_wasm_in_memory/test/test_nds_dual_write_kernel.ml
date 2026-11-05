@@ -179,7 +179,7 @@ let nds_db_hash_path = "/dual/nds_db_hash"
 let sentinel_path = "/kernel/env/activate_nds"
 
 let is_active (state : Dual.state) =
-  match state.nds with Active _ -> true | Inactive -> false
+  match state.nds with Active _ -> true | Inactive | In_step _ -> false
 
 let nds_hash_marker (state : Dual.state) =
   Dual.Internal_for_tests.read_nds_hash state.irmin

@@ -263,18 +263,26 @@ module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
 
   let new_dissection = Impl.new_dissection
 
+  let lookup_durable irmin keys =
+    let open Lwt_syntax in
+    let key =
+      Tezos_scoru_wasm.Durable.key_of_string_exn ("/" ^ String.concat "/" keys)
+    in
+    let* durable =
+      Wasm_2_0_0_irmin_state.Encoding_runner.decode_durable_storage irmin
+    in
+    Tezos_scoru_wasm.Durable.find_value_as_bytes durable key
+
   module Inspect_durable_state = struct
     let lookup (state : Dual_state.state) keys =
-      let open Lwt_syntax in
-      let key =
-        Tezos_scoru_wasm.Durable.key_of_string_exn ("/" ^ String.concat "/" keys)
-      in
-      let* durable =
-        Wasm_2_0_0_irmin_state.Encoding_runner.decode_durable_storage
-          state.Dual_state.irmin
-      in
-      Tezos_scoru_wasm.Durable.find_value_as_bytes durable key
+      lookup_durable state.Dual_state.irmin keys
   end
+
+  (* [status] is a type of each PVM, so the Irmin-only PVM has its own. *)
+  let status_of_irmin : Wasm_pvm_on_disk.status -> status = function
+    | Computing -> Computing
+    | Waiting_for_input_message -> Waiting_for_input_message
+    | Waiting_for_reveal reveal -> Waiting_for_reveal reveal
 
   let string_of_status : status -> string = function
     | Waiting_for_input_message -> "Waiting for input message"
@@ -304,9 +312,7 @@ module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
       ~hooks:
         (Wasm_2_0_0_utilities.hooks ~check_invalid_kernel ~fallback_to_slow_vm)
 
-  (** Mirror of {!Impl.Mutable_state} over the dual state: a reference
-      to an immutable dual state, with all immutable functionality
-      wrapped around the reference. *)
+  (** Reads use the Irmin half; a write runs a step with [run_step]. *)
   module Mutable_state :
     Pvm_sig.MUTABLE_STATE_S
       with type hash = hash
@@ -323,72 +329,66 @@ module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
 
     type nonrec status = status
 
-    let get_tick state = get_tick (Dual_state.read state)
+    let get_tick state = Wasm_pvm_on_disk.get_tick (Dual_state.irmin state)
 
-    let state_hash state = state_hash (Dual_state.read state)
+    let state_hash state = Wasm_pvm_on_disk.state_hash (Dual_state.irmin state)
 
     let get_current_level state =
       let open Lwt_syntax in
-      let+ level = get_current_level (Dual_state.read state) in
+      let+ level =
+        Wasm_pvm_on_disk.get_current_level (Dual_state.irmin state)
+      in
       Option.map Raw_level.to_int32 level
 
     let get_outbox level state =
-      get_outbox (Raw_level.of_int32_exn level) (Dual_state.read state)
+      Wasm_pvm_on_disk.get_outbox
+        (Raw_level.of_int32_exn level)
+        (Dual_state.irmin state)
 
     let get_status ~is_reveal_enabled state =
-      get_status ~is_reveal_enabled (Dual_state.read state)
+      let open Lwt_syntax in
+      let+ status =
+        Wasm_pvm_on_disk.get_status ~is_reveal_enabled (Dual_state.irmin state)
+      in
+      status_of_irmin status
+
+    let update state f =
+      Dual_state.run_step state (fun state ->
+          let open Lwt_syntax in
+          let+ state = f state in
+          (state, ()))
 
     let set_initial_state ~empty =
-      let open Lwt_syntax in
-      let+ state = initial_state ~empty:(Dual_state.read empty) in
-      Dual_state.write empty state
+      update empty (fun empty -> initial_state ~empty)
 
     let install_boot_sector state boot_sector =
-      let open Lwt_syntax in
-      let+ new_state =
-        install_boot_sector (Dual_state.read state) boot_sector
-      in
-      Dual_state.write state new_state
+      update state (fun state -> install_boot_sector state boot_sector)
 
     let is_input_state ~is_reveal_enabled state =
-      is_input_state ~is_reveal_enabled (Dual_state.read state)
+      Wasm_pvm_on_disk.is_input_state
+        ~is_reveal_enabled
+        (Dual_state.irmin state)
 
-    let set_input input state =
-      let open Lwt_syntax in
-      let* imm_state = set_input input (Dual_state.read state) in
-      Dual_state.write state imm_state ;
-      return_unit
+    let set_input input state = update state (set_input input)
 
     let eval_many ?check_invalid_kernel ?fallback_to_slow_vm ~reveal_builtins
         ~write_debug ~is_reveal_enabled ?stop_at_snapshot ~max_steps mut_state =
-      let open Lwt_syntax in
-      let* imm_state, steps =
-        eval_many
-          ?check_invalid_kernel
-          ?fallback_to_slow_vm
-          ~reveal_builtins
-          ~write_debug
-          ~is_reveal_enabled
-          ?stop_at_snapshot
-          ~max_steps
-          (Dual_state.read mut_state)
-      in
-      Dual_state.write mut_state imm_state ;
-      return steps
+      Dual_state.run_step mut_state
+      @@ eval_many
+           ?check_invalid_kernel
+           ?fallback_to_slow_vm
+           ~reveal_builtins
+           ~write_debug
+           ~is_reveal_enabled
+           ?stop_at_snapshot
+           ~max_steps
 
     module Inspect_durable_state = struct
-      let lookup state keys =
-        Inspect_durable_state.lookup (Dual_state.read state) keys
+      let lookup state keys = lookup_durable (Dual_state.irmin state) keys
     end
 
     module Internal_for_tests = struct
-      let insert_failure state =
-        let open Lwt_syntax in
-        let* imm_state =
-          Internal_for_tests.insert_failure (Dual_state.read state)
-        in
-        Dual_state.write state imm_state ;
-        return_unit
+      let insert_failure state = update state Internal_for_tests.insert_failure
     end
   end
 
@@ -419,8 +419,9 @@ module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
           Machine.Unsafe.set_pvm_version ~version state
 
     let apply_mutable state patch =
-      let open Lwt_syntax in
-      let+ patched_state = apply (Dual_state.read state) patch in
-      Dual_state.write state patched_state
+      Dual_state.run_step state (fun state ->
+          let open Lwt_syntax in
+          let+ state = apply state patch in
+          (state, ()))
   end
 end

@@ -127,6 +127,9 @@ module type S = sig
 
   val from_imm : state -> mut_state
 
+  (** [readonly_state s] is [s] for a reader that must not write it. *)
+  val readonly_state : mut_state -> mut_state
+
   (** [commit ?message context] commits content of the context [context] on disk,
     and return the commit hash. *)
   val commit : ?message:string -> [> `Write] t -> hash Lwt.t

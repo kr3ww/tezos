@@ -484,11 +484,17 @@ module Wrapper = struct
         assert false
 
   (* PVMState *)
-  let of_node_pvmstate : type repo state mut_state.
-      (repo, state, mut_state) equality_witness -> _ pvmstate -> mut_state =
-   fun eqw (PVMState {equality_witness; pvmstate; _}) ->
+  let of_node_pvmstate : type repo state mut_state a.
+      readonly_state:(mut_state -> mut_state) ->
+      (repo, state, mut_state) equality_witness ->
+      a pvmstate' ->
+      mut_state =
+   fun ~readonly_state eqw (PVMState {equality_witness; pvmstate; mode; _}) ->
     match equiv equality_witness eqw with
-    | _, _, Some Refl -> pvmstate
+    | _, _, Some Refl -> (
+        match mode with
+        | Access_mode.Read_write -> pvmstate
+        | Read_only -> readonly_state pvmstate)
     | _ -> assert false
 
   let handles_pvmstate : type repo state mut_state.
@@ -518,7 +524,8 @@ module Wrapper = struct
      fun ctxt -> of_node_context C.equality_witness ctxt
 
     let of_node_pvmstate : _ pvmstate -> mut_state =
-     fun c -> of_node_pvmstate C.equality_witness c
+     fun c ->
+      of_node_pvmstate ~readonly_state:C.readonly_state C.equality_witness c
 
     let to_imm : mut_state -> state = C.to_imm
 

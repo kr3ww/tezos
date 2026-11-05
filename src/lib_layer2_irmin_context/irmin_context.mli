@@ -77,6 +77,9 @@ val from_imm : state -> mut_state
 
 val to_imm : mut_state -> state
 
+(** [readonly_state s] is a new reference: writes through it never reach [s]. *)
+val readonly_state : mut_state -> mut_state
+
 (** [load cache_size path] initializes from disk a context from [path].
     [cache_size] allows to change the LRU cache size of Irmin
     (100_000 by default at irmin-pack/config.ml *)
