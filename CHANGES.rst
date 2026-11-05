@@ -89,6 +89,12 @@ Node
   DAL nodes. Setups scraping ``/metrics`` on the RPC port must now run the
   node with ``--metrics-addr``.
 
+- Fixed protocol compilation (for a protocol fetched from the network or
+  injected through the RPC) and the ``GET /stats/memory`` RPC, which failed with
+  ``Unix.fork may not be called after any domain has been spawned`` once the
+  node process had spawned domains, e.g. under mempool load. The node now
+  spawns these subprocesses without ``fork``. (MR :gl:`!23113`)
+
 - Added the RPC ``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``
   for protocols Ushuaia (025) and Alpha, returning the signals recorded by the
   protocol, each with the level of the block that recorded it.

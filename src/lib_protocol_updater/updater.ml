@@ -66,13 +66,48 @@ let do_compile hash p =
           ( Sys.executable_name,
             [|compiler_name; "-register"; "-o"; plugin_file; source_dir|] )
         in
-        let fd = Unix.(openfile log_file [O_WRONLY; O_CREAT; O_TRUNC] 0o644) in
+        (* [Lwt_process] relies on [Unix.fork], which OCaml 5 forbids for the
+           rest of the process's life once a domain has been spawned. The node
+           process spawns domains in every mode (e.g. the mempool's task
+           workers, or the context GC of a single-process node).
+           [Unix.create_process] uses [posix_spawn] and is not subject to this
+           restriction. *)
+        let spawn_compiler () =
+          let fd =
+            Unix.(
+              openfile log_file [O_WRONLY; O_CREAT; O_TRUNC; O_CLOEXEC] 0o644)
+          in
+          Fun.protect
+            ~finally:(fun () -> Unix.close fd)
+            (fun () ->
+              let devnull =
+                Unix.(openfile "/dev/null" [O_RDONLY; O_CLOEXEC] 0)
+              in
+              Fun.protect
+                ~finally:(fun () -> Unix.close devnull)
+                (fun () ->
+                  Unix.create_process
+                    (fst compiler_command)
+                    (snd compiler_command)
+                    devnull
+                    fd
+                    fd))
+        in
         let* s =
-          Lwt_process.exec
-            ~stdin:`Close
-            ~stdout:(`FD_copy fd)
-            ~stderr:(`FD_move fd)
-            compiler_command
+          match spawn_compiler () with
+          | exception Unix.Unix_error (err, fn, _) ->
+              (* Without [fork], a compiler that cannot be executed is reported
+                 here rather than by the exit status of a child process: report
+                 it as such a failure. *)
+              let* () =
+                Events.(emit cannot_run_compiler)
+                  ( fst compiler_command,
+                    Format.sprintf "%s: %s" fn (Unix.error_message err) )
+              in
+              Lwt.return (Unix.WEXITED 127)
+          | pid ->
+              let+ _, status = Lwt_unix.waitpid [] pid in
+              status
         in
         match s with
         | Unix.WSIGNALED _ | Unix.WSTOPPED _ ->
