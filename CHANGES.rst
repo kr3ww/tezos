@@ -106,6 +106,11 @@ Node
   now, it now controls the value returned by the ``SENDER``
   instruction in the called view. (MR :gl:`!22791`)
 
+- Fixed the external RPC process outliving its node: when the node was killed,
+  the RPC process kept running (busy-looping) and held the node's outputs
+  open. It now shuts down, with exit code 1, once the node is no longer
+  reachable. (MR :gl:`!23114`)
+
 Client
 ------
 

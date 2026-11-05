@@ -90,6 +90,125 @@ let test_kill =
   let* (_ : bool) = head_can_be_requested ~expected_level:1 client in
   unit
 
+(* Returns [true] if [pid] is still running. An exited process waiting to be
+   reaped (zombie) is considered gone. *)
+let process_alive pid =
+  match Unix.kill pid 0 with
+  | () -> (
+      try
+        let stat = read_file (sf "/proc/%d/stat" pid) in
+        (* The state is the field following the parenthesized command name. *)
+        let state_index = String.rindex stat ')' + 2 in
+        stat.[state_index] <> 'Z'
+      with _ -> true)
+  | exception Unix.Unix_error ((Unix.ESRCH | Unix.EPERM), _, _) ->
+      (* [EPERM]: the pid was reused by a process we cannot signal. *)
+      false
+
+(* Returns [true] if something accepts TCP connections on [port]. *)
+let port_listening port =
+  let sock = Lwt_unix.socket PF_INET SOCK_STREAM 0 in
+  let* listening =
+    Lwt.catch
+      (fun () ->
+        let* () =
+          Lwt_unix.connect sock (ADDR_INET (Unix.inet_addr_loopback, port))
+        in
+        return true)
+      (function
+        | Unix.Unix_error (Unix.ECONNREFUSED, _, _) -> return false
+        | exn -> Lwt.reraise exn)
+  in
+  let* () = Lwt_unix.close sock in
+  return listening
+
+(* Regression test: the RPC process must not outlive its node. An orphaned
+   RPC process kept the node's output and events pipes open, so that waiting
+   for the node's termination never returned. *)
+let test_exits_with_node () =
+  Test.register
+    ~__FILE__
+    ~title:"RPC process exits when the node is killed"
+    ~tags:[team; "rpc"; "process"; "kill"]
+    ~uses_client:false
+    ~uses_admin_client:false
+  @@ fun () ->
+  let node = Node.create ~rpc_external:true [] in
+  let wait_RPC_process_pid = wait_for_RPC_process_pid node in
+  let* () = Node.run node [] in
+  let* () = Node.wait_for_ready node in
+  let* rpc_process_pid = wait_RPC_process_pid in
+  Log.info "RPC process is running on pid %d" rpc_process_pid ;
+  let timeout = 30. in
+  let* () =
+    Lwt.pick
+      [
+        Node.kill node;
+        (let* () = Lwt_unix.sleep timeout in
+         Test.fail
+           "The node's termination was not observed within %.0fs: a child \
+            process kept its outputs open"
+           timeout);
+      ]
+  in
+  let rec wait_for_exit remaining =
+    if not (process_alive rpc_process_pid) then unit
+    else if remaining <= 0 then
+      Test.fail
+        "RPC process (pid %d) is still running after the node was killed"
+        rpc_process_pid
+    else
+      let* () = Lwt_unix.sleep 0.5 in
+      wait_for_exit (remaining - 1)
+  in
+  let* () = wait_for_exit (int_of_float (timeout *. 2.)) in
+  (* A RPC process respawned after the node's death would be an orphan too. *)
+  let* listening = port_listening (Node.rpc_port node) in
+  if listening then
+    Test.fail
+      "The external RPC port %d is still served after the node was killed"
+      (Node.rpc_port node) ;
+  unit
+
+(* Regression test: on a regular node shutdown, the node closes its store,
+   hence the RPC process's monitoring streams, before stopping the RPC
+   process. This must neither be reported as a lost connection, nor make the
+   RPC process exit by itself and be restarted. *)
+let test_no_connection_lost_on_shutdown =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"RPC process does not report a lost node on node shutdown"
+    ~tags:[team; "rpc"; "process"; "shutdown"]
+  @@ fun protocol ->
+  let node = Node.create ~rpc_external:true [] in
+  let unexpected_events =
+    [
+      "node_connection_lost.v0";
+      "rpc_process_exited_status.v0";
+      "cannot_start_rpc_process.v0";
+      "waiting_for_rpc_process_restart.v0";
+    ]
+  in
+  let seen_unexpected = ref [] in
+  let rpc_process_starts = ref 0 in
+  Node.on_event node (fun {Node.name; _} ->
+      if name = "rpc_process_started.v0" then incr rpc_process_starts ;
+      if List.mem name unexpected_events then
+        seen_unexpected := name :: !seen_unexpected) ;
+  let* () = Node.run node [] in
+  let* () = Node.wait_for_ready node in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let* () = Client.activate_protocol_and_wait ~protocol client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Node.terminate node in
+  if !seen_unexpected <> [] then
+    Test.fail
+      "Unexpected events on node shutdown: %s"
+      (String.concat ", " (List.rev !seen_unexpected)) ;
+  Check.((!rpc_process_starts = 1) int)
+    ~error_msg:"Expected the RPC process to be started %R time, got %L" ;
+  unit
+
 type expected_behavior = Forward | Handle
 
 let test_forward =
@@ -414,4 +533,6 @@ let test_sync_with_node =
 let register ~protocols =
   test_kill protocols ;
   test_forward protocols ;
-  test_sync_with_node protocols
+  test_sync_with_node protocols ;
+  test_exits_with_node () ;
+  test_no_connection_lost_on_shutdown protocols

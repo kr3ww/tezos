@@ -522,7 +522,10 @@ type rpc_server_kind =
       watchdog_process : External_watchdog.Process.t;
       rpc_servers :
         (RPC_server.server
-        * string (* comm_socket_path used to communicate with the rpc_process *))
+        * string (* comm_socket_path used to communicate with the rpc_process *)
+        * Lwt_exit.clean_up_callback_id)
+        (* removes comm_socket_path if the node exits before [rpc_downer]
+             is registered *)
         list;
     }
   | No_server
@@ -576,15 +579,18 @@ let init_local_rpc_server_for_external_process ?middleware id
   (* Register a clean up callback to clean the comm_socket_path when
      shutting down. Indeed, the socket file is created by the
      Conduit-lwt-unix.Conduit_lwt_server.listen function, but the
-     resource is not cleaned. *)
-  let _ =
+     resource is not cleaned. Once the node is running, this callback is
+     replaced by the RPC servers' shutdown, which removes the socket only
+     after the RPC process is stopped: the RPC process relies on the socket
+     to tell whether the node is still running. *)
+  let unlink_callback_id =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
         Lwt_unix.unlink comm_socket_path)
   in
   let* rpc_server =
     launch_rpc_server ?middleware config dir (Process comm_socket_path) addr
   in
-  return (rpc_server, comm_socket_path)
+  return (rpc_server, comm_socket_path, unlink_callback_id)
 
 let init_external_rpc_server ?middleware config node_version dir internal_events
     =
@@ -611,7 +617,7 @@ let init_external_rpc_server ?middleware config node_version dir internal_events
                   incr id ;
                   curid
                 in
-                let* local_rpc_server, comm_socket_path =
+                let* local_rpc_server, comm_socket_path, unlink_callback_id =
                   init_local_rpc_server_for_external_process
                     ?middleware
                     id
@@ -639,7 +645,7 @@ let init_external_rpc_server ?middleware config node_version dir internal_events
                       node_version;
                     }
                 in
-                return (local_rpc_server, comm_socket_path))
+                return (local_rpc_server, comm_socket_path, unlink_callback_id))
               addrs)
       config.rpc.external_listen_addrs
   in
@@ -847,7 +853,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
             | No_server -> Lwt.return_unit
             | External_rpc_server {watchdog_process; rpc_servers} ->
                 List.iter_s
-                  (fun (local_server, rpc_process) ->
+                  (fun (local_server, rpc_process, _) ->
                     (* Stop the RPC_process first to avoid requests to
                        be forwarded to the node with a RPC_server that
                        is down. *)
@@ -882,12 +888,26 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
                           Lwt.return_unit
                     in
                     let*! () = RPC_server.shutdown local_server in
-                    Lwt.return_unit)
+                    (* [rpc_process] is the path of the communication
+                       socket. *)
+                    Lwt.catch
+                      (fun () -> Lwt_unix.unlink rpc_process)
+                      (fun _ -> Lwt.return_unit))
                   rpc_servers
             | Local_rpc_server rpc_server ->
                 List.iter_p RPC_server.shutdown rpc_server)
           rpc_servers)
   in
+  (* From now on, [rpc_downer] removes the communication sockets. *)
+  List.iter
+    (function
+      | External_rpc_server {rpc_servers; _} ->
+          List.iter
+            (fun (_, _, unlink_callback_id) ->
+              Lwt_exit.unregister_clean_up_callback unlink_callback_id)
+            rpc_servers
+      | No_server | Local_rpc_server _ -> ())
+    rpc_servers ;
   let _ =
     Lwt_exit.register_clean_up_callback
       ~loc:__LOC__
