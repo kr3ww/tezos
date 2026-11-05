@@ -83,11 +83,17 @@ Node
 
 - **Breaking change** The node ``/metrics`` endpoint is no longer served
   on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener; querying
-  ``/metrics`` on the RPC port now returns ``404``. Metrics are served
+  ``/metrics`` on the RPC port now returns ``404`` (or ``401`` when the RPC
+  ACL denies it, e.g. on a non-local ``--external-rpc-addr`` with the default
+  ``secure`` policy). Metrics are served
   only by the dedicated metrics server enabled with ``--metrics-addr``.
   This aligns the node with the smart rollup and
   DAL nodes. Setups scraping ``/metrics`` on the RPC port must now run the
-  node with ``--metrics-addr``.
+  node with ``--metrics-addr``. As a consequence, the
+  ``octez_external_rpc_process_calls`` metrics, which were only exposed on the
+  external RPC listener, are no longer exported: the RPCs answered by the
+  external RPC process itself are no longer counted by any metric.
+  (MR :gl:`!22294`, MR :gl:`!23114`)
 
 - Added the RPC ``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``
   for protocols Ushuaia (025) and Alpha, returning the signals recorded by the

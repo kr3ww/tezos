@@ -20,8 +20,7 @@
   octez-shell-libs.store
   octez-shell-libs.store.shared
   lwt.unix
-  lwt-exit
-  octez-libs.prometheus-app)
+  lwt-exit)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

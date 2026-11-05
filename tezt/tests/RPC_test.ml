@@ -1646,17 +1646,40 @@ let test_blacklist address () =
   unit
 
 (* Regression test for the ACL bypass on /metrics reported in bug-bounty-37334.
-   The main RPC listener must not serve GET /metrics when --metrics-addr is not
-   configured, even though the Secure ACL allows neighbouring routes. *)
-let test_metrics_not_on_rpc_listener () =
+   The RPC listener ([rpc_external]: the external RPC process's listener) must
+   not serve GET /metrics: metrics are only served by the metrics server
+   (tezt always runs the node with --metrics-addr). The answer is 404 when the
+   ACL allows the path (the route is not registered), or 401 when an ACL that
+   allows neighbouring routes denies it, which the external RPC process checks
+   before forwarding the request. *)
+let test_metrics_not_on_rpc_listener ?rpc_external ?(restrictive_acl = false)
+    ~title () =
   Test.register
     ~__FILE__
-    ~title:"Test RPC metrics not served on main listener without --metrics-addr"
+    ~title
     ~tags:["rpc"; "acl"; "metrics"]
     ~uses_client:false
     ~uses_admin_client:false
   @@ fun () ->
-  let* node = Node.init [] in
+  let patch_config =
+    if restrictive_acl then
+      Some
+        (JSON.update
+           "rpc"
+           (JSON.put
+              ( "acl",
+                JSON.annotate ~origin:"whitelist"
+                @@ `A
+                     [
+                       `O
+                         [
+                           ("address", `String Constant.default_host);
+                           ("whitelist", `A [`String "GET /chains/**"]);
+                         ];
+                     ] )))
+    else None
+  in
+  let* node = Node.init ?rpc_external ?patch_config [] in
   let addr =
     Format.sprintf
       "http://%s:%d/metrics"
@@ -1671,10 +1694,17 @@ let test_metrics_not_on_rpc_listener () =
     |> Process.check_and_read_stdout
   in
   let status = String.trim status in
-  Check.((status = "404") string)
+  let listener = if rpc_external = Some true then "external RPC" else "RPC" in
+  (* The local RPC server looks the route up before checking the ACL. *)
+  let expected =
+    if restrictive_acl && rpc_external = Some true then "401" else "404"
+  in
+  Check.((status = expected) string)
     ~error_msg:
-      "GET /metrics on the main RPC listener returned %L but must return 404 \
-       when --metrics-addr is not configured (the route is not registered)" ;
+      (sf
+         "GET /metrics on the %s listener returned %%L but must return %%R \
+          (metrics are only served by the metrics server)"
+         listener) ;
   unit
 
 (* Tests for the RPC request body size cap (--rpc-max-request-body) and for
@@ -2512,7 +2542,20 @@ let register protocols =
         ~tags:["rpc"; "binary"]
         (test_node_binary_mode addr))
     addresses ;
-  test_metrics_not_on_rpc_listener () ;
+  test_metrics_not_on_rpc_listener
+    ~title:"Test RPC metrics not served on main listener without --metrics-addr"
+    () ;
+  (* The external RPC process must not serve /metrics on its listener either:
+     run this case regardless of the scheduled pipeline's mode. *)
+  test_metrics_not_on_rpc_listener
+    ~rpc_external:true
+    ~title:"Test RPC metrics not served on external RPC listener"
+    () ;
+  test_metrics_not_on_rpc_listener
+    ~rpc_external:true
+    ~restrictive_acl:true
+    ~title:"Test RPC metrics denied on external RPC listener with an ACL"
+    () ;
   test_rpc_max_request_body () ;
   test_rpc_max_request_body_keeps_connection () ;
   test_rpc_max_request_body_closes_connection () ;
