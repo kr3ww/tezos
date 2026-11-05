@@ -24,6 +24,15 @@
     This module is protocol-agnostic; the protocol plugin packages {!Machine}
     into a [Pvm_sig.S] through [Sc_rollup.Wasm_2_0_0PVM.Make_pvm]. *)
 
+let () =
+  let module Stats = Octez_riscv_nds_common.Stats in
+  Metrics.Nds.register
+    ~live:(fun () ->
+      List.map
+        (fun kind -> (Stats.kind_label kind, Stats.live_count kind))
+        Stats.all_kinds)
+    ~copies:Octez_riscv_nds_disk.registry_copy_count
+
 (** The shared Irmin durable, extended with the [/pvm/nds_hash] marker
     accessors the dual-state functor needs. *)
 module Irmin = struct
@@ -217,7 +226,7 @@ module Dual_context :
         ~irmin:(Irmin_context.to_imm (Irmin_context.PVMState.empty ()))
         None
 
-    (* The PVM state owns a copy of the NDS handle of the context. *)
+    (* The PVM state shares the NDS handle of the context: no copy. *)
     let find (ctxt : _ t) =
       let open Lwt.Syntax in
       let* pvm_tree =
@@ -227,9 +236,7 @@ module Dual_context :
       | None -> Lwt.return_none
       | Some pvm_tree ->
           if Dual_state.is_active ctxt.state then
-            let s = Dual_state.to_imm ctxt.state in
-            Lwt.return_some
-              (Dual_state.from_imm {s with Dual_state.irmin = pvm_tree})
+            Lwt.return_some (Dual_state.share ctxt.state ~irmin:pvm_tree)
           else
             let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
             Some (Dual_state.create ~irmin:pvm_tree nds)

@@ -285,7 +285,7 @@ PVM state can be **gigabytes** (WASM durable storage, RISC-V memory). It is stor
 - Functions modify state in place during evaluation
 - Use `PVMState.copy` / `imm_copy` / `mut_copy` for explicit cloning only when truly needed (e.g., caching immutable snapshots for dissection)
 - `to_mut_eval_state` / `to_imm_eval_state` in `pvm_plugin_sig.ml` make copies -- use deliberately
-- In the dual (Irmin + NDS) backend, only `Dual_state.run_step` writes an NDS handle, and it rejects a read-only state, a running step, and a state that missed another state's write (`Invalid_nds_access`). Reads use the Irmin half. A `[`Read]` pvmstate converts to a read-only state.
+- The dual (Irmin + NDS) backend shares one NDS handle between a context and the states `PVMState.find` returns. Only `Dual_state.run_step` writes it, and it rejects a read-only state, a running step, and a state that missed another state's write (`Invalid_nds_access`). Reads use the Irmin half. A `[`Read]` pvmstate converts to a read-only state.
 
 ## ANTI-PATTERN: Do NOT rely on injector feedback
 

@@ -23,6 +23,8 @@ let convert_invalid_argument = function
 
 let wrap_error r = Result.map_error convert_invalid_argument r
 
+let registry_copy_count = Api.octez_riscv_durable_in_memory_registry_copy_count
+
 module Proof = struct
   type t = Api.proof
 
@@ -63,20 +65,23 @@ module Normal = struct
       Api.octez_riscv_durable_in_memory_registry_clear registry db_index
       |> wrap_error
 
-    let create () = Api.octez_riscv_durable_in_memory_registry_new ()
+    let create () =
+      Stats.track_live
+        Mutable
+        (Api.octez_riscv_durable_in_memory_registry_new ())
 
     type imm = Api.imm_registry
 
     let to_imm registry =
-      Api.octez_riscv_durable_in_memory_registry_to_imm registry
+      Stats.track_live
+        Immutable
+        (Api.octez_riscv_durable_in_memory_registry_to_imm registry)
 
-    let from_imm imm = Api.octez_riscv_durable_in_memory_registry_from_imm imm
+    let from_imm imm =
+      Stats.track_live
+        Mutable
+        (Api.octez_riscv_durable_in_memory_registry_from_imm imm)
 
-    (* [to_imm] then [from_imm] copies unshared state up to twice: once now,
-       and once at the first mutation of the duplicate.  The interpreter
-       fallback of the fast engine ([--slow-vm-fallback]) duplicates the live
-       registry once per [kernel_run], so this copy can slow down that
-       fallback. *)
     let duplicate registry = from_imm (to_imm registry)
   end
 
@@ -209,7 +214,9 @@ module Prove = struct
   module Proof = Proof
 
   let start_proof registry =
-    Api.octez_riscv_durable_in_memory_start_proof registry
+    Stats.track_live
+      Prove
+      (Api.octez_riscv_durable_in_memory_start_proof registry)
 
   let produce_proof registry_prove =
     Api.octez_riscv_durable_in_memory_produce_proof registry_prove
@@ -328,7 +335,10 @@ module Verify = struct
       |> raise_on_verification_argument
   end
 
-  let start_verify proof = Api.octez_riscv_durable_in_memory_start_verify proof
+  let start_verify proof =
+    Stats.track_live
+      Verify
+      (Api.octez_riscv_durable_in_memory_start_verify proof)
 end
 
 type _ Nds.tag += Verify_tag : Verify.Registry.t Nds.tag

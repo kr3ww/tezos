@@ -226,6 +226,13 @@ pub fn octez_riscv_durable_on_disk_repo_new(path: BytesParam) -> OcamlFallible<S
     Ok(SafePointer::from(Repo(dir)))
 }
 
+/// Number of working registries copied by this process, for metrics.
+#[ocaml::func]
+#[ocaml::sig("unit -> int64")]
+pub fn octez_riscv_durable_on_disk_registry_copy_count() -> u64 {
+    octez_riscv_durable_storage_common::registry::registry_copy_count()
+}
+
 #[ocaml::func]
 #[ocaml::sig("repo -> registry")]
 pub fn octez_riscv_durable_on_disk_registry_new(
@@ -339,6 +346,7 @@ pub fn octez_riscv_durable_on_disk_registry_checkout(
     let commit_id = CommitId::from(Hash::from(hash));
     let repo = repo.clone();
 
+    octez_riscv_durable_storage_common::registry::count_registry_copy();
     let registry = ds_registry::Registry::checkout(repo, commit_id)?;
 
     let state = RegistryState::from(registry);

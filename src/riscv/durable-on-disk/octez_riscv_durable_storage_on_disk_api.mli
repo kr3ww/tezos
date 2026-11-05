@@ -14,6 +14,7 @@ type invalid_argument_error = Key_not_found | Key_too_long | Io_request_too_larg
 type verification_error = Not_found
 type verification_argument_error = Invalid_argument of invalid_argument_error | Verification of verification_error
 external octez_riscv_durable_on_disk_repo_new: bytes -> repo = "octez_riscv_durable_on_disk_repo_new"
+external octez_riscv_durable_on_disk_registry_copy_count: unit -> int64 = "octez_riscv_durable_on_disk_registry_copy_count"
 external octez_riscv_durable_on_disk_registry_new: repo -> registry = "octez_riscv_durable_on_disk_registry_new"
 external octez_riscv_durable_on_disk_registry_to_imm: registry -> imm_registry = "octez_riscv_durable_on_disk_registry_to_imm"
 external octez_riscv_durable_on_disk_registry_from_imm: imm_registry -> registry = "octez_riscv_durable_on_disk_registry_from_imm"

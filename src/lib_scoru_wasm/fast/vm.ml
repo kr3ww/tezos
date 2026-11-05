@@ -214,9 +214,6 @@ module Make_vm (P : Wasm_vm.Params) = struct
         match pvm_state.tick_state with
         | Snapshot when hooks.fast_exec.fallback -> (
             (* The interpreter replays an abandoned [kernel_run] from here. *)
-            (* TODO: https://linear.app/tezos/issue/L2-2190
-               Make this snapshot cheap.
-            *)
             let snapshot =
               match pvm_state.storage with
               | Durable_only _ as storage -> Some (fun () -> storage)

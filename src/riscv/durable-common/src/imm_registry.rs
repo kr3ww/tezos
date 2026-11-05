@@ -130,7 +130,7 @@ where
     /// pays for the copy.
     #[inline(always)]
     pub fn snapshot(state: &DsRegistry<RO::Writeable, G>) -> Result<Self, OperationalError> {
-        Ok(Self::Snapshot(state.to_imm_state()?))
+        Ok(Self::Snapshot(state.share()))
     }
 
     /// Recover a live, writeable registry.
@@ -145,6 +145,7 @@ where
         match self {
             Self::Snapshot(imm) => Ok(imm.to_mut_state()),
             Self::Committed(imm) => {
+                crate::registry::count_registry_copy();
                 let registry =
                     imm.apply_ro(|registry: &Registry<RO, Normal>| registry.to_writeable())?;
 

@@ -14,6 +14,9 @@
 
 open Intf
 
+(** Number of working registries this process copied so far, for metrics. *)
+val registry_copy_count : unit -> int64
+
 (** Proof objects for the in-memory durable storage. *)
 module Proof : PROOF
 
@@ -30,12 +33,7 @@ module Normal : sig
         {!to_imm}; carries no operations of its own. *)
     type imm
 
-    (** [to_imm registry] captures the current contents of [registry] as
-        an immutable snapshot.  Mutations to [registry] after the call
-        are not observable through the snapshot.  Copy-on-write: eager
-        (one copy now) if [registry] holds unshared state, free if it is
-        already shared with another handle, after which the next mutation
-        on either side pays the copy. *)
+    (** [to_imm registry] is a snapshot; the next write of either pays a copy. *)
     val to_imm : t -> imm
 
     (** [from_imm imm] recovers a live registry from a snapshot.  The

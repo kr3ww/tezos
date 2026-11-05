@@ -442,6 +442,43 @@ module Riscv = struct
       live_states_collector
 end
 
+module Nds = struct
+  let live_registries_metric =
+    MetricInfo.v
+      ~metric_type:Gauge
+      ~namespace
+      ~subsystem
+      ~label_names:[LabelName.v "kind"]
+      ~help:"Number of live NDS registry handles"
+      "nds_registries"
+
+  let copies_metric =
+    MetricInfo.v
+      ~metric_type:Counter
+      ~namespace
+      ~subsystem
+      ~label_names:[]
+      ~help:"Number of NDS working registries copied in memory"
+      "nds_registry_copies"
+
+  let labelled_collector samples () =
+    LabelSetMap.of_list
+      (List.map
+         (fun (label, value) ->
+           ([label], [Sample_set.sample (float_of_int value)]))
+         (samples ()))
+
+  let register ~live ~copies =
+    CollectorRegistry.register
+      sc_rollup_node_registry
+      live_registries_metric
+      (labelled_collector live) ;
+    CollectorRegistry.register sc_rollup_node_registry copies_metric (fun () ->
+        LabelSetMap.singleton
+          []
+          [Sample_set.sample (Int64.to_float (copies ()))])
+end
+
 module Performance_metrics_config = struct
   open Octez_performance_metrics
 

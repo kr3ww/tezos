@@ -493,6 +493,42 @@ let test_duplicate_commit_checkout =
     ~error_msg:"checkout of the duplicate's commit hashes to %L, expected %R" ;
   unit
 
+(** Disk-specific: a checkout makes a working registry at its first write. *)
+let test_checkout_is_lazy =
+  unit_test "checkout reads in place until the first write" @@ fun () ->
+  let repo = get_disk_repo () in
+  let module N = Octez_riscv_nds_disk.Normal in
+  let key = Bytes.of_string "k" in
+  let r = N.Registry.create repo in
+  (match N.Registry.resize r 1L with Ok () -> () | Error _ -> assert false) ;
+  (match N.Database.set r ~db_index:0L ~key ~value:(Bytes.of_string "v") with
+  | Ok () -> ()
+  | Error _ -> assert false) ;
+  let commit_id = N.Registry.commit r in
+  let copies () = Octez_riscv_nds_disk.registry_copy_count () in
+  let before = copies () in
+  let checked_out = N.Registry.checkout repo commit_id in
+  (match N.Database.read checked_out ~db_index:0L ~key ~offset:0L ~len:1L with
+  | Ok value ->
+      Check.((Bytes.to_string value = "v") string) ~error_msg:"read %L"
+  | Error _ -> Test.fail ~__LOC__ "the checkout lost the value") ;
+  Check.(
+    (Bytes.to_string (N.Registry.commit checked_out) = Bytes.to_string commit_id)
+      string)
+    ~error_msg:"a commit of an unwritten checkout gives %L, expected %R" ;
+  Check.((copies () = before) int64)
+    ~error_msg:"reads and a commit made %L copies, expected %R" ;
+  (match N.Database.delete checked_out ~db_index:0L ~key with
+  | Ok () -> ()
+  | Error _ -> assert false) ;
+  Check.((copies () = Int64.succ before) int64)
+    ~error_msg:"the first write made %L copies, expected %R" ;
+  Check.(
+    (Bytes.to_string (N.Registry.hash checked_out) <> Bytes.to_string commit_id)
+      string)
+    ~error_msg:"the write left the registry hash at %L" ;
+  unit
+
 (** Disk-specific: after a duplicate diverges from its source, both
     handles commit to the shared repository and each commit checks out
     to its own content — the divergence is preserved end to end. *)
@@ -1524,6 +1560,7 @@ let () =
   List.iter register_unit_memory Memory_duplicate_tests.tests ;
   List.iter register_unit_disk Disk_duplicate_tests.tests ;
   register_unit_disk test_duplicate_commit_checkout ;
+  register_unit_disk test_checkout_is_lazy ;
   register_unit_disk test_divergent_duplicates_commit_independently ;
   List.iter
     (Qcheck_tezt.register ~__FILE__ ~seed:Random ~tags:["nds"; "memory"])

@@ -56,6 +56,11 @@ let resize_step m n =
       let+ s = D.Encoding_runner.encode_storage storage s in
       (s, ()))
 
+let raises_misuse f =
+  match f () with
+  | exception Tezos_smart_rollup_wasm_dual_state.Invalid_nds_access _ -> true
+  | _ -> false
+
 let check_hash ~__LOC__:loc msg expected actual =
   if not (Bytes.equal expected actual) then
     Format.kasprintf
@@ -172,31 +177,44 @@ let test_to_imm_severs_at_context_boundary data_dir =
   let*! () = DC.close index in
   return_unit
 
-(** [PVMState.find] gives a state that owns a copy of the NDS handle of the
-    context: a step on the found state leaves the context and later [find]s
-    unchanged. *)
-let test_find_yields_independent_handles data_dir =
+(** [PVMState.find] shares the NDS handle of the context: a step on the
+    found state makes the context stale until [PVMState.set], and a checkout
+    of the committed hash restores the committed registry. *)
+let test_find_shares_the_context_handle data_dir =
   let open Lwt_result_syntax in
   let* index = load_ctxt data_dir in
   let ctxt = DC.empty index in
   let*! m, h0 = make_active_pvm_state index in
   let*! () = DC.PVMState.set ctxt m in
-  let*! _hash = DC.commit ctxt in
+  let*! hash = DC.commit ctxt in
   let*! m1 = find_exn ctxt in
   let*! () = resize_step m1 1L in
-  if Bytes.equal (live_hash ~__LOC__ m1) h0 then
-    Stdlib.failwith "sanity: the step should have changed the live hash" ;
-  let*! m2 = find_exn ctxt in
+  let h1 = live_hash ~__LOC__ m1 in
+  if
+    not
+      (raises_misuse (fun () ->
+           D.Internal_for_tests.registry_hash ctxt.Context_sigs.state)
+      && raises_misuse (fun () -> D.Internal_for_tests.registry_hash m))
+  then Stdlib.failwith "a stale state read the NDS handle" ;
+  let*! () = DC.PVMState.set ctxt m1 in
   check_hash
     ~__LOC__
-    "a step on a found state changed a later find"
-    h0
-    (live_hash ~__LOC__ m2) ;
-  check_hash
-    ~__LOC__
-    "a step on a found state changed the context"
-    h0
+    "the context did not adopt the step of the found state"
+    h1
     (live_hash ~__LOC__ ctxt.Context_sigs.state) ;
+  let*! m2 = find_exn ctxt in
+  check_hash ~__LOC__ "a second find missed the step" h1 (live_hash ~__LOC__ m2) ;
+  let*! ctxt' = DC.checkout index hash in
+  let ctxt' =
+    match ctxt' with
+    | Some c -> c
+    | None -> Stdlib.failwith "checkout of the committed hash failed"
+  in
+  check_hash
+    ~__LOC__
+    "a checkout of the commit did not restore the committed registry"
+    h0
+    (live_hash ~__LOC__ ctxt'.Context_sigs.state) ;
   let*! () = DC.close index in
   return_unit
 
@@ -259,8 +277,8 @@ let tests =
       "to_imm severs the NDS handle at the context boundary"
       test_to_imm_severs_at_context_boundary;
     wrap
-      "PVMState.find yields independent handles"
-      test_find_yields_independent_handles;
+      "PVMState.find shares the NDS handle of the context"
+      test_find_shares_the_context_handle;
     wrap
       "evaluation cycle roundtrip preserves both commits"
       test_eval_cycle_roundtrip;

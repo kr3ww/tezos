@@ -10,6 +10,8 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 use std::ops::DerefMut;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::SyncSender;
 use std::sync::mpsc::sync_channel;
 use std::thread::JoinHandle;
@@ -50,6 +52,21 @@ pub type DsProveRegistry<KV, G> = BackgroundRegistry<KV, G, Prove<'static>>;
 
 /// Type alias for a verify-mode registry state backed by a generic key-value store.
 pub type DsVerifyRegistry<KV, G> = BackgroundRegistry<KV, G, Verify>;
+
+/// Number of working registries copied by this process.
+static REGISTRY_COPIES: AtomicU64 = AtomicU64::new(0);
+
+/// Number of working registries copied by this process: by [`TryClone`] on a
+/// [`RegistryState`] (a snapshot of an owned registry, or the first write after a snapshot), by
+/// the start of a proof, and out of a commit.
+pub fn registry_copy_count() -> u64 {
+    REGISTRY_COPIES.load(Ordering::Relaxed)
+}
+
+/// Count a working registry copied by this process.
+pub fn count_registry_copy() {
+    REGISTRY_COPIES.fetch_add(1, Ordering::Relaxed);
+}
 
 /// Marker trait supplying OCaml GC resource names.
 pub trait GcNames: Send + Sync + 'static {
@@ -111,6 +128,7 @@ where
     type Error = OperationalError;
 
     fn try_clone(&self) -> Result<Self, Self::Error> {
+        count_registry_copy();
         Ok(RegistryState {
             inner: self.inner.try_clone()?,
             _phantom: PhantomData,
@@ -184,6 +202,7 @@ where
         // TODO (TZX-146): `try_start_proof` already clones internally, but we're
         //   required to clone here as whatever we capture in `spawn` must live
         //   for `'static`.
+        count_registry_copy();
         let registry = registry.try_clone()?;
 
         let (init_sender, init_receiver) = sync_channel::<Result<(), Self::Error>>(0);
