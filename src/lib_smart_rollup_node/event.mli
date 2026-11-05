@@ -105,3 +105,6 @@ val convert_history_mode :
 (** [gc_finished ~gc_level ~head_level] emits the event that the GC is finished
     for level [gc_level].  *)
 val gc_finished : gc_level:int32 -> head_level:int32 -> unit Lwt.t
+
+(** Debug event: the endpoint does not serve the signals RPC, for [reason]. *)
+val nds_signals_read_from_raw_context : reason:string -> unit Lwt.t

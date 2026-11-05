@@ -218,6 +218,49 @@ module Disk_verify_lifecycle : VERIFY_LIFECYCLE_BACKEND = struct
     r
 end
 
+(** A prover on one backend and a verifier on another, linked by proof bytes. *)
+module type PROOF_INTEROP = sig
+  val name : string
+
+  (** {2 Prover side} *)
+
+  module Normal : NORMAL
+
+  module Prove : PROVE with type normal_registry := Normal.Registry.t
+
+  val create_normal_with_dbs : int -> Normal.Registry.t
+
+  (** {2 Verifier side, a different backend} *)
+
+  module Verifier_proof : Octez_riscv_nds_common.Intf.PROOF
+
+  module Verify : VERIFY with type proof := Verifier_proof.t
+end
+
+(** Prove on disk, verify in memory: the production direction. *)
+module Disk_prove_memory_verify : PROOF_INTEROP = struct
+  let name = "disk-prove/memory-verify"
+
+  module Normal = Octez_riscv_nds_disk.Normal
+  module Prove = Octez_riscv_nds_disk.Prove
+  module Verifier_proof = Octez_riscv_nds_memory.Proof
+  module Verify = Octez_riscv_nds_memory.Verify
+
+  let create_normal_with_dbs = Disk_backend.create_registry_with_dbs
+end
+
+(** The opposite direction. It can find an asymmetric encoding difference. *)
+module Memory_prove_disk_verify : PROOF_INTEROP = struct
+  let name = "memory-prove/disk-verify"
+
+  module Normal = Octez_riscv_nds_memory.Normal
+  module Prove = Octez_riscv_nds_memory.Prove
+  module Verifier_proof = Octez_riscv_nds_disk.Proof
+  module Verify = Octez_riscv_nds_disk.Verify
+
+  let create_normal_with_dbs = Memory_backend.create_registry_with_dbs
+end
+
 (** Force finalization of Rust-side RocksDB handles at the end of the
     test, before Tezt removes the temporary directory; otherwise the
     cleanup emits "Failed to remove" warnings.  Scoped per-test rather

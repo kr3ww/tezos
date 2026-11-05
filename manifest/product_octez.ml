@@ -6158,6 +6158,8 @@ let octez_smart_rollup_node_lib =
         octez_workers |> open_;
         octez_smart_rollup_lib |> open_;
         octez_scoru_wasm_fast;
+        (* Only for [nds_hash_path]: this library links no NDS backend. *)
+        octez_smart_rollup_wasm_dual_state;
         opentelemetry_lwt;
         octez_telemetry;
       ]
@@ -9955,6 +9957,7 @@ let _octez_smart_rollup_node_lib_tests =
     [
       "canary";
       "test_context_gc";
+      "test_nds_activation";
       "test_operation_priority";
       "test_store";
       "test_wasm_2_0_0_dual_state";

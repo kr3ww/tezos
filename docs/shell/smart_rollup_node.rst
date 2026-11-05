@@ -413,6 +413,83 @@ Once you initialized the "sandboxed" client data with ``./src/bin_client/octez-i
 
 A temporary directory ``/tmp/tezos-smart-rollup-node.xxxxxxxx`` will be used. However, a specific data directory can be set with the environment variable ``SCORU_DATA_DIR``.
 
+.. _rollup_new_durable_storage:
+
+New durable storage
+-------------------
+
+The WASM PVM can keep its durable storage in a second store, the *new durable
+storage* (NDS), alongside the Irmin one. Layer 1 decides when: the chain's
+canonical rollup sends a signal, and Layer 1 records it with its level. The new
+storage is then activated on chain for the blocks above that level. A kernel
+then originates the NDS: it writes the activation sentinel,
+``/kernel/env/activate_nds``.
+
+The rollup node follows Layer 1 rather than a configuration option. Only a node
+of a WASM rollup, with the protocol plugin of protocol 025 or later, follows the
+signal. When it opens its data directory, it keeps the NDS registries in a
+RocksDB store under ``<data_dir>/context/nds`` if the level it resumes at is
+above the activation level. At or below that level it behaves as before, which
+is also what the protocol plugins predating the feature require.
+
+The node learns the signal from the blocks that it processes: the operation
+that executes the signal of the canonical rollup carries a proof of the
+signal, so the node needs no Layer 1 read for it. The node stores each block
+that carried the signal. A signal counts while its block is on the chain of
+the node: after a Layer 1 reorganization, the node takes the lowest signal
+among the stored blocks of its new chain.
+
+The node reads the signals from Layer 1 in three cases only:
+
+- at the first start on a rollup whose genesis block is on protocol 025 or
+  later, before it processes any block. A signal recorded before the rollup
+  existed is in no block that the node processes. The node reads at the head of
+  the endpoint, and uses a signal at or below the genesis level of the rollup
+  only to choose the store that it opens. A rollup originated on an older
+  protocol needs no read;
+- at a block at the genesis level of such a rollup, until the node has
+  processed that block: the node reads again when it retries the block. The
+  node stores the signal of that block if its level is at or below the genesis
+  level;
+- in the checks of a :ref:`snapshot import <rollup_snapshots>`, which compare
+  the signal stored in the snapshot with the one Layer 1 holds. ``--no-checks``
+  skips them.
+
+The node reads the signals with
+``GET /chains/<chain>/blocks/<block>/context/smart_rollups/all/signals``. A rollup
+node uses the ``context/smart_rollups`` paths for its other Layer 1 reads too.
+When the endpoint does not serve this RPC, for example a Layer 1 node of an
+older version, the node reads the raw context instead, with
+``GET /chains/<chain>/blocks/<block>/context/raw/bytes/smart_rollup/signals``. That
+path is outside the surface many public endpoints serve. When the endpoint
+serves neither path, the read fails with an error that names the paths, in
+every mode.
+
+Run this version of the node before Layer 1 records the signal. A data
+directory that an older version processed past the activation level holds
+states that Layer 1 rejects: resynchronize it from a snapshot or from
+genesis.
+
+A node running when it reaches the *first block above* the activation level
+stops with a message asking to be restarted. On restart, it reopens its data
+directory on the store the resumed level calls for. This is expected and
+happens once. A Layer 1 reorganization at or below the activation level does
+not stop a node with the protocol plugin of protocol 025 or later: on the new
+store, the blocks at or below that level give the same states as on the Irmin
+store.
+Nothing is migrated in either direction: the Irmin store is the same, and the
+NDS registries start empty.
+
+Two limitations apply while the feature is new:
+
+- exporting a :ref:`snapshot <rollup_snapshots>` is refused when the kernel
+  originated the new storage in the exported state. The check is on the last
+  block at or below the snapshot's target whose context is committed, so
+  exporting a state from before the kernel originated the new storage still
+  works. Snapshots do not support the NDS registries yet;
+- garbage collection prunes the Irmin store but does not reclaim NDS registries,
+  so that store only grows.
+
 .. _rollup_history_mode:
 
 History modes

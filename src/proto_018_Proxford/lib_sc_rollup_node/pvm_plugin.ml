@@ -29,6 +29,8 @@ open Context_wrapper.Irmin
 
 let context = Pvm.context
 
+let nds_context = Pvm.nds_context
+
 let get_tick kind state =
   let open Lwt_syntax in
   let module PVM = (val Pvm.of_kind kind) in
@@ -44,6 +46,9 @@ let state_hash kind state =
 let set_initial_state kind ~empty =
   let open (val Pvm.of_kind kind) in
   Mutable_state.set_initial_state ~empty:(of_node_pvmstate empty)
+
+(* This protocol has one WASM backend, whose state is the Irmin tree. *)
+let wasm_durable_tree state = !(Context_wrapper.Irmin.of_node_pvmstate state)
 
 let parse_boot_sector kind =
   let module PVM = (val Pvm.of_kind kind) in

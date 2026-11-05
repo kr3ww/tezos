@@ -50,6 +50,7 @@
   octez-libs.tezos-workers
   octez-l2-libs.smart-rollup
   octez-l2-libs.scoru-wasm-fast
+  octez-libs.smart-rollup-wasm-dual-state
   opentelemetry-lwt
   octez-libs.octez-telemetry)
  (flags

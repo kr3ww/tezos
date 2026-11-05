@@ -76,6 +76,25 @@ end
 (**/**)
 
 module Internal_for_tests : sig
+  (** The Layer 1 reads of the first start. A test answers each one. *)
+  type bootstrap_reader = {
+    protocols :
+      unit ->
+      Tezos_shell_services.Chain_services.protocol_info list tzresult Lwt.t;
+    signals :
+      Tezos_shell_services.Block_services.block -> int32 option tzresult Lwt.t;
+  }
+
+  (** The signal level at or below [genesis_level] that the head of the
+      endpoint holds. A first start selects its backend with it. No read of
+      the signals when the protocol of genesis has no dual backend for
+      [kind]. *)
+  val bootstrap_nds_signal :
+    bootstrap_reader ->
+    kind:Kind.t ->
+    genesis_level:int32 ->
+    int32 option tzresult Lwt.t
+
   (** Create a node context which really stores data on disk but does not
       connect to any layer 1 node. It is meant to be used in unit tests for the
       rollup node functions. *)

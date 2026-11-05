@@ -186,3 +186,36 @@ module type S = sig
     val apply_mutable : Mutable_state.t -> t -> unit Lwt.t
   end
 end
+
+(** State reads and patches, with no evaluation. *)
+module type STATE_ACCESS = sig
+  type repo
+
+  type state
+
+  module Ctxt_wrapper :
+    Context.Wrapper.S with type repo = repo and type state = state
+
+  module Mutable_state : sig
+    type t = Ctxt_wrapper.mut_state
+
+    val get_tick : t -> Sc_rollup.Tick.t Lwt.t
+
+    val get_current_level : t -> int32 option Lwt.t
+
+    val state_hash : t -> Sc_rollup.State_hash.t Lwt.t
+
+    val set_initial_state : empty:t -> unit Lwt.t
+
+    val install_boot_sector : t -> string -> unit Lwt.t
+  end
+
+  module Unsafe_patches : sig
+    type t
+
+    (** [of_patch p] returns the PVM patch if it has a corresponding one. *)
+    val of_patch : Pvm_patches.unsafe_patch -> t tzresult
+
+    val apply_mutable : Mutable_state.t -> t -> unit Lwt.t
+  end
+end

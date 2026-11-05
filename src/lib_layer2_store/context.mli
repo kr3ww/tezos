@@ -246,6 +246,12 @@ module Wrapper : sig
     val of_node_pvmstate : _ pvmstate -> mut_state
 
     val to_imm : mut_state -> state
+
+    (** [true] exactly when [of_node_pvmstate state] does not abort. *)
+    val handles_pvmstate : _ pvmstate -> bool
+
+    (** [true] exactly when [of_node_context index] does not abort. *)
+    val handles_index : [< `Read | `Write > `Read] index -> bool
   end
 
   (** Specialized module to handle translation to/from a specific context

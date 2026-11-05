@@ -74,6 +74,57 @@ let start_workers (plugin : (module Protocol_plugin_sig.S))
   let* () = Refutation_coordinator.init node_ctxt in
   return_unit
 
+let dual_backend_open (module Plugin : Protocol_plugin_sig.S) node_ctxt =
+  match Plugin.Pvm.nds_context node_ctxt.Node_context.kind with
+  | None -> false
+  | Some (module C) ->
+      let module W = Context.Wrapper.Make (C) in
+      W.handles_index node_ctxt.context
+
+let refuse_if_needs_dual status ~level =
+  let open Lwt_result_syntax in
+  match Nds_activation.backend_mismatch status ~level with
+  | Some (Needs_dual activation_level) ->
+      tzfail
+        (Rollup_node_errors.Nds_context_backend_mismatch
+           {activation_level; block_level = level; needs_dual = true})
+  | Some (Needs_irmin _) | None -> return_unit
+
+(* A signal below genesis is in no block that the node processes. *)
+let store_genesis_nds_signal (node_ctxt : _ Node_context.t)
+    (head : Layer1.header) =
+  let open Lwt_result_syntax in
+  when_ (Int32.equal head.level node_ctxt.genesis_info.level) @@ fun () ->
+  (* The node read the signals of a processed block when it processed it. *)
+  let* processed = Node_context.is_processed node_ctxt head.hash in
+  unless processed @@ fun () ->
+  let*! protocol = Node_context.protocol_of_level node_ctxt head.level in
+  let has_signals =
+    match protocol with
+    (* An unknown protocol gets the read, as at the first start. *)
+    | Error _ -> true
+    | Ok {protocol; _} -> (
+        match Protocol_plugins.proto_plugin_for_protocol protocol with
+        | Error _ -> false
+        | Ok (module Plugin) ->
+            Option.is_some (Plugin.Pvm.nds_context node_ctxt.kind))
+  in
+  when_ has_signals @@ fun () ->
+  let* signal_level =
+    Nds_activation.read_signals
+      node_ctxt.cctxt
+      ~chain:node_ctxt.cctxt#chain
+      ~block:(`Hash (head.hash, 0))
+  in
+  match signal_level with
+  | Some level when Compare.Int32.(level <= head.level) ->
+      Node_context.Node_store.store_nds_signal
+        node_ctxt.store
+        ~block_hash:head.hash
+        ~block_level:head.level
+        ~level
+  | Some _ | None -> return_unit
+
 let handle_protocol_migration ~catching_up state (head : Layer1.header) =
   let open Lwt_result_syntax in
   let* head_proto = Node_context.protocol_of_level state.node_ctxt head.level in
@@ -105,6 +156,27 @@ let handle_protocol_migration ~catching_up state (head : Layer1.header) =
   in
   state.plugin <- new_plugin ;
   Reference.set state.node_ctxt.current_protocol new_protocol ;
+  (* A new plugin may have a dual backend. *)
+  let* () =
+    let (module New_plugin) = new_plugin in
+    match
+      ( Reference.get state.node_ctxt.nds,
+        New_plugin.Pvm.nds_context state.node_ctxt.kind )
+    with
+    | No_backend, Some _ ->
+        Reference.set state.node_ctxt.nds Not_enabled ;
+        let* () =
+          Node_context.refresh_nds_status
+            state.node_ctxt
+            ~level:(Int32.pred head.level)
+            ~dual_open:(dual_backend_open new_plugin state.node_ctxt)
+        in
+        (* [process_unseen_head] checks this block with the old status. *)
+        refuse_if_needs_dual
+          (Reference.get state.node_ctxt.nds)
+          ~level:head.level
+    | No_backend, None | (Not_enabled | Pending _ | Active _), _ -> return_unit
+  in
   Metrics.wrap (fun () ->
       Metrics.Info.set_proto_info new_protocol.hash constants) ;
   let*! () =
@@ -155,6 +227,26 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
         ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
         ("rollup_node.block_level", `Int (Int32.to_int level));
       ]) ;
+  (* Refuse a block on the wrong backend before any change to the state. *)
+  let* () =
+    match
+      Nds_activation.backend_mismatch (Reference.get node_ctxt.nds) ~level
+    with
+    | None -> return_unit
+    | Some (Needs_irmin activation_level) ->
+        let* (module Plugin) =
+          Protocol_plugins.proto_plugin_for_level node_ctxt level
+        in
+        (* A dual state at or below the level is byte-identical to Irmin. *)
+        if Option.is_some (Plugin.Pvm.nds_context node_ctxt.kind) then
+          return_unit
+        else
+          tzfail
+            (Rollup_node_errors.Nds_context_backend_mismatch
+               {activation_level; block_level = level; needs_dual = false})
+    | Some (Needs_dual _) ->
+        refuse_if_needs_dual (Reference.get node_ctxt.nds) ~level
+  in
   let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
   let* () = handle_protocol_migration ~catching_up state head in
   let* ctxt = context_of_block ~set_current:true state predecessor in
@@ -195,10 +287,20 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       ctxt
   in
   let* context_hash =
+    (* Without a commit here, a restart rewinds below the crossing forever. *)
+    let crossing_next =
+      match
+        Nds_activation.backend_mismatch
+          (Reference.get node_ctxt.nds)
+          ~level:(Int32.succ head.level)
+      with
+      | Some (Needs_dual _) -> true
+      | Some (Needs_irmin _) | None -> false
+    in
     Node_context.commit_context
       node_ctxt
       ~level:head.level
-      ~commitment:(Option.is_some commitment_hash)
+      ~commitment:(Option.is_some commitment_hash || crossing_next)
       ctxt
   in
   let* () = maybe_split_context node_ctxt commitment_hash head.level in
@@ -300,6 +402,16 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
     Node_context.save_level
       node_ctxt
       {Layer1.hash = head.hash; level = head.level}
+  in
+  (* Blocks before origination do not change the status that genesis needs. *)
+  let* () =
+    unless (is_before_origination node_ctxt head) @@ fun () ->
+    let* () = store_genesis_nds_signal node_ctxt head in
+    (* The status follows the stored signals of the blocks on the new chain. *)
+    Node_context.refresh_nds_status
+      node_ctxt
+      ~level:head.level
+      ~dual_open:(dual_backend_open state.plugin node_ctxt)
   in
   let* done_ = process_l1_block state ~catching_up ~finalized head in
   match done_ with
@@ -506,7 +618,16 @@ let degraded_refutation_loop state (head : Layer1.header) =
   let*! () = Daemon_event.new_head_degraded head.hash head.level in
   let* predecessor = Node_context.get_predecessor_header state.node_ctxt head in
   let* () = Node_context.save_protocol_info state.node_ctxt head ~predecessor in
-  let* () = handle_protocol_migration ~catching_up:false state head in
+  let*! migration = handle_protocol_migration ~catching_up:false state head in
+  let* () =
+    match migration with
+    | Error (Rollup_node_errors.Nds_context_backend_mismatch _ :: _ as e) ->
+        (* [refutation_daemon] retries errors, so exit as the main loop does. *)
+        Format.eprintf "%!%a@.Exiting.@." pp_print_trace e ;
+        let*! _ = Lwt_exit.exit_and_wait 1 in
+        return_unit
+    | migration -> Lwt.return migration
+  in
   let* () = Refutation_coordinator.process (Layer1.head_of_header head) in
   let* () = Publisher.publish_commitments () in
   (* Continue to produce batches but ignore any error *)
@@ -751,7 +872,11 @@ let rec process_daemon ({node_ctxt; _} as state) =
           ( Lost_game _ | Unparsable_boot_sector _ | Invalid_genesis_state _
           | Operator_not_in_whitelist | Cannot_patch_pvm_of_public_rollup
           | Disagree_with_cemented _ | Disagree_with_commitment _
-          | Inconsistent_inbox _ ))
+          | Inconsistent_inbox _
+          (* Degraded mode keeps a backend that cannot evaluate blocks. *)
+          | Nds_context_backend_mismatch _
+          (* Degraded mode cannot know what the signal activates. *)
+          | Nds_canonical_signal_undecodable _ ))
       | Purpose.Missing_operators _
       | Exn (Wasm_2_0_0_utilities.Fast_execution_panic _) )
       :: _ as e ->
@@ -1120,8 +1245,13 @@ module Replay = struct
           "Preloading \
            kernel............................................................. \
            %!" ;
+        let* plugin =
+          Protocol_plugins.proto_plugin_for_level
+            node_ctxt
+            l2_block_header.level
+        in
         let* preloaded =
-          Wasm_2_0_0_utilities.preload_kernel node_ctxt l2_block_header
+          Wasm_2_0_0_utilities.preload_kernel plugin node_ctxt l2_block_header
         in
         if preloaded then Format.eprintf "[\x1B[1;32mOK\x1B[0m]@."
         else Format.eprintf "[\x1B[1;31mKO\x1B[0m]@." ;

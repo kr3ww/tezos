@@ -31,10 +31,6 @@ type unsafe_patch =
   | Patch_durable_storage of {key : string; value : string}
   | Patch_PVM_version of {version : Tezos_scoru_wasm.Wasm_pvm_state.version}
 
-(* FIXME: https://linear.app/tezos/issue/L2-1427
-   Inert placeholder keeping this protocol single-storage: the empty
-   config leaves the [Nds_host_functions] gate closed, so NDS never
-   activates. *)
 module Fast_pvm_params = Tezos_scoru_wasm_fast.Pvm.Default_params
 module Wasm_fast_pvm_machine =
   Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_irmin_state)
@@ -223,21 +219,13 @@ end
 
 include Impl
 
-(* FIXME: https://linear.app/tezos/issue/L2-1427
-   Currently unused: nothing instantiates this PVM yet.  It reuses
-   {!Wasm_2_0_0_dual_state.Fast_pvm_params} (empty config, no activation
-   factory), so the [Nds_host_functions] gate stays closed and NDS never
-   activates; wiring the node to open the dual context backend and pass a
-   live activation factory is the remaining work. *)
-
-(** Dual-storage instantiation of the WASM PVM, packaging the shared
-    {!Wasm_2_0_0_dual_state} backend (the [Irmin + NDS] context and the dual
-    state/proof machine) as a {!Pvm_sig.S}. *)
-module Impl_dual_state : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch =
-struct
+module Make_dual_state (P : Tezos_scoru_wasm_fast.Pvm.Params) :
+  Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
   module Dual_state = Wasm_2_0_0_dual_state.Dual_state
 
   type repo = Wasm_2_0_0_dual_state.repo
+
+  module Machine = Wasm_2_0_0_dual_state.Make_machine (P)
 
   module Wasm_dual_pvm :
     Sc_rollup.Wasm_2_0_0PVM.S
@@ -245,14 +233,30 @@ struct
        and type state = Dual_state.state
        and type proof = Dual_state.proof =
   Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
-    include Wasm_2_0_0_dual_state.Machine
+    include Machine
 
     let compute_step =
       compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
   end)
 
   include Wasm_dual_pvm
-  module Ctxt_wrapper = Context.Wrapper.Make (Wasm_2_0_0_dual_state.Dual_context)
+
+  (* Layer 1 reads output proofs with no NDS signal: Irmin format only. *)
+  let produce_output_proof context (state : Dual_state.state) output =
+    let open Lwt_result_syntax in
+    let+ proof =
+      Wasm_pvm_on_disk.produce_output_proof
+        (Wasm_2_0_0_dual_state.irmin_context context)
+        state.Dual_state.irmin
+        output
+    in
+    Data_encoding.Binary.of_bytes_exn
+      output_proof_encoding
+      (Data_encoding.Binary.to_bytes_exn
+         Wasm_pvm_on_disk.output_proof_encoding
+         proof)
+
+  module Ctxt_wrapper = Wasm_2_0_0_dual_state.Wrapper
 
   (* Reused verbatim from {!Impl}: backend-independent. *)
   let kind = Impl.kind
@@ -293,7 +297,7 @@ struct
 
   let eval_many ?(check_invalid_kernel = true) ?(fallback_to_slow_vm = true)
       ~reveal_builtins ~write_debug ~is_reveal_enabled:_ =
-    Wasm_2_0_0_dual_state.Machine.compute_step_many
+    Machine.compute_step_many
       ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
       ~reveal_builtins
       ~write_debug
@@ -399,7 +403,7 @@ struct
       match unsafe_patch with
       | Increase_max_nb_ticks max_nb_ticks ->
           let* registered_max_nb_ticks =
-            Wasm_2_0_0_dual_state.Machine.Unsafe.get_max_nb_ticks state
+            Machine.Unsafe.get_max_nb_ticks state
           in
           let max_nb_ticks = Z.of_int64 max_nb_ticks in
           if Z.Compare.(max_nb_ticks < registered_max_nb_ticks) then
@@ -408,13 +412,11 @@ struct
               "Decreasing tick limit of WASM PVM from %s to %s is not allowed"
               (Z.to_string registered_max_nb_ticks)
               (Z.to_string max_nb_ticks) ;
-          Wasm_2_0_0_dual_state.Machine.Unsafe.set_max_nb_ticks
-            max_nb_ticks
-            state
+          Machine.Unsafe.set_max_nb_ticks max_nb_ticks state
       | Patch_durable_storage {key; value} ->
-          Wasm_2_0_0_dual_state.Machine.Unsafe.durable_set ~key ~value state
+          Machine.Unsafe.durable_set ~key ~value state
       | Patch_PVM_version {version} ->
-          Wasm_2_0_0_dual_state.Machine.Unsafe.set_pvm_version ~version state
+          Machine.Unsafe.set_pvm_version ~version state
 
     let apply_mutable state patch =
       let open Lwt_syntax in

@@ -492,7 +492,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
   let eval_block_inbox ~fuel (node_ctxt : _ Node_context.t) (inbox, messages)
       (state : _ Context.pvmstate) : fuel eval_result tzresult Lwt.t =
     let open Lwt_result_syntax in
-    let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+    let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
     let module PVM_mut_state = PVM.Mutable_state in
     let mut_state = PVM.Ctxt_wrapper.of_node_pvmstate state in
     (* Obtain inbox and its messages for this block. *)
@@ -539,7 +539,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
           };
       } =
     let open Lwt_result_syntax in
-    let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+    let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
     let module PVM_mut_state = PVM.Mutable_state in
     let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
     let* remaining_fuel, num_messages, remaining_messages =

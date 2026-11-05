@@ -48,16 +48,7 @@ type nds_repo = Octez_riscv_nds_disk.Repo.t
 
 let create_nds_repo path = Octez_riscv_nds_disk.Repo.create path
 
-(* [Normal.Registry.checkout] raises when [commit_id] is absent from the
-   rocksdb repo.  Callers reach this from [Dual_context.checkout] et al.,
-   which the {!Context_sigs.S} signature promises will return [None] for
-   missing states; a raw rocksdb exception at that boundary is opaque to
-   operators.  Catch it here and re-raise a [Failure] naming the marker
-   the checkout was for, so the daemon's log points straight at the
-   registry that the Irmin marker refers to but rocksdb has lost — a
-   drift the two stores enter after a snapshot import that carried only
-   the Irmin half (see the L2-1427 TODO on GC/snapshot coverage) or a
-   crash between [persist_nds] and the Irmin commit. *)
+(* Name the marker: a raw rocksdb exception is opaque to operators. *)
 let checkout_nds nds_repo commit_id =
   match
     Octez_riscv_nds_disk.Normal.Registry.checkout nds_repo commit_id
@@ -182,13 +173,8 @@ module Dual_context :
     | None -> Dual_state.Inactive
     | Some commit_id -> Dual_state.Active (checkout_nds nds_repo commit_id)
 
-  (* TODO: https://linear.app/tezos/issue/L2-1427
-       [create_nds_repo] ignores [mode]:
-       [Octez_riscv_nds_disk.Repo.create] has no read-only path, so a
-       read-only rollup consumer would open the rocksdb repo for
-       writing and race the operator's writer lock.  Harmless while
-       [Impl_two_state] is unwired; needs a read-only entry in the
-       disk API before the NDS gate is opened. *)
+  (* TODO: https://linear.app/tezos/issue/L2-1990
+     [create_nds_repo] ignores [mode]: the disk API has no read-only entry. *)
   let load ~cache_size mode path =
     let open Lwt_result_syntax in
     let* irmin_index = Irmin_context.load ~cache_size mode path in
@@ -256,16 +242,17 @@ module Dual_context :
         state = Irmin_context.from_imm context_tree;
       }
 
-  (* TODO: https://linear.app/tezos/issue/L2-1427
-       GC, split and snapshot export only cover the Irmin half; the
-       rocksdb NDS repo grows unboundedly until it gets its own GC.
-    *)
+  (* GC and split delegate to Irmin: pruning also removes the NDS markers. *)
   let is_gc_finished i = Irmin_context.is_gc_finished (irmin_index i)
 
   let cancel_gc i = Irmin_context.cancel_gc (irmin_index i)
 
   let split i = Irmin_context.split (irmin_index i)
 
+  (* TODO: https://linear.app/tezos/issue/L2-1990
+     Rocksdb does not reclaim the registry of a pruned commit. *)
+  (* TODO: https://linear.app/tezos/issue/TZX-191
+     The Irmin GC forks, and the child hangs when it drops a dead NDS state. *)
   let gc i ?callback hash = Irmin_context.gc (irmin_index i) ?callback hash
 
   let wait_gc_completion i = Irmin_context.wait_gc_completion (irmin_index i)
@@ -286,17 +273,24 @@ module Dual_context :
         nds = Dual_state.Inactive;
       }
 
+    (* Rocksdb can lack the registry of the live handle. *)
     let find (ctxt : _ t) =
       let open Lwt.Syntax in
-      let ({irmin = context_tree; _} : Dual_state.state) =
+      let ({irmin = context_tree; nds} : Dual_state.state) =
         Dual_state.read ctxt.state
       in
       let* pvm_tree = Irmin_context.Tree.find_tree context_tree pvm_state_key in
       match pvm_tree with
       | None -> Lwt.return_none
-      | Some pvm_tree ->
-          let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
-          Some {Dual_state.irmin = pvm_tree; nds}
+      | Some pvm_tree -> (
+          match nds with
+          | Dual_state.Active _ ->
+              (* [from_imm] copies the handle for an independent state. *)
+              Lwt.return_some
+                (Dual_state.from_imm {Dual_state.irmin = pvm_tree; nds})
+          | Dual_state.Inactive ->
+              let+ nds = restore_nds ctxt.index.repo.nds pvm_tree in
+              Some {Dual_state.irmin = pvm_tree; nds})
 
     let lookup (state : value) path =
       let ({irmin = pvm_tree; _} : Dual_state.state) = Dual_state.read state in
@@ -352,37 +346,27 @@ module Dual_context :
   end
 end
 
-(* Documented in the .mli: the activation-boundary factory, closed over
-   the index's rocksdb repository. *)
+module Wrapper = Context.Wrapper.Make (Dual_context)
+
 let make_empty_nds (i : _ Dual_context.index) () =
   Octez_riscv_nds_common.Nds.wrap
     Octez_riscv_nds_disk.Normal_tag
     (module Octez_riscv_nds_disk.Normal)
     (Octez_riscv_nds_disk.Normal.Registry.create i.repo.nds)
 
-module Fast_pvm_params = Tezos_scoru_wasm_fast.Pvm.Default_params
+let irmin_context (ctxt : ([`Read | `Write], repo) Context_sigs.raw_index) :
+    Wasm_2_0_0_irmin_state.context =
+  {Context_sigs.path = ctxt.path; repo = ctxt.repo.irmin}
 
-module Wasm_fast_dual_machine :
-  Tezos_scoru_wasm.Wasm_pvm_sig.S
-    with type context = Wasm_2_0_0_irmin_state.context
-     and type state = Dual_state.state
-     and type proof = Dual_state.proof =
-  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Dual_state)
-
-(** The fast dual machine adapted to the node-side [Make_pvm] context: its
-    proof context is the Irmin half of the dual context backend's [repo]
-    handle (the NDS prove session needs no repository — it operates on the
-    live handle carried by the state).  As with the single-state PVM, the
-    protocol [Make_pvm] consumer specialises [compute_step] to the WASM
-    entrypoint, so the machine stays a plain {!Tezos_scoru_wasm.Wasm_pvm_sig.S}
-    here. *)
-module Machine :
+module Make_machine (P : Tezos_scoru_wasm_fast.Pvm.Params) :
   Tezos_scoru_wasm.Wasm_pvm_sig.S
     with type state = Dual_state.state
      and type proof = Dual_state.proof
      and type context = ([`Read | `Write], repo) Context_sigs.raw_index = struct
+  module Fast = Tezos_scoru_wasm_fast.Pvm.Make_pvm (P) (Dual_state)
+
   include (
-    Wasm_fast_dual_machine :
+    Fast :
       Tezos_scoru_wasm.Wasm_pvm_sig.S
         with type state = Dual_state.state
          and type proof = Dual_state.proof
@@ -390,9 +374,7 @@ module Machine :
 
   type context = ([`Read | `Write], repo) Context_sigs.raw_index
 
+  (* The NDS session uses the live handle, so the Irmin half suffices. *)
   let produce_proof (ctxt : context) state step =
-    Wasm_fast_dual_machine.produce_proof
-      {Context_sigs.path = ctxt.path; repo = ctxt.repo.irmin}
-      state
-      step
+    Fast.produce_proof (irmin_context ctxt) state step
 end

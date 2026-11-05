@@ -74,6 +74,22 @@ module Node_store : sig
     unit tzresult Lwt.t
 
   val of_store : 'a Store.t -> 'a store
+
+  (** The L2 head of [store] and its level. *)
+  val l2_head : _ store -> (Block_hash.t * int32) option tzresult Lwt.t
+
+  (** The lowest signal level that a block at or below [level] on the chain of
+      the node saw (see {!Store.Nds_signals}). *)
+  val canonical_nds_signal :
+    _ store -> level:int32 -> int32 option tzresult Lwt.t
+
+  (** Store the signal [level] seen in block [block_hash] at [block_level]. *)
+  val store_nds_signal :
+    Access_mode.rw store ->
+    block_hash:Block_hash.t ->
+    block_level:int32 ->
+    level:int32 ->
+    unit tzresult Lwt.t
 end
 
 type debug_logger = string -> unit Lwt.t
@@ -149,6 +165,11 @@ type 'a t = {
   finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
       (** Watcher for the finalized L2 blocks. *)
   sync : sync_info;  (** Synchronization status with respect to the L1 node.  *)
+  nds : Nds_activation.status Reference.rw;
+      (** The daemon updates it from the stored signals of the blocks on its
+          chain. *)
+  canonical_rollup_kind : (Address.t * Kind.t) option Reference.rw;
+      (** The canonical rollup and its kind, cached after the first lookup. *)
 }
   constraint 'a = < store : 'store ; context : 'context >
   constraint 'store = [< `Read | `Write > `Read]
@@ -262,6 +283,24 @@ val get_history_mode : _ t -> Configuration.history_mode tzresult Lwt.t
 (** [is_processed store hash] returns [true] if the block with [hash] has
     already been processed by the daemon. *)
 val is_processed : _ t -> Block_hash.t -> bool tzresult Lwt.t
+
+(** The kind of the canonical rollup [address], with [get_kind] on a miss. *)
+val canonical_rollup_kind :
+  get_kind:(Address.t -> Kind.t tzresult Lwt.t) ->
+  _ t ->
+  Address.t ->
+  Kind.t tzresult Lwt.t
+
+(** Set the NDS status from {!Node_store.canonical_nds_signal} at [level].
+    [No_backend] stays. *)
+val refresh_nds_status :
+  _ t -> level:int32 -> dual_open:bool -> unit tzresult Lwt.t
+
+(** Store the signal that Layer 1 records in [head] at the level of [head]
+    with {!Node_store.store_nds_signal}, then {!refresh_nds_status} at that
+    level. *)
+val record_nds_signal :
+  _ rw_store -> Layer1.head -> dual_open:bool -> unit tzresult Lwt.t
 
 (** [get_l2_block t hash] returns the Layer 2 block known by the rollup node for
     Layer 1 block [hash]. *)

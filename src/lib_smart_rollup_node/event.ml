@@ -126,6 +126,16 @@ module Simple = struct
          provided for the rollup node"
       ()
 
+  let nds_signals_read_from_raw_context =
+    declare_1
+      ~section
+      ~name:"nds_signals_read_from_raw_context"
+      ~level:Debug
+      ~msg:
+        "this Layer 1 endpoint does not serve the signals RPC ({reason}), so \
+         the node reads the signals from the raw context"
+      ("reason", Data_encoding.string)
+
   let waiting_first_block =
     declare_1
       ~section
@@ -233,6 +243,9 @@ let kernel_debug_dont_wait msg =
   Simple.(emit__dont_wait__use_with_care kernel_debug) msg
 
 let warn_dal_enabled_no_node () = Simple.(emit warn_dal_enabled_no_node) ()
+
+let nds_signals_read_from_raw_context ~reason =
+  Simple.(emit nds_signals_read_from_raw_context) reason
 
 let waiting_first_block p = Simple.(emit waiting_first_block) p
 

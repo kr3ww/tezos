@@ -5,13 +5,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [decode_storage state] decodes the WASM PVM durable storage held in the
-    node PVM [state]. The state is unwrapped to its Irmin tree and decoded
-    through the shared {!Wasm_2_0_0_irmin_state} encoding runner. *)
-let decode_storage state =
+let decode_storage (module Plugin : Protocol_plugin_sig.S) state =
   Wasm_2_0_0_irmin_state.Encoding_runner.decode_storage
-    !(Context_wrapper.Irmin.of_node_pvmstate state)
+    (Plugin.Pvm.wasm_durable_tree state)
 
+(* TODO: https://linear.app/tezos/issue/L2-1991
+   This always opens the Irmin-only backend, also on a dual data directory. *)
 let load_context ~data_dir (module Plugin : Protocol_plugin_sig.S) mode =
   let (module C) = Plugin.Pvm.context Wasm_2_0_0 in
   Context.load
@@ -65,9 +64,9 @@ let set_value_instr key value =
    This accumulates every instruction in memory. It could instead take a
    continuation (e.g. dumping each instruction as it is produced) to avoid
    holding the whole state at once, as was already the case before. *)
-let generate_durable_storage state =
+let generate_durable_storage plugin state =
   let open Lwt_syntax in
-  let* storage = decode_storage state in
+  let* storage = decode_storage plugin state in
   let durable =
     Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
   in
@@ -133,11 +132,11 @@ let dump_durable_storage ~block ~data_dir ~file =
   in
   let* context = load_context ~data_dir plugin Access_mode.Read_only in
   let* _ctxt, state = get_wasm_pvm_state context block_hash context_hash in
-  let* instrs = generate_durable_storage state in
+  let* instrs = generate_durable_storage plugin state in
   let* () = Installer_config.to_file instrs ~output:file in
   return_unit
 
-let preload_kernel (node_ctxt : _ Node_context.t) header =
+let preload_kernel plugin (node_ctxt : _ Node_context.t) header =
   let open Lwt_result_syntax in
   match header.Sc_rollup_block.context_hash with
   | None -> return false
@@ -145,7 +144,7 @@ let preload_kernel (node_ctxt : _ Node_context.t) header =
       let* _ctxt, pvm_state =
         get_wasm_pvm_state node_ctxt.context header.block_hash context
       in
-      let*! storage = decode_storage pvm_state in
+      let*! storage = decode_storage plugin pvm_state in
       let durable =
         Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
       in

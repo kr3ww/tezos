@@ -110,6 +110,12 @@ end
 module type S = sig
   val context : Kind.t -> (module Context_sigs.S)
 
+  (** The dual-storage backend for [kind]. [None] when the protocol has none. *)
+  val nds_context : Kind.t -> (module Context_sigs.S) option
+
+  (** The durable tree of a WASM [state]. Fails on any other state. *)
+  val wasm_durable_tree : _ Context.pvmstate -> Irmin_context.tree
+
   val get_tick : Kind.t -> _ Context.pvmstate -> Z.t Lwt.t
 
   val state_hash : Kind.t -> _ Context.pvmstate -> State_hash.t Lwt.t

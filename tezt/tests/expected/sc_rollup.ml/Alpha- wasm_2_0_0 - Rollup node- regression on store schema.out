@@ -80,3 +80,8 @@ CREATE TABLE l2_levels (
   level INTEGER PRIMARY KEY,
   block_hash VARCHAR(51) NOT NULL
 );
+CREATE TABLE nds_signals (
+  block_hash VARCHAR(51) PRIMARY KEY,
+  block_level INTEGER NOT NULL,
+  signal_level INTEGER NOT NULL
+);

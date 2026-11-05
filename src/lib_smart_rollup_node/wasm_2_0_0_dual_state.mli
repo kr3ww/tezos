@@ -7,20 +7,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Dual-storage instantiation of the WASM PVM: the shared Irmin durable
-    {!Wasm_2_0_0_irmin_state} paired with the on-disk NDS backend, through the
-    generic dual-state functor. Reusing {!Wasm_2_0_0_irmin_state} as the Irmin
-    half means there is no second Irmin backend to keep aligned with the
-    protocol's proof format.
-
-    The node-facing [state] is the dual record
-    [{irmin : Wasm_2_0_0_irmin_state.state; nds : Dual_state.nds_state}]: the
-    context backend {!Dual_context} wraps {!Irmin_context} (which does all the
-    storage work) and reconstructs the NDS half from the [/pvm/nds_hash]
-    marker on checkout.
-
-    This module is protocol-agnostic; the protocol plugin packages {!Machine}
-    into a [Pvm_sig.S] through [Sc_rollup.Wasm_2_0_0PVM.Make_pvm]. *)
+(** The WASM PVM over {!Wasm_2_0_0_irmin_state} and the on-disk NDS backend. *)
 
 (** The dual PVM state and its composite proof. *)
 module Dual_state : sig
@@ -84,33 +71,23 @@ module Dual_context :
      and type mut_state = Dual_state.mut_state
      and type hash = Irmin_context.hash
 
-(** [make_empty_nds index] mints a fresh empty [Normal]-mode handle backed
-    by [index]'s rocksdb repository — the activation-boundary factory the
-    kernel-driven NDS activation installs.
+(** The node-context wrapper of {!Dual_context}. *)
+module Wrapper :
+  Context.Wrapper.S
+    with type repo = repo
+     and type state = Dual_state.state
+     and type mut_state = Dual_state.mut_state
 
-    TODO: https://linear.app/tezos/issue/L2-1427
-    Currently exercised only by tests; the node wiring will pass it (closed
-    over the loaded index) to [wasm_pvm_machine_dual]. *)
+(** A fresh empty [Normal] handle on the rocksdb repository of [index]. *)
 val make_empty_nds :
   _ Dual_context.index -> unit -> Octez_riscv_nds_common.Nds.t
 
-(** The fast dual-state WASM PVM machine, over the [Irmin + NDS] dual state.
-    Its proof context is the dual context backend's [repo] handle (the proof
-    delegates to the Irmin half; the NDS prove session operates on the live
-    handle carried by the state). The protocol [Make_pvm] consumer specialises
-    [compute_step] to the WASM entrypoint, as it does for the single-state
-    PVM.
+val irmin_context :
+  ([`Read | `Write], repo) Context_sigs.raw_index ->
+  Wasm_2_0_0_irmin_state.context
 
-    Beware: this machine is built from [Fast_pvm_params] — an empty
-    [Wasm_pvm_config] and no [make_empty_nds] factory — so it never crosses the
-    NDS activation boundary. Its state stays [Inactive] and every proof is
-    [Irmin_only] (byte-identical to a bare Irmin tree proof); it is therefore a
-    dual-state machine in its types only. Activating the NDS half on a
-    kernel request needs a machine built at runtime with
-    [wasm_pvm_machine_dual ~config ~make_empty_nds]: a [config] whose
-    [Nds_host_functions] gate opens at the activation level, and
-    [make_empty_nds index] closed over the loaded index (see L2-1427). *)
-module Machine :
+(** The fast dual-state machine. Proofs are [Irmin_only] until NDS starts. *)
+module Make_machine (P : Tezos_scoru_wasm_fast.Pvm.Params) :
   Tezos_scoru_wasm.Wasm_pvm_sig.S
     with type state = Dual_state.state
      and type proof = Dual_state.proof

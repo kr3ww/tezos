@@ -76,6 +76,30 @@ let get_head (store : _ Store.t) =
   in
   return head
 
+(* TODO: https://linear.app/tezos/issue/L2-1990
+   Export and import the NDS registries, then remove this check.
+*)
+(* A state with the marker refers to NDS registries outside the Irmin store. *)
+let check_no_nds_registries store context (block : Sc_rollup_block.t) =
+  let open Lwt_result_syntax in
+  (* A snapshot resumes from the last committed context at or below [block]. *)
+  let* context_hash =
+    match block.header.context_hash with
+    | Some context_hash -> return_some context_hash
+    | None -> (
+        let* committed =
+          Store.L2_blocks.find_previous_committed store block.header.level
+        in
+        match committed with
+        | None -> return_none
+        | Some committed -> return committed.header.context_hash)
+  in
+  match context_hash with
+  | None -> return_unit
+  | Some context_hash ->
+      let*! marked = Nds_activation.has_nds_marker context context_hash in
+      fail_when marked Rollup_node_errors.Nds_snapshot_unsupported
+
 let check_head (head : Sc_rollup_block.t) context =
   let open Lwt_result_syntax in
   (* Ensure head context is available. *)
@@ -269,6 +293,7 @@ let pre_export_checks_and_get_snapshot_header cctxt ~no_checks ~data_dir ~level
     | Some h -> Ok h
   in
   let* target_block = check_head target_block context in
+  let* () = check_no_nds_registries store context target_block in
   let last_commitment_hash =
     Sc_rollup_block.most_recent_commitment target_block.header
   in
@@ -758,6 +783,29 @@ let maybe_reconstruct_context cctxt ~data_dir ~apply_unsafe_patches
     ?dal_node_endpoint
     reconstruct_context_from_first_available_level
 
+(* Layer 1 holds a signal at or below the head iff the store holds it. *)
+let check_nds_signal cctxt (store : _ Store.t) (head : Sc_rollup_block.t) ~kind
+    (module Plugin : Protocol_plugin_sig.S) =
+  let open Lwt_result_syntax in
+  match Plugin.Pvm.nds_context kind with
+  | None -> return_unit
+  | Some _ ->
+      let* stored =
+        Store.Nds_signals.canonical store ~level:head.header.level
+      in
+      let* layer1 =
+        trace
+          (error_of_fmt
+             "Cannot check the NDS signal of the snapshot. Use an endpoint \
+              that serves the signals, or skip the check with --no-checks.")
+        @@ Nds_activation.read_signals cctxt ~chain:`Main ~block:(`Head 0)
+      in
+      Lwt.return
+      @@ Nds_activation.check_import
+           ~stored:(Option.map snd stored)
+           ~layer1
+           ~head_level:head.header.level
+
 let post_checks ?(apply_unsafe_patches = false)
     ?(check_commitment_publication = false) ~action ~message snapshot_header
     ~dest =
@@ -834,6 +882,14 @@ let post_checks ?(apply_unsafe_patches = false)
             failwith "No metadata (needs rollup kind)."
         | Some metadata ->
             let* () = check_lcc metadata cctxt store head (module Plugin) in
+            let* () =
+              check_nds_signal
+                cctxt
+                store
+                head
+                ~kind:metadata.kind
+                (module Plugin)
+            in
             return
               (check_block_data_consistency
                  ~apply_unsafe_patches
@@ -868,6 +924,9 @@ let post_export_checks ~snapshot_file =
 let snapshotable_files_regexp =
   Re.Str.regexp
     "^\\(storage/version\\|context/.*\\|wasm_2_0_0/.*\\|arith/.*\\|riscv/.*\\|context/.*\\|metadata$\\)"
+
+(* An exportable state has no NDS marker, so its archive needs no registry. *)
+let nds_registry_files_regexp = Re.Str.regexp "^context/nds\\(/.*\\)?$"
 
 let maybe_cancel_gc ~rollup_node_endpoint =
   let open Lwt_syntax in
@@ -963,6 +1022,7 @@ let export_dir (header : Header.t) ~unlock ~compression ~data_dir ~dest
       let*! () = Option.iter_s Lwt_utils_unix.create_dir dest in
       let include_file relative_path =
         Re.Str.string_match snapshotable_files_regexp relative_path 0
+        && not (Re.Str.string_match nds_registry_files_regexp relative_path 0)
       in
       let files =
         Tezos_stdlib_unix.Utils.fold_files

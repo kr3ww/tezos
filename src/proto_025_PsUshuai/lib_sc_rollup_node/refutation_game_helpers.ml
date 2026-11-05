@@ -65,7 +65,7 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
     | _ -> return (None, max_int)
   in
   let*! input_request =
-    let open (val Pvm.of_kind node_ctxt.kind) in
+    let open (val Pvm.of_node_ctxt node_ctxt) in
     Mutable_state.is_input_state
       ~is_reveal_enabled
       (Ctxt_wrapper.of_node_pvmstate start_state)
@@ -153,7 +153,7 @@ let produce_index_proof (node_ctxt : _ Node_context.t)
 let generate_proof (node_ctxt : _ Node_context.t)
     (game : Octez_smart_rollup.Game.t) (start_state : _ Context.pvmstate) =
   let open Lwt_result_syntax in
-  let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+  let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
   let snapshot =
     Sc_rollup_proto_types.Inbox.history_proof_of_octez game.inbox_snapshot
   in
@@ -399,7 +399,7 @@ let make_dissection plugin (node_ctxt : _ Node_context.t) state_cache
     ~start_state ~start_chunk ~our_stop_chunk ~default_number_of_sections
     ~commitment_period_tick_offset ~last_level =
   let open Lwt_result_syntax in
-  let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+  let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
   let state_of_tick ?start_state tick =
     Interpreter.state_of_tick
       plugin

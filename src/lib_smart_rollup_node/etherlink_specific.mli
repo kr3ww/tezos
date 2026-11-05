@@ -6,9 +6,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [current_level ctxt] returns the current Etherlink level for the PVM
-    state in the context [ctxt].
-
-    NOTE: This function only works for Etherlink rollups (returns [None]
-    otherwise). *)
-val current_level : 'a Context.t -> int option Lwt.t
+(** The Etherlink level of the state in [ctxt]. [None] for other rollups. *)
+val current_level :
+  (module Protocol_plugin_sig.S) -> 'a Context.t -> int option Lwt.t

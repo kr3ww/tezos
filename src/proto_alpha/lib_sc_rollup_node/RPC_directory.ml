@@ -48,7 +48,7 @@ let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
     ~insight_requests ~log_kernel_debug_file messages =
   let open Lwt_result_syntax in
   let open Alpha_context in
-  let module PVM = (val Pvm.of_kind node_ctxt.kind) in
+  let module PVM = (val Pvm.of_node_ctxt node_ctxt) in
   let reveal_map =
     match reveal_pages with
     | Some pages ->
@@ -132,7 +132,7 @@ let () =
         |> Sc_rollup_proto_types.Constants.reveal_activation_level_of_octez
         |> Protocol.Alpha_context.Sc_rollup.is_reveal_enabled_predicate
       in
-      let open (val Pvm.of_kind node_ctxt.kind) in
+      let open (val Pvm.of_node_ctxt node_ctxt) in
       let*! status =
         Mutable_state.get_status
           ~is_reveal_enabled
@@ -152,7 +152,7 @@ let get_outbox_messages node_ctxt block outbox_level =
       block_level
   in
   let* state = get_state node_ctxt block in
-  let open (val Pvm.of_kind node_ctxt.kind) in
+  let open (val Pvm.of_node_ctxt node_ctxt) in
   let*! outbox =
     Mutable_state.get_outbox
       outbox_level_int32
