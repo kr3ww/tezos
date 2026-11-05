@@ -1115,6 +1115,250 @@ let test_fresh_node_syncs_activated_rollup =
   unit
 
 (* -------------------------------------------------------------------- *)
+(* Refutation: the proof Layer 1 verifies                               *)
+(* -------------------------------------------------------------------- *)
+
+type refutation_move =
+  | Start
+  | Proof of string  (** [pvm_step], hex *)
+  | Timeout
+
+(** The applied refutation moves in the block at [level], with the source of
+    the operation: the start of a game, the [pvm_step] of a proof step, and
+    timeouts. *)
+let refutation_moves_in_block node ~level =
+  let* operations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations ~block:(string_of_int level) ()
+  in
+  JSON.(operations |=> 3 |> as_list)
+  |> List.concat_map (fun operation ->
+         JSON.(operation |-> "contents" |> as_list))
+  |> List.filter_map (fun contents ->
+         let applied =
+           JSON.(
+             contents |-> "metadata" |-> "operation_result" |-> "status"
+             |> as_string_opt)
+           = Some "applied"
+         in
+         let source = JSON.(contents |-> "source" |> as_string) in
+         match JSON.(contents |-> "kind" |> as_string) with
+         | _ when not applied -> None
+         | "smart_rollup_timeout" -> Some (source, Timeout)
+         | "smart_rollup_refute" -> (
+             let refutation = JSON.(contents |-> "refutation") in
+             match JSON.(refutation |-> "refutation_kind" |> as_string) with
+             | "start" -> Some (source, Start)
+             | _ ->
+                 JSON.(refutation |-> "step" |-> "pvm_step")
+                 |> JSON.as_string_opt
+                 |> Option.map (fun pvm_step -> (source, Proof pvm_step)))
+         | _ -> None)
+  |> return
+
+(** The compact tag byte of a serialised PVM proof. The [Dual] variant of the
+    dual-state machine uses a value that no bare Irmin proof uses. *)
+let dual_proof_tag = 4
+
+let proof_tag pvm_step = int_of_string ("0x" ^ String.sub pvm_step 0 2)
+
+(** Bake until the game of the honest operator ends. Wait only for the
+    honest node: the head of a losing node may stop, so a wait on it before
+    each bake would block. Returns the game as Layer 1 first showed it, and
+    the refutation moves that reached Layer 1 during the game. *)
+let play_game_to_the_end ~__LOC__ client node rollup_node =
+  let rec loop ~game ~remaining proofs =
+    if remaining = 0 then
+      Test.fail
+        ~__LOC__
+        "The refutation game did not %s in time"
+        (if Option.is_some game then "conclude" else "start") ;
+    let* () = Client.bake_for_and_wait client in
+    let* level = Client.level client in
+    let* _ = Sc_rollup_node.wait_for_level ~timeout:300. rollup_node level in
+    let* new_proofs = refutation_moves_in_block node ~level in
+    let proofs = new_proofs @ proofs in
+    let* games =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_staker_games
+           ~staker:Constant.bootstrap1.public_key_hash
+           rollup_address
+           ()
+    in
+    match (game, JSON.as_list games) with
+    | Some game, [] -> return (game, proofs)
+    | None, first :: _ ->
+        loop
+          ~game:(Some JSON.(first |-> "game"))
+          ~remaining:(remaining - 1)
+          proofs
+    | _ -> loop ~game ~remaining:(remaining - 1) proofs
+  in
+  loop ~game:None ~remaining:250 []
+
+let check_bond ~__LOC__ client ~who pkh expected =
+  let* bond =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_frozen_bonds ~id:pkh ()
+  in
+  Check.(
+    (bond = expected)
+      Tez.typ
+      ~__LOC__
+      ~error_msg:("The " ^ who ^ " player's frozen bond is %L, expected %R")) ;
+  unit
+
+(** Run a refutation game between the operator and a node that cheats at the
+    block with [cheat_command]. Check that the honest proof that Layer 1
+    verified has the expected shape. With [nds], the kernel originates the
+    NDS first, so a [Dual] proof proves the disputed tick. Without [nds],
+    both nodes stay on Irmin. The protocol then verifies an [Irmin_only]
+    proof from a single-state node with the dual machine. *)
+let rec refutation_scenario ~nds protocol =
+  (* A large timeout period, so that a loser that is late under load does not
+     time out before it plays its proof. The honest node must win by proof,
+     not by timeout. *)
+  let* ({client; node; rollup_node; args; preimages_dir; _} as setup) =
+    setup ~timeout:500 protocol
+  in
+  let src = Constant.bootstrap4.alias in
+  let* () =
+    if nds then
+      let* _ = activate_nds ~src setup in
+      let* _ =
+        send_commands ~src client rollup_node Cmd.[write "/dual/k0" "v0"]
+      in
+      check_outcome ~__LOC__ rollup_node "ok"
+    else unit
+  in
+  let* level = Client.level client in
+  let cheat_level = level + 4 in
+  (* Message 3 is the end-of-level marker. The WASM PVM runs the kernel after
+     it collects the whole inbox, so all kernel ticks of the level belong to
+     this message. Tick 10_000_000 is in that run. *)
+  let loser =
+    Sc_rollup_node.create
+      Operator
+      node
+      ~base_dir:(Client.base_dir client)
+      ~kind
+      ~default_operator:Constant.bootstrap2.alias
+      ~name:"loser"
+      ~loser_mode:(sf "%d 3 10_000_000" cheat_level)
+      ~allow_degraded:true
+  in
+  let* () =
+    Process.run
+      "cp"
+      [
+        "-R"; preimages_dir; Filename.concat (Sc_rollup_node.data_dir loser) kind;
+      ]
+  in
+  let* () = Sc_rollup_node.run loser rollup_address args in
+  let* () =
+    if nds then
+      let* () =
+        Sc_rollup_node.check_error
+          ~msg:(rex "Restart the node to evaluate block")
+          loser
+      in
+      Sc_rollup_node.run ~restart:true loser rollup_address args
+    else unit
+  in
+  let* () =
+    bake_until
+      ~__LOC__
+      ~remaining:10
+      ~what:"reaching the block before the cheat"
+      (fun () ->
+        let* level = Client.level client in
+        return (level >= cheat_level - 1))
+      client
+      loser
+  in
+  let cheat_command =
+    if nds then Cmd.write "/dual/k1" "v1" else Cmd.irmin_write "/dual/k1" "v1"
+  in
+  let* level = send_commands ~src client rollup_node [cheat_command] in
+  Check.(
+    (level = cheat_level)
+      int
+      ~__LOC__
+      ~error_msg:"The cheat command landed at level %L, expected %R") ;
+  let* _ = Sc_rollup_node.wait_for_level ~timeout:300. loser level in
+  let* _game, proofs = play_game_to_the_end ~__LOC__ client node rollup_node in
+  let* () = check_refutation_outcome ~__LOC__ ~nds client proofs in
+  unit
+
+(** Check that the honest player kept its bond and the dishonest player lost
+    it. Check also that every proof of the honest node that Layer 1 applied
+    has the shape that [nds] requires. *)
+and check_refutation_outcome ~__LOC__ ~nds client proofs =
+  let* {stake_amount; _} = get_sc_rollup_constants client in
+  let* () =
+    check_bond
+      ~__LOC__
+      client
+      ~who:"honest"
+      Constant.bootstrap1.public_key_hash
+      stake_amount
+  in
+  let* () =
+    check_bond
+      ~__LOC__
+      client
+      ~who:"dishonest"
+      Constant.bootstrap2.public_key_hash
+      Tez.zero
+  in
+  let honest_proofs =
+    List.filter_map
+      (function
+        | source, Proof pvm_step
+          when source = Constant.bootstrap1.public_key_hash ->
+            Some pvm_step
+        | _ -> None)
+      proofs
+  in
+  let sources_of move =
+    List.filter_map
+      (fun (source, m) -> if m = move then Some source else None)
+      proofs
+    |> String.concat ", "
+  in
+  if honest_proofs = [] then
+    Test.fail
+      ~__LOC__
+      "Layer 1 applied no proof from the honest node. The game was started by \
+       %s, whoever starts leaves the final move to the other player; timeouts \
+       were injected by %s."
+      (sources_of Start)
+      (match sources_of Timeout with "" -> "nobody" | s -> s) ;
+  Log.info "Layer 1 applied %d honest proof(s)" (List.length honest_proofs) ;
+  List.iter
+    (fun pvm_step ->
+      let is_dual = proof_tag pvm_step = dual_proof_tag in
+      Check.(
+        (is_dual = nds)
+          bool
+          ~__LOC__
+          ~error_msg:"The honest proof is a Dual proof: %L, expected %R"))
+    honest_proofs ;
+  unit
+
+let test_dual_proof_wins_refutation =
+  register_test
+    ~title:"a Dual proof wins a refutation game on Layer 1"
+    ~tags:["refutation"; "proof"]
+  @@ refutation_scenario ~nds:true
+
+let test_irmin_only_proof_wins_refutation =
+  register_test
+    ~title:"an Irmin-only proof wins a refutation game on Layer 1"
+    ~tags:["refutation"; "proof"; "irmin_only"]
+  @@ refutation_scenario ~nds:false
+
+(* -------------------------------------------------------------------- *)
 (* Reorganization                                                       *)
 (* -------------------------------------------------------------------- *)
 
@@ -1727,6 +1971,91 @@ let test_nds_follows_reorg =
     rollup_node
     observer
 
+(* The disputed commitment contains the activation block and the cheat
+   block of the loser. Thus the dissection of the honest node includes the
+   change from an [Inactive] to an [Active] NDS. Both nodes start before the
+   signal and cross the activation level together. *)
+let test_refutation_across_activation =
+  register_test
+    ~title:"a refutation game across the activation boundary"
+    ~tags:["refutation"; "proof"; "boundary"]
+  @@ fun protocol ->
+  let* {client; node; rollup_node; args; preimages_dir; challenge_window} =
+    setup ~timeout:500 protocol
+  in
+  let send = send_commands ~src:Constant.bootstrap4.alias client in
+  (* A commitment covers [commitment_period] levels, counted from the genesis
+     of the rollup. If Layer 1 records the signal at a commitment level, the
+     next two blocks (the activation block and the cheat block) are in one
+     commitment. *)
+  let* genesis =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_genesis_info
+         rollup_address
+  in
+  let genesis_level = JSON.(genesis |-> "level" |> as_int) in
+  let* level = Client.level client in
+  let rec align level =
+    if (level - genesis_level) mod commitment_period = 0 then level
+    else align (level + 1)
+  in
+  let activation_level =
+    align (level + (2 * (commitment_period + challenge_window)) + 6)
+  in
+  let cheat_level = activation_level + 2 in
+  let loser =
+    Sc_rollup_node.create
+      Operator
+      node
+      ~base_dir:(Client.base_dir client)
+      ~kind
+      ~default_operator:Constant.bootstrap2.alias
+      ~name:"loser"
+      ~loser_mode:(sf "%d 3 10_000_000" cheat_level)
+      ~allow_degraded:true
+  in
+  let* () =
+    Process.run
+      "cp"
+      [
+        "-R"; preimages_dir; Filename.concat (Sc_rollup_node.data_dir loser) kind;
+      ]
+  in
+  let* () = Sc_rollup_node.run loser rollup_address args in
+  let* _ = Sc_rollup_node.wait_for_level ~timeout:300. loser level in
+  let* _ = send rollup_node [Cmd.activate] in
+  let* () = check_outcome ~__LOC__ rollup_node "ok" in
+  let* recorded_level =
+    enable_nds_signal
+      ~execute_at:activation_level
+      ~src:Constant.bootstrap4.alias
+      ~challenge_window
+      node
+      client
+      rollup_node
+  in
+  Check.(
+    (recorded_level = activation_level)
+      int
+      ~__LOC__
+      ~error_msg:"Layer 1 recorded the signal at %L, expected %R") ;
+  let* () = restart_across_activation client ~args [rollup_node; loser] in
+  let* _ = check_marker ~__LOC__ rollup_node true in
+  let* level = send rollup_node Cmd.[write "/dual/k1" "v1"] in
+  Check.(
+    (level = cheat_level)
+      int
+      ~__LOC__
+      ~error_msg:"The cheat block is at level %L, expected %R") ;
+  let* _ = Sc_rollup_node.wait_for_level ~timeout:300. loser level in
+  let* game, proofs = play_game_to_the_end ~__LOC__ client node rollup_node in
+  Check.(
+    (JSON.(game |-> "inbox_level" |> as_int) = cheat_level)
+      int
+      ~__LOC__
+      ~error_msg:"The disputed commitment is for inbox level %L, expected %R") ;
+  check_refutation_outcome ~__LOC__ ~nds:true client proofs
+
 let register ~protocols =
   test_dual_writes_stay_coherent protocols ;
   test_restart_needs_no_signals_read protocols ;
@@ -1741,4 +2070,7 @@ let register ~protocols =
   test_back_to_processed_signal_branch protocols ;
   test_restart_on_endpoint_behind protocols ;
   test_fresh_node_syncs_activated_rollup protocols ;
-  test_nds_follows_reorg protocols
+  test_nds_follows_reorg protocols ;
+  test_dual_proof_wins_refutation protocols ;
+  test_irmin_only_proof_wins_refutation protocols ;
+  test_refutation_across_activation protocols
