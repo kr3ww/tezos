@@ -1,0 +1,18 @@
+parameter unit ;
+storage unit ;
+code {
+       DROP ;
+       NIL (option (pair int nat)) ;
+       # Build a nat of length 1MB
+       PUSH bytes 0xff ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       NAT ;
+       # Use `PUSH int -1; EDIV` to allocate cheaply: the remainder is
+       # `n - 1`, a 1MB nat. Keep the result live by putting it into a
+       # list. Loop forever.
+       PUSH bool True ;
+       LOOP { DUP ; PUSH int -1 ; EDIV ; SWAP ; DIP { CONS } ; PUSH bool True } ;
+       DROP ; DROP ; UNIT ; NIL operation ; PAIR }
