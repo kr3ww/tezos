@@ -70,8 +70,77 @@ else
 fi
 
 ##############################################################################
+# Verification setup                                                         #
+##############################################################################
+
+# Each mirrored tag is checked once copied, see verify_mirrored_tag.
+#
+# Platforms the distribution is published for, from $docker_architectures.
+docker_platforms=""
+for docker_architecture in ${docker_architectures}; do
+  docker_platforms="${docker_platforms} linux/${docker_architecture}"
+done
+
+##############################################################################
 # Mirroring                                                                  #
 ##############################################################################
+
+# Check that a mirrored tag really is the tag that was published.
+#
+# The digest comparison is the decisive one: a digest is a content address, so
+# equal digests mean equal bytes. [regctl manifest digest] computes it from the
+# manifest it fetched rather than echoing the registry's Docker-Content-Digest
+# header, so this compares content rather than asking each registry to vouch
+# for itself.
+#
+# Applied to both the image index and its [sha256-<digest>.sig] tag, that is
+# what makes re-running [cosign verify] here unnecessary: verification is a
+# function of the manifest bytes, the signature bytes and the public key, and
+# equal digests prove the first two are identical on both sides. Its result at
+# the destination therefore cannot differ from its result at the source --
+# where docker_merge_manifests.sh has already run docker_verify_signature.sh on
+# these exact tags, in the job this one [needs]. THAT UPSTREAM CHECK IS WHAT
+# THIS ONE RESTS ON: without it we would only be proving that something was
+# copied faithfully, not that it was correctly signed.
+#
+# Resolving each platform additionally guards against a destination that
+# accepted the index without the per-platform manifests under it. Note it
+# fetches manifests, not blobs: no check here establishes that the layers
+# themselves transferred.
+#
+# Args: $1=source image (no tag), $2=destination image (no tag), $3=tag,
+#       $4="platforms" to also resolve each platform (only meaningful for the
+#       image tags: a cosign signature is a single manifest, not an index, so
+#       asking for a platform there fails).
+verify_mirrored_tag() {
+  _src="${1}"
+  _dst="${2}"
+  _tag="${3}"
+  _check_platforms="${4:-}"
+
+  _src_digest=$(regctl manifest digest "${_src}:${_tag}")
+  _dst_digest=$(regctl manifest digest "${_dst}:${_tag}")
+  if [ "${_src_digest}" != "${_dst_digest}" ]; then
+    echo "### MISMATCH for ${_tag}:" >&2
+    echo "###   source      ${_src}:${_tag} -> ${_src_digest}" >&2
+    echo "###   destination ${_dst}:${_tag} -> ${_dst_digest}" >&2
+    return 1
+  fi
+  echo "### Verified digest ${_dst}:${_tag} = ${_dst_digest}"
+
+  if [ "${_check_platforms}" = "platforms" ]; then
+    for _platform in ${docker_platforms}; do
+      if ! regctl manifest get --platform "${_platform}" "${_dst}@${_dst_digest}" \
+        > /dev/null; then
+        echo "### ${_dst}@${_dst_digest} does not resolve for ${_platform}" >&2
+        return 1
+      fi
+    done
+    echo "### Verified that${docker_platforms} resolve at the destination"
+  fi
+
+  return 0
+}
 
 # The two tags docker_merge_manifests.sh creates, recomputed identically.
 short_tag="${DOCKER_IMAGE_TAG}"
@@ -100,8 +169,16 @@ mirror_image() {
     if regctl manifest digest "${src_image}:${sig_tag}" > /dev/null 2>&1; then
       echo "### Mirroring ${src_image}:${sig_tag} -> ${dst_image}:${sig_tag}"
       regctl image copy "${src_image}:${sig_tag}" "${dst_image}:${sig_tag}"
+      signed=true
     else
       echo "### No cosign signature for ${src_image}:${docker_tag}, skipping"
+      signed=false
+    fi
+
+    verify_mirrored_tag "${src_image}" "${dst_image}" "${docker_tag}" platforms ||
+      return 1
+    if [ "${signed}" = "true" ]; then
+      verify_mirrored_tag "${src_image}" "${dst_image}" "${sig_tag}" || return 1
     fi
   done
 }
