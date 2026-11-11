@@ -101,7 +101,7 @@ let batching_configuration_encoding =
         ~title:"disabled"
         ~description:""
         (Tag 0)
-        unit
+        (constant "disabled")
         (function Disabled -> Some () | Enabled _ -> None)
         (fun () -> Disabled);
       case
@@ -112,6 +112,13 @@ let batching_configuration_encoding =
         (function
           | Disabled -> None | Enabled {time_interval} -> Some time_interval)
         (fun time_interval -> Enabled {time_interval});
+      case
+        ~title:"disabled_legacy"
+        ~description:""
+        Json_only
+        empty
+        (fun _ -> None)
+        (fun () -> Disabled);
     ]
 
 let publish_slots_regularly_encoding =
