@@ -84,7 +84,7 @@ let request_encoding =
       case
         (Tag 2)
         ~title:"terminate"
-        unit
+        (obj1 (req "terminate" unit))
         (function Erequest Terminate -> Some () | _ -> None)
         (fun () -> Erequest Terminate);
       case
