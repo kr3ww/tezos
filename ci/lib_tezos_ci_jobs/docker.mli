@@ -24,6 +24,15 @@ val job_docker :
 val job_docker_merge_manifests :
   [`released | `experimental] -> [`real | `test] -> Cacio.job
 
+(** Job [docker:test_binaries:$ARCH]: runs every Octez binary of the published
+    images with [--version] and checks it reports the commit being built.
+    Should be set to [Manual], and must run after [docker:merge_manifests]. *)
+val job_docker_test_binaries :
+  [`released | `experimental] ->
+  [`real | `test] ->
+  Tezos_ci.Runner.Arch.t ->
+  Cacio.job
+
 (** Job [docker:mirror_to_gitlab_registry]: copies the tags published by
     [docker:merge_manifests] into the project's GitLab container registry.
     Should be set to [Manual], and must run after that job. *)
