@@ -1,0 +1,17 @@
+parameter unit ;
+storage unit ;
+code {
+       DROP ;
+       NIL (option nat);
+       # Build a nat of length 1MB
+       PUSH bytes 0xff ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ; DUP ; CONCAT ;
+       NAT ; INT ;
+       # Use `ISNAT` to allocate cheaply and keep the result
+       # live by putting it into a list. Loop forever.
+       PUSH bool True ;
+       LOOP { DUP ; ISNAT ; SWAP ; DIP { CONS } ; PUSH bool True } ;
+       DROP ; DROP ; UNIT ; NIL operation ; PAIR }

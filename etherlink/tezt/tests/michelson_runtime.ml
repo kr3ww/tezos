@@ -4469,6 +4469,103 @@ code {
     ~error_msg:"Expected a clean out-of-gas failure, got %L" ;
   unit
 
+let test_michelson_oom_regressions protocols =
+  List.iter
+    (fun protocol ->
+      Michelson_script.find_all_in protocol ["non_regression"; "oom"]
+      |> List.iter @@ fun script ->
+         let name =
+           Filename.(remove_extension (basename (Michelson_script.path script)))
+         in
+         let contract =
+           Evm_node.
+             {
+               address = "KT1SzyZ8YRKoDQRqZLDX3hRPT4vDJ2PteCZW";
+               path = Michelson_script.path script;
+               initial_storage = "Unit";
+             }
+         in
+         register_tezosx_test
+           ~kernels:[Mainnet; Latest]
+           ~title:(sf "Michelson OOM: %s exhausts gas before memory" name)
+           ~tags:["gas"; "oom"; "non_regression"; name]
+           ~bootstrap_accounts:[Constant.bootstrap1]
+           ~bootstrap_contracts:[contract]
+           (fun {sequencer; kernel; _} _protocol ->
+             let* client_tezlink = tezlink_client sequencer in
+             (* The [live_blocks] set the prevalidator checks holds 256 blocks,
+                so at level 2 the genesis branch is accepted. *)
+             let branch =
+               "BLockGenesisGenesisGenesisGenesisGenesis1db77eJNeJ9"
+             in
+             let* arg =
+               Client.convert_data_to_json ~data:"Unit" client_tezlink
+             in
+             let payload =
+               Operation.Manager.call ~dest:contract.address ~arg ()
+             in
+             let* op =
+               Operation.Manager.(
+                 operation
+                   ~branch
+                   [
+                     make
+                       ~fee:1_000_000
+                       ~gas_limit:660_000
+                       ~storage_limit:0
+                       ~source:Constant.bootstrap1
+                       payload;
+                   ]
+                   client_tezlink)
+             in
+             let* (`OpHash _oph) =
+               Operation.inject ~dont_wait:true op client_tezlink
+             in
+             let* () =
+               match kernel with
+               | Previewnet -> unit
+               | Mainnet | Latest ->
+                   let*@ n = Rpc.produce_block sequencer in
+                   Check.(
+                     (n = 1)
+                       int
+                       ~error_msg:
+                         (sf
+                            "%s: expected the operation in the block, got %%L"
+                            name)) ;
+                   let* ops =
+                     Client.RPC.call_via_endpoint client_tezlink
+                     @@ RPC.get_chain_block_operations ()
+                   in
+                   let result =
+                     JSON.(
+                       ops |=> 3 |=> 0 |-> "contents" |=> 0 |-> "metadata"
+                       |-> "operation_result")
+                   in
+                   let status = JSON.(result |-> "status" |> as_string) in
+                   let errors = JSON.encode JSON.(result |-> "errors") in
+                   Check.(
+                     (status = "failed")
+                       string
+                       ~error_msg:
+                         (sf "%s: expected the operation to fail, got %%L" name)) ;
+                   (* The Mainnet kernel flattens every error into the
+                      [tezlink_error] id, so the cause only shows in the
+                      message ([Gas_exhaustion]); the latest kernel reports
+                      the [gas_exhausted] error id. *)
+                   Check.(
+                     (errors =~ rex "gas_exhausted|Gas_exhaustion")
+                       ~error_msg:
+                         (sf
+                            "%s: expected the operation to run out of gas, got \
+                             %%L"
+                            name)) ;
+                   unit
+             in
+             unit)
+           [protocol])
+    protocols
+
 (* Tests that the [/mempool/filter] RPC returns the expected
     [minimal_nanotez_per_gas_unit] and [minimal_nanotez_per_byte] computed
     from the kernel's [base_fee_per_gas] and [michelson_to_evm_gas_multiplier]
@@ -7318,6 +7415,7 @@ let () =
   test_michelson_oom_pack [Alpha] ;
   test_michelson_oom_failwith [Alpha] ;
   test_michelson_oom_big_map_walk [Alpha] ;
+  test_michelson_oom_regressions [Alpha] ;
   test_mempool_filter_fields [Alpha] ;
   test_gas_refund_on_transfer ~enable_refund:true [Alpha] ;
   test_gas_refund_on_transfer ~enable_refund:false [Alpha] ;

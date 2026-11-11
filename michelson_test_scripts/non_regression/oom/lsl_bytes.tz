@@ -1,0 +1,10 @@
+parameter unit ;
+storage unit ;
+code {
+       DROP ;
+       NIL (pair bytes bytes) ;
+       PUSH bool True ;
+       LOOP { PUSH nat 64000 ; PUSH bytes 0x00 ; LSL ;
+              PUSH nat 64000 ; PUSH bytes 0x00 ; LSL ;
+              PAIR ; CONS ; PUSH bool True } ;
+       DROP ; UNIT ; NIL operation ; PAIR }
