@@ -963,6 +963,32 @@ to the ``run`` command or add the following in the configuration file
    rollup node will ensure that the content matches the requested hash before using
    it.
 
+Downloading a kernel ahead of time
+""""""""""""""""""""""""""""""""""
+
+A kernel upgrade reveals every page of the new kernel at once. To download
+them before the upgrade activates, the rollup node provides the command
+``download kernel <root_hash>``, where ``<root_hash>`` is the hex-encoded
+reveal hash of the root page of the kernel. It fetches every page of the kernel
+from the pre-images endpoint (given with ``--pre-images-endpoint`` or read from
+the configuration file) into ``${ROLLUP_NODE_DIR}/wasm_2_0_0``:
+
+.. code:: sh
+
+   octez-smart-rollup-node download kernel <root_hash> \
+     --data-dir "${ROLLUP_NODE_DIR}" \
+     --pre-images-endpoint "${PRE_IMAGES_URL}"
+
+For an Etherlink rollup with a pre-images endpoint, the rollup node does this
+automatically: when the kernel announces an upgrade, the node downloads the
+pages of the new kernel in the background. A failed download is retried
+after ``loop_retry_delay`` seconds, a delay that doubles at each failure up to
+five minutes.
+
+The number of pages fetched at the same time is set by
+``--pre-images-download-concurrency`` (8 by default), or by
+``"pre-images-download-concurrency"`` in the configuration file.
+
 .. _configure_fast_exec:
 
 Configure WebAssembly fast execution

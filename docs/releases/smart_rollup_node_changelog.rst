@@ -11,6 +11,14 @@ See :doc:`smart_rollup_node` for the release procedure.
 Unreleased
 ==========
 
+- An Etherlink rollup node with a pre-images endpoint now downloads the
+  kernel of a planned upgrade in the background, before the upgrade
+  activates. The new command ``download kernel <root_hash>`` downloads a
+  kernel into the pre-images directory, and the new option
+  ``--pre-images-download-concurrency`` (configuration field
+  ``pre-images-download-concurrency``, 8 by default) sets the number of
+  pre-images fetched at the same time. (MR :gl:`!23137`)
+
 - The ``simulate`` RPC now refuses a ``log_kernel_debug_file`` that could leave
   ``<data_dir>/simulation_kernel_logs``: it must be a relative path naming a
   file inside that directory. (MR :gl:`!22889`)
