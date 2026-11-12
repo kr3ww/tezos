@@ -387,6 +387,20 @@ val split_context : t -> Int32.t -> unit tzresult Lwt.t
     5s for its termination before effectively closing the store. *)
 val close : block_store -> unit Lwt.t
 
+(** [close_stores block_store] is [close block_store] without releasing the
+    block store's lock-file descriptors. It must be followed by
+    {!release_lockfiles}.
+
+    This split exists for callers that hold their own descriptors on the same
+    lock files: closing any descriptor of a file drops every POSIX record
+    lock the process holds on it, so the descriptors must only be released
+    once those callers are quiescent. *)
+val close_stores : block_store -> unit Lwt.t
+
+(** [release_lockfiles block_store] closes the lock-file descriptors owned by
+    [block_store]. See {!close_stores}. *)
+val release_lockfiles : block_store -> unit Lwt.t
+
 (** [may_recover_merge block_store] recovers, if needed, from a
    [block_store] where the merge procedure was interrupted. *)
 val may_recover_merge : block_store -> unit tzresult Lwt.t

@@ -2009,7 +2009,7 @@ let await_merging block_store =
       let* _ = th in
       Lwt.return_unit
 
-let close block_store =
+let close_stores block_store =
   let open Lwt_syntax in
   (* Wait a bit for the merging to end but hard-stop it if it takes
      too long. *)
@@ -2023,17 +2023,25 @@ let close block_store =
             Lwt.return_unit)
   in
   Cemented_block_store.close block_store.cemented_store ;
-  let* () =
-    List.iter_s
-      Floating_block_store.close
-      (block_store.rw_floating_block_store
-     :: block_store.ro_floating_block_stores)
-  in
-  (* These descriptors belong to the block store. Release them only after
-     merging and the data stores have finished using the locks. *)
+  List.iter_s
+    Floating_block_store.close
+    (block_store.rw_floating_block_store :: block_store.ro_floating_block_stores)
+
+(* These descriptors belong to the block store. POSIX record locks are owned
+   by the process, not by a descriptor: closing any descriptor of a lock file
+   drops every lock this process holds on that file, including locks taken
+   through another descriptor. Callers must therefore release them only once
+   no other user of the same lock files can still be running. *)
+let release_lockfiles block_store =
+  let open Lwt_syntax in
   let* _ = Lwt_utils_unix.safe_close block_store.stored_data_lockfile in
   let* _ = Lwt_utils_unix.safe_close block_store.lockfile in
   Lwt.return_unit
+
+let close block_store =
+  let open Lwt_syntax in
+  let* () = close_stores block_store in
+  release_lockfiles block_store
 
 let stat_metadata_cycles block_store =
   Cemented_block_store.stat_metadata_cycles block_store.cemented_store

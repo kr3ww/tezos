@@ -2605,7 +2605,7 @@ module Chain = struct
       | {block_store; lockfile; stored_data_lockfile; chain_state; _} ->
           (* Do not lock the chain_state before closing the block_store,
              it would prevent an eventual merge from finishing *)
-          let* () = Block_store.close block_store in
+          let* () = Block_store.close_stores block_store in
           Shared.locked_use chain_state (fun {active_testchain; _} ->
               let* () =
                 match active_testchain with
@@ -2613,8 +2613,13 @@ module Chain = struct
                 | None -> Lwt.return_unit
               in
               let* () = may_unlock chain_store.lockfile in
-              (* This is a separate descriptor from the block store's lock.
-                 Test chains and all dependent stores have now closed. *)
+              (* The block store and this chain store hold separate
+                 descriptors on the same stored-data lock file. Closing
+                 either one drops the process's locks on that file, so both
+                 are released here: head updates and merge finalizers take
+                 that lock while holding the chain state, which we now own,
+                 and test chains and all dependent stores have closed. *)
+              let* () = Block_store.release_lockfiles block_store in
               let* _ = Lwt_utils_unix.safe_close stored_data_lockfile in
               let* _ = Lwt_utils_unix.safe_close lockfile in
               Lwt.return_unit)
