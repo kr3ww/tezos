@@ -11,4 +11,7 @@
   octez-protocol-compiler
   octez-libs.base
   compiler-libs.toplevel
-  (select tztop.ml from (utop -> tztop.utop.ml) (-> tztop.vanilla.ml))))
+  (select tztop.ml from (utop -> tztop.utop.ml) (-> tztop.vanilla.ml)))
+ (link_flags
+  (:standard)
+  (-linkall)))

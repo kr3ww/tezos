@@ -69,8 +69,17 @@ let () =
       let new_argv = Arg.to_toplevel_sys_argv arg in
       Toploop.override_sys_argv new_argv ;
       Tztop_common.patch_env_loading () ;
-      Tztop_common.load_stdlib () ;
-      Tztop_common.load_dune_libs directory ;
+      ignore (Symtable.init_toplevel ()) ;
+      Compmisc.init_path () ;
+      Toploop.initialize_toplevel_env () ;
+      let loaded = ref false in
+      let previous_startup = !Toploop.toplevel_startup_hook in
+      (Toploop.toplevel_startup_hook :=
+         fun () ->
+           previous_startup () ;
+           if not !loaded then (
+             loaded := true ;
+             Tztop_common.load_dune_libs directory)) ;
       Tztop.main ()
   | None ->
       Printf.printf

@@ -9730,6 +9730,7 @@ let _tztop =
     ~internal_name:"tztop_main"
     ~synopsis:"Internal dev tools"
     ~opam:"internal-devtools"
+    ~linkall:true
     ~modes:[Byte]
     ~bisect_ppx:No
     ~static:false

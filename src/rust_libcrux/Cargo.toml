@@ -40,4 +40,4 @@ default-features = false
 ocaml-build = "1.0.0"
 
 [features]
-default = ["ocaml/default"]
+default = ["ocaml/default", "ocaml/no-caml-startup"]
