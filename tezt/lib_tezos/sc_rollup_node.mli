@@ -83,6 +83,8 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  | Etherlink
+  | Pre_images_download_concurrency of int
 
 type event = {name : string; value : JSON.t; timestamp : float}
 
@@ -362,6 +364,32 @@ val wait_for :
   string ->
   (JSON.t -> 'a option) ->
   'a Lwt.t
+
+(** [wait_for_predownload_kernel_started sc_node] waits until [sc_node] starts
+    to pre-download a kernel, and returns the hex root hash of the kernel with
+    the timestamp of its activation. *)
+val wait_for_predownload_kernel_started :
+  ?timeout:float -> t -> (string * string) Lwt.t
+
+(** [wait_for_predownload_kernel sc_node] waits until [sc_node] has
+    pre-downloaded a kernel, and returns the hex root hash of the kernel. *)
+val wait_for_predownload_kernel : ?timeout:float -> t -> string Lwt.t
+
+(** [wait_for_predownload_kernel_failed sc_node] waits until [sc_node] fails to
+    pre-download a kernel, and returns the hex root hash of the kernel. *)
+val wait_for_predownload_kernel_failed : ?timeout:float -> t -> string Lwt.t
+
+(** [spawn_download_kernel ~data_dir root_hash] runs the command
+    [download kernel root_hash] of the rollup node binary with [data_dir] as
+    data directory. *)
+val spawn_download_kernel :
+  ?runner:Runner.t ->
+  ?path:string ->
+  ?pre_images_endpoint:string ->
+  ?concurrency:int ->
+  data_dir:string ->
+  string ->
+  Process.t
 
 (** Add a callback to be called whenever the daemon emits an event. *)
 val on_event : t -> (event -> unit) -> unit
