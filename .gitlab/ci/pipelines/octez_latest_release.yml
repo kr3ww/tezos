@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 docker:promote_to_latest:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-d74b3dc3
+  image: us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/alpine-docker-ci:28.5.1-8425-bump-alpine-3-23
   stage: publish
   tags:
   - gcp_not_interruptible

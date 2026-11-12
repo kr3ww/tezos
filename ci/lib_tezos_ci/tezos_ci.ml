@@ -1197,7 +1197,7 @@ end
    registry (the build jobs push to [${GCP_REGISTRY}], which resolves to the
    protected registry on protected refs). *)
 module Base_images = struct
-  let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
+  let path_prefix = "us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos"
 
   (* Version tag shared by all base images below (built together by the
      [base_images.daily] pipeline). Its value lives in [ci/ci_version.sh] and

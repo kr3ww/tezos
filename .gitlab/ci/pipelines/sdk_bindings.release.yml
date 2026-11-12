@@ -30,7 +30,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 sdk_bindings.build_python_linux:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust-sdk-bindings:trixie-master-d74b3dc3
+  image: us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/debian-rust-sdk-bindings:trixie-8425-bump-alpine-3-23
   stage: build
   tags:
   - gcp
@@ -169,7 +169,7 @@ sdk_bindings.check_version:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 sdk_bindings.publish:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust-sdk-bindings:trixie-master-d74b3dc3
+  image: us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/debian-rust-sdk-bindings:trixie-8425-bump-alpine-3-23
   stage: publish
   tags:
   - gcp_not_interruptible
