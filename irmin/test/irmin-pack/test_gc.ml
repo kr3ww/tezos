@@ -1524,6 +1524,58 @@ module Snapshot = struct
     let* () = check_2 t c2 in
     S.Repo.close t.repo
 
+  (* A read-only reader keeps generation zero while the writer completes
+     GC generation one. Snapshot output must not reuse the writer's result
+     path, even though the reader's next generation is also one. *)
+  let snapshot_stale_ro_preserves_writer_result () =
+    let parent = Temp.dir "irmin-gc-snapshot-stale-reader" in
+    if not (Sys.file_exists parent) then Unix.mkdir parent 0o700;
+    let root = Filename.concat parent "store" in
+    let* writer = init ~fresh:false ~root () in
+    let* writer, c1 = commit_1 writer in
+    S.flush writer.repo;
+    let* reader = init ~readonly:true ~fresh:false ~root:writer.root () in
+    Lwt.finalize
+      (fun () ->
+        let* () = check_1 reader c1 in
+        let* () = start_gc ~unlink:false writer c1 in
+        let* () = finalise_gc writer in
+        let result_path = Filename.concat writer.root "store.1.out" in
+        let read_result () =
+          let channel = open_in_bin result_path in
+          Fun.protect
+            ~finally:(fun () -> close_in_noerr channel)
+            (fun () -> really_input_string channel (in_channel_length channel))
+        in
+        (* Trailing JSON whitespace remains valid but makes replacement by
+           another worker observable without relying on its timings/stats. *)
+        let channel =
+          open_out_gen
+            [ Open_wronly; Open_append; Open_binary ]
+            0o644 result_path
+        in
+        Fun.protect
+          ~finally:(fun () -> close_out_noerr channel)
+          (fun () ->
+            output_string channel "\n \t\r\n";
+            flush channel);
+        let retained_result = read_result () in
+        let root_snap = Filename.concat writer.root "stale-ro-snap" in
+        let* () = export reader c1 root_snap in
+        Alcotest.(check bool)
+          "snapshot preserves the independent writer's GC result" true
+          (String.equal retained_result (read_result ()));
+        Alcotest.(check bool)
+          "snapshot contains no transient GC result" false
+          (Sys.file_exists (Filename.concat root_snap "store.1.out"));
+        let* snapshot = init ~readonly:true ~fresh:false ~root:root_snap () in
+        Lwt.finalize
+          (fun () -> check_1 snapshot c1)
+          (fun () -> S.Repo.close snapshot.repo))
+      (fun () ->
+        let* () = S.Repo.close reader.repo in
+        S.Repo.close writer.repo)
+
   (* Test creating a snapshot in an archive store for a commit that is before
      the last gc target commit (ie it is in the lower) *)
   let snapshot_gced_commit () =
@@ -1553,3 +1605,11 @@ module Snapshot = struct
       tc "Snapshot gced commit" snapshot_gced_commit;
     ]
 end
+
+(* Register this deterministic case independently of the legacy vendor suite,
+   so it runs in the ordinary test-unit gate without ci_disabled tags. *)
+let () =
+  Tezt.Test.register ~__FILE__
+    ~title:"Irmin-pack: stale readonly snapshot preserves writer GC result"
+    ~tags:[ "irmin"; "gc"; "snapshot" ]
+    Snapshot.snapshot_stale_ro_preserves_writer_result

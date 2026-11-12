@@ -34,6 +34,8 @@ module Make (Args : Gc_args.S) = struct
 
   type t = {
     root : string;
+    result_root : string;
+    output : [ `Root | `External of string ];
     generation : int;
     task : task;
     unlink : bool;
@@ -112,22 +114,19 @@ module Make (Args : Gc_args.S) = struct
         ~before_suffix_start_offset ~before_suffix_end_offset
         ~after_suffix_start_offset:new_suffix_start_offset
     in
+    (* External snapshots have their own output namespace. A stale read-only
+       repo may otherwise choose the same generation as a live writer GC. *)
+    let result_root = new_files_path in
     let unlink_result_file () =
-      let result_file = Irmin_pack.Layout.V4.gc_result ~root ~generation in
+      let result_file =
+        Irmin_pack.Layout.V4.gc_result ~root:result_root ~generation
+      in
       match Io.classify_path result_file with
-      | `File ->
-          Io.unlink_dont_wait
-            ~on_exn:(fun exn ->
-              [%log.warn
-                "Unlinking temporary files from previous failed gc. Failed \
-                 with error %s"
-                (Printexc.to_string exn)])
-            result_file
-      | `Directory | `No_such_file_or_directory | `Other -> ()
+      | `File -> Io.unlink result_file
+      | `Directory | `No_such_file_or_directory | `Other -> Ok ()
     in
-    (* Unlink next gc's result file, in case it is on disk, for instance
-       after a failed gc. *)
-    unlink_result_file ();
+    (* Finish stale-result deletion before a new worker can reuse the path. *)
+    let* () = unlink_result_file () in
     (* internal promise for gc *)
     let promise, resolver = Lwt.wait () in
     (* start worker task *)
@@ -142,6 +141,8 @@ module Make (Args : Gc_args.S) = struct
     Ok
       {
         root;
+        result_root;
+        output;
         generation;
         unlink;
         new_suffix_start_offset;
@@ -183,7 +184,7 @@ module Make (Args : Gc_args.S) = struct
       ~suffix_start_offset ~chunk_start_idx ~chunk_num ~suffix_dead_bytes
       ~latest_gc_target_offset ~volume:gc_results.modified_volume
 
-  let unlink_all { root; generation; _ } removable_chunk_idxs =
+  let unlink_all { root; result_root; generation; _ } removable_chunk_idxs =
     (* Unlink suffix chunks *)
     let () =
       removable_chunk_idxs
@@ -220,7 +221,7 @@ module Make (Args : Gc_args.S) = struct
         mapping);
 
     (* Unlink current gc's result.*)
-    let result = Irmin_pack.Layout.V4.gc_result ~root ~generation in
+    let result = Irmin_pack.Layout.V4.gc_result ~root:result_root ~generation in
     Io.unlink_dont_wait
       ~on_exn:(fun exn ->
         [%log.warn
@@ -263,7 +264,12 @@ module Make (Args : Gc_args.S) = struct
     | Ok ok -> ok |> Result.map_error gc_error
 
   let clean_after_abort t =
-    Fm.cleanup t.fm |> Errs.log_if_error "clean_after_abort"
+    match t.output with
+    | `Root -> Fm.cleanup t.fm |> Errs.log_if_error "clean_after_abort"
+    | `External _ ->
+        (* The caller owns partial snapshot output. Never clean a potentially
+           newer writer's files using this reader's stale source generation. *)
+        ()
 
   let finalise ~wait t =
     match t.resulting_stats with
@@ -295,7 +301,7 @@ module Make (Args : Gc_args.S) = struct
           in
 
           let gc_output =
-            read_gc_output ~root:t.root ~generation:t.generation
+            read_gc_output ~root:t.result_root ~generation:t.generation
           in
 
           let result =
@@ -356,9 +362,17 @@ module Make (Args : Gc_args.S) = struct
   let finalise_without_swap t =
     let module Task = (val t.task) in
     let* status = Task.Async.await Task.v in
-    let gc_output = read_gc_output ~root:t.root ~generation:t.generation in
+    let gc_output =
+      read_gc_output ~root:t.result_root ~generation:t.generation
+    in
     match (status, gc_output) with
     | `Success, Ok gc_results ->
+        (* Snapshot results are transient and must not enter the archive. *)
+        let result_file =
+          Irmin_pack.Layout.V4.gc_result ~root:t.result_root
+            ~generation:t.generation
+        in
+        Io.unlink result_file |> Errs.raise_if_error;
         Lwt.return
           {
             Control_file_intf.Payload.Upper.Latest.generation =

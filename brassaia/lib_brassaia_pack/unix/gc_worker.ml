@@ -445,7 +445,9 @@ module Make (Args : Gc_args.S) = struct
             new_suffix_start_offset)
     in
     Io_errors.log_if_error "gc run" result;
-    let write_result = write_gc_output ~root ~generation result in
+    let write_result =
+      write_gc_output ~root:new_files_path ~generation result
+    in
     write_result |> Io_errors.log_if_error "writing gc output"
   (* No need to raise or log if [result] is [Error _], we've written it in
      the file. *)

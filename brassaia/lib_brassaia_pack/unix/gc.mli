@@ -37,8 +37,9 @@ module Make
     commit:read Args.Commit_store.t ->
     async_domain:bool ->
     Args.key ->
-    (t, [> `Gc_disallowed of string ]) result
-  (** Creates and starts a new GC process. *)
+    (t, [> `Gc_disallowed of string | `Sys_error of string ]) result
+  (** Creates and starts a new GC process. A stale result-file removal error
+       is returned before the worker starts. *)
 
   val finalise :
     wait:bool ->

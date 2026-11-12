@@ -81,6 +81,10 @@ General
 Node
 ----
 
+- Fixed snapshot export failures caused by sharing temporary GC result files
+  with the live context store. Snapshot exports now use their own output
+  directory for these files.
+
 - The RPC server now rejects with HTTP 413 requests whose body exceeds the cap
   set by the new ``--rpc-max-request-body`` option (in bytes, 16 MiB by
   default).
