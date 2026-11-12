@@ -2023,9 +2023,17 @@ let close block_store =
             Lwt.return_unit)
   in
   Cemented_block_store.close block_store.cemented_store ;
-  List.iter_s
-    Floating_block_store.close
-    (block_store.rw_floating_block_store :: block_store.ro_floating_block_stores)
+  let* () =
+    List.iter_s
+      Floating_block_store.close
+      (block_store.rw_floating_block_store
+     :: block_store.ro_floating_block_stores)
+  in
+  (* These descriptors belong to the block store. Release them only after
+     merging and the data stores have finished using the locks. *)
+  let* _ = Lwt_utils_unix.safe_close block_store.stored_data_lockfile in
+  let* _ = Lwt_utils_unix.safe_close block_store.lockfile in
+  Lwt.return_unit
 
 let stat_metadata_cycles block_store =
   Cemented_block_store.stat_metadata_cycles block_store.cemented_store

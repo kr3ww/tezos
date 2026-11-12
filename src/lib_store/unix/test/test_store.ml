@@ -946,3 +946,70 @@ let tests =
   ("store", test_cases @ test_tree_cases @ test_live_blocks)
 
 let () = Lwt_main.run (Alcotest_lwt.run ~__FILE__ "tezos-store" [tests])
+
+(* Linux-only ownership regression: count descriptors for this fresh store,
+   not the process-wide descriptor total, which can include unrelated tests. *)
+let test_close_releases_owned_lock_descriptors () =
+  let open Lwt_result_syntax in
+  Lwt_utils_unix.with_tempdir "tezos_store_close_locks_" (fun root ->
+      let canonical_root = Unix.realpath root ^ Filename.dir_sep in
+      let lock_descriptors () =
+        Sys.readdir "/proc/self/fd"
+        |> Array.to_list
+        |> List.filter_map (fun name ->
+               let path = Filename.concat "/proc/self/fd" name in
+               match Unix.readlink path with
+               | target
+                 when String.starts_with ~prefix:canonical_root target
+                      && List.mem
+                           ~equal:String.equal
+                           (Filename.basename target)
+                           ["lock"; "lockblock"; "stored_data_lock"] ->
+                   Some target
+               | _ -> None
+               | exception Unix.Unix_error (Unix.ENOENT, _, _) -> None)
+      in
+      let store_dir = Filename.concat root "store" in
+      let rec roundtrip remaining =
+        if remaining = 0 then return_unit
+        else
+          let* store =
+            Store.init
+              ~patch_context:dummy_patch_context
+              ~store_dir
+              ~data_dir:root
+              ~allow_testchains:false
+              genesis
+          in
+          let* () =
+            Lwt.finalize
+              (fun () ->
+                Alcotest.(check bool)
+                  "initialized store exposes its owned lock descriptors"
+                  true
+                  (List.length (lock_descriptors ()) >= 4) ;
+                return_unit)
+              (fun () -> Store.close_store store)
+          in
+          Alcotest.(check int)
+            "normal store close releases every owned lock descriptor"
+            0
+            (List.length (lock_descriptors ())) ;
+          roundtrip (remaining - 1)
+      in
+      (* Exercise both initial creation and loading the same closed store. *)
+      roundtrip 2)
+
+let () =
+  if Sys.file_exists "/proc/self/fd" then
+    Tezt.Test.register
+      ~__FILE__
+      ~title:"tezos-store: normal close releases owned lock descriptors (Linux)"
+      ~tags:["store"; "linux"; "fd"]
+      (fun () ->
+        let open Lwt_syntax in
+        let* result = test_close_releases_owned_lock_descriptors () in
+        match result with
+        | Ok () -> Lwt.return_unit
+        | Error trace ->
+            Tezt.Test.fail "store close failed: %a" pp_print_trace trace)

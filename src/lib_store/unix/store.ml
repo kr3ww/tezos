@@ -2602,7 +2602,7 @@ module Chain = struct
   let close_chain_store chain_store =
     let open Lwt_syntax in
     let rec loop = function
-      | {block_store; lockfile; chain_state; _} ->
+      | {block_store; lockfile; stored_data_lockfile; chain_state; _} ->
           (* Do not lock the chain_state before closing the block_store,
              it would prevent an eventual merge from finishing *)
           let* () = Block_store.close block_store in
@@ -2613,6 +2613,9 @@ module Chain = struct
                 | None -> Lwt.return_unit
               in
               let* () = may_unlock chain_store.lockfile in
+              (* This is a separate descriptor from the block store's lock.
+                 Test chains and all dependent stores have now closed. *)
+              let* _ = Lwt_utils_unix.safe_close stored_data_lockfile in
               let* _ = Lwt_utils_unix.safe_close lockfile in
               Lwt.return_unit)
     in

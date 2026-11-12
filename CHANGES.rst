@@ -81,6 +81,9 @@ General
 Node
 ----
 
+- Fixed a file descriptor leak when closing block and chain stores: successful
+  shutdown now releases their owned lock-file descriptors.
+
 - The RPC server now rejects with HTTP 413 requests whose body exceeds the cap
   set by the new ``--rpc-max-request-body`` option (in bytes, 16 MiB by
   default).
