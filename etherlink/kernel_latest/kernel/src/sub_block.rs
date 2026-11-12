@@ -239,8 +239,9 @@ where
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
-    {
+    let stored_bip: Option<BlockInProgress> =
+        crate::storage::read_block_in_progress(&safe_host)?.into();
+    let mut block_in_progress = match stored_bip {
         Some(bip) => {
             if input_data.block_number != bip.number {
                 return Err(anyhow!(
@@ -374,7 +375,9 @@ where
         world_states: config.world_states(input_data.block_number),
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?
+    let block_in_progress: Option<BlockInProgress> =
+        crate::storage::read_block_in_progress(&safe_host)?.into();
+    let block_in_progress = block_in_progress
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;

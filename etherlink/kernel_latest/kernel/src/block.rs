@@ -22,7 +22,9 @@ use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
 use crate::migration::allow_path_not_found;
-use crate::storage::{self, EVM_BLOCK_IN_PROGRESS};
+use crate::storage::{
+    self, delete_block_in_progress, BlockInProgressRead, EVM_BLOCK_IN_PROGRESS,
+};
 use crate::storage::{inside_stage_one, read_block_in_progress};
 use crate::transaction::TransactionContent;
 use crate::upgrade;
@@ -562,11 +564,11 @@ where
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =
         match read_block_in_progress(&safe_host)? {
-            Some(block_in_progress) => {
+            BlockInProgressRead::Found(block_in_progress) => {
                 log!(Debug, "Restauring BIP from storage.");
-                (BlockInProgressProvenance::Storage, block_in_progress)
+                (BlockInProgressProvenance::Storage, *block_in_progress)
             }
-            None => {
+            BlockInProgressRead::Missing => {
                 // The upgrade writes through `safe_host.host` and `bk`, which address
                 // the durable roots: `safe_host.start` below copies them into the mirror.
                 upgrade::possible_sequencer_upgrade(safe_host.host, &mut bk)?;
@@ -604,6 +606,12 @@ where
                 // to revert if the block fails.
                 safe_host.start()?;
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
+            }
+            BlockInProgressRead::Invalid => {
+                delete_block_in_progress(&mut safe_host)?;
+                drop_blueprint(bk.base_mut(), next_bip_number)?;
+                safe_host.revert()?;
+                return Ok(ComputationResult::Finished);
             }
         };
 
@@ -1022,7 +1030,7 @@ mod tests {
             host,
             world_states: vec![],
         };
-        read_block_in_progress(&safe).unwrap()
+        read_block_in_progress(&safe).unwrap().into()
     }
 
     /// A second sub-block call for the same block resumes the block in
@@ -3421,9 +3429,10 @@ mod tests {
             host: rk.host_mut(),
             world_states: chain_config.world_states(U256::zero()),
         };
-        let bip = read_block_in_progress(&safe_host)
+        let bip: Option<BlockInProgress> = read_block_in_progress(&safe_host)
             .expect("Should be able to read the block in progress")
-            .expect("The reboot context should have a block in progress");
+            .into();
+        let bip = bip.expect("The reboot context should have a block in progress");
 
         assert_eq!(
             bip.number,
@@ -3529,9 +3538,10 @@ mod tests {
             host: rk.host_mut(),
             world_states: chain_config.world_states(U256::zero()),
         };
-        let bip = read_block_in_progress(&safe_host)
+        let bip: Option<BlockInProgress> = read_block_in_progress(&safe_host)
             .expect("Should be able to read the block in progress")
-            .expect("The reboot context should have a block in progress");
+            .into();
+        let bip = bip.expect("The reboot context should have a block in progress");
 
         assert_eq!(
             bip.number,
