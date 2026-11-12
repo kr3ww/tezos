@@ -31,6 +31,7 @@ type state = {
   configuration : Configuration.t;
   node_ctxt : Node_context.rw;
   current_ctxt : Node_context.context_state option Reference.rw;
+  kernel_predownload : Kernel_predownload.t;
 }
 
 let is_before_origination (node_ctxt : _ Node_context.t)
@@ -186,6 +187,9 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       (inbox, messages)
   in
   finish_block_evaluation state head ctxt ;
+  let*! () =
+    Kernel_predownload.on_head state.kernel_predownload node_ctxt ctxt
+  in
   let* commitment_hash =
     Publisher.process_head
       state.plugin
@@ -550,6 +554,7 @@ let install_finalizer state ~telemetry_cleanup =
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let message = state.node_ctxt.Node_context.cctxt#message in
   let* () = telemetry_cleanup () in
+  Kernel_predownload.stop state.kernel_predownload ;
   let* () = message "Shutting down RPC server@." in
   let* () = Rpc_server.shutdown state.rpc_server in
   let* () = message "Shutting down Injector@." in
@@ -1090,7 +1095,16 @@ let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
       ~cors:configuration.cors
       dir
   in
-  let state = {node_ctxt; rpc_server; configuration; plugin; current_ctxt} in
+  let state =
+    {
+      node_ctxt;
+      rpc_server;
+      configuration;
+      plugin;
+      current_ctxt;
+      kernel_predownload = Kernel_predownload.init ();
+    }
+  in
   let* () = check_operator_balance state in
   let* () = Node_context.save_protocols_from_l1 node_ctxt in
   let (_ : Lwt_exit.clean_up_callback_id) =
