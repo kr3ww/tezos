@@ -6072,6 +6072,9 @@ let octez_smart_rollup_lib =
         octez_crypto |> open_;
         octez_layer2_store |> open_;
         octez_crypto_dal;
+        octez_connpool;
+        cohttp;
+        uri;
         yaml;
         opentelemetry;
       ]
