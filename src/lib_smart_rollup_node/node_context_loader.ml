@@ -276,6 +276,8 @@ module For_snapshots = struct
           l1_rpc_timeout;
           loop_retry_delay = 10.;
           pre_images_endpoint = None;
+          pre_images_download_concurrency =
+            Configuration.default_pre_images_download_concurrency;
           bail_on_disagree = false;
           slow_vm_fallback = false;
           commit_on = Configuration.default_commit_on_strategy;
@@ -389,6 +391,8 @@ module Internal_for_tests = struct
             Configuration.default_execute_outbox_filter;
           dal_node_endpoint = None;
           pre_images_endpoint = None;
+          pre_images_download_concurrency =
+            Configuration.default_pre_images_download_concurrency;
           batcher = Configuration.default_batcher;
           injector = Configuration.default_injector;
           l1_blocks_cache_size;

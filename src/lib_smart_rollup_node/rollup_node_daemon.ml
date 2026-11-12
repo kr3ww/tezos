@@ -1179,6 +1179,7 @@ module Replay = struct
         ~reconnection_delay:None
         ~dal_node_endpoint:None
         ~pre_images_endpoint:None
+        ~pre_images_download_concurrency:None
         ~injector_retention_period:None
         ~injector_attempts:None
         ~injection_ttl:None

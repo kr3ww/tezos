@@ -137,6 +137,9 @@ type t = {
   execute_outbox_messages_filter : outbox_message_filter list;
   dal_node_endpoint : Uri.t option;
   pre_images_endpoint : Uri.t option;
+  pre_images_download_concurrency : int;
+      (** Number of pre-images fetched at the same time when downloading a
+          kernel. *)
   batcher : batcher;
   injector : injector;
   l1_blocks_cache_size : int;
@@ -205,6 +208,12 @@ val default_metrics_port : int
 
 (** [default_reconnection_delay] is the default value for [reconnection_delay]. *)
 val default_reconnection_delay : float
+
+(** Default value for [pre_images_download_concurrency]. *)
+val default_pre_images_download_concurrency : int
+
+(** Maximum value for [pre_images_download_concurrency]. *)
+val max_pre_images_download_concurrency : int
 
 (** [default_fee_parameter operation_kind] is the default fee parameter to inject
     operation on L1. If [operation_kind] is provided, it returns the default fee
@@ -337,6 +346,7 @@ module Cli : sig
     reconnection_delay:float option ->
     dal_node_endpoint:Uri.t option ->
     pre_images_endpoint:Uri.t option ->
+    pre_images_download_concurrency:int option ->
     injector_retention_period:int option ->
     injector_attempts:int option ->
     injection_ttl:int option ->
@@ -378,6 +388,7 @@ module Cli : sig
     reconnection_delay:float option ->
     dal_node_endpoint:Uri.t option ->
     pre_images_endpoint:Uri.t option ->
+    pre_images_download_concurrency:int option ->
     injector_retention_period:int option ->
     injector_attempts:int option ->
     injection_ttl:int option ->

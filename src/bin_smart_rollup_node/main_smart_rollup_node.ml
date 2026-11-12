@@ -69,7 +69,7 @@ let config_init_command =
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg)
-       (args9
+       (args10
           cors_allowed_origins_arg
           cors_allowed_headers_arg
           bail_on_disagree_switch
@@ -78,7 +78,8 @@ let config_init_command =
           slow_vm_fallback_switch
           profiling_arg
           etherlink_switch
-          l1_monitor_finalized_switch))
+          l1_monitor_finalized_switch
+          pre_images_download_concurrency_arg))
     (prefix "init" @@ mode_param
     @@ prefixes ["config"; "for"]
     @@ sc_rollup_address_param
@@ -117,7 +118,8 @@ let config_init_command =
              slow_vm_fallback,
              profiling,
              force_etherlink,
-             l1_monitor_finalized ) )
+             l1_monitor_finalized,
+             pre_images_download_concurrency ) )
          mode
          sc_rollup_address
          operators
@@ -142,6 +144,7 @@ let config_init_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -282,6 +285,7 @@ let legacy_run_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency:None
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -339,7 +343,7 @@ let run_command =
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)
-       (args19
+       (args20
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -358,7 +362,8 @@ let run_command =
           commit_on_arg
           unsafe_disable_wasm_kernel_checks_switch
           slow_vm_fallback_switch
-          profiling_arg))
+          profiling_arg
+          pre_images_download_concurrency_arg))
     (prefixes ["run"] @@ mode_param @@ prefixes ["for"]
    @@ sc_rollup_address_param
     @@ prefixes ["with"; "operators"]
@@ -396,7 +401,8 @@ let run_command =
              commit_on,
              unsafe_disable_wasm_kernel_checks,
              slow_vm_fallback,
-             profiling ) )
+             profiling,
+             pre_images_download_concurrency ) )
          mode
          sc_rollup_address
          operators
@@ -423,6 +429,7 @@ let run_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl

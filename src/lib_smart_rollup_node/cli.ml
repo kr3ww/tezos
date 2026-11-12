@@ -141,6 +141,28 @@ let pre_images_endpoint_arg =
     (Tezos_clic.parameter (fun (_cctxt : Client_context.full) s ->
          Lwt.return_ok (Uri.of_string s)))
 
+let pre_images_download_concurrency_arg =
+  Tezos_clic.arg
+    ~long:"pre-images-download-concurrency"
+    ~placeholder:"n"
+    ~doc:
+      (Format.sprintf
+         "Number of pre-images fetched at the same time when downloading a \
+          kernel, between 1 and %d. Default value is %d."
+         Configuration.max_pre_images_download_concurrency
+         Configuration.default_pre_images_download_concurrency)
+    (Tezos_clic.parameter (fun (cctxt : Client_context.full) p ->
+         match int_of_string_opt p with
+         | Some i
+           when i >= 1 && i <= Configuration.max_pre_images_download_concurrency
+           ->
+             Lwt_result.return i
+         | None | Some _ ->
+             cctxt#error
+               "Expected an integer between 1 and %d, provided %s instead"
+               Configuration.max_pre_images_download_concurrency
+               p))
+
 let loser_mode_arg =
   Tezos_clic.arg
     ~long:"loser-mode"
