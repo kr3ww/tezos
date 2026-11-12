@@ -26,10 +26,10 @@
 open Plonk
 open Kzg.Bls
 
-let create_random_permutation n =
+let create_random_permutation n state =
   (* This function does not sample permutations uniformly at random,
        it seems to be biased towards permutations similar to the identity *)
-  let l = List.init n (fun i -> (i, Random.int n)) in
+  let l = List.init n (fun i -> (i, Random.State.int state n)) in
   let compare (_, k1) (_, k2) = compare k1 k2 in
   let permutation_list = List.map (fun (i, _) -> i) (List.sort compare l) in
   Array.of_list permutation_list
@@ -46,16 +46,46 @@ let arbitrary_perm =
 
   let perm_gen =
     QCheck.Gen.(
-      sized @@ fun d _st ->
+      sized @@ fun d state ->
       let d = if d > 10 then 10 else if d < 2 then 2 else d in
       let n = Z.(pow (of_int 2) d |> to_int) in
-      let perm = create_random_permutation n in
-      perm)
+      create_random_permutation n state)
   in
   QCheck.make perm_gen ~print:print_perm
 
 module Internal = struct
   open Permutation_gate.Permutation_gate_impl (Polynomial_protocol)
+
+  let test_random_permutation_uses_generator_state () =
+    let n = 16 in
+    let seed = 42 in
+    let generate () =
+      create_random_permutation n (Random.State.make [|seed|])
+    in
+    let state = Random.State.make [|seed|] in
+    let state_before = Random.State.to_binary_string state in
+    let permutation = create_random_permutation n state in
+    let state_after = Random.State.to_binary_string state in
+    assert (state_before <> state_after) ;
+    assert (permutation = generate ()) ;
+    assert (
+      permutation
+      <> create_random_permutation n (Random.State.make [|seed + 1|])) ;
+    let sorted_permutation = Array.copy permutation in
+    Array.sort compare sorted_permutation ;
+    assert (sorted_permutation = Array.init n Fun.id) ;
+    let global_state = Random.get_state () in
+    let expected_global_value =
+      Random.State.int (Random.State.copy global_state) 1_000_000
+    in
+    let actual_global_value =
+      Fun.protect
+        ~finally:(fun () -> Random.set_state global_state)
+        (fun () ->
+          ignore (generate ()) ;
+          Random.int 1_000_000)
+    in
+    assert (actual_global_value = expected_global_value)
 
   let generate_random_polynomial n =
     Poly.of_coefficients (List.init n (fun i -> (Scalar.random (), i)))
@@ -147,6 +177,10 @@ end
 
 let tests =
   [
+    Alcotest.test_case
+      "test_random_permutation_uses_generator_state"
+      `Quick
+      Internal.test_random_permutation_uses_generator_state;
     Alcotest.test_case
       "test_cycles_to_permutation"
       `Quick

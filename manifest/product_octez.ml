@@ -1263,11 +1263,14 @@ let make_plonk_runtest_invocation ~package =
                setenv
                  "RANDOM_SEED"
                  "42"
-                 (progn
-                    [
-                      run_exe "main" ["-q"];
-                      [S "diff?"; S "test-quick.expected"; S "test.output"];
-                    ]);
+                 (setenv
+                    "QCHECK_SEED"
+                    "42"
+                    (progn
+                       [
+                         run_exe "main" ["-q"];
+                         [S "diff?"; S "test-quick.expected"; S "test.output"];
+                       ]));
              ])
         ~enabled_if:not_in_ci;
       alias_rule "runtest_slow" ~package ~action:(run_exe "main" []);
@@ -1280,11 +1283,14 @@ let make_plonk_runtest_invocation ~package =
                setenv
                  "RANDOM_SEED"
                  "42"
-                 (progn
-                    [
-                      run_exe "main" [];
-                      [S "diff?"; S "test-slow.expected"; S "test.output"];
-                    ]);
+                 (setenv
+                    "QCHECK_SEED"
+                    "42"
+                    (progn
+                       [
+                         run_exe "main" [];
+                         [S "diff?"; S "test-slow.expected"; S "test.output"];
+                       ]));
              ]);
     ]
 

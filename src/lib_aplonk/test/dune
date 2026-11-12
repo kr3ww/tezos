@@ -16,7 +16,8 @@
  (enabled_if (= false %{env:CI=false}))
  (action
   (setenv RANDOM_SEED 42
-   (progn (run %{exe:main.exe} -q) (diff? test-quick.expected test.output)))))
+   (setenv QCHECK_SEED 42
+    (progn (run %{exe:main.exe} -q) (diff? test-quick.expected test.output))))))
 
 (rule
  (alias runtest_slow)
@@ -28,7 +29,8 @@
  (package octez-libs)
  (action
   (setenv RANDOM_SEED 42
-   (progn (run %{exe:main.exe}) (diff? test-slow.expected test.output)))))
+   (setenv QCHECK_SEED 42
+    (progn (run %{exe:main.exe}) (diff? test-slow.expected test.output))))))
 
 (executable
  (name bench)
