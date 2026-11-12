@@ -119,8 +119,9 @@ This is a construction example, not a wallet. Besides the scope stated above:
 | Tickets: shield | No standalone pool parameter | A real ticket of the fixed ticketer and complete contents must accompany the proofs through its ticketer/adapter. JSON bytes cannot mint or forge a ticket. |
 
 Ticket shield output includes `testMinterParameter` solely for the repository's
-test-only `sapling_ticket_minter.tz` fixture; it is not an issuer export
-parameter. Ticket implicit recipients are
+test-only `sapling_ticket_minter.tz` fixture. For the authenticated direct FA2.1
+export/import route, use the separate reference adapters described below;
+`testMinterParameter` is not an issuer export parameter. Ticket implicit recipients are
 supported by the pinned protocol. Named contract receivers such as
 `KT1...%receive` must accept `ticket (pair nat (option bytes))` at that entrypoint.
 
@@ -153,9 +154,94 @@ therefore rejects tz5 withdrawals; use a node or isolated mockup source for
 those. The example does not activate the feature or bypass protocol feature
 gates, and a preflight check cannot guarantee a future operation's inclusion.
 
-The FA2 pool relies on the configured issuer accepting its address and
-authorizing the transfer. Check the issuer policy; an interface match
-alone does not establish custody compatibility.
+The FA2 variant can custody an FA2.1 asset through its ordinary FA2 `%transfer`
+interface, subject to that issuer's transfer policy and operator/allowance
+authorization. For example, the pinned protocol's CLST issuer forbids KT1
+ledger holders, so it cannot back this pool through that route even with an
+operator approval. ABI compatibility does not override issuer policy. This is
+ledger custody, not ticket export/import. The ticket
+variant uses the TZIP-26 ticket payload type; its generic pool interface is
+unchanged. Its test minter is not an FA2.1 issuer. The new ingress and egress
+adapters supply the standard wrapping and immutable recipient route for direct
+ticket export/import. The signed pool recipient alone does not authenticate
+additional unsigned adapter arguments. One ticket pool
+fixes both ticketer and the entire contents, including optional bytes; exports
+with different contents are different assets for this pool. See
+[TZIP-26](https://gitlab.com/tezos/tzip/-/blob/f0acad1b8215e3e07c879546c186488a0aa86963/proposals/tzip-26/tzip-26.md).
+
+## FA2.1 ticket construction
+
+The reference [ingress](../../src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_fa21_ingress.tz)
+and [egress](../../src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_fa21_egress.tz)
+implement a bounded direct-export route. They have no admin entrypoint or
+mutable routing. They are not a universal bridge for arbitrary issuer policies.
+The native CLST test profile fixes ticket contents to `Pair 0 None`; CLST ledger
+recipients must be default implicit addresses. Other compatible issuers still
+require checking their actual export/import ABI, transfer policy and contents.
+
+The following are construction templates; the CLI still generates JSON only.
+Review origination and manager operations separately with the chosen wallet.
+First originate the ticket pool with its fixed identity:
+
+```michelson
+Pair {} None (Pair "<ISSUER>" (Pair 0 None))
+```
+
+Generate a 15-unit shield proof for that pool:
+
+```sh
+node cli.cjs shield --variant ticket --pool "$POOL" --amount 15 \
+  --rpc "$RPC" --params-dir "$PARAMS" --mnemonic-file "$MNEMONIC_FILE" > shield.json
+```
+
+Originate a fresh ingress using the `transaction` hex field from `shield.json`
+as `<PROOF>` (without another PACK wrapper):
+
+```michelson
+Pair "<POOL>" (Pair "<ISSUER>" (Pair 0 None)) 0x<PROOF> False
+```
+
+The owner calls the issuer's `%export_ticket` with zero tez and this parameter:
+
+```michelson
+{ Pair None { Pair "<INGRESS>" { Pair "<OWNER>" 0 15 } } }
+```
+
+The issuer authorizes the owner/operator and sends a real ticket to the ingress.
+No standing adapter allowance is needed. Ingress checks issuer sender, complete
+ticket identity and zero tez, marks itself used, then forwards the real ticket
+and stored proof to the pool. Failure rolls the flag back with the export.
+A successful ingress cannot be used again. A new proof needs a new ingress.
+
+Originate the reusable egress with its fixed final ledger beneficiary:
+
+```michelson
+Pair "<POOL>" (Pair "<ISSUER>" (Pair 0 None)) "<BENEFICIARY>"
+```
+
+Check its code and immutable storage before using its address as a recipient.
+Then generate the withdrawal **to the egress address**:
+
+```sh
+node cli.cjs unshield --variant ticket --pool "$POOL" --amount 15 \
+  --recipient "$EGRESS" --rpc "$RPC" \
+  --params-dir "$PARAMS" --mnemonic-file "$MNEMONIC_FILE" > redemption.json
+```
+
+The resulting `poolParameter` is submitted to the pool with zero tez. The proof
+binds the egress address, which binds its immutable issuer, pool, identity and
+beneficiary; relayers supply no beneficiary argument. Egress checks the pool
+sender, asset and default beneficiary encoding, then sends the ticket to
+issuer `%import_ticket` as `{ Pair beneficiary { ticket } }`. The JSON client
+does not forge or serialize a ticket value. A policy failure rolls the withdrawal
+back. An immutable invalid route cannot be repaired in place: choosing another
+egress requires a newly signed recipient proof.
+
+Review `publicBalance`, `boundData`, `recipient` and `poolParameter` before
+arranging an operation. Any FA pool call must attach zero tez. The pool fixes
+one underlying token identity; the proof does not make an arbitrary token
+implementation honest. Public boundary amounts, recipients, payer, asset and
+timing remain visible.
 
 ## Reproducible real-proof mockup tests
 
@@ -163,6 +249,8 @@ alone does not establish custody compatibility.
 OCTEZ_CLIENT=octez-client SAPLING_PARAMS_DIR="$PARAMS" npm run test:mockup
 OCTEZ_CLIENT=octez-client npm run test:packing
 OCTEZ_CLIENT=octez-client SAPLING_PARAMS_DIR="$PARAMS" npm run test:tz5
+OCTEZ_CLIENT=octez-client SAPLING_PARAMS_DIR="$PARAMS" npm run test:fa21
+OCTEZ_CLIENT=octez-client SAPLING_PARAMS_DIR="$PARAMS" npm run test:fa21:tz5
 ```
 
 `test:mockup` creates an isolated mockup under ignored `.local/`, uses public
@@ -198,6 +286,25 @@ does not establish ML-DSA44 manager signing, recipient spending, mainnet feature
 activation, or post-quantum Sapling security. All native test commands explicitly
 select the caller's linked Alpha protocol. Older clients without tz5 support
 cannot run the expanded packing/tz5 matrices.
+
+`test:fa21` enables native contracts only in its new local mockup, deposits real
+CLST, and runs SDK-generated proofs through actual export/ingress/shield and
+unshield/egress/import. It checks source and beneficiary balances, exported
+ticket balances, unchanged total supply, immutable routing and the one-shot
+flag. Its underpayment/replay failures are rejected during simulation. The
+OCaml `clst_fa21_ticket_adapter_roundtrip` regression separately finalizes failed
+manager operations and checks persisted Sapling, ticket, ledger, storage and
+supply rollback, including an actual CLST import-policy failure. Neither test
+activates a feature on a live network or establishes every FA2.1 issuer policy.
+
+`test:fa21:tz5` runs the same real CLST export/shield/unshield/import path with
+an ML-DSA44 key's tz5 address as the immutable final beneficiary. It explicitly
+enables both local features, checks the exact beneficiary configuration and
+15-unit native ledger credit, and requires a separate disabled context to
+reject origination of that actual egress storage with `Tz5_account_disabled`
+before proving. The proof signs the egress KT1 address; the generator's direct
+tz5-recipient preflight does not inspect a KT1 receiver's stored beneficiary.
+This combined case does not establish tz5 manager signing or recipient spending.
 
 A freshly created note cannot be spent by a later proof in the same batch
 before its root is persisted. The native callback regression described above

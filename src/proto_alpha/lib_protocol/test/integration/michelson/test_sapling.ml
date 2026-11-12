@@ -1714,6 +1714,568 @@ module Interpreter_tests = struct
         (b0, baker, src0, src1, FA2 {contract; admin}))
       ()
 
+  (* CLST implements the FA2.1 interface, but its native policy only permits
+     implicit-account endpoints. This regression records why that interface
+     alone cannot back the KT1 Sapling pool. *)
+  let test_clst_native_fa2_rejects_sapling_pool () =
+    let open Lwt_result_wrap_syntax in
+    let* genesis, baker, src0, src1 = init () in
+    let amount = Z.of_int 15 in
+    let deposit = Tez.of_mutez_exn 15L in
+    let* deposit_operation = Op.clst_deposit (B genesis) src0 deposit in
+    let* deposited = Block.bake ~operation:deposit_operation genesis in
+    let* alpha_ctxt = Context.get_alpha_ctxt (B deposited) in
+    let*@ clst_hash = Contract.get_clst_contract_hash alpha_ctxt in
+    let* pool, originated, anti_replay =
+      originate_contract_hash
+        (path // "contracts/sapling_contract_fa_2.tz")
+        (Format.asprintf "Pair { } \"%a\" 0" Contract_hash.pp clst_hash)
+        src0
+        deposited
+        baker
+    in
+    let token_kind = FA2 {contract = clst_hash; admin = src0} in
+    let* add_operator =
+      Op.clst_update_operator
+        (B originated)
+        ~sender:src0
+        [(src0, Contract.Originated pool, `Add)]
+    in
+    let* authorized = Block.bake ~operation:add_operator originated in
+    let* source_before = get_balance ~token_kind src0 authorized in
+    let* pool_before =
+      get_balance ~token_kind (Contract.Originated pool) authorized
+    in
+    let* recipient_before = get_balance ~token_kind src1 authorized in
+    let* () = Assert.equal_z ~loc:__LOC__ source_before amount in
+    let* () = Assert.equal_z ~loc:__LOC__ pool_before Z.zero in
+    let* () = Assert.equal_z ~loc:__LOC__ recipient_before Z.zero in
+    let memo_size = 8 in
+    let wallet = wallet_gen () in
+    let shielding = hex_shield ~memo_size wallet anti_replay in
+    let* shield_operation =
+      Op.transaction
+        ~gas_limit:Max
+        ~fee:(Tez_helpers.of_int 10)
+        (B authorized)
+        src0
+        (Contract.Originated pool)
+        Tez.zero
+        ~parameters:(parameters_of_list [shielding])
+    in
+    let snapshot block =
+      let* diff =
+        Plugin.Alpha_services.Contract.single_sapling_get_diff
+          Block.rpc_ctxt
+          block
+          pool
+          ~offset_commitment:0L
+          ~offset_nullifier:0L
+          ()
+      in
+      let* storage =
+        Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block pool
+      in
+      let+ balances =
+        List.map_es
+          (fun owner -> get_balance ~token_kind owner block)
+          [src0; Contract.Originated pool; src1]
+      in
+      Data_encoding.Binary.to_string_exn
+        Data_encoding.(
+          tup3
+            (tup2 Sapling.root_encoding Sapling.diff_encoding)
+            Script.expr_encoding
+            (list z))
+        (diff, storage, balances)
+    in
+    let* before = snapshot authorized in
+    let* incr = Incremental.begin_construction authorized in
+    let* incr, _metadata =
+      Incremental.add_operation_with_metadata
+        ~expect_apply_failure:(fun errors ->
+          Assert.expect_error ~loc:__LOC__ errors (function
+            | Script_interpreter_errors.Runtime_contract_error _
+              :: Script_native.CLST_contract.Non_implicit_contract
+                   (Destination.Contract (Originated rejected_pool))
+              :: _ ->
+                Contract_hash.equal rejected_pool pool
+            | _ -> false))
+        incr
+        shield_operation
+    in
+    let* failed_block = Incremental.finalize_block incr in
+    let* after = snapshot failed_block in
+    let* () = Assert.equal_string ~loc:__LOC__ before after in
+    let* source_after = get_balance ~token_kind src0 failed_block in
+    let* pool_after =
+      get_balance ~token_kind (Contract.Originated pool) failed_block
+    in
+    let* recipient_after = get_balance ~token_kind src1 failed_block in
+    let* () = Assert.equal_z ~loc:__LOC__ source_after amount in
+    let* () = Assert.equal_z ~loc:__LOC__ pool_after Z.zero in
+    Assert.equal_z ~loc:__LOC__ recipient_after Z.zero
+
+  (* Real FA2.1 ticket representation: CLST forbids KT1 ledger holders, but
+     permits exported tickets to pass through the reference Sapling pool. *)
+  let test_clst_fa21_ticket_adapter_roundtrip () =
+    let open Lwt_result_wrap_syntax in
+    let* genesis, baker, src, beneficiary = init () in
+    let* deposit = Op.clst_deposit (B genesis) src (Tez.of_mutez_exn 30L) in
+    let* block = next_block genesis deposit in
+    let* alpha_ctxt = Context.get_alpha_ctxt (B block) in
+    let*@ issuer = Contract.get_clst_contract_hash alpha_ctxt in
+    let token_kind = FA2 {contract = issuer; admin = src} in
+    let* pool, block, anti_replay =
+      originate_contract_hash
+        (path // "contracts/sapling_contract_tickets.tz")
+        (Format.asprintf
+           "Pair {} None (Pair \"%a\" (Pair 0 None))"
+           Contract_hash.pp
+           issuer)
+        src
+        block
+        baker
+    in
+    let wallet = wallet_gen () in
+    let memo_size = 8 in
+    let shield = hex_shield ~memo_size wallet anti_replay in
+    let originate file storage block =
+      Contract_helpers.originate_contract_hash
+        (path // "contracts" // file)
+        storage
+        src
+        block
+        baker
+    in
+    let ingress_storage id =
+      Format.asprintf
+        "Pair \"%a\" (Pair \"%a\" (Pair %d None)) %s False"
+        Contract_hash.pp
+        pool
+        Contract_hash.pp
+        issuer
+        id
+        shield
+    in
+    let* ingress, block =
+      originate "sapling_fa21_ingress.tz" (ingress_storage 0) block
+    in
+    let* wrong_ingress, block =
+      originate "sapling_fa21_ingress.tz" (ingress_storage 1) block
+    in
+    let egress_storage id recipient =
+      Format.asprintf
+        "Pair \"%a\" (Pair \"%a\" (Pair %d None)) \"%s\""
+        Contract_hash.pp
+        pool
+        Contract_hash.pp
+        issuer
+        id
+        recipient
+    in
+    let* egress, block =
+      originate
+        "sapling_fa21_egress.tz"
+        (egress_storage 0 (Contract.to_b58check beneficiary))
+        block
+    in
+    let* wrong_egress, block =
+      originate
+        "sapling_fa21_egress.tz"
+        (egress_storage 1 (Contract.to_b58check beneficiary))
+        block
+    in
+    (* The default KT1 address passes the adapter's entrypoint check, but
+       CLST import explicitly rejects it as a ledger beneficiary. *)
+    let* invalid_policy_egress, block =
+      originate
+        "sapling_fa21_egress.tz"
+        (egress_storage 0 (Contract_hash.to_b58check pool))
+        block
+    in
+    let* named_egress, block =
+      originate
+        "sapling_fa21_egress.tz"
+        (egress_storage 0 (Contract.to_b58check beneficiary ^ "%inaccessible"))
+        block
+    in
+    let forwarder_storage target tez =
+      Format.asprintf "Pair \"%a\" %d" Contract_hash.pp target tez
+    in
+    let* wrong_sender, block =
+      originate
+        "sapling_fa21_test_forwarder.tz"
+        (forwarder_storage ingress 0)
+        block
+    in
+    let* wrong_tez, block =
+      originate
+        "sapling_fa21_test_forwarder.tz"
+        (forwarder_storage ingress 1)
+        block
+    in
+    let* egress_wrong_tez, block =
+      originate
+        "sapling_fa21_test_forwarder.tz"
+        (forwarder_storage egress 1)
+        block
+    in
+    let transaction ?(tez = Tez.zero) ?(entrypoint = Entrypoint.default) block
+        destination parameter =
+      Op.transaction
+        ~gas_limit:Max
+        ~fee:(Tez_helpers.of_int 10)
+        (B block)
+        src
+        (Contract.Originated destination)
+        tez
+        ~entrypoint
+        ~parameters:Script.(lazy_expr (Expr.from_string parameter))
+    in
+    let* fund = transaction ~tez:Tez.one_mutez block wrong_tez "Unit" in
+    let* block = next_block block fund in
+    let* fund = transaction ~tez:Tez.one_mutez block egress_wrong_tez "Unit" in
+    let* block = next_block block fund in
+    (* Direct ticket receivers are selected by export_ticket's None mode.
+       The test forwarders use a named ticket entrypoint alongside unit funding. *)
+    let export ?(receive = false) block destination quantity =
+      let destination =
+        Contract_hash.to_b58check destination
+        ^ if receive then "%receive" else ""
+      in
+      transaction
+        ~entrypoint:(Entrypoint.of_string_strict_exn "export_ticket")
+        block
+        issuer
+        (Format.asprintf
+           "{ Pair None { Pair \"%s\" { Pair \"%a\" 0 %Ld } } }"
+           destination
+           Contract.pp
+           src
+           quantity)
+    in
+    let storage block contract =
+      Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block contract
+    in
+    let supply block =
+      let* result =
+        Plugin.RPC.Scripts.run_script_view
+          ~gas:None
+          ~other_contracts:None
+          ~extra_big_maps:None
+          ~contract:issuer
+          ~view:"get_total_supply"
+          ~input:(Expr.from_string "0")
+          ~unlimited_gas:true
+          ~now:None
+          ~chain_id:Chain_id.zero
+          ~level:None
+          ~sender:None
+          ~payer:None
+          ~unparsing_mode:Script_ir_unparser.Readable
+          Block.rpc_ctxt
+          block
+      in
+      match Micheline.root result with
+      | Micheline.Int (_, n) -> return n
+      | _ -> failwith "CLST supply view did not return a natural"
+    in
+    let contracts =
+      [
+        pool;
+        ingress;
+        wrong_ingress;
+        egress;
+        wrong_egress;
+        invalid_policy_egress;
+        named_egress;
+        wrong_sender;
+        wrong_tez;
+        egress_wrong_tez;
+      ]
+    in
+    let owners =
+      src :: beneficiary
+      :: List.map (fun hash -> Contract.Originated hash) contracts
+    in
+    let snapshot block =
+      let* diff =
+        Plugin.Alpha_services.Contract.single_sapling_get_diff
+          Block.rpc_ctxt
+          block
+          pool
+          ~offset_commitment:0L
+          ~offset_nullifier:0L
+          ()
+      in
+      let* storages = List.map_es (storage block) contracts in
+      let* balances =
+        List.map_es (fun owner -> get_balance ~token_kind owner block) owners
+      in
+      let* tickets =
+        List.map_es
+          (Plugin.Contract_services.stez_ticket_balance Block.rpc_ctxt block)
+          owners
+      in
+      let* supply = supply block in
+      let* tez =
+        List.map_es
+          (fun hash ->
+            let+ balance =
+              Context.Contract.balance (B block) (Contract.Originated hash)
+            in
+            Tez.to_mutez balance)
+          contracts
+      in
+      return
+        (Data_encoding.Binary.to_string_exn
+           Data_encoding.(
+             tup6
+               (tup2 Sapling.root_encoding Sapling.diff_encoding)
+               (list Script.expr_encoding)
+               (list z)
+               (list z)
+               z
+               (list int64))
+           (diff, storages, balances, tickets, supply, tez))
+    in
+    let marker adapter message errors =
+      expect_pool_reject
+        ~pool:adapter
+        ~is_payload:(function
+          | Micheline.String (_, actual) -> String.equal actual message
+          | _ -> false)
+        errors
+    in
+    let failure block operation expected =
+      let* before = snapshot block in
+      let* incr = Incremental.begin_construction block in
+      let* incr, _metadata =
+        Incremental.add_operation_with_metadata
+          ~expect_apply_failure:expected
+          incr
+          operation
+      in
+      let* block = Incremental.finalize_block incr in
+      let* after = snapshot block in
+      let* () = Assert.equal_string ~loc:__LOC__ before after in
+      return block
+    in
+    let ingress_state block =
+      let* value = storage block ingress in
+      match comb_pair_elements (Micheline.root value) with
+      | [pool; asset; proof; Micheline.Prim (_, flag, [], _)] ->
+          let config =
+            Micheline.strip_locations (Micheline.Seq (0, [pool; asset; proof]))
+          in
+          let used =
+            match flag with
+            | Michelson_v1_primitives.D_True -> true
+            | Michelson_v1_primitives.D_False -> false
+            | _ -> assert false
+          in
+          return
+            ( Data_encoding.Binary.to_string_exn Script.expr_encoding config,
+              used )
+      | _ -> failwith "Unexpected one-shot ingress storage"
+    in
+    let* original_ingress, used = ingress_state block in
+    let* () =
+      if used then failwith "Ingress was already used" else return_unit
+    in
+    let* original_supply = supply block in
+    let* () = Assert.equal_z ~loc:__LOC__ original_supply (Z.of_int 30) in
+    let* operation = export ~receive:true block wrong_sender 1L in
+    let* block =
+      failure block operation (marker ingress "FA21_INGRESS_WRONG_SENDER")
+    in
+    let* operation = export ~receive:true block wrong_tez 1L in
+    let* block =
+      failure block operation (marker ingress "FA21_INGRESS_NONZERO_TEZ")
+    in
+    let* operation = export block wrong_ingress 1L in
+    let* block =
+      failure block operation (marker wrong_ingress "FA21_INGRESS_WRONG_ASSET")
+    in
+    let* operation = export block egress 1L in
+    let* block =
+      failure block operation (marker egress "FA21_EGRESS_WRONG_SENDER")
+    in
+    let* operation = export ~receive:true block egress_wrong_tez 1L in
+    let* block =
+      failure block operation (marker egress "FA21_EGRESS_NONZERO_TEZ")
+    in
+    (* Real export reaches the pool but cannot pay the stored 15-unit proof.
+       Finalize that failed operation and retry the IDENTICAL stored proof
+       with sufficient real tickets; the one-shot flag must have rolled back. *)
+    let* operation = export block ingress 1L in
+    let* block =
+      failure
+        block
+        operation
+        (expect_pool_reject ~pool ~is_payload:(function
+          | Micheline.Prim (_, Michelson_v1_primitives.D_Unit, [], _) -> true
+          | _ -> false))
+    in
+    let* config, used = ingress_state block in
+    let* () = Assert.equal_string ~loc:__LOC__ original_ingress config in
+    let* () =
+      if used then failwith "Failed forwarding consumed ingress"
+      else return_unit
+    in
+    let* operation = export block ingress 15L in
+    let* block = next_block block operation in
+    let* config, used = ingress_state block in
+    let* () = Assert.equal_string ~loc:__LOC__ original_ingress config in
+    let* () =
+      if used then return_unit
+      else failwith "Successful ingress was not consumed"
+    in
+    let* owner_balance = get_balance ~token_kind src block in
+    let* pool_tickets =
+      Plugin.Contract_services.stez_ticket_balance
+        Block.rpc_ctxt
+        block
+        (Contract.Originated pool)
+    in
+    let* () = Assert.equal_z ~loc:__LOC__ owner_balance (Z.of_int 15) in
+    let* () = Assert.equal_z ~loc:__LOC__ pool_tickets (Z.of_int 15) in
+    let* operation = export block ingress 15L in
+    let* block = failure block operation (marker ingress "FA21_INGRESS_USED") in
+    let* diff =
+      Plugin.Alpha_services.Contract.single_sapling_get_diff
+        Block.rpc_ctxt
+        block
+        pool
+        ~offset_commitment:0L
+        ~offset_nullifier:0L
+        ()
+    in
+    let state = client_state_of_diff ~memo_size diff in
+    let input =
+      snd
+        (Tezos_sapling.Forge.Input.get state 0L wallet.vk
+        |> WithExceptions.Option.get ~loc:__LOC__)
+    in
+    let withdrawal block receiver =
+      let* incr = Incremental.begin_construction block in
+      let*@ bound_data, _ =
+        Script_ir_translator.pack_data
+          (Incremental.alpha_ctxt incr)
+          Script_typed_ir.address_t
+          Script_typed_ir.
+            {
+              destination = Contract (Contract.Originated receiver);
+              entrypoint = Entrypoint.default;
+            }
+      in
+      let proof =
+        Tezos_sapling.Forge.forge_transaction
+          ~number_dummy_inputs:0
+          ~number_dummy_outputs:0
+          [input]
+          []
+          wallet.sk
+          anti_replay
+          ~bound_data:(Bytes.to_string bound_data)
+          state
+      in
+      transaction
+        block
+        pool
+        (Format.asprintf
+           "Pair None { 0x%s }"
+           (to_hex proof Tezos_sapling.Core.Client.UTXO.transaction_encoding))
+    in
+    let* operation = withdrawal block wrong_egress in
+    let* block =
+      failure block operation (marker wrong_egress "FA21_EGRESS_WRONG_ASSET")
+    in
+    let* operation = withdrawal block named_egress in
+    let* block =
+      failure
+        block
+        operation
+        (marker named_egress "FA21_EGRESS_NON_DEFAULT_BENEFICIARY")
+    in
+    let* operation = withdrawal block invalid_policy_egress in
+    let* block =
+      failure block operation (fun errors ->
+          Assert.expect_error ~loc:__LOC__ errors (fun errors ->
+              List.exists
+                (function
+                  | Script_interpreter_errors.Runtime_contract_error hash ->
+                      Contract_hash.equal hash issuer
+                  | _ -> false)
+                errors
+              && List.exists
+                   (function
+                     | Script_native.CLST_contract.Non_implicit_contract
+                         (Destination.Contract (Originated hash)) ->
+                         Contract_hash.equal hash pool
+                     | _ -> false)
+                   errors))
+    in
+    (* A permanently invalid immutable route needs a newly signed recipient.
+       This positive control spends the same still-unspent note through the
+       correctly configured immutable receiver; it does not retarget a proof. *)
+    let* egress_before = storage block egress in
+    let* operation = withdrawal block egress in
+    let* block = next_block block operation in
+    let* egress_after = storage block egress in
+    let* () =
+      Assert.equal_string
+        ~loc:__LOC__
+        (Data_encoding.Binary.to_string_exn Script.expr_encoding egress_before)
+        (Data_encoding.Binary.to_string_exn Script.expr_encoding egress_after)
+    in
+    let* balances =
+      List.map_es
+        (fun owner -> get_balance ~token_kind owner block)
+        [src; beneficiary]
+    in
+    let* () =
+      match balances with
+      | [owner; recipient] ->
+          let* () = Assert.equal_z ~loc:__LOC__ owner (Z.of_int 15) in
+          Assert.equal_z ~loc:__LOC__ recipient (Z.of_int 15)
+      | _ -> assert false
+    in
+    let* tickets =
+      List.map_es
+        (Plugin.Contract_services.stez_ticket_balance Block.rpc_ctxt block)
+        owners
+    in
+    let* () =
+      List.iter_es
+        (fun balance -> Assert.equal_z ~loc:__LOC__ balance Z.zero)
+        tickets
+    in
+    let* final_supply = supply block in
+    let* () = Assert.equal_z ~loc:__LOC__ original_supply final_supply in
+    let* pool_storage = storage block pool in
+    match Micheline.root pool_storage with
+    | Micheline.Prim
+        ( _,
+          Michelson_v1_primitives.D_Pair,
+          [
+            _;
+            Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+            Micheline.String (_, ticketer);
+            Micheline.Int (_, token_id);
+            Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+          ],
+          _ )
+      when String.equal ticketer (Contract_hash.to_b58check issuer)
+           && Z.equal token_id Z.zero ->
+        return_unit
+    | _ ->
+        failwith
+          "FA2.1 ticket roundtrip did not empty the pool and retain its \
+           identity"
+
+  (* A ticket pool keeps its configured asset identity when emptied. *)
   let test_shielded_tickets () =
     let open Lwt_result_wrap_syntax in
     let* genesis, baker, src, _ = init () in
@@ -2420,9 +2982,17 @@ let tests =
     Tztest.tztest "shielded_fa2_contract_recipient" `Quick (fun () ->
         Interpreter_tests.test_shielded_fa2 ~contract_recipient:true ());
     Tztest.tztest
+      "clst_native_fa2_rejects_sapling_pool"
+      `Quick
+      Interpreter_tests.test_clst_native_fa2_rejects_sapling_pool;
+    Tztest.tztest
       "shielded_tickets"
       `Quick
       Interpreter_tests.test_shielded_tickets;
+    Tztest.tztest
+      "clst_fa21_ticket_adapter_roundtrip"
+      `Quick
+      Interpreter_tests.test_clst_fa21_ticket_adapter_roundtrip;
     Tztest.tztest
       "use state from other contract and transact"
       `Quick

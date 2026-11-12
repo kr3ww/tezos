@@ -9,6 +9,8 @@
     "test:mockup": "node test/mockup.cjs",
     "test:packing": "node test/packing.cjs",
     "test:tz5": "node test/tz5.cjs",
+    "test:fa21": "node test/fa21.cjs",
+    "test:fa21:tz5": "node test/fa21.cjs --tz5",
     "generate": "node cli.cjs"
   },
   "dependencies": {
