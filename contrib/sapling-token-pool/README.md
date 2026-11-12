@@ -213,6 +213,15 @@ ticket identity and zero tez, marks itself used, then forwards the real ticket
 and stored proof to the pool. Failure rolls the flag back with the export.
 A successful ingress cannot be used again. A new proof needs a new ingress.
 
+An unused ingress also expires. Its stored shield proof names a Sapling root,
+and the pool accepts a proof only while that root is among its 120 most recent
+roots (at most one root is added per block in which the pool changes). The
+check applies even though a shield spends no note. Once the root leaves that
+window the pool rejects the proof, the export rolls back, and no asset moves.
+Because the ingress has no update path, it can then never succeed: originate
+a new ingress with a fresh proof. Originate an ingress shortly before the
+export, and do not treat one as a long-lived deposit address.
+
 Originate the reusable egress with its fixed final ledger beneficiary:
 
 ```michelson

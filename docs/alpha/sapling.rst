@@ -306,6 +306,15 @@ token that takes fees, rebases balances or can freeze transfers breaks the
 1 to 1 backing. Public amounts, recipients and the paying account remain
 visible on chain.
 
+An FA2.1 token whose transfer policy forbids smart-contract holders cannot
+back the FA2 pool. Two further example contracts,
+:src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_fa21_ingress.tz`
+and
+:src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_fa21_egress.tz`,
+route such a token through the ticket pool using the issuer's ticket export
+and import entrypoints. Their routing is fixed at origination. They are
+tested against the protocol's CLST token only.
+
 Simple voting contract
 ^^^^^^^^^^^^^^^^^^^^^^
 
