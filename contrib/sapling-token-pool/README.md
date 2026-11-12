@@ -88,6 +88,27 @@ For offline construction, use `--diff-file snapshot.json --chain-id "$CHAIN_ID"`
 the snapshot must be the complete `single_sapling_get_diff` response, starting
 at commitment/nullifier offset zero, for the configured pool and chain.
 
+### Known limitations of this example
+
+This is a construction example, not a wallet. Besides the scope stated above:
+
+- Every command downloads the pool's complete Sapling state and rebuilds the
+  commitment tree. This does not scale to a large pool.
+- Note selection takes unspent notes in the order the viewer returns them
+  until the amount is covered. It does not minimise the number of inputs or
+  avoid linking notes.
+- The pinned SDK builder uses one commitment randomness value for all outputs
+  of a transaction, including the change output. The commitments still differ,
+  but a wallet should draw fresh randomness for each output.
+- Shield transactions are built without an outgoing viewing key, as in the
+  pinned SDK. The sender cannot later decrypt the output they created; only
+  the recipient's viewing key can.
+- A proof is valid only while its root is among the 120 most recent roots the
+  protocol keeps for the pool (`Sapling_storage.Roots.size` at the pinned
+  protocol; at most one root is added per block in which the pool changes).
+  This also applies to shield transactions, which spend no note. Construct the
+  proof shortly before submitting it.
+
 ## Variant-specific submission boundary
 
 | Variant | Generated pool parameter | Public asset movement |
