@@ -18,9 +18,10 @@
 
     If [shadow_kernel] is set, each blueprint is also applied with this kernel
     on the same pre-state, and its (discarded) result is compared with the
-    block of the node: when their hashes differ, the divergence is reported in
-    the metrics. The blocks' state roots are only compared if
-    [shadow_compare_state_root] is [true]. See {!Shadow_kernel}.
+    block of the node: when their hashes differ, the differences are reported
+    in the CSV file [shadow_report_file] (default: [shadow_report.csv] in the
+    data directory) and in the metrics. The blocks' state roots are only
+    compared if [shadow_compare_state_root] is [true]. See {!Shadow_kernel}.
 
     It fails if [shadow_kernel] is set while the preconfirmation stream is
     enabled: the observer then assembles its blocks from the transactions it
@@ -30,6 +31,7 @@ val main :
   ?network:Configuration.supported_network ->
   ?kernel_path:Pvm_types.kernel ->
   ?shadow_kernel:Pvm_types.kernel ->
+  ?shadow_report_file:string ->
   shadow_compare_state_root:bool ->
   config:Configuration.t ->
   no_sync:bool ->

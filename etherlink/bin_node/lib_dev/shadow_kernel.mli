@@ -10,16 +10,27 @@
     Each blueprint applied by the observer is applied twice on the same
     pre-state: with the kernel of the node (whose result is committed as usual),
     and with the shadow kernel (whose result is always discarded). When the two
-    block hashes differ, the blocks and receipts are compared, and the
-    divergence is reported in the node's metrics and logs. The shadow kernel
-    never makes the node fail, and as its state is never kept there is no
-    cascading divergence: each block is compared on the exact same pre-state. *)
+    block hashes differ, the blocks and receipts are compared and every
+    difference is reported, both in a CSV file and in the node's metrics. The
+    shadow kernel never makes the node fail, and as its state is never kept
+    there is no cascading divergence: each block is compared on the exact same
+    pre-state. *)
+
+(** CSV header of the report. In the columns [reference] and [candidate], the
+    reference kernel is the kernel of the node, and the candidate one the shadow
+    kernel (see {!Block_diff.row}). *)
+val csv_header : string
+
+(** [csv_line row] is the line of the CSV report for [row]. *)
+val csv_line : Block_diff.row -> string
 
 type t
 
-(** [create ~kernel_path ~compare_state_root ~data_dir ~chain_family ~config]
-    loads the shadow kernel and launches the worker applying the blueprints with
-    it, with the same [data_dir], [chain_family] and PVM [config] as the node.
+(** [create ~report_file ~kernel_path ~compare_state_root ~data_dir
+    ~chain_family ~config] loads the shadow kernel, opens [report_file] in
+    append mode (writing {!csv_header} if it is empty), and launches the worker
+    applying the blueprints with it, with the same [data_dir], [chain_family]
+    and PVM [config] as the node.
 
     The [state_root] of the blocks is defined by the kernel (its formula changed
     between kernel versions), so two different kernels disagree on it even when
@@ -27,6 +38,7 @@ type t
     [compare_state_root] is [true]; a block hash difference explained by it
     alone is then not reported either. *)
 val create :
+  report_file:string ->
   kernel_path:Pvm_types.kernel ->
   compare_state_root:bool ->
   data_dir:string ->
@@ -43,13 +55,14 @@ val shutdown : t -> unit Lwt.t
     with the shadow kernel, and to compare the result with [block] and
     [tezos_block] (the Michelson runtime block of Tezos X, if any), the blocks
     the node produced by applying the same blueprint on [pre_state], resulting
-    in [post_state] (from which the receipts of [block] are read). It returns immediately: the
-    worker applies the blueprints one at a time, in order, on a domain pool of
-    its own, while the node goes on with the next ones. The divergences are
-    reported in the metrics, and the comparison errors are logged. The node
-    never fails because of the shadow kernel: its failures are reported as
-    divergences. The shadow kernel can still slow the node down: each of its
-    storage accesses runs on the main thread, shared with the node.
+    in [post_state] (from which the receipts of [block] are read). It returns
+    immediately: the worker applies the blueprints one at a time, in order, on
+    a domain pool of its own, while the node goes on with the next ones. The
+    divergences are reported in the CSV report and the metrics, and the
+    comparison errors are logged. The node never fails because of the shadow
+    kernel: its failures are reported as divergences. The shadow kernel can
+    still slow the node down: each of its storage accesses runs on the main
+    thread, shared with the node.
 
     The blueprint is not applied, and counted as skipped, if too many requests
     are already pending in the worker (the shadow kernel being slower than the

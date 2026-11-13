@@ -435,6 +435,7 @@ let _octez_evm_node_tests =
       "test_transaction_object";
       "test_evm_store_range";
       "test_block_diff";
+      "test_shadow_kernel";
     ]
     ~path:"etherlink/bin_node/test"
     ~opam:"octez-evm-node-tests"
