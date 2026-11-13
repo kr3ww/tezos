@@ -10,18 +10,25 @@
     Each blueprint applied by the observer is applied twice on the same
     pre-state: with the kernel of the node (whose result is committed as usual),
     and with the shadow kernel (whose result is always discarded). When the two
-    blocks differ, the divergence is reported in the node's metrics and logs.
-    The shadow kernel never makes the node fail, and as its state is never kept
-    there is no cascading divergence: each block is compared on the exact same
-    pre-state. *)
+    block hashes differ, the blocks are compared, and the divergence is reported
+    in the node's metrics and logs. The shadow kernel never makes the node fail,
+    and as its state is never kept there is no cascading divergence: each block
+    is compared on the exact same pre-state. *)
 
 type t
 
-(** [create ~kernel_path ~data_dir ~chain_family ~config] loads the shadow
-    kernel and launches the worker applying the blueprints with it, with the
-    same [data_dir], [chain_family] and PVM [config] as the node. *)
+(** [create ~kernel_path ~compare_state_root ~data_dir ~chain_family ~config]
+    loads the shadow kernel and launches the worker applying the blueprints with
+    it, with the same [data_dir], [chain_family] and PVM [config] as the node.
+
+    The [state_root] of the blocks is defined by the kernel (its formula changed
+    between kernel versions), so two different kernels disagree on it even when
+    they execute identically. It is therefore ignored, unless
+    [compare_state_root] is [true]; a block hash difference explained by it
+    alone is then not reported either. *)
 val create :
   kernel_path:Pvm_types.kernel ->
+  compare_state_root:bool ->
   data_dir:string ->
   chain_family:_ L2_types.chain_family ->
   config:Pvm_types.config ->
