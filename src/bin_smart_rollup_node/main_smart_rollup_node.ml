@@ -69,7 +69,7 @@ let config_init_command =
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg)
-       (args9
+       (args10
           cors_allowed_origins_arg
           cors_allowed_headers_arg
           bail_on_disagree_switch
@@ -78,7 +78,8 @@ let config_init_command =
           slow_vm_fallback_switch
           profiling_arg
           etherlink_switch
-          l1_monitor_finalized_switch))
+          l1_monitor_finalized_switch
+          pre_images_download_concurrency_arg))
     (prefix "init" @@ mode_param
     @@ prefixes ["config"; "for"]
     @@ sc_rollup_address_param
@@ -117,7 +118,8 @@ let config_init_command =
              slow_vm_fallback,
              profiling,
              force_etherlink,
-             l1_monitor_finalized ) )
+             l1_monitor_finalized,
+             pre_images_download_concurrency ) )
          mode
          sc_rollup_address
          operators
@@ -142,6 +144,7 @@ let config_init_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -282,6 +285,7 @@ let legacy_run_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency:None
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -339,7 +343,7 @@ let run_command =
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)
-       (args19
+       (args20
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -358,7 +362,8 @@ let run_command =
           commit_on_arg
           unsafe_disable_wasm_kernel_checks_switch
           slow_vm_fallback_switch
-          profiling_arg))
+          profiling_arg
+          pre_images_download_concurrency_arg))
     (prefixes ["run"] @@ mode_param @@ prefixes ["for"]
    @@ sc_rollup_address_param
     @@ prefixes ["with"; "operators"]
@@ -396,7 +401,8 @@ let run_command =
              commit_on,
              unsafe_disable_wasm_kernel_checks,
              slow_vm_fallback,
-             profiling ) )
+             profiling,
+             pre_images_download_concurrency ) )
          mode
          sc_rollup_address
          operators
@@ -423,6 +429,7 @@ let run_command =
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -763,6 +770,86 @@ let replay_blocks_command =
         start_level
         end_level)
 
+let kernel_root_hash_param next =
+  Tezos_clic.param
+    ~name:"root_hash"
+    ~desc:"Hex-encoded reveal hash of the root page of the kernel."
+    (Tezos_clic.parameter (fun (cctxt : Client_context.full) s ->
+         match Kernel_download.root_hash_of_hex s with
+         | Ok root_hash -> Lwt_result.return root_hash
+         | Error reason ->
+             cctxt#error "%s is not a valid kernel root hash: %s." s reason))
+    next
+
+let download_kernel_command =
+  let open Tezos_clic in
+  command
+    ~group
+    ~desc:
+      "Download the pre-images of a kernel from a pre-images endpoint into the \
+       pre-images directory of the rollup node."
+    (args4
+       data_dir_arg
+       config_file_arg
+       Cli.pre_images_endpoint_arg
+       Cli.pre_images_download_concurrency_arg)
+    (prefixes ["download"; "kernel"] @@ kernel_root_hash_param @@ stop)
+    (fun ( data_dir,
+           config_file,
+           pre_images_endpoint,
+           pre_images_download_concurrency )
+         root_hash
+         (cctxt : Client_context.full)
+       ->
+      let open Lwt_result_syntax in
+      let config_file = Configuration.config_filename ~data_dir config_file in
+      let*! config_exists = Lwt_unix.file_exists config_file in
+      let* configuration =
+        if config_exists then
+          let+ configuration = Configuration.load ~config_file in
+          Some configuration
+        else return_none
+      in
+      let*? preimages_endpoint =
+        match
+          Option.either
+            pre_images_endpoint
+            (Option.bind configuration (fun c ->
+                 c.Configuration.pre_images_endpoint))
+        with
+        | Some endpoint -> Ok endpoint
+        | None ->
+            error_with
+              "No pre-images endpoint: use --pre-images-endpoint or set \
+               pre-images-endpoint in the configuration file %s."
+              config_file
+      in
+      let concurrency =
+        match (pre_images_download_concurrency, configuration) with
+        | Some concurrency, _ -> concurrency
+        | None, Some configuration ->
+            configuration.pre_images_download_concurrency
+        | None, None -> Configuration.default_pre_images_download_concurrency
+      in
+      let preimages = Filename.concat data_dir (Kind.to_string Wasm_2_0_0) in
+      let*! () = Tezos_stdlib_unix.Lwt_utils_unix.create_dir preimages in
+      let* () =
+        Kernel_download.download
+          ~preimages_endpoint
+          ~preimages
+          ~root_hash
+          ~concurrency
+          ~progress:true
+          ()
+      in
+      let*! () =
+        cctxt#message
+          "Kernel %s downloaded into %s."
+          (Hex.show root_hash)
+          preimages
+      in
+      return_unit)
+
 let sc_rollup_commands () =
   [
     config_init_command;
@@ -780,6 +867,7 @@ let sc_rollup_commands () =
     list_metrics_command;
     replay_block_command;
     replay_blocks_command;
+    download_kernel_command;
   ]
   @ Repair.commands
 

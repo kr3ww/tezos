@@ -697,13 +697,19 @@ module State = struct
         (fun () ->
           (* Download the kernel. *)
           Misc.unwrap_error_monad @@ fun () ->
-          Kernel_download.download
-            ~preimages
-            ~preimages_endpoint
-            ~root_hash
-            ~concurrency:
-              ctxt.configuration.kernel_execution.preimages_download_concurrency
-            ())
+          let open Lwt_result_syntax in
+          let* () =
+            Kernel_download.download
+              ~preimages
+              ~preimages_endpoint
+              ~root_hash
+              ~concurrency:
+                ctxt.configuration.kernel_execution
+                  .preimages_download_concurrency
+              ()
+          in
+          let*! () = Events.predownload_kernel root_hash in
+          return_unit)
         (fun exn ->
           (*  Error handling. *)
           let* () =

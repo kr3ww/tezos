@@ -94,6 +94,7 @@ type t = {
   execute_outbox_messages_filter : outbox_message_filter list;
   dal_node_endpoint : Uri.t option;
   pre_images_endpoint : Uri.t option;
+  pre_images_download_concurrency : int;
   batcher : batcher;
   injector : injector;
   l1_blocks_cache_size : int;
@@ -278,6 +279,10 @@ let default_dal_slot_status_max_fetch_attempts = 15 (* 15 * 1 sec*)
 let default_l1_monitor_finalized = false
 
 let default_loop_retry_delay = 10. (* seconds *)
+
+let default_pre_images_download_concurrency = 8
+
+let max_pre_images_download_concurrency = 256
 
 let default_gc_parameters =
   {frequency_in_blocks = None; context_splitting_period = None}
@@ -603,6 +608,7 @@ let encoding default_display : t Data_encoding.t =
            unsafe_pvm_patches;
            dal_node_endpoint;
            pre_images_endpoint;
+           pre_images_download_concurrency;
            batcher;
            injector;
            l1_blocks_cache_size;
@@ -645,6 +651,7 @@ let encoding default_display : t Data_encoding.t =
             execute_outbox_messages_filter ) ),
         ( ( dal_node_endpoint,
             pre_images_endpoint,
+            pre_images_download_concurrency,
             batcher,
             injector,
             l1_blocks_cache_size,
@@ -686,6 +693,7 @@ let encoding default_display : t Data_encoding.t =
                execute_outbox_messages_filter ) ),
            ( ( dal_node_endpoint,
                pre_images_endpoint,
+               pre_images_download_concurrency,
                batcher,
                injector,
                l1_blocks_cache_size,
@@ -733,6 +741,7 @@ let encoding default_display : t Data_encoding.t =
         execute_outbox_messages_filter;
         dal_node_endpoint;
         pre_images_endpoint;
+        pre_images_download_concurrency;
         batcher;
         injector;
         l1_blocks_cache_size;
@@ -834,9 +843,16 @@ let encoding default_display : t Data_encoding.t =
                 execute_outbox_messages_filter_encoding
                 default_execute_outbox_filter)))
        (merge_objs
-          (obj8
+          (obj9
              (opt "DAL node endpoint" Tezos_rpc.Encoding.uri_encoding)
              (opt "pre-images-endpoint" Tezos_rpc.Encoding.uri_encoding)
+             (dft
+                "pre-images-download-concurrency"
+                ~description:
+                  "Number of pre-images fetched at the same time when \
+                   downloading a kernel."
+                (ranged_int 1 max_pre_images_download_concurrency)
+                default_pre_images_download_concurrency)
              (dft "batcher" batcher_encoding default_batcher)
              (dft "injector" injector_encoding default_injector)
              (dft "l1_blocks_cache_size" int31 default_l1_blocks_cache_size)
@@ -1018,13 +1034,13 @@ module Cli = struct
   let configuration_from_args ~rpc_addr ~rpc_port ~acl_override
       ~rpc_max_request_body_size ~metrics_addr ~disable_performance_metrics
       ~loser_mode ~reconnection_delay ~dal_node_endpoint ~pre_images_endpoint
-      ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
-      ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
-      ~irmin_cache_size ~log_kernel_debug ~log_kernel_debug_file ~no_degraded
-      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
-      ~apply_unsafe_patches ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~slow_vm_fallback ~commit_on ~profiling ~force_etherlink
-      ~l1_monitor_finalized =
+      ~pre_images_download_concurrency ~injector_retention_period
+      ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
+      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
+      ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
+      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree ~slow_vm_fallback
+      ~commit_on ~profiling ~force_etherlink ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
       get_purposed_and_default_operators operators
@@ -1056,6 +1072,10 @@ module Cli = struct
           Option.value ~default:default_reconnection_delay reconnection_delay;
         dal_node_endpoint;
         pre_images_endpoint;
+        pre_images_download_concurrency =
+          Option.value
+            ~default:default_pre_images_download_concurrency
+            pre_images_download_concurrency;
         metrics_addr;
         performance_metrics = not disable_performance_metrics;
         fee_parameters = Operation_kind.Map.empty;
@@ -1118,13 +1138,14 @@ module Cli = struct
   let patch_configuration_from_args configuration ~rpc_addr ~rpc_port
       ~acl_override ~rpc_max_request_body_size ~metrics_addr
       ~disable_performance_metrics ~loser_mode ~reconnection_delay
-      ~dal_node_endpoint ~pre_images_endpoint ~injector_retention_period
-      ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
-      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
-      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
-      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree ~slow_vm_fallback
-      ~commit_on ~profiling ~force_etherlink ~l1_monitor_finalized =
+      ~dal_node_endpoint ~pre_images_endpoint ~pre_images_download_concurrency
+      ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
+      ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
+      ~irmin_cache_size ~log_kernel_debug ~log_kernel_debug_file ~no_degraded
+      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
+      ~apply_unsafe_patches ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
+      ~slow_vm_fallback ~commit_on ~profiling ~force_etherlink
+      ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let*? () = check_custom_mode mode in
@@ -1171,6 +1192,10 @@ module Cli = struct
           Option.either dal_node_endpoint configuration.dal_node_endpoint;
         pre_images_endpoint =
           Option.either pre_images_endpoint configuration.pre_images_endpoint;
+        pre_images_download_concurrency =
+          Option.value
+            ~default:configuration.pre_images_download_concurrency
+            pre_images_download_concurrency;
         reconnection_delay =
           Option.value
             ~default:configuration.reconnection_delay
@@ -1247,13 +1272,13 @@ module Cli = struct
   let create_or_read_config ~config_file ~rpc_addr ~rpc_port ~acl_override
       ~rpc_max_request_body_size ~metrics_addr ~disable_performance_metrics
       ~loser_mode ~reconnection_delay ~dal_node_endpoint ~pre_images_endpoint
-      ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
-      ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
-      ~irmin_cache_size ~log_kernel_debug ~log_kernel_debug_file ~no_degraded
-      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
-      ~apply_unsafe_patches ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~slow_vm_fallback ~commit_on ~profiling ~force_etherlink
-      ~l1_monitor_finalized =
+      ~pre_images_download_concurrency ~injector_retention_period
+      ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
+      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
+      ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
+      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree ~slow_vm_fallback
+      ~commit_on ~profiling ~force_etherlink ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
@@ -1273,6 +1298,7 @@ module Cli = struct
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -1331,6 +1357,7 @@ module Cli = struct
           ~reconnection_delay
           ~dal_node_endpoint
           ~pre_images_endpoint
+          ~pre_images_download_concurrency
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl

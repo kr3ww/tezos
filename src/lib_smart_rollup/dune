@@ -12,6 +12,9 @@
   octez-libs.crypto
   octez-l2-libs.layer2_store
   octez-libs.crypto-dal
+  octez-connpool
+  cohttp
+  uri
   yaml
   opentelemetry)
  (flags

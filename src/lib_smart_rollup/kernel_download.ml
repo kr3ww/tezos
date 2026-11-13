@@ -5,17 +5,16 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Reveal_hash = Tezos_raw_protocol_alpha.Sc_rollup_reveal_hash
-
 type error += Invalid_preimage_for_hash of Hex.t * string
 
 let () =
   register_error_kind
     `Permanent
-    ~id:"evm_node_dev_invalid_preimage"
+    ~id:"smart_rollup.kernel_download.invalid_preimage"
     ~title:"Preimage has not the expected hash"
     ~description:
-      "The EVM node could not apply a blueprint on top of its local EVM state."
+      "A preimage fetched from the preimages endpoint does not hash to its \
+       name."
     ~pp:(fun ppf (hash, _preimage) ->
       Format.fprintf
         ppf
@@ -32,10 +31,9 @@ type error += Cannot_fetch_preimage of Hex.t * int
 let () =
   register_error_kind
     `Permanent
-    ~id:"evm_node_dev_cannot_fetch_preimage"
+    ~id:"smart_rollup.kernel_download.cannot_fetch_preimage"
     ~title:"Preimage could not be fetched"
-    ~description:
-      "The EVM node could not fetch a preimage from the preimages endpoint."
+    ~description:"A preimage could not be fetched from the preimages endpoint."
     ~pp:(fun ppf (hash, status) ->
       Format.fprintf
         ppf
@@ -47,6 +45,24 @@ let () =
       | Cannot_fetch_preimage (`Hex hash, status) -> Some (hash, status)
       | _ -> None)
     (fun (hash, status) -> Cannot_fetch_preimage (`Hex hash, status))
+
+(* Reveal hashes use the Blake2B scheme, tagged 0, followed by 32 bytes. *)
+let reveal_hash_tag = '\000'
+
+let reveal_hash_size = 33
+
+let reveal_hash_encoding =
+  Data_encoding.(
+    conv_with_guard
+      Fun.id
+      (fun hash ->
+        if hash.[0] = reveal_hash_tag then Ok hash
+        else Error "unsupported reveal hash scheme")
+      (Fixed.string reveal_hash_size))
+
+let reveal_hash_of_preimage preimage =
+  String.make 1 reveal_hash_tag
+  ^ Blake2B.to_string (Blake2B.hash_string [preimage])
 
 type preimages = Contents of bytes | Hashes of string list
 
@@ -64,20 +80,36 @@ let preimages_encoding =
         case
           ~title:"hashes"
           (Tag 1)
-          (list Reveal_hash.encoding)
+          (list reveal_hash_encoding)
           (function Hashes _hashes -> assert false | _ -> None)
-          (fun hashes -> Hashes (List.map Reveal_hash.to_hex hashes));
+          (fun hashes ->
+            Hashes
+              (List.map
+                 (fun hash ->
+                   let (`Hex hex) = Hex.of_string hash in
+                   hex)
+                 hashes));
       ])
 
-let check_preimage (`Hex hash) preimage =
-  let computed_hash =
-    Reveal_hash.hash_string ~scheme:Reveal_hash.Blake2B [preimage]
-    |> Reveal_hash.to_hex
-  in
-  hash = computed_hash
+let root_hash_of_string hash =
+  if String.length hash <> reveal_hash_size then
+    Error
+      (Format.sprintf
+         "a reveal hash has %d bytes, got %d"
+         reveal_hash_size
+         (String.length hash))
+  else if hash.[0] <> reveal_hash_tag then
+    Error "unsupported reveal hash scheme"
+  else Ok (Hex.of_string hash)
 
-let delete_preimage preimages (`Hex hash) =
-  Lwt_unix.unlink (Filename.concat preimages hash)
+let root_hash_of_hex hex =
+  match Hex.to_string (`Hex hex) with
+  | None -> Error "not a hexadecimal string"
+  | Some hash -> root_hash_of_string hash
+
+let check_preimage (`Hex hash) preimage =
+  let (`Hex computed_hash) = Hex.of_string (reveal_hash_of_preimage preimage) in
+  hash = computed_hash
 
 (* Runs [k] with a pool of connections onto [endpoint], closing them on the way
    out whether [k] succeeded or not. *)
@@ -85,64 +117,77 @@ let with_connection_pool ~n endpoint k =
   let pool = Octez_connpool.make ~n endpoint in
   Lwt.finalize (fun () -> k pool) (fun () -> Octez_connpool.clear pool)
 
-(* Reads a preimage from the [preimages] directory if it is already there, and
-   fetches it from the endpoint otherwise, writing it down on the way. The
-   requests go through a pool of connections kept open from one preimage to
-   the next: a kernel is a couple of thousand of them, so opening a connection
-   -- and, over https, running a handshake -- for each one is a cost of its
-   own, on top of the round-trip it is paid for. *)
-let fetch_preimage pool ~preimages (`Hex hash) =
-  let open Lwt_result_syntax in
-  let path = Filename.concat preimages hash in
-  let*! known = Lwt_unix.file_exists path in
-  if known then
-    let*! preimage = Lwt_utils_unix.read_file path in
-    return preimage
-  else
-    let* response, preimage = Octez_connpool.get pool hash in
-    match response.status with
-    | `OK ->
-        (* Written through a temporary file and renamed into place. A plain
-           write truncates the target as it opens it, and the open and the
-           write are two scheduling points apart, so a fetch interrupted in
-           between -- cancelled, or the process killed -- would leave an empty
-           file under a name that is a valid preimage hash, which the kernel's
-           own reveal rejects without removing it, leaving the node to fail on
-           it again at every attempt. The rename is atomic, and the temporary file is created
-           in the preimages directory itself, so it is on the same partition
-           and its name, ending in [.tmp], cannot be taken for a preimage. *)
-        let*! written =
-          Lwt_utils_unix.with_atomic_open_out path (fun fd ->
-              Lwt_utils_unix.write_string fd preimage)
-        in
-        let*? () =
-          match written with
-          | Ok () -> Ok ()
-          | Error io_error -> Lwt_utils_unix.tzfail_of_io_error io_error
-        in
-        return preimage
-    | status ->
-        tzfail
-          (Cannot_fetch_preimage (`Hex hash, Cohttp.Code.code_of_status status))
+type on_disk = Valid of string | Invalid | Absent
 
-let rec reveal_and_check pool ~preimages ~num_download_retries hash =
+let read_preimage path hash =
+  let open Lwt_syntax in
+  let* known = Lwt_unix.file_exists path in
+  if not known then return Absent
+  else
+    let+ preimage = Lwt_utils_unix.read_file path in
+    if check_preimage hash preimage then Valid preimage else Invalid
+
+(* The rename makes the complete preimage appear under its name at once. *)
+let write_preimage path preimage =
   let open Lwt_result_syntax in
-  let* preimage = fetch_preimage pool ~preimages hash in
-  if not (check_preimage hash preimage) then
-    (* The preimage has been written to the directory before being checked, so
-       it is deleted before giving up too: a body that does not hash to its own
-       name must not be left behind under that name, where whatever reads the
-       directory next would take it for the real thing. *)
-    let*! () = delete_preimage preimages hash in
-    if num_download_retries <= 0 then
-      tzfail (Invalid_preimage_for_hash (hash, preimage))
-    else
-      reveal_and_check
-        pool
-        ~preimages
-        ~num_download_retries:(pred num_download_retries)
-        hash
-  else return preimage
+  let*! written =
+    Lwt_utils_unix.with_atomic_open_out path (fun fd ->
+        Lwt_utils_unix.write_string fd preimage)
+  in
+  let*? () =
+    match written with
+    | Ok () -> Ok ()
+    | Error io_error -> Lwt_utils_unix.tzfail_of_io_error io_error
+  in
+  return_unit
+
+let delete_preimage path =
+  Lwt.catch
+    (fun () -> Lwt_unix.unlink path)
+    (function
+      | Unix.Unix_error (Unix.ENOENT, _, _) -> Lwt.return_unit
+      | exn -> Lwt.reraise exn)
+
+(* The requests share a pool of connections kept open between preimages. *)
+let rec download_preimage ?timeout pool ~num_download_retries (`Hex hex as hash)
+    =
+  let open Lwt_result_syntax in
+  let* response, preimage = Octez_connpool.get ?timeout pool hex in
+  match response.status with
+  | `OK ->
+      if check_preimage hash preimage then return preimage
+      else if num_download_retries <= 0 then
+        tzfail (Invalid_preimage_for_hash (hash, preimage))
+      else
+        download_preimage
+          ?timeout
+          pool
+          ~num_download_retries:(pred num_download_retries)
+          hash
+  | status ->
+      tzfail (Cannot_fetch_preimage (hash, Cohttp.Code.code_of_status status))
+
+(* Only a preimage that matches [hash] is written under its name. *)
+let reveal_and_check ?timeout pool ~preimages ~num_download_retries
+    (`Hex hex as hash) =
+  let open Lwt_result_syntax in
+  let path = Filename.concat preimages hex in
+  let*! on_disk = read_preimage path hash in
+  match on_disk with
+  | Valid preimage -> return preimage
+  | Invalid | Absent -> (
+      let*! downloaded =
+        download_preimage ?timeout pool ~num_download_retries hash
+      in
+      match (downloaded, on_disk) with
+      | Ok preimage, _ ->
+          let* () = write_preimage path preimage in
+          return preimage
+      | Error _, Invalid ->
+          (* No invalid file is left under the name of [hash]. *)
+          let*! () = delete_preimage path in
+          Lwt.return downloaded
+      | Error _, (Absent | Valid _) -> Lwt.return downloaded)
 
 (* The preimages of a kernel form a balanced tree: the content pages holding
    the kernel itself are the leaves, and each level above them lists the hashes
@@ -152,7 +197,8 @@ let rec reveal_and_check pool ~preimages ~num_download_retries hash =
    soon as a content page is reached: the hash pages downloaded so far, plus
    the content pages of the last level. *)
 let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
-    ?(num_download_retries = 1) ?(concurrency = 1) ?(progress = false) () =
+    ?(num_download_retries = 1) ?(concurrency = 1) ?(progress = false) ?timeout
+    () =
   let open Lwt_result_syntax in
   (* [Octez_connpool.make] raises on a pool of zero connections, and it is
      called before anything that would turn that into an error. *)
@@ -169,7 +215,7 @@ let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
   let fetch (`Hex hex as hash) =
     protect @@ fun () ->
     let* preimage =
-      reveal_and_check pool ~preimages ~num_download_retries hash
+      reveal_and_check ?timeout pool ~preimages ~num_download_retries hash
     in
     match Data_encoding.Binary.of_string preimages_encoding preimage with
     | Ok page -> return page
@@ -306,5 +352,4 @@ let download ~preimages_endpoint ~preimages ~(root_hash : Hex.t)
         (fun _ -> Lwt.return_unit)
         content_pages
   in
-  let*! () = Events.predownload_kernel root_hash in
   return_unit

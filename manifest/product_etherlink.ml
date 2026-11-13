@@ -593,6 +593,7 @@ let _evm_node =
         octez_sqlite |> open_;
         evm_node_lib_dev;
         evm_node_config |> open_;
+        octez_smart_rollup_lib;
       ]
     ~bisect_ppx:Yes
 

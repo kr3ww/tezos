@@ -898,12 +898,599 @@ let test_kernel_configs_use_node_paths () =
       "128123";
     ]
 
+(* Returns the root hash and the sorted file names of the pre-images of the
+   kernel an upgrade to [kernel] installs. *)
+let expected_kernel_preimages kernel =
+  let preimages_dir = Temp.dir "expected_preimages" in
+  let* {root_hash; _} = prepare_installer_kernel ~preimages_dir kernel in
+  let files = Sys.readdir preimages_dir |> Array.to_list |> List.sort compare in
+  return (root_hash, files)
+
+let check_kernel_preimages ~rollup_node ~root_hash ~expected_root_hash
+    ~expected_files =
+  Check.((root_hash = expected_root_hash) string)
+    ~error_msg:"Expected root hash %R, got %L" ;
+  let preimages_dir = Sc_rollup_node.data_dir rollup_node // "wasm_2_0_0" in
+  let missing =
+    List.filter
+      (fun file -> not (Sys.file_exists (preimages_dir // file)))
+      expected_files
+  in
+  Check.((missing = []) (list string))
+    ~error_msg:"Pre-images %L are missing from the pre-images directory"
+
+(* A rollup node following the rollup of [sc_rollup_node]. With
+   [copy_preimages], its pre-images directory starts with the pre-images
+   [sc_rollup_node] has, so it can evaluate the original kernel without an
+   endpoint. *)
+let make_predownloading_rollup_node ?(copy_preimages = false) ~node ~client
+    sc_rollup_node =
+  let rollup_node =
+    Sc_rollup_node.create
+      ~name:"predownloading_rollup_node"
+      Observer
+      node
+      ~base_dir:(Client.base_dir client)
+      ~kind:"wasm_2_0_0"
+  in
+  let* () =
+    if copy_preimages then
+      let into = Sc_rollup_node.data_dir rollup_node // "wasm_2_0_0" in
+      let* () = Process.run "mkdir" ["-p"; into] in
+      Process.run
+        "cp"
+        [
+          "-R";
+          (Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0") ^ "/.";
+          into;
+        ]
+    else unit
+  in
+  return rollup_node
+
+let run_predownloading_rollup_node ?pre_images_endpoint ~sc_rollup_address
+    rollup_node =
+  let* () =
+    Sc_rollup_node.run
+      rollup_node
+      sc_rollup_address
+      (Sc_rollup_node.Etherlink
+      :: Option.to_list
+           (Option.map
+              (fun e -> Sc_rollup_node.Pre_images_endpoint e)
+              pre_images_endpoint))
+  in
+  let* _ = Sc_rollup_node.wait_sync rollup_node ~timeout:60. in
+  unit
+
+let announce_upgrade ?(upgrade_to = Constant.WASM.evm_kernel) ~sc_rollup_node
+    ~sc_rollup_address ~l1_contracts ~client ~activation_timestamp () =
+  upgrade
+    ~sc_rollup_node
+    ~sc_rollup_address
+    ~admin:Constant.bootstrap2.public_key_hash
+    ~admin_contract:l1_contracts.admin
+    ~client
+    ~upgrade_to
+    ~activation_timestamp
+
+(* A kernel the rollup running [kernel] does not have the pre-images of. *)
+let upgrade_target : Kernel.t -> Uses.t = function
+  | Latest -> Constant.WASM.debug_kernel
+  | Mainnet | Previewnet -> Constant.WASM.evm_kernel
+
+let durable_value rollup_node key =
+  Sc_rollup_node.RPC.call rollup_node
+  @@ Sc_rollup_rpc.get_global_block_durable_state_value
+       ~pvm_kind:"wasm_2_0_0"
+       ~operation:Sc_rollup_rpc.Value
+       ~key
+       ()
+
+(* The latest kernel announces the upgrade in [/base], older ones in [/evm]. *)
+let check_upgrade_pending ?kernel rollup_node =
+  let* base = durable_value rollup_node "/base/kernel_upgrade" in
+  let* evm = durable_value rollup_node "/evm/kernel_upgrade" in
+  match ((kernel : Kernel.t option), base, evm) with
+  | Some Latest, Some _, None -> unit
+  | Some Latest, _, _ ->
+      Test.fail "The upgrade should be pending in /base/kernel_upgrade only"
+  | (None | Some (Mainnet | Previewnet)), Some _, None
+  | (None | Some (Mainnet | Previewnet)), None, Some _ ->
+      unit
+  | (None | Some (Mainnet | Previewnet)), _, _ ->
+      Test.fail "The upgrade should be pending in exactly one path"
+
+let check_kernel_root_hash rollup_node ~expected_root_hash =
+  let* base = durable_value rollup_node "/base/kernel_root_hash" in
+  let* evm = durable_value rollup_node "/evm/kernel_root_hash" in
+  let root_hash = match base with Some _ -> base | None -> evm in
+  Check.((root_hash = Some expected_root_hash) (option string))
+    ~error_msg:"Expected kernel root hash %R, got %L" ;
+  unit
+
+let register_rollup_node_predownload ?(kernels = [Kernel.Mainnet]) ~title ~tags
+    f =
+  register_all
+    ~__FILE__
+    ~sequencer:Constant.bootstrap1
+    ~time_between_blocks:Nothing
+    ~tags:(["evm"; "rollup_node"; "preimages_endpoint"; "predownload"] @ tags)
+    ~title
+    ~kernels
+    ~additional_uses:[Constant.WASM.evm_kernel; Constant.WASM.debug_kernel]
+    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
+    f
+
+let activation_timestamp = "2020-01-01T00:00:10Z"
+
+let test_rollup_node_predownload_kernel =
+  register_rollup_node_predownload
+    ~kernels:[Mainnet; Latest]
+    ~title:"Rollup node predownloads the kernel of an announced upgrade"
+    ~tags:[]
+  @@
+  fun {node; client; sc_rollup_node; sc_rollup_address; l1_contracts; kernel; _}
+      _protocol
+    ->
+  let upgrade_to = upgrade_target kernel in
+  let* expected_root_hash, expected_files =
+    expected_kernel_preimages upgrade_to
+  in
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  Sc_rollup_helpers.serve_files
+    ~name:"preimages_server"
+    ~port:provider_port
+    ~root:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+  @@ fun () ->
+  (* The pre-images directory starts empty: the original kernel comes from the
+     endpoint as well. *)
+  let* rollup_node =
+    make_predownloading_rollup_node ~node ~client sc_rollup_node
+  in
+  let* () =
+    run_predownloading_rollup_node
+      ~pre_images_endpoint
+      ~sc_rollup_address
+      rollup_node
+  in
+  let started =
+    Sc_rollup_node.wait_for_predownload_kernel_started rollup_node
+  in
+  let downloaded =
+    Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+  in
+  let* root_hash =
+    announce_upgrade
+      ~upgrade_to
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp
+      ()
+  in
+  Check.((root_hash = expected_root_hash) string)
+    ~error_msg:"Expected upgrade to %R, got %L" ;
+  let* started_root_hash, started_activation_timestamp = started in
+  Check.((started_root_hash = expected_root_hash) string)
+    ~error_msg:"Expected download of %R to start, got %L" ;
+  Check.((started_activation_timestamp = activation_timestamp) string)
+    ~error_msg:"Expected activation at %R, got %L" ;
+  let* downloaded_root_hash = downloaded in
+  let* () = check_upgrade_pending ~kernel rollup_node in
+  check_kernel_preimages
+    ~rollup_node
+    ~root_hash:downloaded_root_hash
+    ~expected_root_hash
+    ~expected_files ;
+  unit
+
+let test_rollup_node_predownload_kernel_retry =
+  register_rollup_node_predownload
+    ~title:"Rollup node retries to predownload the kernel"
+    ~tags:["retry"]
+  @@
+  fun {node; client; sc_rollup_node; sc_rollup_address; l1_contracts; _}
+      _protocol
+    ->
+  let* expected_root_hash, expected_files =
+    expected_kernel_preimages Constant.WASM.evm_kernel
+  in
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  let* rollup_node =
+    make_predownloading_rollup_node
+      ~copy_preimages:true
+      ~node
+      ~client
+      sc_rollup_node
+  in
+  let* () =
+    run_predownloading_rollup_node
+      ~pre_images_endpoint
+      ~sc_rollup_address
+      rollup_node
+  in
+  let failed = Sc_rollup_node.wait_for_predownload_kernel_failed rollup_node in
+  let* root_hash =
+    announce_upgrade
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp
+      ()
+  in
+  let* failed_root_hash = failed in
+  Check.((failed_root_hash = root_hash) string)
+    ~error_msg:"Expected download of %R to fail, got %L" ;
+  (* The endpoint comes back: the next attempt succeeds. *)
+  Sc_rollup_helpers.serve_files
+    ~name:"preimages_server"
+    ~port:provider_port
+    ~root:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+  @@ fun () ->
+  let* downloaded_root_hash =
+    Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+  in
+  let* () = check_upgrade_pending rollup_node in
+  check_kernel_preimages
+    ~rollup_node
+    ~root_hash:downloaded_root_hash
+    ~expected_root_hash
+    ~expected_files ;
+  unit
+
+let test_rollup_node_predownload_kernel_restart =
+  register_rollup_node_predownload
+    ~title:"Rollup node predownloads the kernel of a pending upgrade on restart"
+    ~tags:["restart"]
+  @@
+  fun {node; client; sc_rollup_node; sc_rollup_address; l1_contracts; _}
+      _protocol
+    ->
+  let* expected_root_hash, expected_files =
+    expected_kernel_preimages Constant.WASM.evm_kernel
+  in
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  let* rollup_node =
+    make_predownloading_rollup_node
+      ~copy_preimages:true
+      ~node
+      ~client
+      sc_rollup_node
+  in
+  let* () =
+    run_predownloading_rollup_node
+      ~pre_images_endpoint
+      ~sc_rollup_address
+      rollup_node
+  in
+  let failed = Sc_rollup_node.wait_for_predownload_kernel_failed rollup_node in
+  let* root_hash =
+    announce_upgrade
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp
+      ()
+  in
+  let* failed_root_hash = failed in
+  Check.((failed_root_hash = root_hash) string)
+    ~error_msg:"Expected download of %R to fail, got %L" ;
+  let* () = Sc_rollup_node.terminate rollup_node in
+  (* The pre-images become available while the node is down. *)
+  Sc_rollup_helpers.serve_files
+    ~name:"preimages_server"
+    ~port:provider_port
+    ~root:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+  @@ fun () ->
+  let downloaded =
+    Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+  in
+  let* () =
+    Sc_rollup_node.run
+      rollup_node
+      sc_rollup_address
+      [Etherlink; Pre_images_endpoint pre_images_endpoint]
+  in
+  (* The restarted node reads the pending upgrade on the next head. *)
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* downloaded_root_hash = downloaded in
+  let* () = check_upgrade_pending rollup_node in
+  check_kernel_preimages
+    ~rollup_node
+    ~root_hash:downloaded_root_hash
+    ~expected_root_hash
+    ~expected_files ;
+  unit
+
+let test_rollup_node_predownload_kernel_no_endpoint =
+  register_rollup_node_predownload
+    ~title:"Rollup node without pre-images endpoint does not predownload"
+    ~tags:["no_endpoint"]
+  @@
+  fun {node; client; sc_rollup_node; sc_rollup_address; l1_contracts; _}
+      _protocol
+    ->
+  let* rollup_node =
+    make_predownloading_rollup_node
+      ~copy_preimages:true
+      ~node
+      ~client
+      sc_rollup_node
+  in
+  let* () = run_predownloading_rollup_node ~sc_rollup_address rollup_node in
+  let started = ref false in
+  Sc_rollup_node.on_event rollup_node (fun {name; _} ->
+      if name = "smart_rollup_node_predownload_kernel_started.v0" then
+        started := true) ;
+  let* root_hash =
+    announce_upgrade
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp
+      ()
+  in
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  let* _ = Sc_rollup_node.wait_sync rollup_node ~timeout:60. in
+  let* () = check_upgrade_pending rollup_node in
+  Check.is_false !started ~error_msg:"The rollup node should not predownload" ;
+  Check.is_false
+    (Sys.file_exists
+       (Sc_rollup_node.data_dir rollup_node // "wasm_2_0_0" // root_hash))
+    ~error_msg:"The root page of the new kernel should not be downloaded" ;
+  unit
+
+let test_rollup_node_predownload_kernel_replaced =
+  register_rollup_node_predownload
+    ~title:"Rollup node predownloads the kernel of a replaced upgrade"
+    ~tags:["replaced"]
+  @@
+  fun {node; client; sc_rollup_node; sc_rollup_address; l1_contracts; _}
+      _protocol
+    ->
+  let replacement = Constant.WASM.debug_kernel in
+  let replacement_activation_timestamp = "2020-01-01T00:00:20Z" in
+  let* expected_root_hash, expected_files =
+    expected_kernel_preimages replacement
+  in
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  Sc_rollup_helpers.serve_files
+    ~name:"preimages_server"
+    ~port:provider_port
+    ~root:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+  @@ fun () ->
+  let* rollup_node =
+    make_predownloading_rollup_node ~node ~client sc_rollup_node
+  in
+  let* () =
+    run_predownloading_rollup_node
+      ~pre_images_endpoint
+      ~sc_rollup_address
+      rollup_node
+  in
+  let first_downloaded =
+    Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+  in
+  let* first_root_hash =
+    announce_upgrade
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp
+      ()
+  in
+  let* first_downloaded_root_hash = first_downloaded in
+  Check.((first_downloaded_root_hash = first_root_hash) string)
+    ~error_msg:"Expected download of %R, got %L" ;
+  let started =
+    Sc_rollup_node.wait_for_predownload_kernel_started rollup_node
+  in
+  let downloaded =
+    Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+  in
+  let* root_hash =
+    announce_upgrade
+      ~upgrade_to:replacement
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~l1_contracts
+      ~client
+      ~activation_timestamp:replacement_activation_timestamp
+      ()
+  in
+  Check.((root_hash <> first_root_hash) string)
+    ~error_msg:"The replacement should be another kernel than %R" ;
+  let* started_root_hash, started_activation_timestamp = started in
+  Check.((started_root_hash = expected_root_hash) string)
+    ~error_msg:"Expected download of %R to start, got %L" ;
+  Check.(
+    (started_activation_timestamp = replacement_activation_timestamp) string)
+    ~error_msg:"Expected activation at %R, got %L" ;
+  let* downloaded_root_hash = downloaded in
+  check_kernel_preimages
+    ~rollup_node
+    ~root_hash:downloaded_root_hash
+    ~expected_root_hash
+    ~expected_files ;
+  unit
+
+let test_rollup_node_predownload_kernel_activation =
+  register_rollup_node_predownload
+    ~title:"Rollup node activates an upgrade from the predownloaded kernel"
+    ~tags:["activation"]
+  @@
+  fun {
+        node;
+        client;
+        sc_rollup_node;
+        sc_rollup_address;
+        l1_contracts;
+        sequencer;
+        _;
+      }
+      _protocol
+    ->
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  let* rollup_node, root_hash =
+    Sc_rollup_helpers.serve_files
+      ~name:"preimages_server"
+      ~port:provider_port
+      ~root:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+    @@ fun () ->
+    let* rollup_node =
+      make_predownloading_rollup_node ~node ~client sc_rollup_node
+    in
+    let* () =
+      run_predownloading_rollup_node
+        ~pre_images_endpoint
+        ~sc_rollup_address
+        rollup_node
+    in
+    let downloaded =
+      Sc_rollup_node.wait_for_predownload_kernel ~timeout:120. rollup_node
+    in
+    let* root_hash =
+      announce_upgrade
+        ~sc_rollup_node
+        ~sc_rollup_address
+        ~l1_contracts
+        ~client
+        ~activation_timestamp
+        ()
+    in
+    let* downloaded_root_hash = downloaded in
+    Check.((downloaded_root_hash = root_hash) string)
+      ~error_msg:"Expected download of %R, got %L" ;
+    return (rollup_node, root_hash)
+  in
+  (* The endpoint is down: the activation reads the pre-images directory. *)
+  let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+  let* _ = Sc_rollup_node.wait_sync rollup_node ~timeout:120. in
+  check_kernel_root_hash rollup_node ~expected_root_hash:root_hash
+
+let test_rollup_node_download_kernel_command () =
+  Test.register
+    ~__FILE__
+    ~title:"Rollup node download kernel command"
+    ~tags:["rollup_node"; "preimages_endpoint"; "download_kernel"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  let served_dir = Temp.dir "served_preimages" in
+  let* {root_hash; _} =
+    prepare_installer_kernel ~preimages_dir:served_dir Constant.WASM.evm_kernel
+  in
+  let expected_files =
+    Sys.readdir served_dir |> Array.to_list |> List.sort compare
+  in
+  let provider_port = Port.fresh () in
+  let pre_images_endpoint =
+    sf "http://%s:%d" Constant.default_host provider_port
+  in
+  Sc_rollup_helpers.serve_files
+    ~name:"preimages_server"
+    ~port:provider_port
+    ~root:served_dir
+  @@ fun () ->
+  let data_dir = Temp.dir "download_kernel" in
+  let* () =
+    Process.check
+    @@ Sc_rollup_node.spawn_download_kernel
+         ~pre_images_endpoint
+         ~data_dir
+         root_hash
+  in
+  let files =
+    Sys.readdir (data_dir // "wasm_2_0_0") |> Array.to_list |> List.sort compare
+  in
+  Check.((files = expected_files) (list string))
+    ~error_msg:"Expected pre-images %R, got %L" ;
+  let upper_case_data_dir = Temp.dir "download_kernel_upper_case" in
+  let* () =
+    Process.check
+    @@ Sc_rollup_node.spawn_download_kernel
+         ~pre_images_endpoint
+         ~data_dir:upper_case_data_dir
+         (String.uppercase_ascii root_hash)
+  in
+  let files =
+    Sys.readdir (upper_case_data_dir // "wasm_2_0_0")
+    |> Array.to_list |> List.sort compare
+  in
+  Check.((files = expected_files) (list string))
+    ~error_msg:"Expected pre-images %R from an upper-case root hash, got %L" ;
+  let* () =
+    Process.check_error
+      ~msg:(rex "not a valid kernel root hash")
+      (Sc_rollup_node.spawn_download_kernel
+         ~pre_images_endpoint
+         ~data_dir:(Temp.dir "download_invalid_kernel")
+         "00abcd")
+  in
+  let unknown_root_hash = "00" ^ String.make 64 '0' in
+  let* () =
+    Process.check_error
+      ~msg:(rex "answered 404")
+      (Sc_rollup_node.spawn_download_kernel
+         ~pre_images_endpoint
+         ~data_dir:(Temp.dir "download_unknown_kernel")
+         unknown_root_hash)
+  in
+  let* () =
+    Process.check_error
+      ~msg:(rex "No pre-images endpoint")
+      (Sc_rollup_node.spawn_download_kernel
+         ~data_dir:(Temp.dir "download_kernel_no_endpoint")
+         root_hash)
+  in
+  unit
+
 let protocols = [Protocol.Alpha]
 
 let () =
   test_preimages_endpoint protocols ;
   test_preimages_endpoint_retry protocols ;
   test_preimages_endpoint_restart protocols ;
+  test_rollup_node_predownload_kernel protocols ;
+  test_rollup_node_predownload_kernel_retry protocols ;
+  test_rollup_node_predownload_kernel_restart protocols ;
+  test_rollup_node_predownload_kernel_no_endpoint protocols ;
+  test_rollup_node_predownload_kernel_replaced protocols ;
+  test_rollup_node_predownload_kernel_activation protocols ;
+  test_rollup_node_download_kernel_command () ;
   test_evm_node_flag [Alpha] ;
   test_make_l2_kernel_installer_config "EVM" ;
   test_make_l2_kernel_installer_config "Michelson" ;

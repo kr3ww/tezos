@@ -4022,17 +4022,21 @@ let preemptive_kernel_download_command =
       in
       let preimages = Configuration.preimages_path configuration in
       let*! () = Lwt_utils_unix.create_dir preimages in
-      Evm_node_lib_dev.Kernel_download.download
-        ~root_hash
-        ~preimages
-        ~preimages_endpoint
-        ?num_download_retries
-        ~concurrency:
-          (Option.value
-             concurrency
-             ~default:kernel_execution_config.preimages_download_concurrency)
-        ~progress:true
-        ())
+      let* () =
+        Octez_smart_rollup.Kernel_download.download
+          ~root_hash
+          ~preimages
+          ~preimages_endpoint
+          ?num_download_retries
+          ~concurrency:
+            (Option.value
+               concurrency
+               ~default:kernel_execution_config.preimages_download_concurrency)
+          ~progress:true
+          ()
+      in
+      let*! () = Evm_node_lib_dev.Events.predownload_kernel root_hash in
+      return_unit)
 
 let debug_print_store_schemas_command =
   let open Tezos_clic in

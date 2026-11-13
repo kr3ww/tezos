@@ -115,6 +115,8 @@ type argument =
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
+  | Etherlink
+  | Pre_images_download_concurrency of int
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -140,6 +142,9 @@ let make_argument = function
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
   | Acl_secure -> ["--acl-override"; "secure"]
   | Slow_vm_fallback -> ["--slow-vm-fallback"]
+  | Etherlink -> ["--etherlink"]
+  | Pre_images_download_concurrency n ->
+      ["--pre-images-download-concurrency"; string_of_int n]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -162,7 +167,9 @@ let is_redundant = function
   | Injector_retention_period _, Injector_retention_period _
   | Acl_allow_all, Acl_allow_all
   | Acl_secure, Acl_secure
-  | Slow_vm_fallback, Slow_vm_fallback ->
+  | Slow_vm_fallback, Slow_vm_fallback
+  | Etherlink, Etherlink
+  | Pre_images_download_concurrency _, Pre_images_download_concurrency _ ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -186,7 +193,9 @@ let is_redundant = function
   | Injector_retention_period _, _
   | Acl_allow_all, _
   | Acl_secure, _
-  | Slow_vm_fallback, _ ->
+  | Slow_vm_fallback, _
+  | Etherlink, _
+  | Pre_images_download_concurrency _, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -567,6 +576,45 @@ let wait_for ?where ?(timeout = 60.) daemon name filter =
         "Timeout wile waiting %fs for smart rollup node event %s"
         timeout
         name
+
+let wait_for_predownload_kernel_started ?timeout sc_node =
+  wait_for
+    ?timeout
+    sc_node
+    "smart_rollup_node_predownload_kernel_started.v0"
+    (fun json ->
+      Some
+        JSON.
+          ( json |-> "root_hash" |> as_string,
+            json |-> "activation_timestamp" |> as_string ))
+
+let wait_for_predownload_kernel ?timeout sc_node =
+  wait_for
+    ?timeout
+    sc_node
+    "smart_rollup_node_predownload_kernel.v0"
+    (fun json -> Some JSON.(json |> as_string))
+
+let wait_for_predownload_kernel_failed ?timeout sc_node =
+  wait_for
+    ?timeout
+    sc_node
+    "smart_rollup_node_predownload_kernel_failed.v0"
+    (fun json -> Some JSON.(json |-> "root_hash" |> as_string))
+
+let spawn_download_kernel ?runner
+    ?(path = Uses.path Constant.octez_smart_rollup_node) ?pre_images_endpoint
+    ?concurrency ~data_dir root_hash =
+  Process.spawn
+    ?runner
+    ~name:"download_kernel"
+    path
+    (["download"; "kernel"; root_hash; "--data-dir"; data_dir]
+    @ Cli_arg.optional_arg "pre-images-endpoint" Fun.id pre_images_endpoint
+    @ Cli_arg.optional_arg
+        "pre-images-download-concurrency"
+        string_of_int
+        concurrency)
 
 let unsafe_wait_sync ?timeout sc_node =
   let* node_level =
