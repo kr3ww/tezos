@@ -50,7 +50,7 @@ pub const EVM_GAS_TO_MILLIGAS: u64 = 22;
 ///
 /// 30_000_000 × 22 = 660_000_000 milligas. The Tezlink parametric
 /// constants override `hard_gas_limit_per_operation` to the gas-unit
-/// equivalent (3_000_000) — see
+/// equivalent (660_000) — see
 /// `etherlink/bin_node/lib_dev/tezlink/tezlink_constants.ml`.
 pub const MICHELSON_MAX_MILLIGAS_PER_OPERATION: u64 =
     EVM_MAX_GAS_PER_TRANSACTION * EVM_GAS_TO_MILLIGAS;

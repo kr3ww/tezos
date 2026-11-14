@@ -122,10 +122,10 @@ impl TezlinkOperationGas {
     /// translation lossless and avoids the spurious rejections that
     /// motivated L2-1295.
     ///
-    /// 30_000_000 EVM gas × 100 milligas/gas = 3_000_000_000 milligas.
+    /// 30_000_000 EVM gas × 22 milligas/gas = 660_000_000 milligas.
     /// The Tezlink parametric constants override
     /// `hard_gas_limit_per_operation` to the gas-unit equivalent
-    /// (3_000_000) — see
+    /// (660_000) — see
     /// `etherlink/bin_node/lib_dev/tezlink/tezlink_constants.ml`.
     ///
     /// Typed as `u64` to match the upstream constant and leave headroom
@@ -275,7 +275,7 @@ impl Default for TezlinkOperationGas {
     fn default() -> Self {
         // MAX_LIMIT is u64 to leave headroom; the underlying mir gas
         // counter is u32-backed. The narrowing here is safe as long as
-        // `MAX_LIMIT <= u32::MAX` (3_000_000_000 ≤ 4_294_967_295). If
+        // `MAX_LIMIT <= u32::MAX` (660_000_000 ≤ 4_294_967_295). If
         // the cap is ever raised above `u32::MAX`, the `try_into` will
         // catch it loudly rather than silently truncating.
         let limit: u32 = Self::MAX_LIMIT
