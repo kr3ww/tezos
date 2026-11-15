@@ -934,13 +934,26 @@ where
         .context("Failed to store current block in progress")
 }
 
+pub enum BlockInProgressRead {
+    Found(Box<BlockInProgress>),
+    Missing,
+    Invalid,
+}
+
+impl From<BlockInProgressRead> for Option<BlockInProgress> {
+    fn from(value: BlockInProgressRead) -> Self {
+        match value {
+            BlockInProgressRead::Found(bip) => Some(*bip),
+            BlockInProgressRead::Missing | BlockInProgressRead::Invalid => None,
+        }
+    }
+}
+
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn read_block_in_progress<Host>(
-    host: &Host,
-) -> anyhow::Result<Option<BlockInProgress>>
+pub fn read_block_in_progress<Host>(host: &Host) -> anyhow::Result<BlockInProgressRead>
 where
     Host: StorageV1,
 {
@@ -955,11 +968,14 @@ where
             bytes.len()
         );
         let decoder = Rlp::new(bytes.as_slice());
-        let bip = BlockInProgress::decode(&decoder)
-            .context("Failed to decode current block in progress")?;
-        Ok(Some(bip))
+        match BlockInProgress::decode(&decoder)
+            .context("Failed to decode current block in progress")
+        {
+            Ok(bip) => Ok(BlockInProgressRead::Found(Box::new(bip))),
+            Err(_) => Ok(BlockInProgressRead::Invalid),
+        }
     } else {
-        Ok(None)
+        Ok(BlockInProgressRead::Missing)
     }
 }
 
