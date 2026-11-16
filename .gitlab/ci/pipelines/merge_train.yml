@@ -2332,10 +2332,12 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - irmin/**/*
     - lwt_domain/**/*
@@ -2349,7 +2351,9 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -2401,10 +2405,12 @@ oc.build:static-x86_64-linux-released-binaries:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - irmin/**/*
     - lwt_domain/**/*
@@ -2418,7 +2424,9 @@ oc.build:static-x86_64-linux-released-binaries:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -2469,10 +2477,12 @@ oc.build_kernels:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink.mk
     - etherlink/**/*
     - irmin/**/*
@@ -2488,7 +2498,9 @@ oc.build_kernels:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -2549,10 +2561,12 @@ oc.build_x86_64-exp:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - irmin/**/*
     - lwt_domain/**/*
@@ -2566,7 +2580,9 @@ oc.build_x86_64-exp:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -2639,11 +2655,13 @@ oc.build_x86_64-extra-dev:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - grafazos/doc/**/*
     - irmin/**/*
@@ -2658,8 +2676,10 @@ oc.build_x86_64-extra-dev:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
     - vendors/**/*.ml*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -2733,11 +2753,13 @@ oc.build_x86_64-released:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - grafazos/doc/**/*
     - irmin/**/*
@@ -2752,8 +2774,10 @@ oc.build_x86_64-released:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
     - vendors/**/*.ml*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -4124,10 +4148,12 @@ select_tezts:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
+    - efunc-core/**/*
     - etherlink/**/*
     - irmin/**/*
     - lwt_domain/**/*
@@ -4141,7 +4167,9 @@ select_tezts:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs: []
   dependencies: []
@@ -4270,11 +4298,17 @@ tezt:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - efunc-core/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -4287,7 +4321,9 @@ tezt:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - select_tezts
@@ -4353,11 +4389,17 @@ tezt-static-binaries:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - efunc-core/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -4370,7 +4412,9 @@ tezt-static-binaries:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - select_tezts
@@ -4436,11 +4480,17 @@ tezt-time-sensitive:
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
+    - contrib/octez_injector_server/**/*
     - data-encoding/**/*
     - dune
     - dune-project
     - dune-workspace
-    - etherlink/**/*
+    - efunc-core/**/*
+    - etherlink/bin_node/**/*
+    - etherlink/fa-bridge-watchtower/**/*
+    - etherlink/governance-metrics/**/*
+    - etherlink/lib_wasm_runtime/**/*
+    - etherlink/lib_wasm_runtime_callbacks/**/*
     - irmin/**/*
     - lwt_domain/**/*
     - michelson_test_scripts/**/*
@@ -4453,7 +4503,9 @@ tezt-time-sensitive:
     - sdk/**/*
     - src/**/*
     - tezt/**/*
+    - teztale/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - select_tezts
