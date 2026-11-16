@@ -1,0 +1,1 @@
+test after ticking 'Sign web-based commits' in 'https://gitlab.com/onurb/tezos-private/-/settings/repository#js-general-settings'
