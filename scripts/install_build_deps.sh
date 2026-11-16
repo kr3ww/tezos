@@ -145,6 +145,21 @@ if [ "$1" = "--tps" ]; then
   opam install caqti-driver-postgresql
 fi
 
+# Install the Sapling parameters where Octez executables look for them
+# (see [find_params] in src/lib_sapling/rustzcash.ml).
+# They are committed in this repository. Some Docker builds only copy this
+# script, without the parameters: they install them elsewhere if needed
+# (see images/ci/Dockerfile.runtime).
+zcash_params_src="$src_dir/images/ci/zcash-params"
+if [ -d "$zcash_params_src" ]; then
+  mkdir -p "$OPAM_SWITCH_PREFIX/share/zcash-params"
+  cp "$zcash_params_src"/sapling-output.params \
+    "$zcash_params_src"/sapling-spend.params \
+    "$OPAM_SWITCH_PREFIX/share/zcash-params/"
+else
+  echo "$zcash_params_src not found, not installing the Sapling parameters."
+fi
+
 # add back the default repo if asked to or it was present in the first
 # place.  we add the rank here even if it wasn't there just to be on
 # the safe side
