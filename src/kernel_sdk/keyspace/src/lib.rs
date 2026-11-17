@@ -456,7 +456,7 @@ impl<KS: TransactionalKeySpace> TransactionalKeySpace for &mut KS {
 /// with any previously loaded name are permanently rejected.
 pub trait KeySpaceLoader {
     /// The type of key space produced by this loader.
-    type KeySpace: KeySpace;
+    type KeySpace: TransactionalKeySpace;
 
     /// Load or create a key space with the given name.
     ///

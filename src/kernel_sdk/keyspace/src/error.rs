@@ -249,6 +249,11 @@ pub enum KeySpaceTxError {
     /// The name of the new layer is not a valid key space name.
     #[error("invalid layer name: {0}")]
     InvalidLayerName(NameError),
+
+    /// The backend does not support layers yet.
+    #[cfg(not(feature = "irmin-compat"))]
+    #[error("key space layers are not supported by this backend")]
+    Unsupported,
 }
 
 #[cfg(test)]
