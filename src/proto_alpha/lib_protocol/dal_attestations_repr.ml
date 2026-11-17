@@ -42,18 +42,24 @@ type dal_indices = Lag_index of int | Slot_index of int
 
 let dal_indices_encoding =
   let open Data_encoding in
+  let index_encoding kind =
+    conv
+      (fun index -> ((), index))
+      (fun ((), index) -> index)
+      (obj2 (req "kind" (constant kind)) (req "index" int31))
+  in
   union
     [
       case
         (Tag 0)
         ~title:"Lag_index"
-        int31
+        (index_encoding "lag")
         (function Lag_index i -> Some i | _ -> None)
         (fun i -> Lag_index i);
       case
         (Tag 1)
         ~title:"Slot_index"
-        int31
+        (index_encoding "slot")
         (function Slot_index i -> Some i | _ -> None)
         (fun i -> Slot_index i);
     ]
