@@ -583,10 +583,111 @@ let test_singleprocess_protocol_injection =
     ~error_msg:"Expected the injected protocol %L to be in the node's list %R" ;
   unit
 
+(* Regression test: compiling a protocol fetched from a peer must not rely on
+   [Unix.fork], whether the node runs in single-process mode or with an
+   external validator: in both cases, the protocol is compiled in the node
+   process, which spawned domains. The protocol is injected in [baker_node]
+   only, before it spawns any domain, and fetched by the node under test
+   through the [/fetch_protocol] RPC. *)
+let test_protocol_fetch ~mode =
+  let mode_tag, mode_name =
+    match mode with
+    | `Singleprocess -> ("singleprocess", "single-process mode")
+    | `External_validator -> ("external_validator", "external validator mode")
+  in
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      (sf "protocol fetched from a peer in %s after spawning domains" mode_name)
+    ~tags:[team; "protocol"; "fetch"; "domains"; mode_tag; "not_static"]
+    ~uses:(fun _protocol ->
+      [Constant.octez_agnostic_baker; Constant.octez_protocol_compiler])
+  @@ fun protocol ->
+  let protocol_path = "src/bin_client/test/proto_test_injection" in
+  let* node, client, protocol_hash =
+    node_with_domains
+      ~mode
+      ~before_activation:(fun baker_client ->
+        Log.info "Inject protocol %s in baker_node" protocol_path ;
+        Client.Admin.inject_protocol ~protocol_path baker_client)
+      protocol
+  in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.(
+    (List.mem protocol_hash protocols = false)
+      bool
+      ~__LOC__
+      ~error_msg:
+        "Expected the protocol to be unknown to the node before fetching it") ;
+  let fetching =
+    Node.wait_for node "fetching_protocol.v0" @@ fun json ->
+    if JSON.(json |-> "hash" |> as_string) = protocol_hash then Some ()
+    else None
+  in
+  let failure =
+    let fail name =
+      Node.wait_for node name @@ fun json ->
+      Some (Format.sprintf "%s: %s" name (JSON.encode json))
+    in
+    (* A compilation raising an exception (e.g. [Unix.fork] being refused)
+       makes the protocol validator worker fail, which is reported by the
+       generic [lwt-worker_failed] event of [Lwt_utils.worker] rather than by
+       an event of its own. This event is not a simple event: Tezt names it
+       after its only field, [error], whose value is the exception. *)
+    let worker_failed, worker_failed_resolver = Lwt.wait () in
+    Node.on_event node (fun {name; value; _} ->
+        match JSON.unannotate value with
+        | `String error when name = "error" && Lwt.is_sleeping worker_failed ->
+            Lwt.wakeup_later
+              worker_failed_resolver
+              (Format.sprintf "lwt-worker_failed: %s" error)
+        | _ -> ()) ;
+    let* error =
+      Lwt.pick
+        [
+          worker_failed;
+          fail "cannot_run_compiler.v0";
+          fail "compilation_error.v0";
+          fail "compilation_interrupted.v0";
+          fail "unexpected_worker_error.v0";
+        ]
+    in
+    Test.fail "Compiling the fetched protocol failed: %s" error
+  in
+  let timeout =
+    let* () = Lwt_unix.sleep 120. in
+    Test.fail "Timeout while fetching protocol %s" protocol_hash
+  in
+  Log.info
+    "Fetch protocol %s from baker_node in %s"
+    protocol_hash
+    (Node.name node) ;
+  (* [Lwt.choose] rather than [Lwt.pick], as the latter would cancel
+     [timeout], which is used twice. *)
+  let* (_ : JSON.t) =
+    Lwt.choose
+      [
+        Node.RPC.call node (RPC.get_fetch_protocol protocol_hash);
+        failure;
+        timeout;
+      ]
+  in
+  let* () = Lwt.choose [fetching; timeout] in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.list_mem
+    Check.string
+    ~__LOC__
+    protocol_hash
+    protocols
+    ~error_msg:"Expected the fetched protocol %L to be in the node's list %R" ;
+  unit
+
 let register ~protocols =
   test_context_pruning_call protocols ;
   test_disabled_maintenance_delay protocols ;
   test_custom_maintenance_delay protocols ;
   test_auto_maintenance_delay protocols ;
   test_singleprocess_maintenance protocols ;
-  test_singleprocess_protocol_injection protocols
+  test_singleprocess_protocol_injection protocols ;
+  test_protocol_fetch ~mode:`Singleprocess protocols ;
+  test_protocol_fetch ~mode:`External_validator protocols
