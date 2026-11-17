@@ -1,5 +1,7 @@
-ARG RUST_IMAGE=us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain
-ARG RUST_TAG=master
+# RUST_TAG must be kept in sync with base_images_tag in ci/ci_version.sh.
+# The build-wasm.sh script always sets both arguments.
+ARG RUST_IMAGE=us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/debian-rust
+ARG RUST_TAG=trixie-master-a416870e
 ARG BASE_IMAGE=debian:sid-slim
 
 FROM ${RUST_IMAGE}:${RUST_TAG} AS kernel_build
