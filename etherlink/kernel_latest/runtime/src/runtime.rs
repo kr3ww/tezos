@@ -24,6 +24,8 @@ use tezos_smart_rollup_host::{
     storage::{CoreStorage, StorageV1},
     wasm::WasmHost,
 };
+#[cfg(test)]
+use tezos_smart_rollup_keyspace::irmin_ds::LayerNaming;
 use tezos_smart_rollup_keyspace::irmin_ds::{
     IrminKeySpaceRegistry, StorageV1KeySpaceCompat,
 };
@@ -323,6 +325,17 @@ impl Default for MockKernelHost {
             execution_gas_used: 0,
             _pd: PhantomData,
             registry: IrminKeySpaceRegistry::new_with_layer_naming(etherlink_layer_name),
+        }
+    }
+}
+
+#[cfg(test)]
+impl MockKernelHost {
+    /// A mock host whose keyspaces name their layers with `naming`.
+    pub(crate) fn with_layer_naming(naming: LayerNaming) -> Self {
+        Self {
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(naming),
+            ..Self::default()
         }
     }
 }
