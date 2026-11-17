@@ -238,6 +238,19 @@ pub enum KeySpaceLoaderError {
     TooManyDatabases,
 }
 
+/// Error returned by the operations of
+/// [`TransactionalKeySpace`](crate::TransactionalKeySpace).
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum KeySpaceTxError {
+    /// No layer is open.
+    #[error("no layer is open on the key space")]
+    NoLayer,
+
+    /// The name of the new layer is not a valid key space name.
+    #[error("invalid layer name: {0}")]
+    InvalidLayerName(NameError),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
