@@ -46,7 +46,7 @@ use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, TransactionalKeySpace};
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -1492,8 +1492,8 @@ where
 
             // Safety coupling: `Operation::touches_only_accounts` (tezos crate)
             // treats implicit-destination transfers as account-only and lets the
-            // caller narrow the per-operation SafeStorage snapshot to the accounts
-            // root. That relies on this guard rejecting any implicit transfer that
+            // caller apply them in a layer of the runtime keyspaces alone. That
+            // relies on this guard rejecting any implicit transfer that
             // could execute code or touch another root (non-default entrypoint /
             // non-Unit parameter). Do not relax it without revisiting that
             // classifier.
@@ -2930,31 +2930,27 @@ pub fn validate_and_apply_operation<Host>(
 where
     Host: StorageV1 + KeySpaceLoader,
 {
-    let mut safe_host = SafeStorage {
-        host: rk.host_mut(),
-        world_states: safe_roots.to_vec(),
-    };
-
-    safe_host.start()?;
+    // An account-only batch writes through the keyspaces of `rk` alone, so a
+    // layer of `rk` holds all its writes.
+    let accounts_only = operation.touches_only_accounts();
 
     log!(Debug, "Verifying that the batch is valid");
 
-    // The validation writes the counter and the balance of the source on `safe_host`.
-    // When the batch is invalid, `safe_host.revert()` below drops these writes.
-    let validation = {
-        let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
-        validate::execute_validation(
-            rk.tez_accounts_mut(),
-            operation,
-            skip_signature_check,
-            required_fees,
-        )
-    };
+    // The validation only writes the counter and the balance of the source,
+    // in a layer of the Tezos accounts. When the batch is invalid, reverting
+    // the layer drops these writes.
+    rk.tez_accounts_mut().begin()?;
+    let validation = validate::execute_validation(
+        rk.tez_accounts_mut(),
+        operation,
+        skip_signature_check,
+        required_fees,
+    );
     let validation_info = match validation {
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
-            safe_host.revert()?;
+            rk.tez_accounts_mut().revert()?;
             return Err(OperationError::Validation(validity_err));
         }
     };
@@ -2964,8 +2960,7 @@ where
 
     log!(Debug, "Batch is valid!");
 
-    safe_host.promote()?;
-    safe_host.start()?;
+    rk.tez_accounts_mut().commit()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -2978,19 +2973,49 @@ where
     let origination_index_before = journal.michelson.origination_index();
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
-    let (mut processed_ops, applied) = {
-        // Loaded under the mirror, so the batch's account writes follow the
-        // promote or revert below.
-        let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
-        apply_batch(
-            &mut rk,
+    let (mut processed_ops, applied) = if accounts_only {
+        rk.begin_layer()?;
+        let result = apply_batch(
+            rk,
             registry,
             journal,
             validation_info,
             block_ctx,
             &mut nonce_counter,
-        )
-        .map_err(OperationError::BlockAbort)?
+        );
+        match result {
+            Ok((_, true)) => rk.commit_layer()?,
+            Ok((_, false)) | Err(_) => rk.revert_layer()?,
+        }
+        result.map_err(OperationError::BlockAbort)?
+    } else {
+        // The Michelson journal checkpoints and the big-map copies and
+        // removals write through the raw host, which only a nested
+        // `SafeStorage` redirects to the mirror. No layer of `rk` is open
+        // here: the first one would share the mirror's `/tmp` paths.
+        let mut safe_host = SafeStorage {
+            host: rk.host_mut(),
+            world_states: safe_roots.to_vec(),
+        };
+        safe_host.start()?;
+        let result = {
+            // Loaded under the mirror, so the batch's account writes follow
+            // the promote or revert below.
+            let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
+            apply_batch(
+                &mut rk,
+                registry,
+                journal,
+                validation_info,
+                block_ctx,
+                &mut nonce_counter,
+            )
+        };
+        match result {
+            Ok((_, true)) => safe_host.promote()?,
+            Ok((_, false)) | Err(_) => safe_host.revert()?,
+        }
+        result.map_err(OperationError::BlockAbort)?
     };
 
     if applied {
@@ -2998,15 +3023,13 @@ where
             Debug,
             "Committing the changes because the batch was successfully applied."
         );
-        safe_host.promote()?;
     } else {
         log!(
             Debug,
             "Reverting the changes because some operation failed."
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
-        safe_host.revert()?;
-        // Clear the in-memory EVM journal: `safe_host.revert()` only rolls
+        // Clear the in-memory EVM journal: the revert above only rolls
         // back durable storage and cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()
         // would persist EVM state changes from a backtracked operation.
@@ -3022,7 +3045,7 @@ where
             .restore_origination_index(origination_index_before);
     }
 
-    // `apply_fee_refund` writes through `rk` outside `safe_host`, so a failed operation
+    // `apply_fee_refund` writes through `rk` outside the batch's layer, so a failed operation
     // keeps the refund. A rollback of the storage under `rk` drops the refund too.
     if let Some((config, total_fees)) = fee_refund_config {
         let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
@@ -3747,8 +3770,7 @@ mod tests {
 
     /// The inner mirror of an operation that is not accounts-only copies
     /// `/evm/world_state` in and promotes it back, so trace output written
-    /// before the operation survives it. The root list is given here, so
-    /// `operation_safe_roots` is not exercised.
+    /// before the operation survives it.
     #[test]
     fn inner_mirror_keeps_earlier_traces() {
         let mut host = test_host();
@@ -4596,6 +4618,63 @@ mod tests {
         );
 
         assert_eq!(result, Err(expected_error));
+    }
+
+    /// An account-only batch runs in keyspace layers: whether it is invalid
+    /// or applied, every layer is closed afterwards, and nothing is left
+    /// under `/tmp`.
+    #[test]
+    fn account_only_batches_close_their_layers() {
+        use tezos_evm_runtime::safe_storage::TMP_PATH;
+        use tezos_smart_rollup_keyspace::TransactionalKeySpace;
+
+        let mut host = test_host();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let source = bootstrap1();
+        let src_account = init_account(rk.tez_accounts_mut(), &source.pkh, 50);
+        let balance = src_account.balance(rk.tez_accounts()).unwrap();
+
+        // Fees are too high for source's balance.
+        let invalid = make_reveal_operation(100, 1, 1000, 5, source.clone());
+        assert!(invalid.touches_only_accounts());
+        let result = validate_and_apply_operation(
+            &mut rk,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            invalid,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        );
+        assert!(matches!(result, Err(OperationError::Validation(_))));
+        assert_eq!(rk.tez_accounts().depth(), 0);
+        assert!(rk.host().store_has(&TMP_PATH).unwrap().is_none());
+        assert_eq!(src_account.balance(rk.tez_accounts()).unwrap(), balance);
+        assert_eq!(src_account.counter(rk.tez_accounts()).unwrap(), 0.into());
+
+        let valid = make_reveal_operation(15, 1, 1000, 5, source);
+        validate_and_apply_operation(
+            &mut rk,
+            &NotWiredRegistry,
+            &mut TezosXJournal::mock(RuntimeId::Ethereum),
+            valid,
+            &block_ctx!(),
+            false,
+            None,
+            None,
+            &test_safe_roots(),
+        )
+        .unwrap();
+        assert_eq!(rk.tez_accounts().depth(), 0);
+        assert_eq!(rk.eth_accounts().depth(), 0);
+        assert!(rk.host().store_has(&TMP_PATH).unwrap().is_none());
+        assert_eq!(src_account.counter(rk.tez_accounts()).unwrap(), 1.into());
+        assert_eq!(
+            src_account.balance(rk.tez_accounts()).unwrap(),
+            Mutez::try_from(35_u64).unwrap()
+        );
     }
 
     // A crafted transfer amount above the mutez domain (i64::MAX) is
