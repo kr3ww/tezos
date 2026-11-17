@@ -401,17 +401,27 @@ let test_auto_maintenance_delay =
   (* Run several steps to get various "auto" (random) delays. *)
   run_steps 3
 
-(* In single-process mode, the node process owns the read-write context, and
-   OCaml 5 forbids [Unix.fork] in a process once it has spawned a domain.
-   [singleprocess_node_after_gcs protocol] starts a single-process node
+(* OCaml 5 forbids [Unix.fork] in a process once it has spawned a domain.
+   [node_with_domains ~mode ~before_activation protocol] starts a node
    ([node]) that receives its blocks and consensus operations from a
-   multi-process node ([baker_node]) running the baker. [node] classifies them
-   in its mempool with batches of at least two sub-batches, so that the
-   mempool's task workers spawn domains. It then waits for [expected_gcs]
-   successful context GCs on [node], and checks that domains were spawned
-   before the first one: otherwise, a GC relying on [Unix.fork] would succeed
-   and the test would not detect it. *)
-let singleprocess_node_after_gcs protocol =
+   multi-process node ([baker_node]) running the baker. [node] runs in
+   single-process mode if [mode] is [`Singleprocess], and with an external
+   validator otherwise. [node] classifies the operations in its mempool with
+   batches of at least two sub-batches, so that the mempool's task workers
+   spawn domains in the node process, whatever [mode] is.
+
+   [before_activation] is called with a client of [baker_node] before the
+   protocol is activated, i.e. before any domain is spawned by the mempool of
+   [baker_node]; its result is returned with [node] and its client.
+
+   In single-process mode, [node] owns the read-write context: the function
+   then also waits for [expected_gcs] successful context GCs on [node], and
+   checks that domains were spawned before the first one, as otherwise a GC
+   relying on [Unix.fork] would succeed and the test would not detect it. With
+   an external validator, the context GC runs in the validator process, whose
+   events are not visible to Tezt: the function only waits for [node] to spawn
+   domains. *)
+let node_with_domains ~mode ~before_activation protocol =
   let expected_gcs = 2 in
   (* Same as [Tezos_bees.Task_worker.number_of_domains] in [node]. *)
   let number_of_domains =
@@ -422,19 +432,24 @@ let singleprocess_node_after_gcs protocol =
       ~name:"baker_node"
       Node.[Synchronisation_threshold 0; Storage_maintenance_delay "disabled"]
   in
+  let mode_arguments, name =
+    match mode with
+    | `Singleprocess -> (Node.[Singleprocess], "singleprocess_node")
+    | `External_validator -> ([], "external_validator_node")
+  in
   let* node =
     Node.init
-      ~name:"singleprocess_node"
+      ~name
       ~patch_config:
         (Node.Config_file.set_prevalidator
            ~operations_batch_size:(2 * number_of_domains))
-      Node.
-        [
-          Singleprocess;
-          Synchronisation_threshold 0;
-          Storage_maintenance_delay "disabled";
-          Peer (Node.point_str baker_node);
-        ]
+      (mode_arguments
+      @ Node.
+          [
+            Synchronisation_threshold 0;
+            Storage_maintenance_delay "disabled";
+            Peer (Node.point_str baker_node);
+          ])
   in
   let domains_spawned =
     Node.wait_for node "bees_started_task.v0" (fun _ -> Some ())
@@ -462,6 +477,7 @@ let singleprocess_node_after_gcs protocol =
   in
   let* client = Client.init ~endpoint:(Node node) () in
   let* baker_client = Client.init ~endpoint:(Node baker_node) () in
+  let* result = before_activation baker_client in
   let* parameter_file =
     Protocol.write_parameter_file
       ~base:(Right (protocol, None))
@@ -488,20 +504,28 @@ let singleprocess_node_after_gcs protocol =
   in
   Log.info "Waiting for the mempool of %s to spawn domains" (Node.name node) ;
   let* () =
-    Lwt.choose
-      [
-        domains_spawned;
-        (let* () = first_gc_started in
-         Test.fail
-           "A context GC started before %s spawned any domain: the test cannot \
-            detect a GC relying on Unix.fork"
-           (Node.name node));
-        fail_on_gc_failure;
-      ]
+    match mode with
+    | `External_validator -> domains_spawned
+    | `Singleprocess ->
+        Lwt.choose
+          [
+            domains_spawned;
+            (let* () = first_gc_started in
+             Test.fail
+               "A context GC started before %s spawned any domain: the test \
+                cannot detect a GC relying on Unix.fork"
+               (Node.name node));
+            fail_on_gc_failure;
+          ]
   in
-  Log.info "Waiting for %d successful context GCs" expected_gcs ;
-  let* () = Lwt.choose [gcs_done; fail_on_gc_failure] in
-  return (node, client)
+  let* () =
+    match mode with
+    | `External_validator -> unit
+    | `Singleprocess ->
+        Log.info "Waiting for %d successful context GCs" expected_gcs ;
+        Lwt.choose [gcs_done; fail_on_gc_failure]
+  in
+  return (node, client, result)
 
 (* Regression test: the context GC triggered by the storage maintenance of a
    single-process node must not rely on [Unix.fork], and neither must the
@@ -513,7 +537,12 @@ let test_singleprocess_maintenance =
     ~tags:[team; "storage"; "maintenance"; "singleprocess"]
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
-  let* node, _client = singleprocess_node_after_gcs protocol in
+  let* node, _client, () =
+    node_with_domains
+      ~mode:`Singleprocess
+      ~before_activation:(fun _ -> unit)
+      protocol
+  in
   Log.info "Check that the memory stats RPC does not rely on Unix.fork" ;
   let* (_ : JSON.t) = Node.RPC.call node RPC.get_stats_memory in
   unit
@@ -536,7 +565,12 @@ let test_singleprocess_protocol_injection =
       ]
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
-  let* node, client = singleprocess_node_after_gcs protocol in
+  let* node, client, () =
+    node_with_domains
+      ~mode:`Singleprocess
+      ~before_activation:(fun _ -> unit)
+      protocol
+  in
   let protocol_path = "src/bin_client/test/proto_test_injection" in
   Log.info "Inject protocol %s in %s" protocol_path (Node.name node) ;
   let* protocol_hash = Client.Admin.inject_protocol ~protocol_path client in
