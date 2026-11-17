@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::extensions::WithGas;
+use crate::safe_storage::etherlink_layer_name;
 use tezos_evm_logging::{tracing::instrument, Level};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::{
@@ -309,7 +310,7 @@ impl<R, Host: BorrowMut<R> + Borrow<R>> KernelHost<R, Host> {
             host,
             execution_gas_used: 0,
             _pd: PhantomData,
-            registry: IrminKeySpaceRegistry::new(),
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(etherlink_layer_name),
         }
     }
 }
@@ -321,7 +322,7 @@ impl Default for MockKernelHost {
             host: MockHost::default(),
             execution_gas_used: 0,
             _pd: PhantomData,
-            registry: IrminKeySpaceRegistry::new(),
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(etherlink_layer_name),
         }
     }
 }

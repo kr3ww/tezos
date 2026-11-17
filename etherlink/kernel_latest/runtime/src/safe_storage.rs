@@ -5,17 +5,33 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::num::NonZeroUsize;
+
 use crate::extensions::WithGas;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::{RuntimeError, ValueType},
 };
-use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name, NameError};
 
 /// The prefix the mirror copies its roots under.
 const TMP: &str = "/tmp";
 pub const TMP_PATH: RefPath = RefPath::assert_from(TMP.as_bytes());
+
+/// Names the layer at `depth` of the keyspace `name`.
+///
+/// The first layer is `/tmp<name>`, where a `SafeStorage` mirrors `name` and
+/// the node reads the block in progress. Deeper ones are indexed, so that
+/// their names stay within the size limit, and all of them live under `/tmp`,
+/// so that dropping `/tmp` drops them.
+pub fn etherlink_layer_name(name: &Name, depth: NonZeroUsize) -> Result<Name, NameError> {
+    if depth == NonZeroUsize::MIN {
+        Name::try_from(format!("{TMP}{name}"))
+    } else {
+        Name::try_from(format!("{TMP}/__layer/{depth}{name}"))
+    }
+}
 
 pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
     concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
@@ -203,6 +219,7 @@ mod tests {
     use crate::runtime_keyspaces::{
         ETH_ACCOUNTS_KEYSPACE_NAME, ETH_ACCOUNTS_ROOT_PATH,
         EVM_WORLD_STATE_KEYSPACE_NAME, EVM_WORLD_STATE_ROOT_PATH,
+        TEZ_ACCOUNTS_KEYSPACE_NAME,
     };
     use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_smart_rollup_keyspace::{Key, KeySpace, NameError, MAX_KEYSPACE_NAME_SIZE};
@@ -293,6 +310,31 @@ mod tests {
                 .store_read_all(&safe_path(&world_state_data).unwrap())
                 .unwrap(),
             b"some_account_data"
+        );
+    }
+
+    #[test]
+    fn layers_are_named_under_tmp() {
+        let name = |depth: usize| {
+            etherlink_layer_name(
+                &TEZ_ACCOUNTS_KEYSPACE_NAME,
+                NonZeroUsize::new(depth).unwrap(),
+            )
+            .unwrap()
+            .to_string()
+        };
+        assert_eq!(name(1), "/tmp/tez/tez_accounts");
+        assert_eq!(name(2), "/tmp/__layer/2/tez/tez_accounts");
+        assert_eq!(name(10), "/tmp/__layer/10/tez/tez_accounts");
+        // Under a `SafeStorage`, the first layer is where a nested one
+        // mirrors the keyspace.
+        let mirrored =
+            Name::try_from(format!("{TMP}{TEZ_ACCOUNTS_KEYSPACE_NAME}")).unwrap();
+        assert_eq!(
+            etherlink_layer_name(&mirrored, NonZeroUsize::MIN)
+                .unwrap()
+                .to_string(),
+            "/tmp/tmp/tez/tez_accounts"
         );
     }
 

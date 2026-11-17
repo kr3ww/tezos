@@ -15,7 +15,8 @@ use tezos_smart_rollup::host::{RuntimeError, ValueType};
 use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
-    Key, KeySpace, KeySpaceError, KeySpaceLoader, KeySpaceLoaderError, Name,
+    Key, KeySpace, KeySpaceError, KeySpaceLoader, KeySpaceLoaderError, KeySpaceTxError,
+    Name, TransactionalKeySpace,
 };
 
 /// Wraps the host every other test uses and tallies the payload bytes each
@@ -215,5 +216,23 @@ impl KeySpace for CountingKeySpace {
     }
     fn hash(&self) -> Vec<u8> {
         self.inner.hash()
+    }
+}
+
+impl TransactionalKeySpace for CountingKeySpace {
+    fn begin(&mut self) -> Result<(), KeySpaceTxError> {
+        self.inner.begin()
+    }
+    fn commit(&mut self) -> Result<(), KeySpaceTxError> {
+        self.inner.commit()
+    }
+    fn revert(&mut self) -> Result<(), KeySpaceTxError> {
+        self.inner.revert()
+    }
+    fn reset_top(&mut self) -> Result<(), KeySpaceTxError> {
+        self.inner.reset_top()
+    }
+    fn depth(&self) -> usize {
+        self.inner.depth()
     }
 }
