@@ -112,6 +112,7 @@ type argument =
   | Pre_images_endpoint of string
   | Apply_unsafe_patches
   | Injector_retention_period of int
+  | Injection_ttl of int
   | Acl_allow_all
   | Acl_secure
   | Slow_vm_fallback
@@ -137,6 +138,7 @@ let make_argument = function
   | Apply_unsafe_patches -> ["--apply-unsafe-patches"]
   | Injector_retention_period nb_block ->
       ["--injector-retention-period"; string_of_int nb_block]
+  | Injection_ttl nb_block -> ["--injection-ttl"; string_of_int nb_block]
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
   | Acl_secure -> ["--acl-override"; "secure"]
   | Slow_vm_fallback -> ["--slow-vm-fallback"]
@@ -160,6 +162,7 @@ let is_redundant = function
   | Pre_images_endpoint _, Pre_images_endpoint _
   | Apply_unsafe_patches, Apply_unsafe_patches
   | Injector_retention_period _, Injector_retention_period _
+  | Injection_ttl _, Injection_ttl _
   | Acl_allow_all, Acl_allow_all
   | Acl_secure, Acl_secure
   | Slow_vm_fallback, Slow_vm_fallback ->
@@ -184,6 +187,7 @@ let is_redundant = function
   | Pre_images_endpoint _, _
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
+  | Injection_ttl _, _
   | Acl_allow_all, _
   | Acl_secure, _
   | Slow_vm_fallback, _ ->
