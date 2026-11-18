@@ -9,7 +9,9 @@ FROM tezos/tezos:$RELEASE_TAG
 # on a custom branch. Likely the tag to use will be 'amd64_<branch_name>'
 # FROM us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos:$RELEASE_TAG
 
-# Set back the user for executing the following commands
+# Set back the user for executing the following commands; the image runs
+# sshd as root.
+# hadolint ignore=DL3002
 USER root
 
 # SSH key that will be used for the SSH server
@@ -17,12 +19,13 @@ ARG SSH_PUBLIC_KEY
 
 # This is extracted from the link below
 # https://dev.to/yakovlev_alexey/running-ssh-in-an-alpine-docker-container-3lop
+# hadolint ignore=DL3018
 RUN mkdir -p /root/.ssh \
     && chmod 0700 /root/.ssh \
     && echo "$SSH_PUBLIC_KEY" > /root/.ssh/authorized_keys \
-    && apk add openrc openssh \
+    && apk add --no-cache openrc openssh \
     && ssh-keygen -A \
-    && echo -e "PasswordAuthentication no" >> /etc/ssh/sshd_config \
+    && echo "PasswordAuthentication no" >> /etc/ssh/sshd_config \
     && mkdir -p /run/openrc \
     && touch /run/openrc/softlevel
 
