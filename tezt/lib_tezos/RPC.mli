@@ -292,7 +292,25 @@ val get_chain_chain_id : ?chain:string -> unit -> string t
 (** RPC: [GET /chains/<chain>/blocks/<block>]
 
     [chain] defaults to ["main"].
-    [block] defaults to ["head"]. *)
+    [block] defaults to ["head"].
+
+    The returned JSON has an ["operations"] field containing a list of 4
+    validation-pass arrays (indexed 0–3):
+    - [0]: consensus operations (attestations, preattestations)
+    - [1]: voting operations (proposals, ballots)
+    - [2]: anonymous operations (seed nonce revelations, double-baking evidence)
+    - [3]: manager operations (transfers, reveals, originations, etc.)
+
+    To inspect a manager operation result:
+    {[
+      let* block = Client.RPC.call client @@ RPC.get_chain_block () in
+      let ops = JSON.(block |-> "operations" |=> 3 |> as_list) in
+      let status =
+        JSON.(op |-> "contents" |=> 0
+              |-> "metadata" |-> "operation_result" |-> "status"
+              |> as_string)
+      (* "applied" | "failed" | "backtracked" | "skipped" *)
+    ]} *)
 val get_chain_block :
   ?chain:string ->
   ?block:string ->

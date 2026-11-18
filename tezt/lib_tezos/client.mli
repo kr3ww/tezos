@@ -856,7 +856,15 @@ val gen_keys :
   string Lwt.t
 
 (** A helper to run [octez-client gen keys] followed by
-    [octez-client show address] to get the generated key. *)
+    [octez-client show address] to get the generated key.
+
+    [~sig_alg] controls the signature scheme and the resulting address type:
+    - ["ed25519"]   → tz1 address (default)
+    - ["secp256k1"] → tz2 address
+    - ["p256"]      → tz3 address
+    - ["bls"]       → tz4 address (BLS12-381; requires proof of possession for reveal)
+
+    Returns [Account.key = { alias; public_key_hash; public_key; secret_key }]. *)
 val gen_and_show_keys :
   ?alias:string -> ?sig_alg:string -> t -> Account.key Lwt.t
 
@@ -3459,7 +3467,17 @@ end
 val aggregate_bls_signatures :
   pk:string -> msg:string -> t -> string list -> string Lwt.t
 
-(** Run [octez-client create bls proof for <signer>]. *)
+(** Run [octez-client create bls proof for <signer>].
+
+    Returns a proof of possession (PoP) for the BLS key identified by
+    [signer]. The proof is cryptographically valid only for that specific key.
+
+    To obtain a structurally valid but cryptographically invalid proof (e.g.
+    for testing failure cases such as a tz4 reveal with a wrong PoP), generate
+    a proof for a *different* BLS key and use it in the reveal of the target
+    key. Do not attempt to forge arbitrary byte strings — the node validates
+    BLS G2 point encoding at the mempool boundary, so malformed bytes are
+    rejected before reaching block application. *)
 val create_bls_proof : ?override_pk:string -> signer:string -> t -> string Lwt.t
 
 (** Same as [create_bls_proof], but do not wait for the process to exit. *)

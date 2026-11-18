@@ -432,7 +432,16 @@ module Anonymous : sig
 
   (** A wrapper for {!val:inject} with anonymous operations. The client is used
       to get all the data that was not provided if it can be recovered via RPCs.
-      Mainly those are the [branch] and the [chain_id]. *)
+      Mainly those are the [branch] and the [chain_id].
+
+      [~force:true] bypasses the client-side check and forwards the operation
+      to the node even if it would normally be refused. Note that force-injected
+      operations that are permanently refused by the mempool (e.g. invalid
+      signature format) will NOT appear in baked blocks — they land in the
+      "refused" mempool bucket and are never selected. Use [~force] only when
+      the operation is valid enough to reach the mempool's classification step
+      (e.g. correct format but wrong proof), so that it can be included in a
+      block and fail during application. *)
   val inject :
     ?request:[`Inject | `Notify] ->
     ?force:bool ->
@@ -529,7 +538,14 @@ module Manager : sig
 
      The [Account.key] argument has no default value because it will
      typically be a fresh account. [proof] is required only for tz4
-     public keys. *)
+     (BLS) public keys; it is the proof of possession returned by
+     [Client.create_bls_proof].
+
+     When injecting a BLS reveal via [Manager.inject], the [~gas_limit]
+     passed to [Manager.make] must be at least [3500]. The mempool checks
+     that the declared gas covers the PoP verification cost and rejects
+     the operation with "insufficient gas" if it does not, even though the
+     actual cryptographic check only happens during block application. *)
   val reveal : Account.key -> ?proof:string -> unit -> payload
 
   (** [transfer ?(dest=Constant.bootstrap2) ~amount:1_000_000 ()]
@@ -553,9 +569,27 @@ module Manager : sig
     unit ->
     payload
 
-  (** [create_proof_of_possession] generates a proof of possession
-      (aka PoP) for the secret key of the [signer]. For now, this is
-      required only for BLS (tz4) keys. *)
+  (** [create_proof_of_possession ~signer] generates a proof of possession
+      (aka PoP) for the secret key of [signer]. Returns [Some proof] when
+      [signer] holds a BLS (tz4) secret key, and [None] for all other key
+      types.
+
+      This is a pure, synchronous function — no [Lwt.t] is involved, unlike
+      [Client.create_bls_proof]. It computes the PoP directly from the
+      in-memory secret key without spawning a client subprocess.
+
+      To craft an invalid PoP for testing purposes, call this function with a
+      different BLS key than the one being revealed:
+
+      {[
+        let invalid_proof =
+          match create_proof_of_possession ~signer:other_key with
+          | Some proof -> proof
+          | None -> Test.fail "Expected a BLS key"
+        in
+        let op = reveal key1 ~proof:invalid_proof () in
+        (* inject with ~force:true and ~gas_limit:3500 *)
+      ]} *)
   val create_proof_of_possession : signer:Account.key -> string option
 
   (** [update_consensus_key ~public_key ~proof ()] builds an
@@ -682,7 +716,12 @@ module Manager : sig
   (** A wrapper for {!val:inject} with manager operations. The client
      is used to get all the data that was not provided if it can be
      recovered via RPCs. Mainly those are the [branch] and the
-     [counter]. *)
+     [counter].
+
+     When deliberately injecting an operation that is expected to fail
+     during block application (e.g. a tz4 reveal with an invalid proof
+     of possession), pass [~force:true] so that pre-classification
+     errors from the mempool do not cause the test itself to fail. *)
   val inject :
     ?dont_wait:bool ->
     ?request:[`Inject | `Notify] ->
