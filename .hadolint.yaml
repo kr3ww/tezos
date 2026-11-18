@@ -1,0 +1,6 @@
+# Configuration of hadolint, used by the [docker:hadolint] CI job and by the
+# pre-commit hook on every Dockerfile of the repository.
+#
+# Findings below "warning", that is "info" and "style", are reported but do
+# not fail the run.
+failure-threshold: warning
