@@ -27,7 +27,10 @@ module Remote = struct
   let rec wait_docker_running ~vm_name () =
     let ssh_private_key_filename = Env.ssh_private_key_filename () in
     let* zone = Env.zone () in
-    let is_ready _output = true in
+    (* The container is started by a systemd unit once the image is
+       pulled. Until then, [docker ps] succeeds with an empty output,
+       hence we wait for at least one container to be listed. *)
+    let is_ready output = String.trim output <> "" in
     let run () =
       (* Try to get the docker images up. *)
       Gcloud.compute_ssh
