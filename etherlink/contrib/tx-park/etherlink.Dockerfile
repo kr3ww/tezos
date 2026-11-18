@@ -57,7 +57,10 @@ WORKDIR /build/
 
 COPY --chown=tezos etherlink/tezos_contracts/ etherlink/tezos_contracts/
 
-RUN sudo apk add --no-cache --update jq curl bash
+USER root
+# hadolint ignore=DL3018
+RUN apk add --no-cache --update jq curl bash
+USER tezos
 
 RUN mkdir client
 
