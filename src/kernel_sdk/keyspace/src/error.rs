@@ -238,6 +238,24 @@ pub enum KeySpaceLoaderError {
     TooManyDatabases,
 }
 
+/// Error returned by the operations of
+/// [`TransactionalKeySpace`](crate::TransactionalKeySpace).
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum KeySpaceTxError {
+    /// No layer is open.
+    #[error("no layer is open on the key space")]
+    NoLayer,
+
+    /// The name of the new layer is not a valid key space name.
+    #[error("invalid layer name: {0}")]
+    InvalidLayerName(NameError),
+
+    /// The backend does not support layers yet.
+    #[cfg(not(feature = "irmin-compat"))]
+    #[error("key space layers are not supported by this backend")]
+    Unsupported,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

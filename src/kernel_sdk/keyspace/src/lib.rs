@@ -27,7 +27,8 @@ pub mod wasm_nds;
 pub use irmin_path_validator::{MAX_KEYSPACE_NAME_SIZE, MAX_KEY_SIZE};
 
 pub use error::{
-    ErrorKind, ExtensionError, KeySpaceError, KeySpaceLoaderError, ReadKind, WriteKind,
+    ErrorKind, ExtensionError, KeySpaceError, KeySpaceLoaderError, KeySpaceTxError,
+    ReadKind, WriteKind,
 };
 
 /// Key creation error
@@ -388,6 +389,65 @@ impl<KS: KeySpace> KeySpace for &mut KS {
     }
 }
 
+/// A [`KeySpace`] whose writes can be grouped into nested layers, each
+/// committed or reverted as a whole.
+///
+/// [`Self::begin`] copies the current state into a new layer on top of a
+/// stack, and every access then goes to that layer. [`Self::commit`] moves
+/// the top layer over the one below, and [`Self::revert`] drops it. Depth 0 is
+/// the key space itself. [`KeySpace::name`] does not change with the depth.
+///
+/// The stack is held by the handle: dropping a handle with layers open leaves
+/// them in storage, and commits nothing. A `begin` at the same depth later
+/// overwrites them.
+pub trait TransactionalKeySpace: KeySpace {
+    /// Open a new layer holding a copy of the current state.
+    ///
+    /// Fails with [`KeySpaceTxError::InvalidLayerName`], opening nothing, if
+    /// the name of the new layer is invalid.
+    fn begin(&mut self) -> Result<(), KeySpaceTxError>;
+
+    /// Move the top layer over the one below, keeping its writes.
+    ///
+    /// Fails with [`KeySpaceTxError::NoLayer`] if no layer is open.
+    fn commit(&mut self) -> Result<(), KeySpaceTxError>;
+
+    /// Drop the top layer and its writes.
+    ///
+    /// Fails with [`KeySpaceTxError::NoLayer`] if no layer is open.
+    fn revert(&mut self) -> Result<(), KeySpaceTxError>;
+
+    /// Copy the layer below over the top layer, which stays open.
+    ///
+    /// Fails with [`KeySpaceTxError::NoLayer`] if no layer is open.
+    fn reset_top(&mut self) -> Result<(), KeySpaceTxError>;
+
+    /// Number of open layers.
+    fn depth(&self) -> usize;
+}
+
+impl<KS: TransactionalKeySpace> TransactionalKeySpace for &mut KS {
+    fn begin(&mut self) -> Result<(), KeySpaceTxError> {
+        (**self).begin()
+    }
+
+    fn commit(&mut self) -> Result<(), KeySpaceTxError> {
+        (**self).commit()
+    }
+
+    fn revert(&mut self) -> Result<(), KeySpaceTxError> {
+        (**self).revert()
+    }
+
+    fn reset_top(&mut self) -> Result<(), KeySpaceTxError> {
+        (**self).reset_top()
+    }
+
+    fn depth(&self) -> usize {
+        (**self).depth()
+    }
+}
+
 /// A loader for [`KeySpace`] instances backed by a specific storage implementation.
 ///
 /// The loader tracks which keyspace names have been used and prevents
@@ -396,7 +456,7 @@ impl<KS: KeySpace> KeySpace for &mut KS {
 /// with any previously loaded name are permanently rejected.
 pub trait KeySpaceLoader {
     /// The type of key space produced by this loader.
-    type KeySpace: KeySpace;
+    type KeySpace: TransactionalKeySpace;
 
     /// Load or create a key space with the given name.
     ///

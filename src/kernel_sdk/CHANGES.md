@@ -27,6 +27,16 @@
   `KeySpaceError::widen` does.
 - `KeySpaceError` is the size of one pointer, so a `Result` that holds it is
   small.
+- Add `TransactionalKeySpace`, a `KeySpace` whose writes can be grouped into
+  nested layers with `begin`, `commit`, `revert` and `reset_top`, and its
+  error `KeySpaceTxError`.
+- `StorageV1KeySpaceCompat` implements `TransactionalKeySpace`. Its layers
+  are named by the `LayerNaming` given to
+  `IrminKeySpaceRegistry::new_with_layer_naming`, or by
+  `default_layer_name`, `/__layer/<depth><name>`.
+- `KeySpaceLoader::KeySpace` must implement `TransactionalKeySpace`. The NDS
+  key space does not support layers yet: its `begin` fails with
+  `KeySpaceTxError::Unsupported`.
 - Add support for the `DalAttestedSlots` inbox message behind the `proto-alpha` flag.
 - Add support for the `ProtocolMigration` inbox message.
 - Add experimental support for compiling kernels to a RISC-V image behind the `proto-alpha` flag.

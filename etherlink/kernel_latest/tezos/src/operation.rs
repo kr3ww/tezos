@@ -169,11 +169,10 @@ impl Operation {
     /// to originated (KT1) contracts, originations and delegations may touch
     /// other roots and are conservatively excluded.
     ///
-    /// This must stay strictly conservative: the caller narrows the
-    /// per-operation `SafeStorage` snapshot to the accounts root only when this
-    /// returns `true`, and under that eager-snapshot model a write to any
-    /// non-snapshotted root is silently dropped — on success as well as on
-    /// rollback. The implicit-transfer case additionally relies on the
+    /// This must stay strictly conservative: when this returns `true`, the
+    /// caller applies the batch in a layer of the runtime keyspaces alone. A
+    /// write made through the raw host is then not rolled back with the
+    /// batch. The implicit-transfer case additionally relies on the
     /// execution layer rejecting non-default-entrypoint, non-Unit-parameter and
     /// zero-amount transfers before any write (`apply_transaction` in the
     /// `tezos_execution` crate); revisit this if that guard changes.

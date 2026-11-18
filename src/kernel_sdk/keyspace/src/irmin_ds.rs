@@ -10,6 +10,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::ops::Bound;
 use std::rc::Rc;
 
@@ -21,7 +22,10 @@ use tezos_smart_rollup_host::{
     Error as HostError,
 };
 
-use crate::{Key, KeySpace, KeySpaceError, KeySpaceLoaderError, Name, WriteKind};
+use crate::{
+    Key, KeySpace, KeySpaceError, KeySpaceLoaderError, KeySpaceTxError, Name, NameError,
+    TransactionalKeySpace, WriteKind,
+};
 
 /// Blake2B hash of an empty irmin tree (`Context.Tree.empty` in OCaml).
 const EMPTY_TREE_HASH: [u8; 32] =
@@ -151,28 +155,105 @@ fn classify_write_error(e: RuntimeError) -> WriteKind {
 ///
 /// When created via [`IrminKeySpaceRegistry::load_or_create`], the handle carries a guard
 /// that releases the name on [`Drop`], allowing it to be loaded again.
+///
+/// While layers of [`TransactionalKeySpace`] are open, keys resolve under the
+/// top layer instead, named by the handle's [`LayerNaming`].
 pub struct StorageV1KeySpaceCompat<Storage> {
     storage: Storage,
     prefix: Name,
     guard: Rc<Cell<bool>>,
+    naming: LayerNaming,
+    /// The open layers, top last.
+    layers: Vec<Name>,
 }
 
 impl<Storage> StorageV1KeySpaceCompat<Storage> {
-    /// Create a new `StorageV1KeySpaceCompat` operating under the given name prefix.
+    /// Create a new `StorageV1KeySpaceCompat` operating under the given name
+    /// prefix, naming its layers with [`default_layer_name`].
     pub fn new(storage: Storage, name: Name, guard: Rc<Cell<bool>>) -> Self {
         Self {
             storage,
             prefix: name,
             guard,
+            naming: default_layer_name,
+            layers: Vec::new(),
         }
+    }
+
+    /// Name the layers of this handle with `naming`.
+    pub fn with_layer_naming(mut self, naming: LayerNaming) -> Self {
+        self.naming = naming;
+        self
     }
 
     fn full_path(&self, key: &Key) -> OwnedPath {
         // `Key: Path` (irmin-compat), so `key: &Key` is `&impl Path`.
         // Safety: concat only fails if the resulting path is invalid, but since [Name] and [Key]
         // have restricted sizes and contents, the resulting path is guaranteed to be valid.
-        concat(&self.prefix, key).expect("Valid irmin-durable path")
+        // A layer is a [Name] too, so this holds under any layer.
+        concat(self.active(), key).expect("Valid irmin-durable path")
     }
+
+    /// The prefix every access goes to: the top layer, or the key space.
+    fn active(&self) -> &Name {
+        top_or(&self.prefix, &self.layers)
+    }
+}
+
+/// The top of `layers`, or `prefix` when no layer is open.
+fn top_or<'a>(prefix: &'a Name, layers: &'a [Name]) -> &'a Name {
+    layers.last().unwrap_or(prefix)
+}
+
+/// Names the layer at `depth` (from 1) of the key space `name`.
+///
+/// The names it returns must not overlap any loaded key space, nor any layer
+/// of another key space: reserve them a prefix the loaded names never use.
+pub type LayerNaming = fn(&Name, NonZeroUsize) -> Result<Name, NameError>;
+
+/// The prefix of the layers named by [`default_layer_name`].
+pub const DEFAULT_LAYER_PREFIX: &str = "/__layer";
+
+/// Names the layer at `depth` of `name` `/__layer/<depth><name>`.
+pub fn default_layer_name(name: &Name, depth: NonZeroUsize) -> Result<Name, NameError> {
+    Name::try_from(format!("{DEFAULT_LAYER_PREFIX}/{depth}{name}"))
+}
+
+/// Copies the subtree `from` over `to`. An absent `from` clears `to`.
+fn copy_tree<Storage: StorageV1>(storage: &mut Storage, from: &Name, to: &Name) {
+    let res = storage
+        .store_copy(from, to)
+        .map_err(StorageV1ReadError::from);
+    match res {
+        Ok(()) => (),
+        Err(StorageV1ReadError::NotAValue) => clear_tree(storage, to),
+        // `from` was empty, so `to` should be empty too.
+        Err(StorageV1ReadError::PathNotFound) => clear_tree(storage, to),
+        Err(StorageV1ReadError::InvalidOffset) => {
+            unreachable!("store_copy does not use offsets")
+        }
+    }
+}
+
+/// Moves the subtree `from` over `to`. An absent `from` clears `to`.
+fn move_tree<Storage: StorageV1>(storage: &mut Storage, from: &Name, to: &Name) {
+    let res = storage
+        .store_move(from, to)
+        .map_err(StorageV1ReadError::from);
+    match res {
+        Ok(()) => (),
+        Err(StorageV1ReadError::NotAValue) => clear_tree(storage, to),
+        // `from` was already empty, so `to` should be empty too.
+        Err(StorageV1ReadError::PathNotFound) => clear_tree(storage, to),
+        Err(StorageV1ReadError::InvalidOffset) => {
+            unreachable!("store_move does not use offsets")
+        }
+    }
+}
+
+/// Deletes the subtree `name`.
+fn clear_tree<Storage: StorageV1>(storage: &mut Storage, name: &Name) {
+    let _ = storage.store_delete(name).map_err(StorageV1ReadError::from);
 }
 
 impl<Storage: StorageV1> KeySpace for StorageV1KeySpaceCompat<Storage> {
@@ -252,48 +333,23 @@ impl<Storage: StorageV1> KeySpace for StorageV1KeySpaceCompat<Storage> {
     }
 
     fn clear(&mut self) {
-        let _ = self
-            .storage
-            .store_delete(&self.prefix)
-            .map_err(StorageV1ReadError::from);
+        clear_tree(&mut self.storage, top_or(&self.prefix, &self.layers))
     }
 
     fn copy_from(&mut self, other: &Self) {
-        let res = self
-            .storage
-            .store_copy(&other.prefix, &self.prefix)
-            .map_err(StorageV1ReadError::from);
-        match res {
-            Ok(()) => (),
-            Err(StorageV1ReadError::NotAValue) => self.clear(),
-            // Copy: `other` was empty, so `self` should be empty too.
-            Err(StorageV1ReadError::PathNotFound) => self.clear(),
-            Err(StorageV1ReadError::InvalidOffset) => {
-                unreachable!("store_copy does not use offsets")
-            }
-        }
+        let to = top_or(&self.prefix, &self.layers);
+        copy_tree(&mut self.storage, other.active(), to)
     }
 
     fn move_from(&mut self, other: &mut Self) {
-        let res = self
-            .storage
-            .store_move(&other.prefix, &self.prefix)
-            .map_err(StorageV1ReadError::from);
-        match res {
-            Ok(()) => (),
-            Err(StorageV1ReadError::NotAValue) => self.clear(),
-            // Move: `other` was already empty, so `self` should be empty too.
-            Err(StorageV1ReadError::PathNotFound) => self.clear(),
-            Err(StorageV1ReadError::InvalidOffset) => {
-                unreachable!("store_move does not use offsets")
-            }
-        }
+        let to = top_or(&self.prefix, &self.layers);
+        move_tree(&mut self.storage, other.active(), to)
     }
 
     fn hash(&self) -> Vec<u8> {
         let res = self
             .storage
-            .store_get_hash(&self.prefix)
+            .store_get_hash(self.active())
             .map_err(StorageV1ReadError::from);
         match res {
             Ok(hash) => hash.to_vec(),
@@ -306,6 +362,43 @@ impl<Storage: StorageV1> KeySpace for StorageV1KeySpaceCompat<Storage> {
                 unreachable!("store_get_hash does not use offsets")
             }
         }
+    }
+}
+
+impl<Storage: StorageV1> TransactionalKeySpace for StorageV1KeySpaceCompat<Storage> {
+    fn begin(&mut self) -> Result<(), KeySpaceTxError> {
+        let depth = NonZeroUsize::MIN.saturating_add(self.layers.len());
+        let layer = (self.naming)(&self.prefix, depth)
+            .map_err(KeySpaceTxError::InvalidLayerName)?;
+        copy_tree(
+            &mut self.storage,
+            top_or(&self.prefix, &self.layers),
+            &layer,
+        );
+        self.layers.push(layer);
+        Ok(())
+    }
+
+    fn commit(&mut self) -> Result<(), KeySpaceTxError> {
+        let top = self.layers.pop().ok_or(KeySpaceTxError::NoLayer)?;
+        move_tree(&mut self.storage, &top, top_or(&self.prefix, &self.layers));
+        Ok(())
+    }
+
+    fn revert(&mut self) -> Result<(), KeySpaceTxError> {
+        let top = self.layers.pop().ok_or(KeySpaceTxError::NoLayer)?;
+        clear_tree(&mut self.storage, &top);
+        Ok(())
+    }
+
+    fn reset_top(&mut self) -> Result<(), KeySpaceTxError> {
+        let (top, below) = self.layers.split_last().ok_or(KeySpaceTxError::NoLayer)?;
+        copy_tree(&mut self.storage, top_or(&self.prefix, below), top);
+        Ok(())
+    }
+
+    fn depth(&self) -> usize {
+        self.layers.len()
     }
 }
 
@@ -322,17 +415,36 @@ impl<Storage> Drop for StorageV1KeySpaceCompat<Storage> {
 /// rejects overlapping names. The set of loaded names is fully encapsulated:
 /// callers receive a per-handle drop-guard, never access to the registry
 /// itself.
-#[derive(Debug, Default)]
+///
+/// Every handle it mints names its layers with the registry's [`LayerNaming`].
+// TODO: once `SafeStorage` is removed from the Etherlink kernel, reject the
+// names under the layer prefix, so that no loaded key space overlaps a layer.
+#[derive(Debug)]
 pub struct IrminKeySpaceRegistry {
     /// The set of loaded names. Each name is guarded by a flag cleared when
     /// its keyspace handle is dropped, allowing the name to be reloaded.
     loaded: BTreeMap<Name, Rc<Cell<bool>>>,
+    naming: LayerNaming,
+}
+
+impl Default for IrminKeySpaceRegistry {
+    fn default() -> Self {
+        Self::new_with_layer_naming(default_layer_name)
+    }
 }
 
 impl IrminKeySpaceRegistry {
-    /// Create an empty registry.
+    /// Create an empty registry, naming layers with [`default_layer_name`].
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Create an empty registry, naming layers with `naming`.
+    pub fn new_with_layer_naming(naming: LayerNaming) -> Self {
+        Self {
+            loaded: BTreeMap::new(),
+            naming,
+        }
     }
 
     /// Load or create a key space with the given `name`, minting its storage
@@ -355,7 +467,8 @@ impl IrminKeySpaceRegistry {
         // prefix (enforced by `register`), so no two live keyspaces address
         // overlapping paths.
         let storage = unsafe { host.new_storage() };
-        Ok(StorageV1KeySpaceCompat::new(storage, name, guard))
+        Ok(StorageV1KeySpaceCompat::new(storage, name, guard)
+            .with_layer_naming(self.naming))
     }
 
     /// Register `name` in the loaded set and return its guard, or an error if
@@ -726,5 +839,175 @@ mod tests {
 
         assert_eq!(ks.read_exact_in::<5>(&key(b"/a"), 2), None);
         assert_eq!(ks.read_exact_in::<5>(&key(b"/missing"), 0), None);
+    }
+
+    /// Load `name` over `host` from `registry`.
+    fn load(
+        registry: &mut IrminKeySpaceRegistry,
+        host: &mut MockHost,
+        name: &str,
+    ) -> StorageV1KeySpaceCompat<tezos_smart_rollup_mock::InMemoryStore> {
+        // SAFETY: this registry is the only one minting key spaces over `host`.
+        unsafe { registry.load_or_create(host, name.parse().unwrap()) }.unwrap()
+    }
+
+    /// The raw value at `path` in `host`.
+    fn raw(host: &MockHost, path: &str) -> Option<Vec<u8>> {
+        let path = OwnedPath::try_from(path.to_owned()).unwrap();
+        host.store_read_all(&path).ok()
+    }
+
+    fn short_layer_name(name: &Name, depth: NonZeroUsize) -> Result<Name, NameError> {
+        Name::try_from(format!("/tx/{depth}{name}"))
+    }
+
+    #[test]
+    fn commit_keeps_the_writes_of_a_layer_and_revert_drops_them() {
+        let mut ks = make_ks(MockHost::default(), "/test");
+        ks.set(&key(b"/a"), b"0").unwrap();
+
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"1").unwrap();
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"2").unwrap();
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"3").unwrap();
+        assert_eq!(ks.depth(), 3);
+
+        ks.revert().unwrap();
+        assert_eq!(ks.get(&key(b"/a")), Some(b"2".to_vec()));
+        ks.commit().unwrap();
+        assert_eq!(ks.get(&key(b"/a")), Some(b"2".to_vec()));
+        assert_eq!(ks.depth(), 1);
+        ks.revert().unwrap();
+        assert_eq!(ks.get(&key(b"/a")), Some(b"0".to_vec()));
+        assert_eq!(ks.depth(), 0);
+        assert_eq!(ks.name().as_ref(), "/test");
+    }
+
+    #[test]
+    fn layers_are_named_by_the_registry() {
+        let mut host = MockHost::default();
+        let mut registry = IrminKeySpaceRegistry::new_with_layer_naming(short_layer_name);
+        let mut ks = load(&mut registry, &mut host, "/test");
+        ks.set(&key(b"/a"), b"0").unwrap();
+
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"1").unwrap();
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"2").unwrap();
+        assert_eq!(raw(&host, "/test/a"), Some(b"0".to_vec()));
+        assert_eq!(raw(&host, "/tx/1/test/a"), Some(b"1".to_vec()));
+        assert_eq!(raw(&host, "/tx/2/test/a"), Some(b"2".to_vec()));
+
+        ks.commit().unwrap();
+        assert_eq!(raw(&host, "/tx/1/test/a"), Some(b"2".to_vec()));
+        assert_eq!(raw(&host, "/tx/2/test/a"), None);
+        ks.commit().unwrap();
+        assert_eq!(raw(&host, "/test/a"), Some(b"2".to_vec()));
+        assert_eq!(raw(&host, "/tx/1/test/a"), None);
+    }
+
+    #[test]
+    fn the_default_registry_names_layers_under_the_default_prefix() {
+        let mut host = MockHost::default();
+        let mut registry = IrminKeySpaceRegistry::new();
+        let mut ks = load(&mut registry, &mut host, "/test");
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"1").unwrap();
+        assert_eq!(raw(&host, "/__layer/1/test/a"), Some(b"1".to_vec()));
+    }
+
+    #[test]
+    fn a_layer_starts_with_the_hash_of_the_one_below() {
+        let mut ks = make_ks(MockHost::default(), "/test");
+        ks.set(&key(b"/a"), b"0").unwrap();
+        let hash = ks.hash();
+        ks.begin().unwrap();
+        assert_eq!(ks.hash(), hash);
+        ks.set(&key(b"/a"), b"1").unwrap();
+        assert_ne!(ks.hash(), hash);
+    }
+
+    #[test]
+    fn a_layer_of_an_empty_key_space_drops_stale_data() {
+        let mut host = MockHost::default();
+        let mut registry = IrminKeySpaceRegistry::new_with_layer_naming(short_layer_name);
+        // A layer left by a handle dropped while it was open.
+        {
+            let mut ks = load(&mut registry, &mut host, "/test");
+            ks.begin().unwrap();
+            ks.set(&key(b"/stale"), b"x").unwrap();
+        }
+        assert_eq!(raw(&host, "/tx/1/test/stale"), Some(b"x".to_vec()));
+
+        let mut ks = load(&mut registry, &mut host, "/test");
+        assert_eq!(ks.depth(), 0);
+        assert!(!ks.contains(&key(b"/stale")));
+        ks.begin().unwrap();
+        assert!(!ks.contains(&key(b"/stale")));
+        assert_eq!(ks.hash(), EMPTY_TREE_HASH.to_vec());
+        ks.commit().unwrap();
+        assert!(!ks.contains(&key(b"/stale")));
+    }
+
+    #[test]
+    fn reset_top_restores_the_layer_below_and_keeps_the_layer_open() {
+        let mut ks = make_ks(MockHost::default(), "/test");
+        ks.set(&key(b"/a"), b"0").unwrap();
+        ks.begin().unwrap();
+        ks.set(&key(b"/a"), b"1").unwrap();
+        ks.set(&key(b"/b"), b"1").unwrap();
+
+        ks.reset_top().unwrap();
+        assert_eq!(ks.depth(), 1);
+        assert_eq!(ks.get(&key(b"/a")), Some(b"0".to_vec()));
+        assert!(!ks.contains(&key(b"/b")));
+
+        ks.set(&key(b"/a"), b"2").unwrap();
+        ks.commit().unwrap();
+        assert_eq!(ks.get(&key(b"/a")), Some(b"2".to_vec()));
+    }
+
+    #[test]
+    fn copy_and_move_use_the_top_layers() {
+        let mut host = MockHost::default();
+        let mut registry = IrminKeySpaceRegistry::new();
+        let mut src = load(&mut registry, &mut host, "/src");
+        let mut dst = load(&mut registry, &mut host, "/dst");
+        src.set(&key(b"/a"), b"0").unwrap();
+        src.begin().unwrap();
+        src.set(&key(b"/a"), b"1").unwrap();
+        dst.begin().unwrap();
+
+        dst.copy_from(&src);
+        assert_eq!(dst.get(&key(b"/a")), Some(b"1".to_vec()));
+        dst.revert().unwrap();
+        assert!(!dst.contains(&key(b"/a")));
+
+        dst.move_from(&mut src);
+        assert_eq!(dst.get(&key(b"/a")), Some(b"1".to_vec()));
+        assert!(!src.contains(&key(b"/a")));
+        src.revert().unwrap();
+        assert_eq!(src.get(&key(b"/a")), Some(b"0".to_vec()));
+    }
+
+    #[test]
+    fn begin_fails_on_an_invalid_layer_name_and_opens_nothing() {
+        let name = format!("/{}", "a".repeat(crate::MAX_KEYSPACE_NAME_SIZE - 1));
+        let mut ks = make_ks(MockHost::default(), &name);
+        assert!(matches!(
+            ks.begin(),
+            Err(KeySpaceTxError::InvalidLayerName(NameError::NameTooLong))
+        ));
+        assert_eq!(ks.depth(), 0);
+    }
+
+    #[test]
+    fn closing_without_a_layer_fails() {
+        let mut ks = make_ks(MockHost::default(), "/test");
+        assert_eq!(ks.commit(), Err(KeySpaceTxError::NoLayer));
+        assert_eq!(ks.revert(), Err(KeySpaceTxError::NoLayer));
+        assert_eq!(ks.reset_top(), Err(KeySpaceTxError::NoLayer));
     }
 }

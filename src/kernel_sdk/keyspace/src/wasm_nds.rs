@@ -14,7 +14,10 @@
 
 use std::{mem::MaybeUninit, num::NonZeroUsize, rc::Rc};
 
-use crate::{KeySpace, KeySpaceError, KeySpaceLoader, KeySpaceLoaderError, WriteKind};
+use crate::{
+    KeySpace, KeySpaceError, KeySpaceLoader, KeySpaceLoaderError, KeySpaceTxError,
+    TransactionalKeySpace, WriteKind,
+};
 
 use tezos_smart_rollup_constants::core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host::{
@@ -492,5 +495,32 @@ impl<Handle: WasmNds> KeySpace for WasmNdsKeySpace<Handle> {
                 | NdsError::StoreValueSizeExceeded,
             ) => unreachable!("Irrelevant error variants"),
         }
+    }
+}
+
+/// Layers are not supported yet: [`TransactionalKeySpace::begin`] fails with
+/// [`KeySpaceTxError::Unsupported`], so no layer is ever open.
+// TODO: SDK-147
+// Implement the layers as a stack of databases once a mock NDS can test
+// them.
+impl<Handle: WasmNds> TransactionalKeySpace for WasmNdsKeySpace<Handle> {
+    fn begin(&mut self) -> Result<(), KeySpaceTxError> {
+        Err(KeySpaceTxError::Unsupported)
+    }
+
+    fn commit(&mut self) -> Result<(), KeySpaceTxError> {
+        Err(KeySpaceTxError::NoLayer)
+    }
+
+    fn revert(&mut self) -> Result<(), KeySpaceTxError> {
+        Err(KeySpaceTxError::NoLayer)
+    }
+
+    fn reset_top(&mut self) -> Result<(), KeySpaceTxError> {
+        Err(KeySpaceTxError::NoLayer)
+    }
+
+    fn depth(&self) -> usize {
+        0
     }
 }

@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::extensions::WithGas;
+use crate::safe_storage::etherlink_layer_name;
 use tezos_evm_logging::{tracing::instrument, Level};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::{
@@ -23,6 +24,8 @@ use tezos_smart_rollup_host::{
     storage::{CoreStorage, StorageV1},
     wasm::WasmHost,
 };
+#[cfg(test)]
+use tezos_smart_rollup_keyspace::irmin_ds::LayerNaming;
 use tezos_smart_rollup_keyspace::irmin_ds::{
     IrminKeySpaceRegistry, StorageV1KeySpaceCompat,
 };
@@ -309,7 +312,7 @@ impl<R, Host: BorrowMut<R> + Borrow<R>> KernelHost<R, Host> {
             host,
             execution_gas_used: 0,
             _pd: PhantomData,
-            registry: IrminKeySpaceRegistry::new(),
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(etherlink_layer_name),
         }
     }
 }
@@ -321,7 +324,18 @@ impl Default for MockKernelHost {
             host: MockHost::default(),
             execution_gas_used: 0,
             _pd: PhantomData,
-            registry: IrminKeySpaceRegistry::new(),
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(etherlink_layer_name),
+        }
+    }
+}
+
+#[cfg(test)]
+impl MockKernelHost {
+    /// A mock host whose keyspaces name their layers with `naming`.
+    pub(crate) fn with_layer_naming(naming: LayerNaming) -> Self {
+        Self {
+            registry: IrminKeySpaceRegistry::new_with_layer_naming(naming),
+            ..Self::default()
         }
     }
 }

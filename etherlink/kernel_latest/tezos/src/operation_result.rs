@@ -33,6 +33,7 @@ use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_keyspace::{
     ErrorKind as KeySpaceErrorKind, KeyError, KeySpaceError, KeySpaceLoaderError,
+    KeySpaceTxError,
 };
 use tezosx_types::{Mutez, StorageReadErrorKind};
 use thiserror::Error;
@@ -497,6 +498,10 @@ pub enum OperationError {
     /// block: the operation is not what is wrong.
     #[error("Key space error: {0}")]
     KeySpace(#[from] KeySpaceLoaderError),
+    /// A keyspace layer the operation runs in could not be opened or closed.
+    /// Aborts the block: the operation is not what is wrong.
+    #[error("Key space layer error: {0}")]
+    KeySpaceLayer(#[from] KeySpaceTxError),
     #[error("Block abort: {0}")]
     BlockAbort(String),
 }

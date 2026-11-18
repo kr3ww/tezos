@@ -18,13 +18,20 @@
 //! they hold the node-local output of `debug_trace*` and `http_trace*`, and
 //! only exist on the throwaway states of a replay or a simulation.
 //!
+//! [`RuntimeKeyspaces::begin_layer`] opens a layer on every keyspace, which
+//! [`RuntimeKeyspaces::commit_layer`] or [`RuntimeKeyspaces::revert_layer`]
+//! then keep or drop as a whole.
+//!
 //! [`BlueprintKeyspaces`] is the handle of the stages before block production:
 //! it holds `/base`, `/tez/world_state` and `/evm/world_state`, loaded on the
 //! live host, and [`BlueprintKeyspaces::into_base`] keeps only `/base` once
 //! the execution loads a [`RuntimeKeyspaces`].
 
 use tezos_smart_rollup_host::path::RefPath;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name};
+use tezos_smart_rollup_keyspace::{
+    KeySpace, KeySpaceLoader, KeySpaceLoaderError, KeySpaceTxError, Name,
+    TransactionalKeySpace,
+};
 
 use crate::runtime::MockKernelHost;
 use crate::snapshot::{Snapshot, SnapshotError};
@@ -235,12 +242,78 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
     }
 }
 
+impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
+    /// Opens a layer on every keyspace.
+    ///
+    /// Fails with the error of the keyspace that cannot open its layer,
+    /// leaving every keyspace as it was.
+    pub fn begin_layer(&mut self) -> Result<(), KeySpaceTxError> {
+        let mut keyspaces = self.keyspaces.all_mut();
+        for opened in 0..keyspaces.len() {
+            if let Err(err) = keyspaces[opened].begin() {
+                for keyspace in &mut keyspaces[..opened] {
+                    keyspace.revert()?;
+                }
+                return Err(err);
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps the writes of the top layer of every keyspace, moving them to
+    /// the layers below.
+    ///
+    /// The top layers must be those of the last [`Self::begin_layer`]: any
+    /// layer opened since on one keyspace must be closed first, or it is the
+    /// one committed. The savepoints of `/tez/tez_accounts` opened in the
+    /// layer must be released first too: their backups are not part of it.
+    ///
+    /// Fails with [`KeySpaceTxError::NoLayer`], changing nothing, if a
+    /// keyspace has no layer open.
+    pub fn commit_layer(&mut self) -> Result<(), KeySpaceTxError> {
+        self.close_layer(TransactionalKeySpace::commit)
+    }
+
+    /// Drops the writes of the top layer of every keyspace.
+    ///
+    /// Requires and fails as [`Self::commit_layer`] does.
+    pub fn revert_layer(&mut self) -> Result<(), KeySpaceTxError> {
+        self.close_layer(TransactionalKeySpace::revert)
+    }
+
+    fn close_layer(
+        &mut self,
+        close: fn(&mut Host::KeySpace) -> Result<(), KeySpaceTxError>,
+    ) -> Result<(), KeySpaceTxError> {
+        let keyspaces = self.keyspaces.all_mut();
+        if keyspaces.iter().any(|keyspace| keyspace.depth() == 0) {
+            return Err(KeySpaceTxError::NoLayer);
+        }
+        for keyspace in keyspaces {
+            close(keyspace)?;
+        }
+        Ok(())
+    }
+}
+
 /// The keyspaces the handle lends out.
 struct Keyspaces<KS> {
     eth_accounts: KS,
     tez_accounts: KS,
     evm_world_state: KS,
     tez_world_state: KS,
+}
+
+impl<KS> Keyspaces<KS> {
+    /// Every keyspace.
+    fn all_mut(&mut self) -> [&mut KS; 4] {
+        [
+            &mut self.eth_accounts,
+            &mut self.tez_accounts,
+            &mut self.evm_world_state,
+            &mut self.tez_world_state,
+        ]
+    }
 }
 
 /// The handle over a borrowed [`MockKernelHost`], for the tests.
@@ -317,10 +390,11 @@ impl<KS: KeySpace> BlueprintKeyspaces<KS> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::safe_storage::{safe_path, SafeStorage, TMP_PATH};
+    use crate::safe_storage::{etherlink_layer_name, safe_path, SafeStorage, TMP_PATH};
+    use std::num::NonZeroUsize;
     use tezos_smart_rollup_host::path::{OwnedPath, Path};
     use tezos_smart_rollup_host::storage::StorageV1;
-    use tezos_smart_rollup_keyspace::{Key, KeySpace};
+    use tezos_smart_rollup_keyspace::{Key, KeySpace, NameError, TransactionalKeySpace};
 
     const PROBE: Key = Key::from_static(b"/probe");
 
@@ -422,6 +496,170 @@ mod tests {
             Some(&b"live"[..])
         );
         assert_eq!(base.name().to_string(), "/base");
+    }
+
+    /// The raw value of `probe` under `root` in `host`.
+    fn probe_under(host: &impl StorageV1, root: &str) -> Option<Vec<u8>> {
+        let path = OwnedPath::try_from(format!("{root}/probe")).unwrap();
+        host.store_read_all(&path).ok()
+    }
+
+    #[test]
+    fn begin_layer_opens_a_layer_on_every_keyspace() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.begin_layer().unwrap();
+        assert_eq!(rk.eth_accounts().depth(), 1);
+        assert_eq!(rk.tez_accounts().depth(), 1);
+        assert_eq!(rk.evm_world_state().depth(), 1);
+        assert_eq!(rk.tez_world_state().depth(), 1);
+        rk.tez_accounts_mut().set(&PROBE, b"tez").unwrap();
+        rk.eth_accounts_mut().set(&PROBE, b"eth").unwrap();
+        let host = rk.host();
+        assert_eq!(probe_under(host, "/tmp/tez/tez_accounts").unwrap(), b"tez");
+        assert_eq!(probe_under(host, "/tmp/evm/eth_accounts").unwrap(), b"eth");
+        assert_eq!(probe_under(host, "/tez/tez_accounts"), None);
+
+        rk.commit_layer().unwrap();
+        let host = rk.host();
+        assert_eq!(probe_under(host, "/tez/tez_accounts").unwrap(), b"tez");
+        assert_eq!(probe_under(host, "/evm/eth_accounts").unwrap(), b"eth");
+        assert!(host.store_has(&TMP_PATH).unwrap().is_none());
+    }
+
+    #[test]
+    fn revert_layer_drops_the_writes_of_every_keyspace() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"before").unwrap();
+        rk.begin_layer().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"inside").unwrap();
+        rk.evm_world_state_mut().set(&PROBE, b"inside").unwrap();
+        rk.revert_layer().unwrap();
+        assert_eq!(
+            rk.tez_accounts().get(&PROBE).as_deref(),
+            Some(&b"before"[..])
+        );
+        assert_eq!(rk.evm_world_state().get(&PROBE), None);
+        assert!(rk.host().store_has(&TMP_PATH).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_layer_under_a_safe_storage_is_its_nested_mirror() {
+        let mut host = MockKernelHost::default();
+        let mut safe = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+        };
+        let mut rk = RuntimeKeyspaces::init(&mut safe).unwrap();
+        rk.begin_layer().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"inside").unwrap();
+        assert_eq!(
+            probe_under(rk.host().host, "/tmp/tmp/tez/tez_accounts").unwrap(),
+            b"inside"
+        );
+        rk.commit_layer().unwrap();
+        assert_eq!(
+            probe_under(rk.host().host, "/tmp/tez/tez_accounts").unwrap(),
+            b"inside"
+        );
+    }
+
+    #[test]
+    fn layers_nest_and_an_outer_revert_drops_the_inner_ones() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v0").unwrap();
+        rk.begin_layer().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v1").unwrap();
+        rk.begin_layer().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v2").unwrap();
+        assert_eq!(
+            probe_under(rk.host(), "/tmp/__layer/2/tez/tez_accounts").unwrap(),
+            b"v2"
+        );
+        rk.commit_layer().unwrap();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v2"[..]));
+        // A layer opened on one keyspace and closed before the outer one.
+        rk.tez_accounts_mut().begin().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v3").unwrap();
+        rk.tez_accounts_mut().commit().unwrap();
+        rk.revert_layer().unwrap();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v0"[..]));
+    }
+
+    #[test]
+    fn tez_accounts_savepoints_work_inside_a_layer() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v0").unwrap();
+        rk.begin_layer().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v1").unwrap();
+
+        // The backup holds the layer's state, and a rollback restores it in
+        // the layer.
+        rk.tez_accounts_savepoint().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v2").unwrap();
+        rk.tez_accounts_restore_top().unwrap();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v1"[..]));
+        rk.tez_accounts_mut().set(&PROBE, b"v3").unwrap();
+        rk.tez_accounts_rollback().unwrap();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v1"[..]));
+        assert_eq!(rk.tez_accounts().depth(), 1);
+        assert_eq!(
+            probe_under(rk.host(), "/tmp/tez/tez_accounts").unwrap(),
+            b"v1"
+        );
+
+        // Released savepoints keep their writes in the layer, which a revert
+        // then drops.
+        rk.tez_accounts_savepoint().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"v4").unwrap();
+        rk.tez_accounts_release_all();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v4"[..]));
+        rk.revert_layer().unwrap();
+        assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v0"[..]));
+        assert!(rk.host().store_has(&TMP_PATH).unwrap().is_none());
+    }
+
+    #[test]
+    fn closing_without_a_layer_fails_and_changes_nothing() {
+        let mut host = MockKernelHost::default();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        // Only one keyspace has a layer open.
+        rk.tez_accounts_mut().begin().unwrap();
+        rk.tez_accounts_mut().set(&PROBE, b"inside").unwrap();
+        assert_eq!(rk.commit_layer(), Err(KeySpaceTxError::NoLayer));
+        assert_eq!(rk.revert_layer(), Err(KeySpaceTxError::NoLayer));
+        assert_eq!(rk.tez_accounts().depth(), 1);
+        assert_eq!(
+            rk.tez_accounts().get(&PROBE).as_deref(),
+            Some(&b"inside"[..])
+        );
+    }
+
+    #[test]
+    fn a_failing_begin_leaves_every_keyspace_as_it_was() {
+        fn refuse_tez_world_state(
+            name: &Name,
+            depth: NonZeroUsize,
+        ) -> Result<Name, NameError> {
+            if *name == TEZ_WORLD_STATE_KEYSPACE_NAME {
+                return Err(NameError::NameTooLong);
+            }
+            etherlink_layer_name(name, depth)
+        }
+        let mut host = MockKernelHost::with_layer_naming(refuse_tez_world_state);
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        assert_eq!(
+            rk.begin_layer(),
+            Err(KeySpaceTxError::InvalidLayerName(NameError::NameTooLong))
+        );
+        assert_eq!(rk.eth_accounts().depth(), 0);
+        assert_eq!(rk.tez_accounts().depth(), 0);
+        assert_eq!(rk.evm_world_state().depth(), 0);
+        assert_eq!(rk.tez_world_state().depth(), 0);
+        assert!(rk.host().store_has(&TMP_PATH).unwrap().is_none());
     }
 
     #[test]
