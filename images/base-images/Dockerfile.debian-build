@@ -77,7 +77,7 @@ WORKDIR /root/tezos
 
 ENV OPAMFETCH="/tmp/kiss-fetch.sh"
 
-#hadolint ignore=SC2154, SC1091
+# hadolint ignore=SC2154,SC1091,SC2046
 RUN . ./scripts/version.sh && \
     eval $(opam env) && \
     . "/root/.cargo/env" && \
