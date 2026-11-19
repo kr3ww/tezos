@@ -98,7 +98,7 @@ let get_snapshot_info_version node snapshot_path =
   let json = JSON.parse ~origin:"snapshot_info" info in
   Lwt.return JSON.(json |-> "snapshot_header" |-> "version" |> as_int)
 
-let download_snapshot ?agent ?(path = "snapshot_file") ~url ~name () =
+let download_snapshot_uncached ?agent ~path ~url ~name () =
   toplog "Trying to download snapshot for %s from %s" name url ;
   let* exit_status =
     Process.spawn
@@ -126,6 +126,26 @@ let download_snapshot ?agent ?(path = "snapshot_file") ~url ~name () =
             failwith @@ Format.sprintf "wget: %s" reason)
   in
   Lwt.return path
+
+(* Downloads on an agent are memoized: requesting the same snapshot again for
+   the same agent and path returns the (possibly still running) first
+   download. This allows starting downloads early (see [prefetch]) and
+   reusing them when the node is initialized. *)
+let download_snapshot =
+  let downloads = Hashtbl.create 17 in
+  fun ?agent ?(path = "snapshot_file") ~url ~name () ->
+    match agent with
+    | None -> download_snapshot_uncached ~path ~url ~name ()
+    | Some a -> (
+        let key = (Tezt_cloud.Agent.name a, path, url) in
+        match Hashtbl.find_opt downloads key with
+        | Some download -> download
+        | None ->
+            let download =
+              download_snapshot_uncached ?agent ~path ~url ~name ()
+            in
+            Hashtbl.replace downloads key download ;
+            download)
 
 let ensure_snapshot_opt ~agent ~name = function
   | Docker_embedded path ->
