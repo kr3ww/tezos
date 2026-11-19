@@ -91,6 +91,17 @@ Host *
       ~source:Path.alert_manager_configuration
       ~destination:("/root" // Path.alert_manager_configuration)
   in
+  (* The Teztale web page (index.html and its assets) is uploaded from the
+     orchestrator to the agent running the Teztale server (see
+     [Tezos.Teztale.run_server]), hence it must exist on the proxy. *)
+  let teztale_visualisation = "tezt/lib_cloud/teztale-visualisation" in
+  let* _ =
+    Agent.copy
+      proxy_agent
+      ~is_directory:true
+      ~source:teztale_visualisation
+      ~destination:("/root" // teztale_visualisation)
+  in
   (* If the Proxy agent uses grafana, it needs some dashboards. We copy them to
      the proxy VM and then import them.
 
