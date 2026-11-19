@@ -1392,7 +1392,17 @@ let register (module Cli : Scenarios_cli.Layer1) =
      are modified locally. This way we always use the latest ones. *)
     ~vms
     ~proxy_files:
-      ([yes_wallet_exe]
+      (* In proxy mode, the orchestrator uploads the binaries to the agents
+         from the proxy, but the docker image only provides [octez-node]. *)
+      ([
+         yes_wallet_exe;
+         Uses.path Constant.octez_client;
+         Uses.path Constant.octez_agnostic_baker;
+         Uses.path Constant.teztale_server;
+         Uses.path Constant.teztale_archiver;
+       ]
+      @ (if configuration.without_dal then []
+         else [Uses.path Constant.octez_dal_node])
       @
       match configuration.snapshot with
       | Local_file snapshot -> [snapshot]
