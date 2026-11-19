@@ -127,111 +127,75 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   member  = "serviceAccount:${google_service_account.default.email}"
 }
 
-# This is an helper that enables to run the docker image once the
-# machine is up
-module "gce-container" {
-  source  = "terraform-google-modules/container-vm/google"
-  version = "~> 3.0"
+# Run the docker image once the machine is up.
+#
+# GCP discontinued the container startup agent (konlet) that used to
+# read the [gce-container-declaration] metadata: instance templates
+# carrying it are now rejected. Following
+# https://cloud.google.com/compute/docs/containers/migrate-containers,
+# the container is started by a systemd unit written by cloud-init,
+# which Container-Optimized OS (COS) runs from the [user-data]
+# metadata.
+#
+# The unit reproduces what konlet used to do:
+# - the container runs privileged, on the host network;
+# - the host firewall of COS accepts incoming TCP connections (konlet
+#   opened it, otherwise only SSH is accepted). The VPC firewall below
+#   still restricts the reachable ports;
+# - the container is restarted if it stops.
+locals {
+  container_name = "tezt-cloud"
 
-  container = { image = "${var.docker_image}"
-
-    # This can be useful to execute some processes from the docker containers
-    # that requires some capabalities on the VM
-    securityContext = {
-      privileged = true
-    }
-
-    # Volume settings is only necessary for the proxy VM
-    volumeMounts = [
-      {
-        # Using the proxy mode, this is necessary if the docker image runs another docker image
-        mountPath = "/var/run/docker.sock"
-        name      = "docker-socket"
-        readOnly  = false
-      },
-      {
-        # Necessary to provide access from the image docker to the website
-        mountPath = "/tmp/website"
-        name      = "website"
-        readOnly  = false
-      },
-      {
-        # Same for Prometheus
-        mountPath = "/tmp/prometheus"
-        name      = "prometheus"
-        readOnly  = false
-      },
-      {
-        # Same for Grafana
-        mountPath = "/tmp/grafana"
-        name      = "grafana"
-        readOnly  = false
-      },
-      {
-        # Same for Alert manager
-        mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
-        readOnly  = false
-      },
-      {
-        # Same for OpenTelemetry
-        mountPath = "/tmp/otel"
-        name      = "otel"
-        readOnly  = false
-      },
-      {
-        # Same for Nginx (auth reverse proxy)
-        mountPath = "/tmp/nginx"
-        name      = "nginx"
-        readOnly  = false
-      }
-    ]
-  }
-
-  volumes = [
-    {
-      name = "docker-socket"
-      hostPath = {
-        path = "/var/run/docker.sock"
-      }
-    },
-    {
-      name = "website"
-      hostPath = {
-        path = "/tmp/website"
-      }
-    },
-    {
-      name = "prometheus"
-      hostPath = {
-        path = "/tmp/prometheus"
-      }
-    },
-    {
-      name = "alert-manager"
-      hostPath = {
-        path = "/tmp/alert_manager"
-      }
-    },
-    {
-      name = "otel"
-      hostPath = {
-        path = "/tmp/otel"
-      }
-    },
-    {
-      name = "grafana"
-      hostPath = {
-        path = "/tmp/grafana"
-      }
-    },
-    {
-      name = "nginx"
-      hostPath = {
-        path = "/tmp/nginx"
-      }
-    }
+  # Host paths mounted at the same location in the container.
+  # - /var/run/docker.sock: in proxy mode, the docker image runs
+  #   another docker image;
+  # - the /tmp directories give the services (website, Prometheus,
+  #   Grafana, Alert manager, OpenTelemetry, Nginx) access to the
+  #   files written from the docker image.
+  container_volumes = [
+    "/var/run/docker.sock",
+    "/tmp/website",
+    "/tmp/prometheus",
+    "/tmp/grafana",
+    "/tmp/alert_manager",
+    "/tmp/otel",
+    "/tmp/nginx",
   ]
+
+  container_volume_args = join(" ", [for path in local.container_volumes : "-v ${path}:${path}"])
+
+  # [docker_image] is not provided by commands that do not deploy
+  # anything (e.g. [refresh] and [destroy]), but the template below
+  # must still be evaluated.
+  docker_image = var.docker_image == null ? "" : var.docker_image
+
+  cloud_init = <<-EOT
+    #cloud-config
+
+    write_files:
+    - path: /etc/systemd/system/${local.container_name}.service
+      permissions: '0644'
+      owner: root
+      content: |
+        [Unit]
+        Description=tezt-cloud docker container
+        Wants=gcr-online.target docker.service
+        After=gcr-online.target docker.service
+
+        [Service]
+        Environment="HOME=/home/${local.container_name}"
+        ExecStartPre=/usr/bin/docker-credential-gcr configure-docker --registries=${local.artifact_registry}
+        ExecStartPre=-/usr/bin/docker rm -f ${local.container_name}
+        ExecStart=/usr/bin/docker run --name=${local.container_name} --privileged --network=host ${local.container_volume_args} ${local.docker_image}
+        ExecStop=/usr/bin/docker stop ${local.container_name}
+        Restart=always
+        RestartSec=5
+
+    runcmd:
+    - iptables -w -A INPUT -p tcp -j ACCEPT
+    - systemctl daemon-reload
+    - systemctl start ${local.container_name}.service
+  EOT
 }
 
 # When running a VM, it must be associated with a Virtual Private
@@ -346,9 +310,10 @@ resource "google_compute_instance_template" "default" {
     scopes = ["cloud-platform"]
   }
 
-  # This declares the docker image that must be run when the machine is up
+  # Cloud-init configuration that runs the docker image when the
+  # machine is up (see [local.cloud_init])
   metadata = {
-    gce-container-declaration = module.gce-container.metadata_value
+    user-data = local.cloud_init
   }
 
   # We register the subnetwork configuration

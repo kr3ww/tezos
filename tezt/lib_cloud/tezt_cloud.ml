@@ -76,16 +76,16 @@ let register_destroy_vms ~tags =
   let tezt_cloud = Env.tezt_cloud in
   let* project_id = Gcloud.project_id () in
   let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
-  let* destroy_succeeded =
+  let* destroy_error =
     Lwt.catch
       (fun () ->
         let* () = Terraform.VM.destroy workspaces ~project_id in
-        Lwt.return_true)
+        Lwt.return_none)
       (fun exn ->
         Log.warn
           "Terraform destroy failed: %s. Proceeding with IP cleanup."
           (Printexc.to_string exn) ;
-        Lwt.return_false)
+        Lwt.return_some exn)
   in
   (* Clean up any static IPs that survived the terraform destroy.
      Scoped to the exact workspace names we just destroyed. *)
@@ -95,8 +95,17 @@ let register_destroy_vms ~tags =
         Gcloud.delete_unused_addresses ~project_id ~name_filter:workspace ())
       workspaces
   in
-  if destroy_succeeded then Terraform.VM.Workspace.destroy ~tezt_cloud
-  else Lwt.return_unit
+  match destroy_error with
+  | None -> Terraform.VM.Workspace.destroy ~tezt_cloud
+  | Some exn ->
+      (* Do not report a success: the VMs, and the resources listed
+         above, may still exist and keep being billed. *)
+      Test.fail
+        "Terraform destroy failed: %s. Some resources of %s may still exist \
+         (see the listing above): fix the error and run the destroy again, or \
+         delete them manually."
+        (Printexc.to_string exn)
+        (String.concat ", " workspaces)
 
 let register_prometheus_import ~tags =
   Cloud.register
