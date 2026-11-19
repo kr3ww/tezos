@@ -34,6 +34,19 @@
 open Protocol
 module Context_binary = Tezos_context_memory.Context_binary
 
+let test_instruction_encoding () =
+  let open Sc_rollup_arith.Protocol_implementation in
+  let check instruction =
+    let json = Data_encoding.Json.construct instruction_encoding instruction in
+    let decoded = Data_encoding.Json.destruct instruction_encoding json in
+    Alcotest.(check bool)
+      "JSON round-trip"
+      true
+      (equal_instruction instruction decoded)
+  in
+  List.iter check [IPush 1; IAdd; IStore "x"] ;
+  Lwt_result_syntax.return_unit
+
 (* We first instantiate an arithmetic PVM capable of generating proofs. *)
 module Tree :
   Environment.Context.TREE
@@ -775,6 +788,7 @@ let test_valid_serialized_reveal_proof () : (unit, tztrace) result Lwt.t =
 
 let tests =
   [
+    Tztest.tztest "Instruction encoding" `Quick test_instruction_encoding;
     Tztest.tztest "PreBoot" `Quick test_preboot;
     Tztest.tztest "Boot" `Quick test_boot;
     Tztest.tztest "Metadata" `Quick test_metadata;

@@ -124,6 +124,9 @@ module type S = sig
   (** [pp_instruction fmt i] shows a human readable representation of [i]. *)
   val pp_instruction : Format.formatter -> instruction -> unit
 
+  (** Encoding of an arithmetic PVM instruction. *)
+  val instruction_encoding : instruction Data_encoding.t
+
   (** [get_parsing_result state] is [Some true] if the current
       message is syntactically correct, [Some false] when it
       contains a syntax error, and [None] when the machine is
