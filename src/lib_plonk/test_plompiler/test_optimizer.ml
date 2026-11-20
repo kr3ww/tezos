@@ -108,6 +108,38 @@ functor
     let tests = tests_long_sum @ tests_poseidon_rounds @ tests_ecc_ed_cond_add
   end
 
+(** Seeded shuffles reproduce their order without changing the global RNG;
+    unseeded shuffles continue to consume that generator. *)
+let test_shuffle_random_state () =
+  let global_state = Random.get_state () in
+  Fun.protect
+    ~finally:(fun () -> Random.set_state global_state)
+    (fun () ->
+      let shuffle_list = Plompiler__.Optimizer_helpers.shuffle_list in
+      let state_string () =
+        Random.State.to_binary_string (Random.get_state ())
+      in
+      let input = List.init 64 Fun.id in
+      Random.init 7 ;
+      let before = state_string () in
+      let shuffled = shuffle_list ~seed:1031 input in
+      assert (state_string () = before) ;
+      assert (List.sort Int.compare shuffled = input) ;
+      (* Reproducibility must not depend on the caller's global RNG state. *)
+      Random.init 17 ;
+      let before_replay = state_string () in
+      assert (shuffle_list ~seed:1031 input = shuffled) ;
+      assert (shuffle_list ~seed:42 input <> shuffled) ;
+      assert (shuffle_list ~seed:1031 [] = []) ;
+      assert (shuffle_list ~seed:1031 [7] = [7]) ;
+      assert (state_string () = before_replay) ;
+      (* The optional unseeded path retains its existing draw count. *)
+      let expected_state = Random.get_state () in
+      List.iter (fun _ -> ignore (Random.State.bits expected_state)) input ;
+      let unseeded = shuffle_list input in
+      assert (List.sort Int.compare unseeded = input) ;
+      assert (state_string () = Random.State.to_binary_string expected_state))
+
 let tests =
   let both = [("Optimizer", (module Optimizer : Test))] in
   List.map (fun (name, m) -> Alcotest.test_case name `Quick (to_test m)) both
@@ -118,3 +150,4 @@ let tests =
           `Slow
           (to_test ~plonk:(module Plonk.Main_protocol) m))
       both
+  @ [Alcotest.test_case "Shuffle random state" `Quick test_shuffle_random_state]

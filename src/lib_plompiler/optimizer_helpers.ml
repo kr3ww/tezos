@@ -117,8 +117,18 @@ let list_sub n l =
   in
   aux 0 [] l
 
+(** [shuffle_list ?seed l] reorders [l] using random sort keys.
+    With [seed], it uses a private generator and leaves the global random state
+    unchanged. Its seeded order is reproducible within the same OCaml runtime.
+    Without [seed], it consumes one global [Random.bits] draw per element. *)
 let shuffle_list ?seed l =
-  (match seed with None -> () | Some i -> Random.init i) ;
-  List.rev_map (fun x -> (Random.bits (), x)) l
+  let random_bits =
+    match seed with
+    | None -> Random.bits
+    | Some seed ->
+        let state = Random.State.make [|seed|] in
+        fun () -> Random.State.bits state
+  in
+  List.rev_map (fun x -> (random_bits (), x)) l
   |> List.sort (fun (i, _) (j, _) -> Int.compare i j)
   |> List.rev_map snd
