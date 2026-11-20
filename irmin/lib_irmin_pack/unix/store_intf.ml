@@ -104,8 +104,14 @@ module type S = sig
 
   val create_one_commit_store : repo -> commit_key -> string -> unit Lwt.t
   (** [create_one_commit_store t key path] creates a new store at [path] from
-      the existing one, containing only one commit, specified by the [key]. Note
-      that this operation is blocking.
+      the existing one, containing only one commit, specified by the [key]. The destination must differ from the source.
+      This operation holds the repository GC reservation through destination
+      setup and releases it on success or failure. It reads the source lower
+      volume without archiving into it.
+
+      Cancelling the returned promise does not stop the protected export.
+      Use [Gc.cancel] to request worker cancellation and [Gc.wait] to await
+      export cleanup before closing the source repository.
 
       It requires that the files existing on disk when the operation is
       launched, remain on disk until the operation completes. In particular, a
@@ -147,6 +153,10 @@ module type S = sig
         finishes. If [wait = false], finalisation will occur if the process has
         ended.
 
+        For a snapshot export, [wait = true] waits for export cleanup and
+        returns [`Idle], without swapping writer files. [wait = false]
+        returns [`Running] while the export holds the reservation.
+
         If there are no running GCs, the call is a no-op and it returns [`Idle].
 
         TODO: Detail exceptions raised. *)
@@ -184,19 +194,25 @@ module type S = sig
     val wait : repo -> (Stats.Latest_gc.stats option, msg) result Lwt.t
     (** [wait repo] blocks until GC is finished or is idle.
 
-        If a GC finalises, its stats are returned.
+        If a writer GC finalises, its stats are returned. An active snapshot
+        export is awaited without a writer swap and returns [Ok None].
+        Export errors are reported by [create_one_commit_store], while this
+        function waits for its reservation to be released.
 
         All exceptions that [Irmin_pack] knows how to handle are caught and
         returned as pretty-print error messages; others are re-raised. The error
         messages should be used only for informational purposes, like logging. *)
 
     val cancel : repo -> bool
-    (** [cancel repo] aborts the current GC and returns [true], or returns
-        [false] if no GC was running. *)
+    (** [cancel repo] requests cancellation of the current worker and returns
+        [true] if it was cancelled. It returns [false] if cancellation was
+        not performed. A snapshot keeps its reservation until the export
+        has unwound; use [wait] to await that cleanup. *)
 
     val is_finished : repo -> bool
     (** [is_finished repo] is [true] if a GC is finished (or idle) and [false]
-        if a GC is running for the given [repo]. *)
+        if a GC is running for the given [repo]. Snapshot exports remain
+        running through destination setup and cleanup. *)
 
     val behaviour : repo -> [ `Archive | `Delete ]
     (** [behaviour repo] returns the behaviour that the GC will have during

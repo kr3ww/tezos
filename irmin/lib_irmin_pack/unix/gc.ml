@@ -92,7 +92,7 @@ module Make (Args : Gc_args.S) = struct
                   previous.latest_gc_target_offset))
       | _ -> Ok ()
     in
-    let new_files_path =
+    let result_root =
       match output with `Root -> root | `External path -> path
     in
     (* Since we can call GC on commits in the lower, ensure we do not provide a
@@ -116,7 +116,6 @@ module Make (Args : Gc_args.S) = struct
     in
     (* External snapshots have their own output namespace. A stale read-only
        repo may otherwise choose the same generation as a live writer GC. *)
-    let result_root = new_files_path in
     let unlink_result_file () =
       let result_file =
         Irmin_pack.Layout.V4.gc_result ~root:result_root ~generation
@@ -133,7 +132,7 @@ module Make (Args : Gc_args.S) = struct
     let task =
       async ~async_domain (fun () ->
           Worker.run_and_output_result root commit_key new_suffix_start_offset
-            ~lower_root ~generation ~new_files_path)
+            ~lower_root ~generation ~output)
     in
     let partial_stats =
       Gc_stats.Main.finish_current_step partial_stats "before finalise"
@@ -375,8 +374,7 @@ module Make (Args : Gc_args.S) = struct
         Io.unlink result_file |> Errs.raise_if_error;
         Lwt.return
           {
-            Control_file_intf.Payload.Upper.Latest.generation =
-              Fm.generation t.fm + 1;
+            Control_file_intf.Payload.Upper.Latest.generation = t.generation;
             latest_gc_target_offset = t.latest_gc_target_offset;
             suffix_start_offset = t.new_suffix_start_offset;
             suffix_dead_bytes = Int63.zero;

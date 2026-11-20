@@ -61,6 +61,8 @@ module Make
     t -> Control_file_intf.Payload.Upper.Latest.gced Lwt.t
   (** Waits for the current gc to finish and returns immediately without
       swapping the files and doing the other finalisation steps from [finalise].
-      Returns the [gced] status to create a fresh control file for the snapshot. *)
+      Removes the transient snapshot result file before returning the [gced]
+      status used to create a fresh snapshot control file. Raises the pack I/O
+      error if removing this result file fails. *)
 end
 with module Args = Args

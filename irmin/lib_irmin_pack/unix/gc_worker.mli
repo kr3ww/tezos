@@ -26,7 +26,7 @@ module Make
   val run_and_output_result :
     lower_root:string option ->
     generation:int ->
-    new_files_path:string ->
+    output:[ `Root | `External of string ] ->
     string ->
     Args.key ->
     int63 ->

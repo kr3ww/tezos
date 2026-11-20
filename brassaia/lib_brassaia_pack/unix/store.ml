@@ -138,7 +138,8 @@ module Maker (Config : Conf.S) = struct
       end)
 
       module Repo = struct
-        type running_gc = { gc : Gc.t; use_auto_finalisation : bool }
+        type finalisation = Automatic | Manual | Snapshot of unit Lwt.t
+        type running_gc = { gc : Gc.t; finalisation : finalisation }
 
         type t = {
           lru : Lru.t;
@@ -237,13 +238,19 @@ module Maker (Config : Conf.S) = struct
           let behaviour { file_manager; _ } =
             File_manager.gc_behaviour file_manager
 
+          let release t gc =
+            match t.running_gc with
+            | Some current when current.gc == gc -> t.running_gc <- None
+            | _ -> ()
+
           let cancel t =
             match t.running_gc with
+            | None -> false
+            | Some { gc; finalisation = Snapshot _ } -> Gc.cancel gc
             | Some { gc; _ } ->
                 let cancelled = Gc.cancel gc in
-                t.running_gc <- None;
+                release t gc;
                 cancelled
-            | None -> false
 
           let direct_commit_key t key =
             let state : _ Pack_key.state = Pack_key.inspect key in
@@ -257,7 +264,7 @@ module Maker (Config : Conf.S) = struct
                          (Brassaia.Type.to_string XKey.t key))
                 | Some (k, _kind) -> Ok k)
 
-          let start ~unlink ~use_auto_finalisation ~output t commit_key =
+          let start ~unlink ~output t commit_key =
             let open Result_syntax in
             [%log.info "GC: Starting on %a" pp_key commit_key];
             let* () =
@@ -274,46 +281,54 @@ module Maker (Config : Conf.S) = struct
             let next_generation = current_generation + 1 in
             let lower_root = Conf.lower_root t.config in
             let async_domain = Conf.async_domain t.config in
-            let* gc =
-              Gc.init_and_start ~root ~lower_root ~generation:next_generation
-                ~unlink ~dispatcher:t.dispatcher ~file_manager:t.file_manager
-                ~contents:t.contents ~node:t.node ~commit:t.commit ~output
-                ~async_domain commit_key
-            in
-            t.running_gc <- Some { gc; use_auto_finalisation };
-            Ok ()
+            Gc.init_and_start ~root ~lower_root ~generation:next_generation
+              ~unlink ~dispatcher:t.dispatcher ~file_manager:t.file_manager
+              ~contents:t.contents ~node:t.node ~commit:t.commit ~output
+              ~async_domain commit_key
 
-          let start_exn ?(unlink = true) ?(output = `Root)
-              ~use_auto_finalisation t commit_key =
+          let try_start_exn ~unlink ~finalisation ~output t commit_key =
             match t.running_gc with
             | Some _ ->
-                [%log.info "Repo is alreadying running GC. Skipping."];
-                Lwt.return false
-            | None -> (
-                let result =
-                  start ~unlink ~use_auto_finalisation ~output t commit_key
+                [%log.info "Repo is already running GC. Skipping."];
+                None
+            | None ->
+                let gc =
+                  start ~unlink ~output t commit_key |> Io_errors.raise_if_error
                 in
-                match result with
-                | Ok _ -> Lwt.return true
-                | Error e -> Io_errors.raise_error e)
+                t.running_gc <- Some { gc; finalisation };
+                Some gc
+
+          let start_exn ?(unlink = true) ~use_auto_finalisation t commit_key =
+            let finalisation =
+              if use_auto_finalisation then Automatic else Manual
+            in
+            let gc =
+              try_start_exn ~unlink ~finalisation ~output:`Root t commit_key
+            in
+            Lwt.return (Option.is_some gc)
 
           let finalise_exn ?(wait = false) t =
-            let* result =
-              match t.running_gc with
-              | None -> Lwt.return_ok `Idle
-              | Some { gc; _ } ->
+            match t.running_gc with
+            | None -> Lwt.return `Idle
+            | Some { finalisation = Snapshot finished; _ } ->
+                if wait then
+                  let+ () = finished in
+                  `Idle
+                else Lwt.return `Running
+            | Some { gc; _ } -> (
+                let* result =
                   if t.during_batch then
                     Lwt.return_error `Gc_forbidden_during_batch
                   else Gc.finalise ~wait gc
-            in
-            match result with
-            | Ok (`Finalised _ as x) ->
-                t.running_gc <- None;
-                Lwt.return x
-            | Ok waited -> Lwt.return waited
-            | Error e ->
-                t.running_gc <- None;
-                Io_errors.raise_error e
+                in
+                match result with
+                | Ok (`Finalised _ as x) ->
+                    release t gc;
+                    Lwt.return x
+                | Ok waited -> Lwt.return waited
+                | Error e ->
+                    release t gc;
+                    Io_errors.raise_error e)
 
           let is_finished t = Option.is_none t.running_gc
 
@@ -324,9 +339,9 @@ module Maker (Config : Conf.S) = struct
 
           let try_auto_finalise_exn t =
             match t.running_gc with
-            | None | Some { use_auto_finalisation = false; _ } ->
+            | None | Some { finalisation = Manual | Snapshot _; _ } ->
                 Lwt.return_unit
-            | Some { use_auto_finalisation = true; _ } ->
+            | Some { finalisation = Automatic; _ } ->
                 let* _ = finalise_exn ~wait:false t in
                 Lwt.return_unit
 
@@ -367,34 +382,38 @@ module Maker (Config : Conf.S) = struct
             let commit_key =
               direct_commit_key t commit_key |> Io_errors.raise_if_error
             in
-            (* The GC action here does not matter, since we'll not fully
-               finalise it *)
-            let* launched =
-              start_exn ~use_auto_finalisation:false ~output:(`External path) t
-                commit_key
+            let finished, notify = Lwt.wait () in
+            let gc =
+              match
+                try_start_exn ~unlink:true ~finalisation:(Snapshot finished)
+                  ~output:(`External path) t commit_key
+              with
+              | None -> Io_errors.raise_error `Forbidden_during_gc
+              | Some gc -> gc
             in
-            let () =
-              if not launched then Io_errors.raise_error `Forbidden_during_gc
+            let export () =
+              let* gced = Gc.finalise_without_swap gc in
+              let config =
+                Brassaia.Backend.Conf.add t.config Conf.Key.root path
+              in
+              let () =
+                File_manager.create_one_commit_store t.file_manager config gced
+                  commit_key
+                |> Io_errors.raise_if_error
+              in
+              let branch_path = Brassaia_pack.Layout.V4.branch ~root:path in
+              let* branch_store =
+                Branch.init ~fresh:true ~readonly:false branch_path
+              in
+              Branch.close branch_store
             in
-            let* gced =
-              match t.running_gc with
-              | None -> assert false
-              | Some { gc; _ } -> Gc.finalise_without_swap gc
-            in
-            let config =
-              Brassaia.Backend.Conf.add t.config Conf.Key.root path
-            in
-            let () =
-              File_manager.create_one_commit_store t.file_manager config gced
-                commit_key
-              |> Io_errors.raise_if_error
-            in
-            let branch_path = Brassaia_pack.Layout.V4.branch ~root:path in
-            let* branch_store =
-              Branch.init ~fresh:true ~readonly:false branch_path
-            in
-            let* () = Branch.close branch_store in
-            Lwt.return_unit
+            (* The export owns the reservation through destination setup, even
+               if its caller stops waiting for it. *)
+            Lwt.protected
+              (Lwt.finalize export (fun () ->
+                   release t gc;
+                   Lwt.wakeup_later notify ();
+                   Lwt.return_unit))
         end
 
         let is_split_allowed = Gc.is_allowed
