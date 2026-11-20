@@ -2692,7 +2692,7 @@ module Chain = struct
             let chain_dir = chain_store.chain_dir in
             let testchains_dir = Naming.testchains_dir chain_dir in
             let testchain_dir = Naming.chain_dir testchains_dir testchain_id in
-            let testchain_dir_path = Naming.dir_path testchains_dir in
+            let testchain_dir_path = Naming.dir_path testchain_dir in
             let*! valid_testchain_dir_path =
               Lwt_utils_unix.dir_exists testchain_dir_path
             in
