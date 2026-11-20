@@ -383,8 +383,9 @@ val split_context : t -> Int32.t -> unit tzresult Lwt.t
 (** [close block_store] closes the [block_store] and every underlying
     opened stores.
 
-    {b Warning} If a merging thread is occurring, it will wait up to
-    5s for its termination before effectively closing the store. *)
+    If a merge is active, waits up to five seconds for its store operations
+    to finish. If the wait times out, raises [Lwt_unix.Timeout] and leaves
+    the store open. *)
 val close : block_store -> unit Lwt.t
 
 (** [close_stores block_store] is [close block_store] without releasing the

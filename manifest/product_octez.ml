@@ -8841,6 +8841,7 @@ let octez_store_tests =
       "test_block_store";
       "test_protocol_store";
       "test_store";
+      "test_store_close";
       "test_testchain";
       "test_utils";
       "assert_lib";

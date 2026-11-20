@@ -2011,16 +2011,16 @@ let await_merging block_store =
 
 let close_stores block_store =
   let open Lwt_syntax in
-  (* Wait a bit for the merging to end but hard-stop it if it takes
-     too long. *)
+  (* The mutex covers merge setup and the final idle-status write, even
+     when there is no registered merging thread. *)
   let* () =
-    match get_merge_status block_store with
-    | Not_running | Merge_failed _ -> Lwt.return_unit
-    | Running ->
-        let* () = Store_events.(emit try_waiting_for_merge_termination) () in
-        Lwt_unix.with_timeout 5. (fun () ->
-            let* () = await_merging block_store in
-            Lwt.return_unit)
+    if Lwt_mutex.is_locked block_store.merge_mutex then
+      Store_events.(emit try_waiting_for_merge_termination) ()
+    else Lwt.return_unit
+  in
+  let* () =
+    Lwt_unix.with_timeout 5. (fun () ->
+        Lwt_mutex.with_lock block_store.merge_mutex (fun () -> Lwt.return_unit))
   in
   Cemented_block_store.close block_store.cemented_store ;
   List.iter_s
