@@ -26,42 +26,85 @@
 open Epoxy_tx.Tx_rollup
 open Plompiler
 open Plonk_test.Helpers
+module Schnorr = Epoxy_tx.Tx_rollup.Schnorr
+module Merkle = Epoxy_tx.Tx_rollup.Merkle
 
-module RandomTx (L : LIB) = struct
-  open Plonk_test.Helpers.Utils (L)
+(** Generate one fixture after seeding and share it between interpreters. *)
+let test_random_tx ?plonk () =
+  let module Fixture = struct
+    let sks : Schnorr.sk array =
+      Array.init Constants.max_nb_accounts (fun _ ->
+          Mec.Curve.Jubjub.AffineEdwards.Scalar.random ())
 
-  open Helpers.V (L)
+    let init_state = P.random_state sks ()
 
-  open V (L)
+    let r, state = P.generate_transaction ~sks init_state
 
-  module HashPV = Plompiler.Anemoi128
-  module SchnorrPV = Plompiler.Schnorr (HashPV)
-  module Schnorr = SchnorrPV.P
+    let () = assert (P.get_validity (Some r.tx_s))
+  end in
+  let module RandomTx (L : LIB) = struct
+    open Plonk_test.Helpers.Utils (L)
 
-  let sks : Schnorr.sk array =
-    Array.init Constants.max_nb_accounts (fun _ ->
-        Mec.Curve.Jubjub.AffineEdwards.Scalar.random ())
+    open Helpers.V (L)
 
-  let pks = Array.map Schnorr.neuterize sks
+    open V (L)
 
-  let init_state = P.random_state sks ()
+    let tests =
+      [
+        test
+          ~valid:true
+          ~name:"RandomTx.make_rollup"
+          (circuit_op Fixture.r Fixture.init_state Fixture.state);
+      ]
+  end in
+  to_test ?plonk (module RandomTx : Test) ()
 
-  let r, state = P.generate_transaction ~sks init_state
-
-  let tests =
-    [
-      test
-        ~valid:true
-        ~name:"RandomTx.make_rollup"
-        (circuit_op r init_state state);
-    ]
-end
+(** Generated states contain usable accounts and preserve the reserved slot. *)
+let test_random_state_invariants () =
+  let global_state = Random.get_state () in
+  Fun.protect
+    ~finally:(fun () -> Random.set_state global_state)
+    (fun () ->
+      let module TP = Types.P in
+      let module Curve = Mec.Curve.Jubjub.AffineEdwards in
+      let sks =
+        Array.init Constants.max_nb_accounts (fun i ->
+            Curve.Scalar.of_z (Z.of_int (i + 1)))
+      in
+      for seed = 0 to 63 do
+        Random.init seed ;
+        let state = P.random_state sks () in
+        assert (not (TP.IMap.is_empty state.accounts)) ;
+        assert (state.next_position mod Constants.max_nb_tickets = 0) ;
+        let next_index = state.next_position / Constants.max_nb_tickets in
+        assert (0 <= next_index && next_index < Constants.max_nb_accounts) ;
+        assert (not (TP.IMap.mem next_index state.accounts)) ;
+        TP.IMap.iter
+          (fun index ((account : TP.account), _, _) ->
+            assert (0 <= index && index < Constants.max_nb_accounts) ;
+            assert (Curve.eq account.TP.pk (Schnorr.neuterize sks.(index))) ;
+            assert (TP.Bounded.check (TP.Bounded.succ account.TP.cnt)))
+          state.accounts ;
+        Array.iteri
+          (fun index scalar ->
+            let account, _, _ = P.get_account index state.accounts in
+            assert (S.(scalar = P.scalar_of_account account)))
+          (Merkle.get_leaves state.accounts_tree)
+      done ;
+      (* With the old full counter range, the first draw is max_counter - 1. *)
+      Random.init 85803 ;
+      let account, _, _ = P.random_account sks 0 in
+      assert (TP.Bounded.check (TP.Bounded.succ account.TP.cnt)))
 
 let tests =
   [
-    Alcotest.test_case "RandomTx" `Quick (to_test (module RandomTx : Test));
+    Alcotest.test_case "RandomTx" `Quick (fun () -> test_random_tx ());
     Alcotest.test_case
       "RandomTx plonk"
       `Slow
-      (to_test ~plonk:(module Plonk.Main_protocol) (module RandomTx : Test));
+      (test_random_tx ~plonk:(module Plonk.Main_protocol));
+    Alcotest.test_case
+      "Random state invariants"
+      `Quick
+      test_random_state_invariants;
   ]
