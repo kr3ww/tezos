@@ -2602,10 +2602,10 @@ module Chain = struct
   let close_chain_store chain_store =
     let open Lwt_syntax in
     let rec loop = function
-      | {block_store; lockfile; chain_state; _} ->
+      | {block_store; lockfile; stored_data_lockfile; chain_state; _} ->
           (* Do not lock the chain_state before closing the block_store,
              it would prevent an eventual merge from finishing *)
-          let* () = Block_store.close block_store in
+          let* () = Block_store.close_stores block_store in
           Shared.locked_use chain_state (fun {active_testchain; _} ->
               let* () =
                 match active_testchain with
@@ -2613,6 +2613,14 @@ module Chain = struct
                 | None -> Lwt.return_unit
               in
               let* () = may_unlock chain_store.lockfile in
+              (* The block store and this chain store hold separate
+                 descriptors on the same stored-data lock file. Closing
+                 either one drops the process's locks on that file, so both
+                 are released here: head updates and merge finalizers take
+                 that lock while holding the chain state, which we now own,
+                 and test chains and all dependent stores have closed. *)
+              let* () = Block_store.release_lockfiles block_store in
+              let* _ = Lwt_utils_unix.safe_close stored_data_lockfile in
               let* _ = Lwt_utils_unix.safe_close lockfile in
               Lwt.return_unit)
     in
@@ -2684,7 +2692,7 @@ module Chain = struct
             let chain_dir = chain_store.chain_dir in
             let testchains_dir = Naming.testchains_dir chain_dir in
             let testchain_dir = Naming.chain_dir testchains_dir testchain_id in
-            let testchain_dir_path = Naming.dir_path testchains_dir in
+            let testchain_dir_path = Naming.dir_path testchain_dir in
             let*! valid_testchain_dir_path =
               Lwt_utils_unix.dir_exists testchain_dir_path
             in

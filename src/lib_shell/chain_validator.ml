@@ -93,9 +93,14 @@ module Types = struct
     synchronisation_state : Synchronisation_heuristic.Bootstrapping.t;
     received_block_input : Block_hash.t Lwt_watcher.input;
     new_head_input : (Block_hash.t * Block_header.t) Lwt_watcher.input;
-    mutable child : (state * (unit -> unit Lwt.t (* shutdown *))) option;
+    mutable child :
+      (state * (?timeout:float -> unit -> unit Lwt.t (* shutdown *))) option;
+    mutable child_retiring : bool;
     prevalidator : Prevalidator.t option ref;
     active_peers : (Peer_validator.t, Empty.t) P2p_peer.Error_table.t;
+    mutable request_body : unit Lwt.t option;
+    shutdown_result : unit tzresult Lwt.t;
+    shutdown_wakener : unit tzresult Lwt.u;
   }
 
   let is_bootstrapped (state : state) =
@@ -111,24 +116,60 @@ type t = Worker.infinite Worker.queue Worker.t
 
 let table = Worker.create_table Queue
 
-let shutdown w = Worker.shutdown w
+let shutdown_unbounded w =
+  let open Lwt_syntax in
+  let state = Worker.state_opt w in
+  let stopped =
+    let* () = Worker.shutdown w in
+    match state with
+    | None -> Lwt.return_unit
+    | Some nv -> (
+        let* result = nv.shutdown_result in
+        match result with
+        | Ok () -> Lwt.return_unit
+        | Error trace ->
+            Lwt.fail_with
+              (Format.asprintf
+                 "Chain validator shutdown failed: %a"
+                 pp_print_trace
+                 trace))
+  in
+  stopped
+
+let shutdown ?(timeout = 5.) w =
+  let stopped = shutdown_unbounded w in
+  (* Keep the cleanup and its acknowledgements alive when the wait expires. *)
+  Lwt_unix.with_timeout timeout (fun () -> Lwt.protected stopped)
 
 let shutdown_child nv active_chains =
   let open Lwt_syntax in
   Option.iter_s
-    (fun ({parameters = {chain_store; global_chains_input; _}; _}, shutdown) ->
+    (fun ( {parameters = {chain_store; global_chains_input; _}; _},
+           (shutdown : ?timeout:float -> unit -> unit Lwt.t) )
+       ->
       let test_chain_id = Store.Chain.chain_id chain_store in
-      Lwt_watcher.notify global_chains_input (test_chain_id, false) ;
-      Chain_id.Table.remove active_chains test_chain_id ;
-      let* r = Store.Chain.shutdown_testchain nv.parameters.chain_store in
-      match r with
-      | Error _err ->
-          (* FIXME *)
-          Lwt.return_unit
-      | Ok () ->
-          let* () = shutdown () in
-          nv.child <- None ;
-          Lwt.return_unit)
+      if not nv.child_retiring then (
+        Lwt_watcher.notify global_chains_input (test_chain_id, false) ;
+        Chain_id.Table.remove active_chains test_chain_id) ;
+      nv.child_retiring <- true ;
+      (* Shutdown succeeds only after actual chain and block writer bodies
+         have completed. A failure or timeout leaves the stores open and
+         keeps the child available for a later retry. *)
+      Lwt.catch
+        (fun () ->
+          let* () = shutdown ~timeout:5. () in
+          let* result =
+            Store.Chain.shutdown_testchain nv.parameters.chain_store
+          in
+          match result with
+          | Error trace -> Events.(emit could_not_switch_testchain) trace
+          | Ok () ->
+              nv.child <- None ;
+              nv.child_retiring <- false ;
+              Lwt.return_unit)
+        (function
+          | (Out_of_memory | Stack_overflow) as exn -> Lwt.reraise exn
+          | exn -> Events.(emit could_not_switch_testchain) [Exn exn]))
     nv.child
 
 (* Update the synchronisation state and if it is relevant, set the
@@ -194,110 +235,121 @@ let may_switch_test_chain w active_chains spawn_child chain_store block =
   let open Lwt_result_syntax in
   let nv = Worker.state w in
   let may_create_child block test_protocol expiration forking_block_hash =
-    let block_header = Store.Block.header block in
-    let* context = Store.Block.context chain_store block in
-    let genesis_hash =
-      Context_ops.compute_testchain_genesis context forking_block_hash
+    let*! () =
+      if nv.child_retiring then shutdown_child nv active_chains
+      else Lwt.return_unit
     in
-    let testchain_id =
-      Context_ops.compute_testchain_chain_id context genesis_hash
-    in
-    let*! activated =
-      match nv.child with
-      | None -> Lwt.return_false
-      | Some (child, _) ->
-          let child_chain_store = child.parameters.chain_store in
-          let child_genesis = Store.Chain.genesis child_chain_store in
-          Lwt.return (Block_hash.equal child_genesis.block genesis_hash)
-    in
-    let expired = expiration < block_header.shell.timestamp in
-    if expired && activated then
-      let*! () = shutdown_child nv active_chains in
-      return_unit
+    if nv.child_retiring then return_unit
     else
-      let chain_store = nv.parameters.chain_store in
-      let allow_forked_chains =
-        Store.allow_testchains (Store.Chain.global_store chain_store)
+      let block_header = Store.Block.header block in
+      let* context = Store.Block.context chain_store block in
+      let genesis_hash =
+        Context_ops.compute_testchain_genesis context forking_block_hash
       in
-      if (not allow_forked_chains) || activated || expired then return_unit
+      let testchain_id =
+        Context_ops.compute_testchain_chain_id context genesis_hash
+      in
+      let*! activated =
+        match nv.child with
+        | None -> Lwt.return_false
+        | Some (child, _) ->
+            let child_chain_store = child.parameters.chain_store in
+            let child_genesis = Store.Chain.genesis child_chain_store in
+            Lwt.return (Block_hash.equal child_genesis.block genesis_hash)
+      in
+      let expired = expiration < block_header.shell.timestamp in
+      if expired && activated then
+        let*! () = shutdown_child nv active_chains in
+        return_unit
       else
-        let* testchain_store =
-          let*! o =
-            Store.get_chain_store_opt
-              (Store.Chain.global_store nv.parameters.chain_store)
-              testchain_id
-          in
-          match o with
-          | Some test_chain_store -> return test_chain_store
-          | None ->
-              let try_init_test_chain cont =
-                let* forking_block =
-                  Store.Block.read_block chain_store forking_block_hash
-                in
-                let bvp = nv.parameters.block_validator_process in
-                let*! r =
-                  Block_validator_process.init_test_chain
-                    bvp
-                    (Store.Chain.chain_id chain_store)
-                    forking_block
-                in
-                match r with
-                | Ok genesis_header ->
-                    let* testchain =
-                      Store.Chain.fork_testchain
-                        chain_store
-                        ~testchain_id
-                        ~forked_block:forking_block
-                        ~genesis_hash
-                        ~genesis_header
-                        ~expiration
-                        ~test_protocol
-                    in
-                    let testchain_store =
-                      Store.Chain.testchain_store testchain
-                    in
-                    let*! new_genesis_block =
-                      Store.Chain.current_head testchain_store
-                    in
-                    Lwt_watcher.notify
-                      nv.parameters.global_valid_block_input
-                      new_genesis_block ;
-                    return testchain_store
-                | Error
-                    (Block_validator_errors.Missing_test_protocol
-                       missing_protocol
-                    :: _) ->
-                    let* _ =
-                      Block_validator.fetch_and_compile_protocol
-                        nv.parameters.block_validator
-                        missing_protocol
-                    in
-                    cont ()
-                | Error _ as error -> Lwt.return error
-              in
-              try_init_test_chain @@ fun () ->
-              try_init_test_chain @@ fun () ->
-              failwith "Could not retrieve test protocol"
+        let chain_store = nv.parameters.chain_store in
+        let allow_forked_chains =
+          Store.allow_testchains (Store.Chain.global_store chain_store)
         in
-        (* [spawn_child] is a callback to [create_node]. Thus, it takes care of
+        if (not allow_forked_chains) || activated || expired then return_unit
+        else
+          (* Retire a different child before looking up or creating its
+           replacement. A refused close keeps both the handle and stores. *)
+          let*! () = shutdown_child nv active_chains in
+          if nv.child_retiring then return_unit
+          else
+            let* testchain_store =
+              let*! o =
+                Store.get_chain_store_opt
+                  (Store.Chain.global_store nv.parameters.chain_store)
+                  testchain_id
+              in
+              match o with
+              | Some test_chain_store -> return test_chain_store
+              | None ->
+                  let try_init_test_chain cont =
+                    let* forking_block =
+                      Store.Block.read_block chain_store forking_block_hash
+                    in
+                    let bvp = nv.parameters.block_validator_process in
+                    let*! r =
+                      Block_validator_process.init_test_chain
+                        bvp
+                        (Store.Chain.chain_id chain_store)
+                        forking_block
+                    in
+                    match r with
+                    | Ok genesis_header ->
+                        let* testchain =
+                          Store.Chain.fork_testchain
+                            chain_store
+                            ~testchain_id
+                            ~forked_block:forking_block
+                            ~genesis_hash
+                            ~genesis_header
+                            ~expiration
+                            ~test_protocol
+                        in
+                        let testchain_store =
+                          Store.Chain.testchain_store testchain
+                        in
+                        let*! new_genesis_block =
+                          Store.Chain.current_head testchain_store
+                        in
+                        Lwt_watcher.notify
+                          nv.parameters.global_valid_block_input
+                          new_genesis_block ;
+                        return testchain_store
+                    | Error
+                        (Block_validator_errors.Missing_test_protocol
+                           missing_protocol
+                        :: _) ->
+                        let* _ =
+                          Block_validator.fetch_and_compile_protocol
+                            nv.parameters.block_validator
+                            missing_protocol
+                        in
+                        cont ()
+                    | Error _ as error -> Lwt.return error
+                  in
+                  try_init_test_chain @@ fun () ->
+                  try_init_test_chain @@ fun () ->
+                  failwith "Could not retrieve test protocol"
+            in
+            (* [spawn_child] is a callback to [create_node]. Thus, it takes care of
            global initialization boilerplate (e.g. notifying [global_chains_input],
            adding the chain to the correct tables, ...) *)
-        let* child =
-          spawn_child
-            ~parent:(Store.Chain.chain_id chain_store)
-            nv.parameters.start_prevalidator
-            nv.parameters.peer_validator_limits
-            nv.parameters.prevalidator_limits
-            nv.parameters.block_validator
-            nv.parameters.global_valid_block_input
-            nv.parameters.global_chains_input
-            nv.parameters.db
-            testchain_store
-            nv.parameters.limits
-          (* TODO: different limits main/test ? *)
-        in
-        nv.child <- Some child ;
-        return_unit
+            let* child =
+              spawn_child
+                ~parent:(Store.Chain.chain_id chain_store)
+                nv.parameters.start_prevalidator
+                nv.parameters.peer_validator_limits
+                nv.parameters.prevalidator_limits
+                nv.parameters.block_validator
+                nv.parameters.global_valid_block_input
+                nv.parameters.global_chains_input
+                nv.parameters.db
+                testchain_store
+                nv.parameters.limits
+              (* TODO: different limits main/test ? *)
+            in
+            nv.child <- Some child ;
+            return_unit
   in
   let*! r =
     let* v = Store.Block.testchain_status nv.parameters.chain_store block in
@@ -614,7 +666,7 @@ let on_disconnection w peer_id =
           let*! () = Peer_validator.shutdown pv in
           return_unit)
 
-let on_request (type a b) w start_testchain active_chains spawn_child
+let on_request_body (type a b) w start_testchain active_chains spawn_child
     (req : (a, b) Request.t) : (a, b) result Lwt.t =
   let nv = Worker.state w in
   Prometheus.Counter.inc_one
@@ -655,7 +707,23 @@ let on_request (type a b) w start_testchain active_chains spawn_child
         {verbosity = Notice; metadata = [("prometheus", "")]}
           ["on_disconnection"]]
 
-let collect_proto ~metrics (chain_store, block) =
+let on_request (type a b) w start_testchain active_chains spawn_child
+    (request : (a, b) Request.t) : (a, b) result Lwt.t =
+  let nv = Worker.state w in
+  let completed, acknowledge = Lwt.wait () in
+  nv.request_body <- Some completed ;
+  let body =
+    Lwt.finalize
+      (fun () ->
+        on_request_body w start_testchain active_chains spawn_child request)
+      (fun () ->
+        nv.request_body <- None ;
+        Lwt.wakeup_later acknowledge () ;
+        Lwt.return_unit)
+  in
+  Lwt.protected body
+
+let collect_proto_body ~metrics (chain_store, block) =
   let open Lwt_syntax in
   let* metadata_opt = Store.Block.get_block_metadata_opt chain_store block in
   match metadata_opt with
@@ -681,6 +749,14 @@ let collect_proto ~metrics (chain_store, block) =
           in
           Lwt.return_unit)
         (fun _ -> Lwt.return_unit)
+
+let collect_proto ~metrics (chain_db, block) =
+  match
+    Distributed_db.with_active_request chain_db (fun () ->
+        collect_proto_body ~metrics (Distributed_db.chain_store chain_db, block))
+  with
+  | None -> Lwt.return_unit
+  | Some collecting -> collecting
 
 let on_error (type a b) w st (request : (a, b) Request.t) (errs : b) :
     unit tzresult Lwt.t =
@@ -739,9 +815,7 @@ let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
               nv.parameters.metrics.head_level
               (Int32.to_float level) ;
             Shell_metrics.Chain_validator.update_proto (fun () ->
-                collect_proto
-                  ~metrics:nv.parameters.metrics
-                  (nv.parameters.chain_store, block))
+                collect_proto ~metrics:nv.parameters.metrics (nv.chain_db, block))
         | Head_increment ->
             Prometheus.Counter.inc_one
               nv.parameters.metrics.head_increment_count ;
@@ -749,9 +823,7 @@ let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
               nv.parameters.metrics.head_level
               (Int32.to_float level) ;
             Shell_metrics.Chain_validator.update_proto (fun () ->
-                collect_proto
-                  ~metrics:nv.parameters.metrics
-                  (nv.parameters.chain_store, block))
+                collect_proto ~metrics:nv.parameters.metrics (nv.chain_db, block))
       in
       let fitness = Store.Block.fitness block in
       let block_hash = Request.Hash (Store.Block.hash block) in
@@ -780,10 +852,17 @@ let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
       Events.(emit notify_branch) (peer_id, locator.head_hash)
   | Request.Disconnection peer_id -> Events.(emit disconnection) peer_id
 
-let on_close w =
+let on_close_body w =
   let open Lwt_syntax in
   let nv = Worker.state w in
   let* () = Distributed_db.deactivate nv.chain_db in
+  let* () =
+    match nv.request_body with
+    | None -> Lwt.return_unit
+    | Some completed -> Lwt.protected completed
+  in
+  (* A running handler may have created another peer, child or prevalidator.
+     Snapshot them only after that handler has finished. *)
   let pvs =
     P2p_peer.Error_table.fold_promises
       (fun _ pv acc ->
@@ -795,10 +874,37 @@ let on_close w =
       nv.active_peers
       []
   in
-  Lwt.join
-    (Option.iter_s Prevalidator.shutdown !(nv.prevalidator)
-    :: Option.iter_s (fun (_, shutdown) -> shutdown ()) nv.child
-    :: pvs)
+  let* () =
+    Lwt.join
+      (Option.iter_s Prevalidator.shutdown !(nv.prevalidator)
+      :: Option.iter_s
+           (fun (_, (shutdown : ?timeout:float -> unit -> unit Lwt.t)) ->
+             shutdown ())
+           nv.child
+      :: pvs)
+  in
+  (* This waits for the owner's actual active body, not a FIFO barrier or
+     on_completion, either of which may be waiting for node shutdown. *)
+  Distributed_db.await_requests nv.chain_db
+
+let on_close w =
+  let open Lwt_syntax in
+  let nv = Worker.state w in
+  let* result =
+    Lwt.catch
+      (fun () ->
+        let* () = on_close_body w in
+        Lwt.return_ok ())
+      (function
+        | (Out_of_memory | Stack_overflow) as exn -> Lwt.reraise exn
+        | exn -> Lwt.return_error [Exn exn])
+  in
+  Lwt.wakeup_later nv.shutdown_wakener result ;
+  match result with
+  | Ok () -> Lwt.return_unit
+  | Error trace ->
+      Lwt.fail_with
+        (Format.asprintf "Validator cleanup failed: %a" pp_print_trace trace)
 
 let may_load_protocols parameters =
   let open Lwt_result_syntax in
@@ -880,6 +986,7 @@ let on_launch w _ parameters =
       ~latency:parameters.limits.synchronisation.latency
       ()
   in
+  let shutdown_result, shutdown_wakener = Lwt.wait () in
   let nv =
     {
       parameters;
@@ -890,7 +997,11 @@ let on_launch w _ parameters =
       active_peers = P2p_peer.Error_table.create 50;
       (* TODO use [2 * max_connection] *)
       child = None;
+      child_retiring = false;
       prevalidator (* the prevalidator may be instantiated next *);
+      request_body = None;
+      shutdown_result;
+      shutdown_wakener;
     }
   in
   (* The synchronisation heuristic must be activated after the
@@ -929,7 +1040,12 @@ let rec create ~start_testchain ~active_chains ?parent ~block_validator_process
         chain_store
         limits
     in
-    return (Worker.state w, fun () -> Worker.shutdown w)
+    return
+      ( Worker.state w,
+        fun ?timeout () ->
+          match timeout with
+          | None -> shutdown_unbounded w
+          | Some timeout -> shutdown ~timeout w )
   in
   let module Handlers = struct
     type self = t
@@ -1020,10 +1136,8 @@ let child w =
         (Store.Chain.chain_id chain_store)
         (Worker.list table))
 
-let assert_fitness_increases ?(force = false) w distant_header =
+let assert_fitness_increases ?(force = false) chain_store distant_header =
   let open Lwt_syntax in
-  let pv = Worker.state w in
-  let chain_store = Distributed_db.chain_store pv.chain_db in
   let* current_head = Store.Chain.current_head chain_store in
   fail_when
     ((not force)
@@ -1033,32 +1147,44 @@ let assert_fitness_increases ?(force = false) w distant_header =
        <= 0)
     (error_of_fmt "Fitness too low")
 
-let assert_checkpoint w ((hash, _) as block_descr) =
+let assert_checkpoint chain_store ((hash, _) as block_descr) =
   let open Lwt_syntax in
-  let pv = Worker.state w in
-  let chain_store = Distributed_db.chain_store pv.chain_db in
   let* acceptable = Store.Chain.is_acceptable_block chain_store block_descr in
   fail_unless acceptable (Validation_errors.Checkpoint_error (hash, None))
 
 let validate_block w ?force hash block operations =
   let open Lwt_result_syntax in
-  let nv = Worker.state w in
-  let* () = assert_fitness_increases ?force w block in
-  let* () = assert_checkpoint w (hash, block.Block_header.shell.level) in
-  let*! v =
-    Block_validator.validate_and_apply
-      ~canceler:(Worker.canceler w)
-      ~notify_new_block:(notify_new_block w None)
-      ~advertise_after_validation:true
-      nv.parameters.block_validator
-      nv.chain_db
-      hash
-      block
-      operations
-  in
-  match v with
-  | Valid -> return_unit
-  | Invalid errs | Inapplicable_after_validation errs -> Lwt.return_error errs
+  match Worker.state_opt w with
+  | None -> tzfail Canceled
+  | Some _ when Worker.is_shutting_down w -> tzfail Canceled
+  | Some nv -> (
+      let chain_store = nv.parameters.chain_store in
+      let* () =
+        match
+          Distributed_db.with_active_request nv.chain_db (fun () ->
+              let* () = assert_fitness_increases ?force chain_store block in
+              assert_checkpoint
+                chain_store
+                (hash, block.Block_header.shell.level))
+        with
+        | None -> tzfail Canceled
+        | Some prechecks -> prechecks
+      in
+      let*! v =
+        Block_validator.validate_and_apply
+          ~canceler:(Worker.canceler w)
+          ~notify_new_block:(notify_new_block w None)
+          ~advertise_after_validation:true
+          nv.parameters.block_validator
+          nv.chain_db
+          hash
+          block
+          operations
+      in
+      match v with
+      | Valid -> return_unit
+      | Invalid errs | Inapplicable_after_validation errs ->
+          Lwt.return_error errs)
 
 let bootstrapped w =
   let state = Worker.state w in

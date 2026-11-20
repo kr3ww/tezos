@@ -8841,6 +8841,7 @@ let octez_store_tests =
       "test_block_store";
       "test_protocol_store";
       "test_store";
+      "test_store_close";
       "test_testchain";
       "test_utils";
       "assert_lib";
@@ -8951,6 +8952,7 @@ let _octez_shell_tests =
         octez_shell |> open_;
         octez_shell_services |> open_;
         Protocol.(embedded demo_noops);
+        Protocol.(embedded genesis);
         octez_stdlib_unix |> open_;
         octez_validation |> open_;
         octez_event_logging_test_helpers |> open_;

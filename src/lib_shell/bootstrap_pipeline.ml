@@ -151,6 +151,11 @@ type t = {
 
     - The checkpoint has been reached (that is, the head of the chain
    is past the checkpoint) but the block is not yet in the chain. *)
+let with_chain_store_read pipeline f =
+  match Distributed_db.with_active_request pipeline.chain_db f with
+  | None -> Lwt.fail Lwt.Canceled
+  | Some reading -> reading
+
 let assert_acceptable_header pipeline hash (header : Block_header.t) =
   let open Lwt_result_syntax in
   let chain_store = Distributed_db.chain_store pipeline.chain_db in
@@ -162,7 +167,8 @@ let assert_acceptable_header pipeline hash (header : Block_header.t) =
          {block = hash; time = time_now; block_time = header.shell.timestamp})
   in
   let*! checkpoint_hash, checkpoint_level =
-    Store.Chain.checkpoint chain_store
+    with_chain_store_read pipeline (fun () ->
+        Store.Chain.checkpoint chain_store)
   in
   let* () =
     fail_when
@@ -170,7 +176,10 @@ let assert_acceptable_header pipeline hash (header : Block_header.t) =
       && not (Block_hash.equal hash checkpoint_hash))
       (Checkpoint_error (hash, Some pipeline.peer_id))
   in
-  let*! current_head = Store.Chain.current_head chain_store in
+  let*! current_head =
+    with_chain_store_read pipeline (fun () ->
+        Store.Chain.current_head chain_store)
+  in
   let checkpoint_reached =
     Compare.Int32.(Store.Block.level current_head >= checkpoint_level)
   in
@@ -179,7 +188,8 @@ let assert_acceptable_header pipeline hash (header : Block_header.t) =
        must be part of the chain. *)
     if header.shell.level <= checkpoint_level then
       let*! in_chain =
-        Store.Chain.is_in_chain chain_store (hash, header.shell.level)
+        with_chain_store_read pipeline (fun () ->
+            Store.Chain.is_in_chain chain_store (hash, header.shell.level))
       in
       fail_unless in_chain (Checkpoint_error (hash, Some pipeline.peer_id))
     else return_unit
@@ -228,10 +238,14 @@ let fetch_step pipeline (step : Block_locator.step) =
     else
       let chain_store = Distributed_db.chain_store pipeline.chain_db in
       let*! in_chain =
-        let*! o = Store.Block.read_block_opt chain_store hash in
+        let*! o =
+          with_chain_store_read pipeline (fun () ->
+              Store.Block.read_block_opt chain_store hash)
+        in
         match o with
         | Some b ->
-            Store.Chain.is_in_chain chain_store (hash, Store.Block.level b)
+            with_chain_store_read pipeline (fun () ->
+                Store.Chain.is_in_chain chain_store (hash, Store.Block.level b))
         | None -> Lwt.return_false
       in
       if in_chain then return acc
@@ -278,7 +292,10 @@ let headers_fetch_worker_loop pipeline =
       match Store.Chain.history_mode chain_store with
       | History_mode.Archive -> Lwt.return_none
       | Full _ | Rolling _ ->
-          let*! v = Store.Chain.savepoint chain_store in
+          let*! v =
+            with_chain_store_read pipeline (fun () ->
+                Store.Chain.savepoint chain_store)
+          in
           Lwt.return_some v
     in
     (* In Full and Rolling mode, we do not want to receive blocks that
@@ -306,7 +323,8 @@ let headers_fetch_worker_loop pipeline =
     | [] -> tzfail (Too_short_locator (sender_id, pipeline.locator))
     | {Block_locator.predecessor; _} :: _ ->
         let*! predecessor_known =
-          Store.Block.is_known chain_store predecessor
+          with_chain_store_read pipeline (fun () ->
+              Store.Block.is_known chain_store predecessor)
         in
         (* Check that the locator is anchored in a block locally
            known. *)

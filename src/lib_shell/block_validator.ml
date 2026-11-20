@@ -83,6 +83,10 @@ module Types = struct
     limits : Shell_limits.block_validator_limits;
     start_testchain : bool;
     inapplicable_blocks_after_validation : error trace Block_hash_ring.t;
+    db : Distributed_db.t;
+    mutable request_body : (Distributed_db.chain_db * unit Lwt.t) option;
+    shutdown_result : unit tzresult Lwt.t;
+    shutdown_wakener : unit tzresult Lwt.u;
   }
 
   type parameters =
@@ -107,7 +111,7 @@ module Request = struct
   }
 
   type preapplication_request = {
-    chain_store : Store.chain_store;
+    chain_db : Distributed_db.chain_db;
     canceler : Lwt_canceler.t option;
     predecessor : Store.Block.t;
     timestamp : Time.Protocol.t;
@@ -128,7 +132,8 @@ module Request = struct
     let chain_id = Store.Chain.chain_id chain_store in
     {chain_id; block = hash; peer}
 
-  let preapplication_view {chain_store; predecessor; _} =
+  let preapplication_view {chain_db; predecessor; _} =
+    let chain_store = Distributed_db.chain_store chain_db in
     let chain_id = Store.Chain.chain_id chain_store in
     let level = Int32.succ (Store.Block.level predecessor) in
     {chain_id; level}
@@ -198,6 +203,25 @@ let with_retry_to_load_protocol (bv : Types.state) ~peer f =
       f ()
   | _ -> Lwt.return r
 
+(* A cancellation result does not imply that its callback has stopped:
+   external requests and Store idle callbacks may be shielded themselves.
+   Preserve the cancellation result, but retain the actual callback until it
+   finishes before releasing the activation's request scope. *)
+let protect_request ?canceler f =
+  let open Lwt_syntax in
+  let body = Lwt.catch f Lwt.fail in
+  let* result = protect ?canceler (fun () -> Lwt.protected body) in
+  let* () =
+    Lwt.catch
+      (fun () ->
+        let* _ = Lwt.protected body in
+        Lwt.return_unit)
+      (function
+        | (Out_of_memory | Stack_overflow) as exn -> Lwt.reraise exn
+        | _ -> Lwt.return_unit)
+  in
+  Lwt.return result
+
 let validate_block worker ?canceler bv peer chain_db chain_store ~predecessor
     block_header block_hash operations bv_operations =
   let open Lwt_result_syntax in
@@ -211,8 +235,8 @@ let validate_block worker ?canceler bv peer chain_db chain_store ~predecessor
         block_header.timestamp )
   in
   let*! r =
-    protect ~canceler:(Worker.canceler worker) (fun () ->
-        protect ?canceler (fun () ->
+    protect_request ~canceler:(Worker.canceler worker) (fun () ->
+        protect_request ?canceler (fun () ->
             with_retry_to_load_protocol bv ~peer (fun () ->
                 let* () =
                   Block_validator_process.validate_block
@@ -259,8 +283,8 @@ let apply_block worker ?canceler bv peer chain_store ~predecessor block_header
   let rec apply_block ~retry =
     let*! () = Events.(emit applying_block) block_hash in
     let*! r =
-      protect ~canceler:(Worker.canceler worker) (fun () ->
-          protect ?canceler (fun () ->
+      protect_request ~canceler:(Worker.canceler worker) (fun () ->
+          protect_request ?canceler (fun () ->
               with_retry_to_load_protocol bv ~peer (fun () ->
                   Block_validator_process.apply_block
                     ~should_validate:false
@@ -333,7 +357,7 @@ let may_commit_invalid_block worker chain_db hash header errs =
   let open Lwt_result_syntax in
   if List.exists (function Invalid_block _ -> true | _ -> false) errs then
     let*! r =
-      protect ~canceler:(Worker.canceler worker) (fun () ->
+      protect_request ~canceler:(Worker.canceler worker) (fun () ->
           Distributed_db.commit_invalid_block chain_db hash header errs)
     in
     match r with
@@ -505,7 +529,7 @@ let on_validation_request w
 
 let on_preapplication_request w
     {
-      Request.chain_store;
+      Request.chain_db;
       canceler;
       predecessor;
       timestamp;
@@ -514,9 +538,10 @@ let on_preapplication_request w
     } =
   let open Lwt_syntax in
   let bv = Worker.state w in
+  let chain_store = Distributed_db.chain_store chain_db in
   let* r =
-    protect ~canceler:(Worker.canceler w) (fun () ->
-        protect ?canceler (fun () ->
+    protect_request ~canceler:(Worker.canceler w) (fun () ->
+        protect_request ?canceler (fun () ->
             let* mempool = Store.Chain.mempool chain_store in
             let operations =
               List.map
@@ -539,7 +564,7 @@ let on_preapplication_request w
 
 let metrics = Shell_metrics.Block_validator.init Name.base
 
-let on_request : type r request_error.
+let on_request_body : type r request_error.
     t -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
  fun w r ->
   Prometheus.Counter.inc_one metrics.worker_counters.worker_request_count ;
@@ -569,12 +594,44 @@ let on_request : type r request_error.
         }
           ["on_preapplication_request"]]
 
+(* Register the actual handler, rather than its worker-loop cancellation
+   wrapper. The acknowledgement precedes on_completion, which can wait for
+   node shutdown itself after a fatal context error. *)
+let on_request : type r request_error.
+    t -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
+ fun w request ->
+  let chain_db =
+    match request with
+    | Request.Request_validation r -> r.chain_db
+    | Request.Request_preapplication r -> r.chain_db
+  in
+  match
+    Distributed_db.with_active_request chain_db (fun () ->
+        let bv = Worker.state w in
+        let completed, acknowledge = Lwt.wait () in
+        bv.request_body <- Some (chain_db, completed) ;
+        Lwt.finalize
+          (fun () -> on_request_body w request)
+          (fun () ->
+            bv.request_body <- None ;
+            Lwt.wakeup_later acknowledge () ;
+            Lwt.return_unit))
+  with
+  | Some body -> body
+  | None -> (
+      match request with
+      | Request.Request_validation _ ->
+          Lwt.return_ok (Validation_failed [Canceled])
+      | Request.Request_preapplication _ ->
+          Lwt.return_ok (Preapplication_error [Canceled]))
+
 type launch_error = |
 
 let on_launch _ _ (limits, start_testchain, db, validation_process) :
     (_, launch_error) result Lwt.t =
   let protocol_validator = Protocol_validator.create db in
   let inapplicable_blocks_after_validation = Block_hash_ring.create 50 in
+  let shutdown_result, shutdown_wakener = Lwt.wait () in
   Lwt.return_ok
     {
       Types.protocol_validator;
@@ -582,6 +639,10 @@ let on_launch _ _ (limits, start_testchain, db, validation_process) :
       limits;
       start_testchain;
       inapplicable_blocks_after_validation;
+      db;
+      request_body = None;
+      shutdown_result;
+      shutdown_wakener;
     }
 
 let on_error (type a b) (w : t) st (r : (a, b) Request.t) (errs : b) =
@@ -718,8 +779,28 @@ let on_completion : type a b.
       (* assert false *) Lwt.return_unit
 
 let on_close w =
+  let open Lwt_syntax in
   let bv = Worker.state w in
-  Block_validator_process.close bv.validation_process
+  let* result =
+    Lwt.catch
+      (fun () ->
+        let* () =
+          match bv.request_body with
+          | None -> Lwt.return_unit
+          | Some (_, completed) -> Lwt.protected completed
+        in
+        let* () = Block_validator_process.close bv.validation_process in
+        Lwt.return_ok ())
+      (function
+        | (Out_of_memory | Stack_overflow) as exn -> Lwt.reraise exn
+        | exn -> Lwt.return_error [Exn exn])
+  in
+  Lwt.wakeup_later bv.shutdown_wakener result ;
+  match result with
+  | Ok () -> Lwt.return_unit
+  | Error trace ->
+      Lwt.fail_with
+        (Format.asprintf "Validator cleanup failed: %a" pp_print_trace trace)
 
 let table = Worker.create_table Queue
 
@@ -753,7 +834,26 @@ let create limits db validation_process ~start_testchain =
   in
   Lwt.return worker
 
-let shutdown = Worker.shutdown
+let shutdown ?(timeout = 5.) w =
+  let open Lwt_syntax in
+  let state = Worker.state_opt w in
+  let stopped =
+    let* () = Worker.shutdown w in
+    match state with
+    | None -> Lwt.return_unit
+    | Some bv -> (
+        let* result = bv.shutdown_result in
+        match result with
+        | Ok () -> Lwt.return_unit
+        | Error trace ->
+            Lwt.fail_with
+              (Format.asprintf
+                 "Block validator shutdown failed: %a"
+                 pp_print_trace
+                 trace))
+  in
+  (* A timeout must not cancel an actual store writer or count as success. *)
+  Lwt_unix.with_timeout timeout (fun () -> Lwt.protected stopped)
 
 type block_validity =
   | Valid
@@ -765,38 +865,60 @@ let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
     operations =
   let open Lwt_syntax in
   let chain_store = Distributed_db.chain_store chain_db in
-  let* b = Store.Block.is_known_valid chain_store hash in
-  match b with
-  | true ->
-      let* () = Events.(emit previously_validated_and_applied) hash in
-      return Valid
-  | false -> (
-      let* r =
-        let open Lwt_result_syntax in
-        let* () =
-          (check_chain_liveness chain_db hash header
-          |> Lwt_result.map_error (fun e -> Worker.Request_error e))
-          [@profiler.span_s
-            {
-              verbosity = Notice;
-              metadata = [("prometheus", "check_chain_liveness")];
-            }
-              (profiling_validation_prefix hash ["check_chain_liveness"])]
-        in
-        Worker.Queue.push_request_and_wait
-          w
-          (Request_validation
-             {
-               chain_db;
-               notify_new_block;
-               canceler;
-               peer;
-               hash;
-               header;
-               operations;
-               advertise_after_validation;
-             })
-      in
+  let prechecks =
+    Distributed_db.with_active_request chain_db (fun () ->
+        let* b = Store.Block.is_known_valid chain_store hash in
+        if b then
+          let* () = Events.(emit previously_validated_and_applied) hash in
+          return `Known_valid
+        else
+          let* liveness =
+            (check_chain_liveness
+               chain_db
+               hash
+               header
+             [@profiler.span_s
+               {
+                 verbosity = Notice;
+                 metadata = [("prometheus", "check_chain_liveness")];
+               }
+                 (profiling_validation_prefix hash ["check_chain_liveness"])])
+          in
+          match liveness with
+          | Error errors -> return (`Rejected errors)
+          | Ok () ->
+              if
+                (not (Distributed_db.is_active chain_db))
+                || Option.fold ~none:false ~some:Lwt_canceler.canceling canceler
+              then return (`Rejected [Canceled])
+              else
+                let queued =
+                  Worker.Queue.push_request_and_wait
+                    w
+                    (Request_validation
+                       {
+                         chain_db;
+                         notify_new_block;
+                         canceler;
+                         peer;
+                         hash;
+                         header;
+                         operations;
+                         advertise_after_validation;
+                       })
+                in
+                return (`Queued queued))
+  in
+  let* admitted =
+    match prechecks with
+    | None -> return (`Rejected [Canceled])
+    | Some prechecks -> prechecks
+  in
+  match admitted with
+  | `Known_valid -> return Valid
+  | `Rejected errors -> return (Invalid errors)
+  | `Queued queued -> (
+      let* r = queued in
       match r with
       | Ok (Validated_and_applied | Already_committed) -> return Valid
       | Ok (Application_error_after_validation errs)
@@ -816,18 +938,43 @@ let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
 let preapply w ?canceler chain_store ~predecessor ~timestamp ~protocol_data
     operations =
   let open Lwt_syntax in
+  let owner =
+    let open Option_syntax in
+    let* bv = Worker.state_opt w in
+    let* chain_db =
+      Distributed_db.get_chain bv.db (Store.Chain.chain_id chain_store)
+    in
+    if Distributed_db.chain_store chain_db == chain_store then Some chain_db
+    else None
+  in
   let* r =
-    Worker.Queue.push_request_and_wait
-      w
-      (Request_preapplication
-         {
-           chain_store;
-           canceler;
-           predecessor;
-           timestamp;
-           protocol_data;
-           operations;
-         })
+    match owner with
+    | None ->
+        let errors =
+          match (Worker.state_opt w, Worker.status w) with
+          | None, Worker_types.Closed (_, _, Some errors) -> errors
+          | None, _ -> [Worker_types.Terminated]
+          | Some _, _ -> [Canceled]
+        in
+        Lwt.return_error (Worker.Request_error errors)
+    | Some chain_db ->
+        (* No yield between checking this activation and admitting its work. *)
+        if
+          (not (Distributed_db.is_active chain_db))
+          || Option.fold ~none:false ~some:Lwt_canceler.canceling canceler
+        then Lwt.return_error (Worker.Request_error [Canceled])
+        else
+          Worker.Queue.push_request_and_wait
+            w
+            (Request_preapplication
+               {
+                 chain_db;
+                 canceler;
+                 predecessor;
+                 timestamp;
+                 protocol_data;
+                 operations;
+               })
   in
   match r with
   | Ok (Preapplied res) -> return_ok res

@@ -33,6 +33,12 @@ type 'a request_param = {
   send : P2p_peer.Id.t -> Message.t -> unit;
 }
 
+type chain_store = {
+  chain_store : Store.chain_store;
+  validation_uses : Lwt_idle_waiter.t;
+  validation_active : bool ref;
+}
+
 module type EXTENDED_REQUESTER = sig
   include Requester.FULL_REQUESTER
 
@@ -196,19 +202,23 @@ module Raw_operation =
       let probe _ _ v = Some v
     end)
 
+let with_chain_store_read disk f =
+  if not !(disk.validation_active) then Lwt.fail Lwt.Canceled
+  else Lwt.protected (Lwt_idle_waiter.task disk.validation_uses f)
+
 module Block_header_storage = struct
-  type store = Store.chain_store
+  type store = chain_store
 
   type value = Block_header.t
 
-  let known chain_store hash =
+  let known_body chain_store hash =
     let open Lwt_syntax in
     let* b = Store.Block.is_known_valid chain_store hash in
     match b with
     | true -> Lwt.return_true
     | false -> Store.Block.is_known_validated chain_store hash
 
-  let read chain_store h =
+  let read_body chain_store h =
     let open Lwt_result_syntax in
     let* b =
       let*! r = Store.Block.read_block chain_store h in
@@ -218,7 +228,7 @@ module Block_header_storage = struct
     in
     return (Store.Block.header b)
 
-  let read_opt chain_store h =
+  let read_opt_body chain_store h =
     let open Lwt_syntax in
     let* b =
       let* o = Store.Block.read_block_opt chain_store h in
@@ -227,6 +237,15 @@ module Block_header_storage = struct
       | None -> Store.Block.read_validated_block_opt chain_store h
     in
     Lwt.return (Option.map Store.Block.header b)
+
+  let known disk key =
+    with_chain_store_read disk (fun () -> known_body disk.chain_store key)
+
+  let read disk key =
+    with_chain_store_read disk (fun () -> read_body disk.chain_store key)
+
+  let read_opt disk key =
+    with_chain_store_read disk (fun () -> read_opt_body disk.chain_store key)
 end
 
 module Raw_block_header =
@@ -271,13 +290,13 @@ module Operations_table = Hashtbl.MakeSeeded (struct
 end)
 
 module Operations_storage = struct
-  type store = Store.chain_store
+  type store = chain_store
 
   type value = Operation.t list
 
-  let known chain_store (h, _) = Store.Block.is_known_valid chain_store h
+  let known_body chain_store (h, _) = Store.Block.is_known_valid chain_store h
 
-  let read chain_store (h, i) =
+  let read_body chain_store (h, i) =
     let open Lwt_result_syntax in
     let* b = Store.Block.read_block chain_store h in
     let ops =
@@ -286,12 +305,21 @@ module Operations_storage = struct
     in
     return ops
 
-  let read_opt chain_store (h, i) =
+  let read_opt_body chain_store (h, i) =
     let open Lwt_syntax in
     let* o = Store.Block.read_block_opt chain_store h in
     match o with
     | None -> Lwt.return_none
     | Some b -> Lwt.return (List.nth (Store.Block.operations b) i)
+
+  let known disk key =
+    with_chain_store_read disk (fun () -> known_body disk.chain_store key)
+
+  let read disk key =
+    with_chain_store_read disk (fun () -> read_body disk.chain_store key)
+
+  let read_opt disk key =
+    with_chain_store_read disk (fun () -> read_opt_body disk.chain_store key)
 end
 
 module Raw_operations = struct

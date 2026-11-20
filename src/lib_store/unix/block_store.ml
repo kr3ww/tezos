@@ -2009,23 +2009,39 @@ let await_merging block_store =
       let* _ = th in
       Lwt.return_unit
 
-let close block_store =
+let close_stores block_store =
   let open Lwt_syntax in
-  (* Wait a bit for the merging to end but hard-stop it if it takes
-     too long. *)
+  (* The mutex covers merge setup and the final idle-status write, even
+     when there is no registered merging thread. *)
   let* () =
-    match get_merge_status block_store with
-    | Not_running | Merge_failed _ -> Lwt.return_unit
-    | Running ->
-        let* () = Store_events.(emit try_waiting_for_merge_termination) () in
-        Lwt_unix.with_timeout 5. (fun () ->
-            let* () = await_merging block_store in
-            Lwt.return_unit)
+    if Lwt_mutex.is_locked block_store.merge_mutex then
+      Store_events.(emit try_waiting_for_merge_termination) ()
+    else Lwt.return_unit
+  in
+  let* () =
+    Lwt_unix.with_timeout 5. (fun () ->
+        Lwt_mutex.with_lock block_store.merge_mutex (fun () -> Lwt.return_unit))
   in
   Cemented_block_store.close block_store.cemented_store ;
   List.iter_s
     Floating_block_store.close
     (block_store.rw_floating_block_store :: block_store.ro_floating_block_stores)
+
+(* These descriptors belong to the block store. POSIX record locks are owned
+   by the process, not by a descriptor: closing any descriptor of a lock file
+   drops every lock this process holds on that file, including locks taken
+   through another descriptor. Callers must therefore release them only once
+   no other user of the same lock files can still be running. *)
+let release_lockfiles block_store =
+  let open Lwt_syntax in
+  let* _ = Lwt_utils_unix.safe_close block_store.stored_data_lockfile in
+  let* _ = Lwt_utils_unix.safe_close block_store.lockfile in
+  Lwt.return_unit
+
+let close block_store =
+  let open Lwt_syntax in
+  let* () = close_stores block_store in
+  release_lockfiles block_store
 
 let stat_metadata_cycles block_store =
   Cemented_block_store.stat_metadata_cycles block_store.cemented_store

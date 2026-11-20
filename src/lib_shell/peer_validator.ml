@@ -135,16 +135,26 @@ let bootstrap_new_branch w unknown_prefix =
   in
   return_unit
 
+let with_chain_store_read pv f =
+  match Distributed_db.with_active_request pv.parameters.chain_db f with
+  | None -> Lwt.fail Lwt.Canceled
+  | Some reading -> reading
+
 let only_if_fitness_increases w distant_header hash cont =
   let open Lwt_syntax in
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
-  let* known_valid = Store.Block.is_known_valid chain_store hash in
+  let* known_valid =
+    with_chain_store_read pv (fun () ->
+        Store.Block.is_known_valid chain_store hash)
+  in
   if known_valid then (
     pv.last_validated_head <- distant_header ;
     cont `Known_valid)
   else
-    let* current_head = Store.Chain.current_head chain_store in
+    let* current_head =
+      with_chain_store_read pv (fun () -> Store.Chain.current_head chain_store)
+    in
     if
       Fitness.compare
         distant_header.Block_header.shell.fitness
@@ -259,7 +269,8 @@ let assert_acceptable_head w hash (header : Block_header.t) =
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
   let*! acceptable =
-    Store.Chain.is_acceptable_block chain_store (hash, header.shell.level)
+    with_chain_store_read pv (fun () ->
+        Store.Chain.is_acceptable_block chain_store (hash, header.shell.level))
   in
   fail_unless
     acceptable
@@ -269,7 +280,10 @@ let may_validate_new_head w hash (header : Block_header.t) =
   let open Lwt_result_syntax in
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
-  let*! valid_block = Store.Block.is_known_valid chain_store hash in
+  let*! valid_block =
+    with_chain_store_read pv (fun () ->
+        Store.Block.is_known_valid chain_store hash)
+  in
   let block_received = (pv.peer_id, hash) in
   if valid_block then (
     let*! () =
@@ -280,7 +294,10 @@ let may_validate_new_head w hash (header : Block_header.t) =
       {verbosity = Info} (profiling_new_head_prefix hash ["valid block"])] ;
     return_unit)
   else
-    let*! invalid_block = Store.Block.is_known_invalid chain_store hash in
+    let*! invalid_block =
+      with_chain_store_read pv (fun () ->
+          Store.Block.is_known_invalid chain_store hash)
+    in
     if invalid_block then (
       let*! () = Events.(emit ignoring_invalid_block) block_received in
       ()
@@ -289,24 +306,30 @@ let may_validate_new_head w hash (header : Block_header.t) =
       tzfail Validation_errors.Known_invalid)
     else
       let*! invalid_predecessor =
-        Store.Block.is_known_invalid chain_store header.shell.predecessor
+        with_chain_store_read pv (fun () ->
+            Store.Block.is_known_invalid chain_store header.shell.predecessor)
       in
       if invalid_predecessor then
         let*! () = Events.(emit ignoring_invalid_block) block_received in
         let* () =
-          (Distributed_db.commit_invalid_block
-             pv.parameters.chain_db
-             hash
-             header
-             [Validation_errors.Known_invalid]
-           [@profiler.span_s
-             {verbosity = Info}
-               (profiling_new_head_prefix hash ["commit invalid block"])])
+          match[@profiler.span_s
+                 {verbosity = Info}
+                   (profiling_new_head_prefix hash ["commit invalid block"])]
+            Distributed_db.with_active_request pv.parameters.chain_db (fun () ->
+                Distributed_db.commit_invalid_block
+                  pv.parameters.chain_db
+                  hash
+                  header
+                  [Validation_errors.Known_invalid])
+          with
+          | None -> tzfail Canceled
+          | Some committing -> committing
         in
         tzfail Validation_errors.Known_invalid
       else
         let*! valid_predecessor =
-          Store.Block.is_known_valid chain_store header.shell.predecessor
+          with_chain_store_read pv (fun () ->
+              Store.Block.is_known_valid chain_store header.shell.predecessor)
         in
         if not valid_predecessor then (
           let*! () =
@@ -351,7 +374,9 @@ let may_validate_new_branch w locator =
       let block_received = (pv.peer_id, distant_hash) in
       let*! v =
         Block_locator.unknown_prefix
-          ~is_known:(Store.Block.validity chain_store)
+          ~is_known:(fun hash ->
+            with_chain_store_read pv (fun () ->
+                Store.Block.validity chain_store hash))
           locator
       in
       match v with
@@ -501,7 +526,10 @@ let on_error (type a b) w st (request : (a, b) Request.t) (err : b) :
             let chain_store =
               Distributed_db.chain_store pv.parameters.chain_db
             in
-            let* b = Store.Block.is_known_valid chain_store hash in
+            let* b =
+              with_chain_store_read pv (fun () ->
+                  Store.Block.is_known_valid chain_store hash)
+            in
             match b with
             | true ->
                 Prometheus.Counter.inc_one

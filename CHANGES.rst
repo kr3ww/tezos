@@ -81,6 +81,16 @@ General
 Node
 ----
 
+- Fixed creation of a replacement test chain after an earlier chain retires.
+  The store now checks the requested chain's directory before loading it.
+
+- Fixed leaked lock file descriptors after repeated store open/close
+  cycles. Chain shutdown waits for merge activity and stops test-chain
+  writers before releasing their stores and locks.
+
+- Fixed a file descriptor leak when closing block and chain stores: successful
+  shutdown now releases their owned lock-file descriptors.
+
 - The RPC server now rejects with HTTP 413 requests whose body exceeds the cap
   set by the new ``--rpc-max-request-body`` option (in bytes, 16 MiB by
   default).

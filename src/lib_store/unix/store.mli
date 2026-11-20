@@ -252,7 +252,12 @@ val main_chain_store : store -> chain_store
 (** [close_store global_store] closes the underlying block store and
     context along with every opened file descriptors for every chain
     store and testchain present in [global_store]. If the store is
-    already closed, this function is idempotent. *)
+    already closed, this function is idempotent.
+
+    May raise [Lwt_unix.Timeout] while waiting up to five seconds for
+    a chain store merge. That chain store remains open on timeout.
+    Earlier test chains may already be closed, so this does not
+    guarantee that a failed close can be retried. *)
 val close_store : store -> unit Lwt.t
 
 (** [may_switch_history_mode ?patch_context ~store_dir ~data_dir genesis

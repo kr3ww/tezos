@@ -16,6 +16,7 @@ depends: [
   "octez-libs" {with-test}
   "octez-shell-libs" {with-test}
   "tezos-protocol-demo-noops" {with-test}
+  "tezos-protocol-genesis" {with-test}
   "octez-alcotezt" {with-test}
   "octez-version" {with-test}
 ]
