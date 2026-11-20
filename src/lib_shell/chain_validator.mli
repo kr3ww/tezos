@@ -76,7 +76,13 @@ val validate_block :
   Operation.t list list ->
   unit tzresult Lwt.t
 
-val shutdown : t -> unit Lwt.t
+(** Waits for actual writer bodies and dependent workers. Raises on cleanup
+    failure or after [timeout] seconds (default five). A timeout leaves cleanup
+    running and must not be treated as permission to close the chain store.
+    An admitted block request can still fetch and compile a protocol, delaying
+    retirement beyond this wait. Retry shutdown to confirm cleanup before
+    closing the store; timeout does not schedule automatic store closure. *)
+val shutdown : ?timeout:float -> t -> unit Lwt.t
 
 val received_block_watcher :
   t -> Block_hash.t Lwt_stream.t * Lwt_watcher.stopper

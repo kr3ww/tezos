@@ -46,6 +46,8 @@ module Block_hash_cache : Aches.Vache.MAP with type key = Block_hash.t =
 
 type chain_db = {
   chain_store : Store.Chain.t;
+  validation_uses : Lwt_idle_waiter.t;
+  validation_active : bool ref;
   operation_db : Distributed_db_requester.Raw_operation.t;
   block_header_db : Distributed_db_requester.Raw_block_header.t;
   operations_db : Distributed_db_requester.Raw_operations.t;
@@ -291,19 +293,58 @@ let read_operation (state : t) h =
          in
          Option.map (fun bh -> (chain_id, bh)) v)
 
-let read_block ({disk; _} : t) h =
+let read_active_chain state chain_db f =
   let open Lwt_syntax in
-  let* chain_stores = Store.all_chain_stores disk in
+  let is_active () =
+    !(chain_db.validation_active)
+    &&
+    match
+      Chain_id.Table.find
+        state.active_chains
+        (Store.Chain.chain_id chain_db.chain_store)
+    with
+    | Some active -> active == chain_db
+    | None -> false
+  in
+  if not (is_active ()) then Lwt.return_none
+  else
+    let* value =
+      Lwt.protected (Lwt_idle_waiter.task chain_db.validation_uses f)
+    in
+    if is_active () then Lwt.return_some value else Lwt.return_none
+
+let with_chain_read state chain_db read use =
+  let open Lwt_syntax in
+  let* value = read_active_chain state chain_db read in
+  Option.iter_s use value
+
+(* Preserve the store's lookup order, but consult only the current activation
+   for each store. A read that finishes during retirement yields no response. *)
+let find_in_active_stores state read =
+  let open Lwt_syntax in
+  let* chain_stores = Store.all_chain_stores state.disk in
   List.find_map_s
     (fun chain_store ->
-      let* o = Store.Block.read_block_opt chain_store h in
-      let* o =
-        match o with
-        | None -> Store.Block.read_validated_block_opt chain_store h
-        | Some b -> Lwt.return_some b
-      in
-      Option.map_s (fun b -> Lwt.return (Store.Chain.chain_id chain_store, b)) o)
+      let id = Store.Chain.chain_id chain_store in
+      match Chain_id.Table.find state.active_chains id with
+      | Some chain_db when chain_db.chain_store == chain_store ->
+          let+ found =
+            read_active_chain state chain_db (fun () -> read id chain_store)
+          in
+          Option.join found
+      | _ -> Lwt.return_none)
     chain_stores
+
+let read_block state h =
+  let open Lwt_syntax in
+  find_in_active_stores state (fun id chain_store ->
+      let* block = Store.Block.read_block_opt chain_store h in
+      let+ block =
+        match block with
+        | None -> Store.Block.read_validated_block_opt chain_store h
+        | Some _ -> Lwt.return block
+      in
+      Option.map (fun block -> (id, block)) block)
 
 let read_block_header db h =
   let open Lwt_syntax in
@@ -313,18 +354,13 @@ let read_block_header db h =
   | Some (chain_id, block) ->
       Lwt.return_some (chain_id, Store.Block.header block)
 
-let read_predecessor_header ({disk; _} : t) h offset =
+let read_predecessor_header state h offset =
   Option.catch_os (fun () ->
       let open Lwt_syntax in
-      let offset = Int32.to_int offset in
-      let* chain_stores = Store.all_chain_stores disk in
-      List.find_map_s
-        (fun chain_store ->
-          let* o = Store.Block.read_block_opt chain_store h ~distance:offset in
-          match o with
-          | None -> Lwt.return_none
-          | Some block -> Lwt.return_some (Store.Block.header block))
-        chain_stores)
+      let distance = Int32.to_int offset in
+      find_in_active_stores state (fun _ chain_store ->
+          let+ block = Store.Block.read_block_opt chain_store h ~distance in
+          Option.map Store.Block.header block))
 
 let find_pending_block_header {peer_active_chains; _} h =
   Chain_id.Table.to_seq_values peer_active_chains
@@ -366,16 +402,16 @@ let handle_msg (state : t) msg =
        let seed =
          {Block_locator.receiver_id = state.gid; sender_id = my_peer_id state}
        in
-       let* current_head = Store.Chain.current_head chain_db.chain_store in
-       let* locator =
-         (Store.Chain.compute_locator
-            chain_db.chain_store
-            current_head
-            seed
-          [@profiler.span_s
-            {verbosity = Info}
-              ["Get_current_branch"; "compute_current_branch_locator"]])
-       in
+       with_chain_read state chain_db (fun () ->
+           let* current_head = Store.Chain.current_head chain_db.chain_store in
+           (Store.Chain.compute_locator
+              chain_db.chain_store
+              current_head
+              seed
+            [@profiler.span_s
+              {verbosity = Info}
+                ["Get_current_branch"; "compute_current_branch_locator"]]))
+       @@ fun locator ->
        Peer_metadata.update_responses meta Branch
        @@ P2p.try_send state.p2p state.conn
        @@ Current_branch (chain_id, locator) ;
@@ -384,11 +420,11 @@ let handle_msg (state : t) msg =
   | Current_branch (chain_id, locator) -> (
       (may_handle state chain_id @@ fun chain_db ->
       let {Block_locator.head_hash; head_header; history} = locator in
-      let* known_invalid =
-        List.exists_p
-          (Store.Block.is_known_invalid chain_db.chain_store)
-          (head_hash :: history)
-      in
+      with_chain_read state chain_db (fun () ->
+          List.exists_p
+            (Store.Block.is_known_invalid chain_db.chain_store)
+            (head_hash :: history))
+      @@ fun known_invalid ->
       if known_invalid then (
         let* () =
           P2p.disconnect
@@ -423,12 +459,14 @@ let handle_msg (state : t) msg =
       let {Connection_metadata.disable_mempool; _} =
         P2p.connection_remote_metadata state.p2p state.conn
       in
-      let* current_head = Store.Chain.current_head chain_db.chain_store in
-      let head = Store.Block.header current_head in
-      let* mempool =
-        if disable_mempool then Lwt.return Mempool.empty
-        else Store.Chain.mempool chain_db.chain_store
-      in
+      with_chain_read state chain_db (fun () ->
+          let* current_head = Store.Chain.current_head chain_db.chain_store in
+          let+ mempool =
+            if disable_mempool then Lwt.return Mempool.empty
+            else Store.Chain.mempool chain_db.chain_store
+          in
+          (Store.Block.header current_head, mempool))
+      @@ fun (head, mempool) ->
       (* TODO bound the sent mempool size *)
       Peer_metadata.update_responses meta Head
       @@ P2p.try_send state.p2p state.conn
@@ -438,9 +476,9 @@ let handle_msg (state : t) msg =
   | Current_head (chain_id, header, mempool) -> (
       (may_handle state chain_id @@ fun chain_db ->
       let header_hash = Block_header.hash header in
-      let* known_invalid =
-        Store.Block.is_known_invalid chain_db.chain_store header_hash
-      in
+      with_chain_read state chain_db (fun () ->
+          Store.Block.is_known_invalid chain_db.chain_store header_hash)
+      @@ fun known_invalid ->
       let {Connection_metadata.disable_mempool; _} =
         P2p.connection_local_metadata state.p2p state.conn
       in
@@ -624,10 +662,12 @@ let handle_msg (state : t) msg =
   | Get_checkpoint chain_id -> (
       (Peer_metadata.incr meta @@ Received_request Checkpoint ;
        may_handle_global state chain_id @@ fun chain_db ->
-       let* checkpoint_hash, _ = Store.Chain.checkpoint chain_db.chain_store in
-       let* o =
-         Store.Block.read_block_opt chain_db.chain_store checkpoint_hash
-       in
+       with_chain_read state chain_db (fun () ->
+           let* checkpoint_hash, _ =
+             Store.Chain.checkpoint chain_db.chain_store
+           in
+           Store.Block.read_block_opt chain_db.chain_store checkpoint_hash)
+       @@ fun o ->
        match o with
        | None -> Lwt.return_unit
        | Some checkpoint ->
@@ -650,12 +690,12 @@ let handle_msg (state : t) msg =
        let seed =
          {Block_locator.receiver_id = state.gid; sender_id = my_peer_id state}
        in
-       let* o =
-         Store.Chain.compute_protocol_locator
-           chain_db.chain_store
-           ~proto_level
-           seed
-       in
+       with_chain_read state chain_db (fun () ->
+           Store.Chain.compute_protocol_locator
+             chain_db.chain_store
+             ~proto_level
+             seed)
+       @@ fun o ->
        match o with
        | Some locator ->
            Peer_metadata.update_responses meta Protocol_branch

@@ -97,19 +97,27 @@ let get_active_chains {active_chains; _} =
   let l = Chain_id.Table.fold (fun c _ acc -> c :: acc) active_chains [] in
   List.rev l
 
-let read_block store h =
+let read_block db h =
   let open Lwt_option_syntax in
-  let*! chain_stores = Store.all_chain_stores store in
+  let*! chain_stores = Store.all_chain_stores (Distributed_db.store db) in
   List.find_map_s
     (fun chain_store ->
-      let* b = Store.Block.read_block_opt chain_store h in
       let id = Store.Chain.chain_id chain_store in
-      return (id, b))
+      let* chain_db = Distributed_db.get_chain db id |> Lwt.return in
+      if Distributed_db.chain_store chain_db != chain_store then Lwt.return_none
+      else
+        match
+          Distributed_db.with_active_request chain_db (fun () ->
+              let* block = Store.Block.read_block_opt chain_store h in
+              return (id, block))
+        with
+        | None -> Lwt.return_none
+        | Some reading -> reading)
     chain_stores
 
 let read_block_header db h =
   let open Lwt_option_syntax in
-  let* chain_id, block = read_block (Distributed_db.store db) h in
+  let* chain_id, block = read_block db h in
   let header = Store.Block.header block in
   return (chain_id, header)
 
@@ -137,10 +145,21 @@ let validate_block v ?(force = false) ?chain_id bytes operations =
               let* nv = Lwt.return (get v chain_id) in
               if force then return nv
               else
-                let*! b =
-                  Distributed_db.Block_header.known
-                    (Chain_validator.chain_db nv)
-                    block.shell.predecessor
+                let* chain_db =
+                  match Chain_validator.status nv with
+                  | Worker_types.Running _ ->
+                      return (Chain_validator.chain_db nv)
+                  | _ -> tzfail Canceled
+                in
+                let* b =
+                  match
+                    Distributed_db.with_active_request chain_db (fun () ->
+                        Distributed_db.Block_header.known
+                          chain_db
+                          block.shell.predecessor)
+                  with
+                  | None -> tzfail Canceled
+                  | Some reading -> Lwt_result.ok reading
                 in
                 match b with
                 | true -> return nv

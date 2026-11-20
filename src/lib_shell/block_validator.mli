@@ -172,7 +172,9 @@ val context_garbage_collection :
     collection. *)
 val context_split : t -> Context_ops.index -> unit tzresult Lwt.t
 
-val shutdown : t -> unit Lwt.t
+(** Waits for the actual request body and process cleanup. Raises on failure or
+    after [timeout] seconds (default five), without canceling the cleanup. *)
+val shutdown : ?timeout:float -> t -> unit Lwt.t
 
 val running_worker : unit -> t
 

@@ -95,6 +95,24 @@ val get_chain : t -> Chain_id.t -> chain_db option
     in messages for this chain *)
 val deactivate : chain_db -> unit Lwt.t
 
+(** Whether this particular activation is still active. A later activation of
+    the same chain does not reactivate an old [chain_db]. *)
+val is_active : chain_db -> bool
+
+(** Whether two handles refer to the same activation. *)
+val same_instance : chain_db -> chain_db -> bool
+
+(** Synchronously admits and tracks one operation for this activation, or
+    returns [None] if inactive. Canceling the returned promise does not cancel
+    the tracked body. Waiting for a shared block-validator queue response
+    must remain outside this scope. An admitted block-validator handler may
+    retain its scope while fetching or compiling a protocol. *)
+val with_active_request : chain_db -> (unit -> 'a Lwt.t) -> 'a Lwt.t option
+
+(** After [deactivate], waits for operations admitted by [with_active_request]
+    to finish. Does not require shared-worker queue/completion progress. *)
+val await_requests : chain_db -> unit Lwt.t
+
 (** Kick a given peer. *)
 val disconnect : reason:string -> chain_db -> P2p_peer.Id.t -> unit Lwt.t
 

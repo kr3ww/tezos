@@ -159,6 +159,8 @@ type callback = {
 
 type chain_db = {
   chain_store : Store.Chain.t;
+  validation_uses : Lwt_idle_waiter.t;
+  validation_active : bool ref;
   operation_db : Distributed_db_requester.Raw_operation.t;
   block_header_db : Distributed_db_requester.Raw_block_header.t;
   operations_db : Distributed_db_requester.Raw_operations.t;

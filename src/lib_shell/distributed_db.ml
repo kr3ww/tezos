@@ -71,6 +71,14 @@ let chain_store chain_db = chain_db.reader_chain_db.chain_store
 
 let db {global_db; _} = global_db
 
+let same_instance a b = a.reader_chain_db == b.reader_chain_db
+
+let is_active {global_db; reader_chain_db} =
+  let chain_id = Store.Chain.chain_id reader_chain_db.chain_store in
+  match Chain_id.Table.find global_db.active_chains chain_id with
+  | Some active -> active == reader_chain_db
+  | None -> false
+
 let information {global_db; reader_chain_db} =
   {
     Chain_validator_worker_state.Distributed_db_state.p2p_readers_length =
@@ -89,6 +97,19 @@ let information {global_db; reader_chain_db} =
       P2p_peer.Table.length reader_chain_db.active_connections;
     active_peers_length = P2p_peer.Set.cardinal !(reader_chain_db.active_peers);
   }
+
+let with_active_request chain_db f =
+  if not (is_active chain_db) then None
+  else
+    Some
+      (Lwt.protected
+         (Lwt_idle_waiter.task chain_db.reader_chain_db.validation_uses f))
+
+let await_requests chain_db =
+  Lwt.protected
+    (Lwt_idle_waiter.force_idle
+       chain_db.reader_chain_db.validation_uses
+       (fun () -> Lwt.return_unit))
 
 let my_peer_id chain_db = P2p.peer_id chain_db.global_db.p2p
 
@@ -168,6 +189,12 @@ let activate
     | Some local_db -> local_db
     | None ->
         let active_peers = ref P2p_peer.Set.empty in
+        let validation_uses = Lwt_idle_waiter.create () in
+        let validation_active = ref true in
+        let requester_store =
+          Distributed_db_requester.
+            {chain_store; validation_uses; validation_active}
+        in
         let p2p_request =
           Distributed_db_requester.
             {
@@ -185,10 +212,12 @@ let activate
         let block_header_db =
           Distributed_db_requester.Raw_block_header.create
             p2p_request
-            chain_store
+            requester_store
         in
         let operations_db =
-          Distributed_db_requester.Raw_operations.create p2p_request chain_store
+          Distributed_db_requester.Raw_operations.create
+            p2p_request
+            requester_store
         in
         let local_db =
           P2p_reader.
@@ -200,6 +229,8 @@ let activate
               callback;
               active_peers;
               active_connections = P2p_peer.Table.create ~random:true 53;
+              validation_uses;
+              validation_active;
             }
         in
         let sends =
@@ -222,31 +253,34 @@ let activate
 
 let deactivate chain_db =
   let open Lwt_syntax in
-  let {active_chains; p2p; _} = chain_db.global_db in
-  let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
-  Chain_id.Table.remove active_chains chain_id ;
-  let sends =
-    P2p_peer.Table.iter_ep
-      (fun gid conn ->
-        chain_db.reader_chain_db.callback.disconnection gid ;
-        chain_db.reader_chain_db.active_peers :=
-          P2p_peer.Set.remove gid !(chain_db.reader_chain_db.active_peers) ;
-        P2p_peer.Table.remove chain_db.reader_chain_db.active_connections gid ;
-        P2p.send p2p conn (Deactivate chain_id))
-      chain_db.reader_chain_db.active_connections
-  in
-  Error_monad.dont_wait
-    (fun () -> sends)
-    (fun trace ->
-      Format.eprintf "Uncaught error: %a\n%!" Error_monad.pp_print_trace trace)
-    (fun exc ->
-      Format.eprintf "Uncaught exception: %s\n%!" (Printexc.to_string exc)) ;
-  let* () =
-    Distributed_db_requester.Raw_operation.shutdown
-      chain_db.reader_chain_db.operation_db
-  in
-  Distributed_db_requester.Raw_block_header.shutdown
-    chain_db.reader_chain_db.block_header_db
+  if not (is_active chain_db) then Lwt.return_unit
+  else
+    let {active_chains; p2p; _} = chain_db.global_db in
+    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
+    chain_db.reader_chain_db.validation_active := false ;
+    Chain_id.Table.remove active_chains chain_id ;
+    let sends =
+      P2p_peer.Table.iter_ep
+        (fun gid conn ->
+          chain_db.reader_chain_db.callback.disconnection gid ;
+          chain_db.reader_chain_db.active_peers :=
+            P2p_peer.Set.remove gid !(chain_db.reader_chain_db.active_peers) ;
+          P2p_peer.Table.remove chain_db.reader_chain_db.active_connections gid ;
+          P2p.send p2p conn (Deactivate chain_id))
+        chain_db.reader_chain_db.active_connections
+    in
+    Error_monad.dont_wait
+      (fun () -> sends)
+      (fun trace ->
+        Format.eprintf "Uncaught error: %a\n%!" Error_monad.pp_print_trace trace)
+      (fun exc ->
+        Format.eprintf "Uncaught exception: %s\n%!" (Printexc.to_string exc)) ;
+    let* () =
+      Distributed_db_requester.Raw_operation.shutdown
+        chain_db.reader_chain_db.operation_db
+    in
+    Distributed_db_requester.Raw_block_header.shutdown
+      chain_db.reader_chain_db.block_header_db
 
 let get_chain global_db chain_id =
   let open Option_syntax in

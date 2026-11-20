@@ -39,6 +39,17 @@ type 'a request_param = {
   send : P2p_peer.Id.t -> Message.t -> unit;
 }
 
+(** Disk providers for one chain activation. The waiter and active flag must
+    be the same objects as the matching [P2p_reader.chain_db] fields. Clear
+    the flag before deactivation and drain the waiter before closing the
+    store. Never reuse this record for a later activation. Only local disk
+    callbacks hold this waiter; requester network waits do not. *)
+type chain_store = {
+  chain_store : Store.chain_store;
+  validation_uses : Lwt_idle_waiter.t;
+  validation_active : bool ref;
+}
+
 module type EXTENDED_REQUESTER = sig
   include Requester.FULL_REQUESTER
 
@@ -75,7 +86,7 @@ module Raw_block_header :
     with type key = Block_hash.t
      and type param = unit
      and type request_param = unit request_param
-     and type store = Store.chain_store
+     and type store = chain_store
      and type value = Block_header.t
      and type notified_value = Block_header.t
 
@@ -86,7 +97,7 @@ module Raw_operations :
     (* root of merkle tree for this block, used to check the notified
         value. *)
      and type param = Operation_list_list_hash.t
-     and type store = Store.chain_store
+     and type store = chain_store
      and type value = Operation.t list
     (* notified value contain the queried value, plus the merkle tree hashes
           needed to recompute the merkle tree root. *)
