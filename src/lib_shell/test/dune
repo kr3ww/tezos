@@ -19,6 +19,7 @@
   octez-shell-libs.shell
   octez-shell-libs.shell-services
   tezos-protocol-demo-noops.embedded-protocol
+  tezos-protocol-genesis.embedded-protocol
   octez-libs.stdlib-unix
   octez-shell-libs.validation
   octez-libs.event-logging-test-helpers
