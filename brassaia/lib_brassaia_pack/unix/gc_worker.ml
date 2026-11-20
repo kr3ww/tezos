@@ -391,7 +391,7 @@ module Make (Args : Gc_args.S) = struct
         removable_chunk_idxs )
     in
 
-    (* Step 7. If we have a lower, archive the removed chunks *)
+    (* Step 7. Writer GC archives removed chunks; exports only read the lower. *)
     let modified_volume =
       match (output, File_manager.gc_destination file_manager) with
       | `External _, _ | `Root, `Delete -> None

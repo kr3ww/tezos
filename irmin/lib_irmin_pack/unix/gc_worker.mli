@@ -31,6 +31,8 @@ module Make
     Args.key ->
     int63 ->
     unit
+  (** Writes the worker result under the selected output root. External output
+      reads the source, including lower volumes, without archiving into it. *)
 
   type suffix_params = {
     start_offset : int63;

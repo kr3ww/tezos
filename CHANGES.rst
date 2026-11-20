@@ -108,6 +108,10 @@ Node
   now, it now controls the value returned by the ``SENDER``
   instruction in the called view. (MR :gl:`!22791`)
 
+- Fixed context snapshot exports overwriting a live garbage collector's
+  result or staged archive data. Snapshots retain their captured generation
+  when the source is reloaded during export.
+
 Client
 ------
 
