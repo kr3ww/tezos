@@ -23,8 +23,4 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* Vanilla toplevel needs -linkall flags. Dune doesn't provide a convenient
- * stanza to "select" compilation flags like it does with selecting dependencies
- * This could be worked around by using a configurator script *)
-
 let main () = failwith "tztop requires utop to be installed"

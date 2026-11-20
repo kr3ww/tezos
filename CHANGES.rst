@@ -279,6 +279,10 @@ DAL node
 Miscellaneous
 -------------
 
+- Fixed ``tztop`` loading of libcrux in the hosted OCaml runtime.
+  Library paths are quoted when loading Dune directives, and loading
+  failures are reported during startup.
+
 - Fixed two leaks in the atomic file writer shared by the node, the client and
   the DAL node: when the write it wraps failed or was cancelled, the temporary
   ``.tmp`` file was left behind in the destination directory and the file

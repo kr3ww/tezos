@@ -41,18 +41,8 @@ let patch_env_loading () =
         ~unit_name
         ~allow_hidden
 
-let directive_string_fn fn_name =
-  match Toploop.get_directive fn_name with
-  | Some (Toploop.Directive_string fn) -> fn
-  | _ ->
-      Printf.printf
-        "Tztop failed to load due to an internal error\n\
-         Unable to find directive %s\n"
-        fn_name ;
-      exit (-1)
-
-let use_output command = directive_string_fn "use_output" command
-
-let load_stdlib () = directive_string_fn "load" "stdlib.cma"
-
-let load_dune_libs directory = use_output @@ "dune top " ^ directory
+(** Load Dune's directives, raising [Failure] if loading fails. *)
+let load_dune_libs directory =
+  let command = "dune top " ^ Filename.quote directory in
+  if not (Toploop.use_output Format.err_formatter command) then
+    failwith "tztop failed to load Dune toplevel directives"
