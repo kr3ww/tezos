@@ -209,7 +209,7 @@ module Make (Args : Gc_args.S) = struct
 
   type gc_output = (gc_results, Args.Errs.t) result [@@deriving irmin]
 
-  let run ~lower_root ~generation ~new_files_path root commit_key
+  let run ~lower_root ~generation ~new_files_path ~output root commit_key
       new_suffix_start_offset =
     let open Result_syntax in
     let config =
@@ -305,7 +305,9 @@ module Make (Args : Gc_args.S) = struct
       in
       Int63.of_int mapping_size
     in
-    let () = report_new_file_sizes ~root ~generation stats |> ignore in
+    let () =
+      report_new_file_sizes ~root:new_files_path ~generation stats |> ignore
+    in
 
     (* Step 6. Calculate post-GC suffix parameters. *)
     let suffix_params, mapping_size, removable_chunk_idxs =
@@ -374,11 +376,11 @@ module Make (Args : Gc_args.S) = struct
         removable_chunk_idxs )
     in
 
-    (* Step 7. If we have a lower, archive the removed chunks *)
+    (* Step 7. Writer GC archives removed chunks; exports only read the lower. *)
     let modified_volume =
-      match Fm.gc_destination fm with
-      | `Delete -> None
-      | `Archive lower ->
+      match (output, Fm.gc_destination fm) with
+      | `External _, _ | `Root, `Delete -> None
+      | `Root, `Archive lower ->
           [%log.debug "GC: archiving into lower"];
           stats :=
             Gc_stats.Worker.finish_current_step !stats "archive: iter reachable";
@@ -422,15 +424,20 @@ module Make (Args : Gc_args.S) = struct
 
   (* No one catches errors when this function terminates. Write the result in a
      file and terminate. *)
-  let run_and_output_result ~lower_root ~generation ~new_files_path root
-      commit_key new_suffix_start_offset =
+  let run_and_output_result ~lower_root ~generation ~output root commit_key
+      new_suffix_start_offset =
+    let new_files_path =
+      match output with `Root -> root | `External path -> path
+    in
     let result =
       Errs.catch (fun () ->
-          run ~lower_root ~generation ~new_files_path root commit_key
+          run ~lower_root ~generation ~new_files_path ~output root commit_key
             new_suffix_start_offset)
     in
     Errs.log_if_error "gc run" result;
-    let write_result = write_gc_output ~root ~generation result in
+    let write_result =
+      write_gc_output ~root:new_files_path ~generation result
+    in
     write_result |> Errs.log_if_error "writing gc output"
   (* No need to raise or log if [result] is [Error _], we've written it in
      the file. *)

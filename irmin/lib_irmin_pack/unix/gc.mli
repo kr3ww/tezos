@@ -37,8 +37,9 @@ module Make
     commit:read Args.Commit_store.t ->
     async_domain:bool ->
     Args.key ->
-    (t, [> `Gc_disallowed of string ]) result
-  (** Creates and starts a new GC process. *)
+    (t, [> `Gc_disallowed of string | `Sys_error of string ]) result
+  (** Creates and starts a new GC process. A stale result-file removal error
+       is returned before the worker starts. *)
 
   val finalise :
     wait:bool ->
@@ -60,6 +61,8 @@ module Make
     t -> Control_file_intf.Payload.Upper.Latest.gced Lwt.t
   (** Waits for the current gc to finish and returns immediately without
       swapping the files and doing the other finalisation steps from [finalise].
-      Returns the [gced] status to create a fresh control file for the snapshot. *)
+      Removes the transient snapshot result file before returning the [gced]
+      status used to create a fresh snapshot control file. Raises the pack I/O
+      error if removing this result file fails. *)
 end
 with module Args = Args

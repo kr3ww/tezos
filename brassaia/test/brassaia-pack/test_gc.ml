@@ -1526,6 +1526,259 @@ module Snapshot = struct
     let* () = check_2 t c2 in
     S.Repo.close t.repo
 
+  let check_idle = function
+    | Ok None -> ()
+    | Ok (Some _) -> Alcotest.fail "snapshot finalised a writer GC"
+    | Error (`Msg msg) -> Alcotest.fail msg
+
+  (* The child inherits a read end and closes its own write end. Closing the
+     parent's write end releases it even when an observation raises. *)
+  let with_paused_snapshot reader commit path observe =
+    let gate, release = Unix.pipe ~cloexec:true () in
+    let engine = Lwt_engine.get () in
+    let paused_worker =
+      object
+        inherit Lwt_engine.select
+
+        method! fork =
+          Unix.close release;
+          Fun.protect
+            ~finally:(fun () -> Unix.close gate)
+            (fun () -> ignore (Unix.read gate (Bytes.create 1) 0 1 : int))
+      end
+    in
+    Lwt.finalize
+      (fun () ->
+        Fun.protect
+          ~finally:(fun () ->
+            Unix.close gate;
+            Unix.close release)
+          (fun () ->
+            let snapshot =
+              Fun.protect
+                ~finally:(fun () -> Lwt_engine.set engine)
+                (fun () ->
+                  Lwt_engine.set ~transfer:false ~destroy:false paused_worker;
+                  export reader commit path)
+            in
+            observe snapshot))
+      (fun () ->
+        let+ idle = S.Gc.wait reader.repo in
+        check_idle idle)
+
+  let cancel_snapshot reader commit path =
+    with_paused_snapshot reader commit path (fun snapshot ->
+        let waiter = S.Gc.wait reader.repo in
+        let waiting = Lwt.is_sleeping waiter in
+        let cancelled = S.Gc.cancel reader.repo in
+        Alcotest.(check bool) "cancelled active snapshot" true cancelled;
+        Alcotest.(check bool) "source wait blocked on the export" true waiting;
+        Alcotest.(check bool)
+          "reservation held until cancel completes" false
+          (S.Gc.is_finished reader.repo);
+        let* () =
+          Alcotest.check_raises_pack_error "cancelled export"
+            (function
+              | `Gc_process_died_without_result_file _ -> true | _ -> false)
+            (fun () -> snapshot)
+        in
+        let+ result = waiter in
+        check_idle result)
+
+  let read_file path = In_channel.with_open_bin path In_channel.input_all
+
+  (** A read-only reader keeps generation zero while the writer completes
+     GC generation one. Snapshot output must not reuse the writer's result
+     path, even though the reader's next generation is also one. *)
+  let snapshot_stale_ro_preserves_writer_result () =
+    let parent = Temp.dir "brassaia-gc-snapshot-stale-reader" in
+    if not (Sys.file_exists parent) then Unix.mkdir parent 0o700;
+    let root = Filename.concat parent "store" in
+    let* writer = init ~fresh:false ~root () in
+    let* writer, c1 = commit_1 writer in
+    S.flush writer.repo;
+    let* reader = init ~readonly:true ~fresh:false ~root:writer.root () in
+    Lwt.finalize
+      (fun () ->
+        let* () = check_1 reader c1 in
+        let* () = start_gc ~unlink:false writer c1 in
+        let* () = finalise_gc writer in
+        let result_path = Filename.concat writer.root "store.1.out" in
+        (* Trailing JSON whitespace remains valid but makes replacement by
+           another worker observable without relying on its timings/stats. *)
+        let channel =
+          open_out_gen
+            [ Open_wronly; Open_append; Open_binary ]
+            0o644 result_path
+        in
+        Fun.protect
+          ~finally:(fun () -> close_out_noerr channel)
+          (fun () ->
+            output_string channel "\n \t\r\n";
+            flush channel);
+        let retained_result = read_file result_path in
+        let retained_files =
+          List.map
+            (fun name ->
+              let path = Filename.concat writer.root name in
+              (path, read_file path))
+            [ "store.1.prefix"; "store.1.mapping" ]
+        in
+        let* () =
+          cancel_snapshot reader c1 (Filename.concat parent "cancelled")
+        in
+        List.iter
+          (fun (path, before) ->
+            Alcotest.(check bool)
+              path true
+              (String.equal before (read_file path)))
+          ((result_path, retained_result) :: retained_files);
+        let* reopened = init ~readonly:true ~fresh:false ~root () in
+        let* () =
+          Lwt.finalize
+            (fun () -> check_1 reopened c1)
+            (fun () -> S.Repo.close reopened.repo)
+        in
+        (* Fail in destination setup after the worker has already succeeded. *)
+        let blocked = Filename.concat parent "blocked" in
+        Unix.mkdir blocked 0o700;
+        let control = Filename.concat blocked "store.control" in
+        close_out (open_out_bin control);
+        let* () =
+          Alcotest.check_raises_pack_error "existing destination control"
+            (function `File_exists p -> String.equal p control | _ -> false)
+            (fun () -> export reader c1 blocked)
+        in
+        let export_and_check name launch =
+          let path = Filename.concat parent name in
+          let* () = launch path in
+          Alcotest.(check bool)
+            "source is idle after export" true
+            (S.Gc.is_finished reader.repo);
+          let* result = S.Gc.wait reader.repo in
+          check_idle result;
+          Alcotest.(check bool)
+            "snapshot preserves the independent writer's GC result" true
+            (String.equal retained_result (read_file result_path));
+          Alcotest.(check bool)
+            "snapshot contains no transient GC result" false
+            (Sys.file_exists (Filename.concat path "store.1.out"));
+          let* snapshot = init ~readonly:true ~fresh:false ~root:path () in
+          Lwt.finalize
+            (fun () -> check_1 snapshot c1)
+            (fun () -> S.Repo.close snapshot.repo)
+        in
+        let* () = export_and_check "first" (export reader c1) in
+        export_and_check "second" (fun path ->
+            with_paused_snapshot reader c1 path (fun snapshot ->
+                (* The worker owns generation one even though the reader now
+                   observes the writer's committed generation one. *)
+                S.reload reader.repo;
+                snapshot)))
+      (fun () ->
+        let* () = S.Repo.close reader.repo in
+        S.Repo.close writer.repo)
+
+  (** The writer owns a generation-one result and lower-volume control that
+     have been prepared by its worker but have not yet been swapped. *)
+  let snapshot_preserves_pending_archive () =
+    let parent = Temp.dir "brassaia-gc-pending-archive" in
+    if not (Sys.file_exists parent) then Unix.mkdir parent 0o700;
+    let root = Filename.concat parent "store" in
+    let lower = Filename.concat parent "lower" in
+    let path = Filename.concat parent "snapshot" in
+    let lower_root = Some lower in
+    let* writer = init ~fresh:false ~root ~lower_root () in
+    Lwt.finalize
+      (fun () ->
+        let* writer, c1 = commit_1 writer in
+        let* writer = checkout_exn writer c1 in
+        let* writer, c2 = commit_2 writer in
+        S.flush writer.repo;
+        let* reader = init ~readonly:true ~fresh:false ~root ~lower_root () in
+        Lwt.finalize
+          (fun () ->
+            (* The writer's child inherits the pipe writer. EOF means it has
+               exited after closing its output; the GC is still unfinalised. *)
+            let start_writer () =
+              let reader_fd, writer_fd = Unix.pipe ~cloexec:true () in
+              let reader_fd =
+                Lwt_unix.of_unix_file_descr ~blocking:false reader_fd
+              in
+              Lwt.finalize
+                (fun () ->
+                  let* started =
+                    Fun.protect
+                      ~finally:(fun () -> Unix.close writer_fd)
+                      (fun () ->
+                        S.Gc.start_exn ~unlink:false writer.repo
+                          (S.Commit.key c2))
+                  in
+                  Alcotest.(check bool) "writer worker started" true started;
+                  let+ count =
+                    Lwt_unix.with_timeout 10. (fun () ->
+                        Lwt_unix.read reader_fd (Bytes.create 1) 0 1)
+                  in
+                  Alcotest.(check int) "writer worker exited" 0 count)
+                (fun () -> Lwt_unix.close reader_fd)
+            in
+            let* () =
+              Lwt.finalize
+                (fun () ->
+                  let* () = start_writer () in
+                  let volume = Filename.concat lower "volume.0" in
+                  let volume_files () =
+                    Sys.readdir volume
+                    |> Array.to_list
+                    |> List.sort String.compare
+                  in
+                  let names = volume_files () in
+                  Alcotest.(check bool)
+                    "writer staged its archive control" true
+                    (List.mem ~equal:String.equal "volume.1.control" names);
+                  let files =
+                    List.map (Filename.concat volume) names
+                    @ List.map (Filename.concat root)
+                        [ "store.1.out"; "store.1.prefix"; "store.1.mapping" ]
+                  in
+                  let before = List.map (fun p -> (p, read_file p)) files in
+                  let* () = export reader c1 path in
+                  Alcotest.(check (list string))
+                    "snapshot preserves the writer's volume files" names
+                    (volume_files ());
+                  List.iter
+                    (fun (p, bytes) ->
+                      Alcotest.(check bool)
+                        p true
+                        (String.equal bytes (read_file p)))
+                    before;
+                  let* snap = init ~readonly:true ~fresh:false ~root:path () in
+                  Lwt.finalize
+                    (fun () -> check_1 snap c1)
+                    (fun () -> close snap))
+                (fun () -> finalise_gc writer)
+            in
+            let* reopened =
+              init ~readonly:true ~fresh:false ~root ~lower_root ()
+            in
+            Lwt.finalize
+              (fun () ->
+                let* () = check_2 reopened c2 in
+                let* () = check_1 reopened c1 in
+                (* The commit is now in the published lower volume. An
+                   external worker must still read it without archiving. *)
+                let from_lower = Filename.concat parent "snapshot-from-lower" in
+                let* () = export reopened c1 from_lower in
+                let* snapshot =
+                  init ~readonly:true ~fresh:false ~root:from_lower ()
+                in
+                Lwt.finalize
+                  (fun () -> check_1 snapshot c1)
+                  (fun () -> close snapshot))
+              (fun () -> close reopened))
+          (fun () -> close reader))
+      (fun () -> close writer)
+
   (* Test creating a snapshot in an archive store for a commit that is before
      the last gc target commit (ie it is in the lower) *)
   let snapshot_gced_commit () =
@@ -1555,3 +1808,17 @@ module Snapshot = struct
       tc "Snapshot gced commit" snapshot_gced_commit;
     ]
 end
+
+(* Register this deterministic case independently of the legacy vendor suite,
+   so it runs in the ordinary test-unit gate without ci_disabled tags. *)
+let () =
+  Tezt.Test.register ~__FILE__
+    ~title:"Brassaia-pack: stale readonly snapshot preserves writer GC result"
+    ~tags:[ "brassaia"; "gc"; "snapshot" ]
+    Snapshot.snapshot_stale_ro_preserves_writer_result
+
+let () =
+  Tezt.Test.register ~__FILE__
+    ~title:"Brassaia-pack: snapshot preserves a pending archive GC"
+    ~tags:[ "brassaia"; "gc"; "snapshot" ]
+    Snapshot.snapshot_preserves_pending_archive

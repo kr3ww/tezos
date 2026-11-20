@@ -26,11 +26,13 @@ module Make
   val run_and_output_result :
     lower_root:string option ->
     generation:int ->
-    new_files_path:string ->
+    output:[ `Root | `External of string ] ->
     string ->
     Args.key ->
     int63 ->
     unit
+  (** Writes the worker result under the selected output root. External output
+      reads the source, including lower volumes, without archiving into it. *)
 
   type suffix_params = {
     start_offset : int63;

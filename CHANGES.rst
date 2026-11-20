@@ -81,6 +81,10 @@ General
 Node
 ----
 
+- Fixed snapshot export failures caused by sharing temporary GC result files
+  with the live context store. Snapshot exports now use their own output
+  directory for these files.
+
 - The RPC server now rejects with HTTP 413 requests whose body exceeds the cap
   set by the new ``--rpc-max-request-body`` option (in bytes, 16 MiB by
   default).
@@ -103,6 +107,10 @@ Node
   for Ushuaia and Alpha protocols. The argument had no effect until
   now, it now controls the value returned by the ``SENDER``
   instruction in the called view. (MR :gl:`!22791`)
+
+- Fixed context snapshot exports overwriting a live garbage collector's
+  result or staged archive data. Snapshots retain their captured generation
+  when the source is reloaded during export.
 
 Client
 ------
