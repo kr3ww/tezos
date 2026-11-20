@@ -167,7 +167,7 @@ let rpc_error_encoding =
       case
         (Tag 10)
         ~title:"Unauthorized URI"
-        unit
+        (obj1 (req "kind" (constant "unauthorized_uri")))
         (function Unauthorized_uri -> Some () | _ -> None)
         (function () -> Unauthorized_uri);
       case
@@ -186,6 +186,12 @@ let rpc_error_encoding =
            (req "content" string))
         (function Redirect_without_location msg -> Some ((), msg) | _ -> None)
         (function (), msg -> Redirect_without_location msg);
+      case
+        Json_only
+        ~title:"Unauthorized URI (legacy)"
+        empty
+        (fun _ -> None)
+        (fun () -> Unauthorized_uri);
     ]
 
 let pp_rpc_error ppf err =
