@@ -87,6 +87,24 @@ Also make sure that `utop` is installed (run `make build-dev-deps`).
 Otherwise `tztop` fails with the following error:
 
 ```
-Tztop failed to load due to an internal error
-Unable to find directive load
+Failure("tztop requires utop to be installed")
 ```
+
+
+## Startup regression check
+
+From the repository root, run:
+
+```sh
+sh devtools/tztop/test_startup.sh
+```
+
+The check starts the built toplevel with Dune's real libcrux directives. It
+checks Random and Bigarray operations and signs and verifies an ML-DSA message
+before and after a major GC and compaction. It fails on missing result markers
+or interpreter errors, even when the interpreter exits with status zero.
+It repeats the check with a library path containing a space.
+
+This checks the hosted toplevel and its libcrux dependency. Loading the whole
+protocol may still require separate fixes to native foreign-library providers
+and their load order.
