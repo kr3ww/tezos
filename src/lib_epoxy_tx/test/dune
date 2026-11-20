@@ -13,11 +13,14 @@
 (rule
  (alias runtest)
  (package octez-libs)
+ (deps test-quick.expected)
  (enabled_if (= false %{env:CI=false}))
  (action
   (setenv RANDOM_SEED 42
    (setenv QCHECK_SEED 42
-    (progn (run %{exe:main.exe} -q) (diff? test-quick.expected test.output))))))
+    (progn
+     (setenv SRS_DIR "" (run %{exe:main.exe} -q))
+     (diff? test-quick.expected test.output))))))
 
 (rule
  (alias runtest_slow)
@@ -27,7 +30,15 @@
 (rule
  (alias runtest_slow_with_regression)
  (package octez-libs)
+ (deps
+  %{env:SRS_DIR=plonk-srs}/srs_filecoin_g1_21
+  %{env:SRS_DIR=plonk-srs}/srs_filecoin_g2_1
+  %{env:SRS_DIR=plonk-srs}/srs_zcash_g1_1
+  %{env:SRS_DIR=plonk-srs}/srs_zcash_g2_10
+  test-slow.expected)
  (action
   (setenv RANDOM_SEED 42
    (setenv QCHECK_SEED 42
-    (progn (run %{exe:main.exe}) (diff? test-slow.expected test.output))))))
+    (progn
+     (setenv SRS_DIR %{env:SRS_DIR=plonk-srs} (run %{exe:main.exe}))
+     (diff? test-slow.expected test.output))))))

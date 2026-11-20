@@ -56,6 +56,7 @@ let arbitrary_perm =
 module Internal = struct
   open Permutation_gate.Permutation_gate_impl (Polynomial_protocol)
 
+  (** A permutation draws from the supplied generator and leaves the global state unchanged. *)
   let test_random_permutation_uses_generator_state () =
     let n = 16 in
     let seed = 42 in

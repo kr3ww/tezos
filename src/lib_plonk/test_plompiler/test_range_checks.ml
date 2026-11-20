@@ -68,19 +68,7 @@ module RangeChecks (L : LIB) = struct
      - Negative test : PlonK with invalid range-checks
   *)
   let tests =
-    (* These inputs are built before the runner applies [RANDOM_SEED]. *)
-    let random_state =
-      match Sys.getenv_opt "RANDOM_SEED" with
-      | None -> Random.State.make_self_init ()
-      | Some seed -> (
-          try Random.State.make [|int_of_string seed|]
-          with _ ->
-            failwith
-              (Format.sprintf
-                 "Invalid random seed '%s'. Maybe you need to run '$ unset \
-                  RANDOM_SEED' in your terminal?"
-                 seed))
-    in
+    let random_state = Random.State.make [|Plonk_test.Helpers.get_seed ()|] in
     let n = 1 lsl (1 + Random.State.int random_state 3) in
     let bounds =
       List.init (1 lsl n) (fun _ -> 1 + Random.State.int random_state 5)

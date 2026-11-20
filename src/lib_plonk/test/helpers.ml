@@ -23,26 +23,24 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let with_seed (f : unit -> unit) =
-  (* Seed for deterministic pseudo-randomness:
-     If the environment variable RANDOM_SEED is set, then its value is used as
-     as seed. Otherwise, a random seed is used.
-     WARNING: using [Random.self_init] elsewhere in the tests breaks thedeterminism.
-  *)
-  let seed =
-    match Sys.getenv_opt "RANDOM_SEED" with
-    | None ->
-        Random.self_init () ;
-        Random.int 1073741823
-    | Some v -> (
-        try int_of_string v
-        with _ ->
+let random_seed =
+  lazy
+    (match Sys.getenv_opt "RANDOM_SEED" with
+    | None -> Random.State.int (Random.State.make_self_init ()) 1073741823
+    | Some value -> (
+        try int_of_string value
+        with Failure _ ->
           failwith
             (Format.sprintf
                "Invalid random seed '%s'. Maybe you need to run '$ unset \
                 RANDOM_SEED' in your terminal?"
-               v))
-  in
+               value)))
+
+(** Return the seed shared by the runner and its fixture generators. *)
+let get_seed () = Lazy.force random_seed
+
+let with_seed (f : unit -> unit) =
+  let seed = get_seed () in
   Printf.printf "Random seed: %d\n" seed ;
   Random.init seed ;
   f ()
@@ -56,6 +54,7 @@ let with_output_to_file (f : unit -> unit) =
 
 let set_seed s = Random.init s
 
+(** Map a file and reject it if its whole-file BLAKE2b digest differs from [hash]. *)
 let bigstring_of_file filename ~hash =
   let bs =
     let fd = Unix.openfile filename [Unix.O_RDONLY] 0o440 in
@@ -76,10 +75,21 @@ let bigstring_of_file filename ~hash =
       (* works for both g1 and g2 *)
     in
     let msg = Bytes.create len in
-    for i = 0 to (Bigstringaf.length bs / len) - 1 do
+    let length = Bigstringaf.length bs in
+    for i = 0 to (length / len) - 1 do
       Bigstringaf.blit_to_bytes bs ~src_off:(i * len) msg ~dst_off:0 ~len ;
       Hacl_star.EverCrypt.Hash.update ~st ~msg
     done ;
+    let tail_length = length mod len in
+    if tail_length > 0 then (
+      let tail = Bytes.create tail_length in
+      Bigstringaf.blit_to_bytes
+        bs
+        ~src_off:(length - tail_length)
+        tail
+        ~dst_off:0
+        ~len:tail_length ;
+      Hacl_star.EverCrypt.Hash.update ~st ~msg:tail) ;
     Hacl_star.EverCrypt.Hash.finish ~st
   in
   let hash = Hex.to_bytes (`Hex hash) in
@@ -124,7 +134,7 @@ let make_fake_srs () =
 
 let srs =
   match Sys.getenv_opt "SRS_DIR" with
-  | None -> make_fake_srs ()
+  | None | Some "" -> make_fake_srs ()
   | Some prefix -> load_real_srs prefix
 
 let rec repeat n f () =
