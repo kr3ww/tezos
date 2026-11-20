@@ -32,6 +32,9 @@ Release".
 General
 -------
 
+- Fixed seeded Plompiler optimizer shuffles changing the caller's random
+  state. Cold and cached optimizations now leave that state unchanged.
+
 - The Tallinn protocol (024) has been frozen. The ``octez-baker-PtTALLiN`` and
   ``octez-accuser-PtTALLiN`` executables have been removed.
 

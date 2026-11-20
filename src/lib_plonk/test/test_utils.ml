@@ -40,6 +40,34 @@ let list_tests () =
   assert (
     21 * 21 = fold_left3 (fun acc a b c -> acc + (a * b * c)) 0 rng6 rng6 rng6)
 
+(** Check the whole input-file digest, including bytes after a 48-byte block. *)
+let test_srs_file_hash_includes_trailing_bytes () =
+  let filename = Filename.temp_file "plonk-srs-hash-" ".bin" in
+  Fun.protect
+    ~finally:(fun () -> Sys.remove filename)
+    (fun () ->
+      let write contents =
+        let channel = open_out_bin filename in
+        Fun.protect
+          ~finally:(fun () -> close_out channel)
+          (fun () -> output_bytes channel contents)
+      in
+      let contents = Bytes.make 48 '\000' in
+      let hash =
+        "93354f37c1892e3c8555afb687957545c4649e6f7558ae7bbf2060527383e9775176d38f99ab2a7f6a7af9d5fe180fc5f2020cc4a59dd04584d05b484e33000a"
+      in
+      write contents ;
+      ignore (Helpers.bigstring_of_file filename ~hash) ;
+      write (Bytes.cat contents (Bytes.make 1 '\001')) ;
+      Alcotest.check_raises
+        "the trailing byte changes the hash"
+        (Failure ("Invalid hash: " ^ filename))
+        (fun () -> ignore (Helpers.bigstring_of_file filename ~hash)) ;
+      let hash =
+        "e0861352d16b6a6023a639fa136b6b0cc58a03d65c60e00ea174aaea5919100b5c9ad4a57b6d3686af6c909381ce3ce37abf3e4cd2e8bb5f44c5d4eeeff07273"
+      in
+      ignore (Helpers.bigstring_of_file filename ~hash))
+
 module Fr_generation = struct
   module Scalar = Kzg.Bls.Scalar
   module Scalar_set = Set.Make (Scalar)
@@ -125,4 +153,10 @@ module Fr_generation = struct
 end
 
 let tests =
-  Alcotest.(test_case "List.ml" `Quick list_tests) :: Fr_generation.tests
+  Alcotest.(
+    test_case "List.ml" `Quick list_tests
+    :: test_case
+         "SRS file hash includes trailing bytes"
+         `Quick
+         test_srs_file_hash_includes_trailing_bytes
+    :: Fr_generation.tests)

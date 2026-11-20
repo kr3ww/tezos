@@ -130,23 +130,30 @@ module P = struct
         tickets_depth,
       leaves )
 
+  (** Generate an account whose counter permits the next transaction. *)
   let random_account sks i =
     let open Bound in
     let tez_balance = Bounded.make Z.(v max_balance / two) ~bound:max_balance in
     let pk = Schnorr.neuterize sks.(i) in
-    let cnt = Bounded.random max_counter in
+    (* Leave room for the next transaction to increment the counter. *)
+    let cnt = Bounded.random ~maxv:Z.(pred (v max_counter)) max_counter in
     let start_pos = max_nb_tickets * i in
     let ticket_tree, leaves = random_ticket_tree start_pos in
     let tickets_root = Merkle.root ticket_tree in
     ({tez_balance; pk; cnt; tickets_root}, leaves, ticket_tree)
 
+  (** Generate a nonempty account map with a free reserved account slot. *)
   let random_state sks () =
     (* We don't generate empty states *)
     let size = 1 + random_int (max_nb_accounts - 1) in
     let next_index = random_int max_nb_accounts in
     let next_position = max_nb_tickets * next_index in
-    let indices = List.init size (fun _ -> random_int max_nb_accounts) in
-    let indices = List.filter (fun i -> next_index <> i) indices in
+    (* Sample outside the reserved slot so at least one account remains. *)
+    let indices =
+      List.init size (fun _ ->
+          let i = random_int (max_nb_accounts - 1) in
+          if i < next_index then i else i + 1)
+    in
     let accs_list = List.map (random_account sks) indices in
     let indexed_accounts = List.combine indices accs_list in
     let accounts = IMap.of_seq (List.to_seq indexed_accounts) in

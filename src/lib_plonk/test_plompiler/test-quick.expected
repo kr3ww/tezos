@@ -14,9 +14,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_add:
 Proof size: 1.98 KB
-Proof hash: bff29c0374e769227ecd53910a2f02661b49347b289ae1092fba9868053fdbba
-Prover_pp hash: 5c540b0e97c074e3ee58ff51a58472c76fbed7d095b7374f7a6e6b2cb9421f63
-Verifier_pp hash: b40a164f88916ac0cd411caae244286223faf931213411ce8f034d77460d4c9c
+Proof hash: 8ea7aaa40ae61aab9718224c36c975b7ba64dc2171d9d82cc6acbb33e139fdb3
+Prover_pp hash: 1ee0c83a7f0eeb5622db8f8f9b2aca291c7041cfde5e71386280cea39847494a
+Verifier_pp hash: 6a5ef85dacafdaea2063ba5b9055d3324798fdd70f489887ac874383211969c0
 
 Num.test_add:
 Constraints       : 2 [1.00]
@@ -34,9 +34,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_add:
 Proof size: 1.98 KB
-Proof hash: d80883c8dd6c6bb8dc446a5b4ed6b3b18fb87ab50a0465d11ca1f7c417968f61
-Prover_pp hash: 5c540b0e97c074e3ee58ff51a58472c76fbed7d095b7374f7a6e6b2cb9421f63
-Verifier_pp hash: b40a164f88916ac0cd411caae244286223faf931213411ce8f034d77460d4c9c
+Proof hash: 9867dbfd26904551aeda4597c56e13168cd68dca24020067d12db5c8635a0c03
+Prover_pp hash: 1ee0c83a7f0eeb5622db8f8f9b2aca291c7041cfde5e71386280cea39847494a
+Verifier_pp hash: 6a5ef85dacafdaea2063ba5b9055d3324798fdd70f489887ac874383211969c0
 
 Num.test_add_constant:
 Constraints       : 2 [1.00]
@@ -54,9 +54,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_add_constant:
 Proof size: 2.19 KB
-Proof hash: 26a4ec92b1c1aeac03e6c3fbcaf1acbe355e7b5f8078d7316c661ae29eb999a6
-Prover_pp hash: cbb26d42c3af3e9a34026017c088eb96962a021fe154dbaab0d20e04245a7bc6
-Verifier_pp hash: 3d3cf86f9d9b55d109bf85dfe6180297f1c1b81257378200705272d6e73fe0b8
+Proof hash: ceade239a16c3e0f182250da1ddab5a35853cadddcda9df1fceb96e2e662800f
+Prover_pp hash: 73c1778d010d279bc7b450f4617dae12768359c387a086149b7f00045c974595
+Verifier_pp hash: 51b55d9d743ec06f6b032d4d571aa92ca6dc096f2dfe1c2d6e95d45f52b3e77d
 
 Num.test_add_constant:
 Constraints       : 2 [1.00]
@@ -74,9 +74,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_add_constant:
 Proof size: 2.14 KB
-Proof hash: eb2ca1a4291a33cad5fdc3ca9a0530f2cb3be754f9b656e8a92be7dd6c417cc8
-Prover_pp hash: bccb351158442fa2ab93c82a98a9a675aaf65ca404c2ca6a725d3fe72cf6c083
-Verifier_pp hash: e262ca600840ccf9b5e4cf52c0111abfa6e150eb4f4dd2404c3fdffb2b286988
+Proof hash: 25e7f69e5f49dcfad486b7c16b276b80ab456a6737fa350b017015749a715436
+Prover_pp hash: 762f3f4cc1937be91a5be0a33412a46ed07958b5d9a23af14f2250a3e0f0a75f
+Verifier_pp hash: e3b150fb4d71ae03f9e3a50ec87e5aa34dd5f59215d4ac4eec861cfc5c3a8fff
 
 Num.test_sub:
 Constraints       : 2 [1.00]
@@ -94,9 +94,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_sub:
 Proof size: 1.98 KB
-Proof hash: 92cbca60db73ccdfbc3173681e441d423e69dd8283e575efa1b34cea5d581070
-Prover_pp hash: 1dd56eedccb6255b7d78f14413870fdc4a81a4963d97611b9897e31c626ac92b
-Verifier_pp hash: 2daf4618f0a20199558c9903fd06e3e29e44da81dcec8c1612e746a3620c2d19
+Proof hash: 68e1cdf99460cc7b6289284ae03b22ea62e839905a9e6dc580ab078b8704bb5e
+Prover_pp hash: 212fff9a38ba53cafa3f9af242adff66c7a5310af8fe4ae161fbf7b5847bac8c
+Verifier_pp hash: 9e38c16d69b939fc6a4ae7596d51ce0632797781649df53834a191433579e9e7
 
 Num.test_sub:
 Constraints       : 2 [1.00]
@@ -114,9 +114,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_sub:
 Proof size: 1.98 KB
-Proof hash: 00ffbf0dbbff858dc3e6a15affb9baa8b44ae87d74b53e9a22e047a6ab349f0f
-Prover_pp hash: 1dd56eedccb6255b7d78f14413870fdc4a81a4963d97611b9897e31c626ac92b
-Verifier_pp hash: 2daf4618f0a20199558c9903fd06e3e29e44da81dcec8c1612e746a3620c2d19
+Proof hash: 28f9d5fe0c685965898befb0ae5d556c2f0a0e389b94e62406101ba0c441083d
+Prover_pp hash: 212fff9a38ba53cafa3f9af242adff66c7a5310af8fe4ae161fbf7b5847bac8c
+Verifier_pp hash: 9e38c16d69b939fc6a4ae7596d51ce0632797781649df53834a191433579e9e7
 
 Num.test_mul:
 Constraints       : 2 [1.00]
@@ -134,9 +134,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_mul:
 Proof size: 1.92 KB
-Proof hash: fbd14ca5a2eb710eb1697c8c36176410e45bb1ad403ec1625e0018f0097602d7
-Prover_pp hash: 0d370138d147579ac4dfa99765ccbe890204d54781e39958fe4a18396c36ccf9
-Verifier_pp hash: 2dcd8999d0c153650e995db69fd77ed189104b3ccfbe3e710b2ee119a4577c2f
+Proof hash: 4b9adb83f524cea16cdc5257bd9b08e5f45ca2f9c3b6d0403f5aaa70418ae9df
+Prover_pp hash: 8908b6b635400e47ead5c56e6791bdc38910eae7c73a7e85e36c679013d7df24
+Verifier_pp hash: 1fbc42799d8cf620d6171c03e5476f524d89539df2ed7a38699e1b39ed8ff898
 
 Num.test_mul:
 Constraints       : 2 [1.00]
@@ -154,9 +154,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_mul:
 Proof size: 1.92 KB
-Proof hash: 02ff1f04ddf1b7591fe410fea836d6219544c741acf9c987bc496b7934dd46b7
-Prover_pp hash: 0d370138d147579ac4dfa99765ccbe890204d54781e39958fe4a18396c36ccf9
-Verifier_pp hash: 2dcd8999d0c153650e995db69fd77ed189104b3ccfbe3e710b2ee119a4577c2f
+Proof hash: 696fa87ddf954382e57abed66e2e6bafd72c3f20833b663065b6306d42592b14
+Prover_pp hash: 8908b6b635400e47ead5c56e6791bdc38910eae7c73a7e85e36c679013d7df24
+Verifier_pp hash: 1fbc42799d8cf620d6171c03e5476f524d89539df2ed7a38699e1b39ed8ff898
 
 Num.test_mul:
 Constraints       : 2 [1.00]
@@ -174,9 +174,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_mul:
 Proof size: 1.92 KB
-Proof hash: eae3082460b2d060601f5f091f3b9259ba4e91bbd74d9f644619cbb67b126df7
-Prover_pp hash: 0d370138d147579ac4dfa99765ccbe890204d54781e39958fe4a18396c36ccf9
-Verifier_pp hash: 2dcd8999d0c153650e995db69fd77ed189104b3ccfbe3e710b2ee119a4577c2f
+Proof hash: f9e2f93c7d44f3890554ce99e253a0d4c744c5408dc5bb154dcd6ff30ba1b478
+Prover_pp hash: 8908b6b635400e47ead5c56e6791bdc38910eae7c73a7e85e36c679013d7df24
+Verifier_pp hash: 1fbc42799d8cf620d6171c03e5476f524d89539df2ed7a38699e1b39ed8ff898
 
 Num.test_num:
 Constraints       : 6 [2.58]
@@ -194,9 +194,9 @@ Circuit Size      : 5 [2.32]
 
 Num.test_num:
 Proof size: 2.12 KB
-Proof hash: 2f71604e12aff82aaa46e13afb8769bcaef68a962011aad62d2ec58db3def932
-Prover_pp hash: 7796a560e1812805af8fad486b6721079a11a1241424024184dc177ff64f919f
-Verifier_pp hash: af42f792aed37740e2cf4eecdc0ce4887612115b89fae9c9cc45ecac83ab7403
+Proof hash: 001aecf91680c937ca4f2ec5c76c7c6bd88b3f9c86b76b4528df55e696dc7c79
+Prover_pp hash: 996f7cff1ff4b88cc31429c7c01534d1794313906e714ba64efe911ef2bdeed3
+Verifier_pp hash: 8f14cbd6c22336e9bccf4811a80bf2b1df0351537989e4f00a321292c071487e
 
 Num.test_div:
 Constraints       : 3 [1.58]
@@ -214,9 +214,9 @@ Circuit Size      : 2 [1.00]
 
 Num.test_div:
 Proof size: 1.97 KB
-Proof hash: 6888aa42f93c3fb1f263e92d123acce6fa76fb963c4450448c70159c8fa8c304
-Prover_pp hash: 15068f010dbd0ba5dbbcef1c532c4a0a76138e93ba62b8ea6f419eb995e5ab13
-Verifier_pp hash: 6b91372f856078dd03f46755c7bfd192df7e7779c67b320f656cdab96b894bd1
+Proof hash: d342701d4d2f269eaec566cd4c99ea79bcb95b406951cb1c8f304c253d9b77f7
+Prover_pp hash: 52f4f3ae2fb6d0ea1de0d40707f1b6a031261958ce22ec0aabda40d79e93f217
+Verifier_pp hash: d7e9384c12c52a2db9bb6b700a5317a5a1652c6532e366f3d68d5c681e4246de
 
 pow5:
 Constraints       : 2 [1.00]
@@ -234,9 +234,9 @@ Circuit Size      : 1 [0.00]
 
 pow5:
 Proof size: 1.74 KB
-Proof hash: ab469e74220a05373a2570266a5ee79ff4c3f94747d2b9c0080c039b3261d7a8
-Prover_pp hash: df03fa5ebd0ab5e8eadd165d22f79f8c53be081029a621ecb6b98b9d3c69d8bb
-Verifier_pp hash: 440ca48cc42d8edb37554436cba8b658ef1d4e85bc2003f2bab9a8d2d9ad6dca
+Proof hash: 3b0cca5af73678488bc73e69925c47664066931ecff1bc8ed4dd232918ec1365
+Prover_pp hash: e35fff472fe31c71aa3ccfdcbd01364f0e66c5fd9664ee7d1e99564661e9e207
+Verifier_pp hash: cb0825c6d53cd0a6d7d86d57a881f7c5b7eda5d2815d0eaa61d33345e4f84211
 
 test:
 Constraints       : 2 [1.00]
@@ -254,9 +254,9 @@ Circuit Size      : 1 [0.00]
 
 test:
 Proof size: 1.74 KB
-Proof hash: 3e1b39fd41cea717105cd8b56f835b50c030acbd0294f68e82ad47fcc353187f
-Prover_pp hash: bc716130d987b309464e1a7031edd4d7cc313ebf9aa01f79934dda5af4ab9cca
-Verifier_pp hash: 1cdae686f8cb5edc7f2b868071f6aa040e2dee114162261df1b0a6df55c75b8c
+Proof hash: e959dd39714798a9b702f28092ee350f9d5743d064a82bd1424d92b7107f9a58
+Prover_pp hash: cffe94907a3004e1d3e238b80dea04535abbfc105a9102637a8a8c6b09ea680f
+Verifier_pp hash: 0ab5cf594761bff558428772d7ecefe6da56e886aa27005c9e7a86fb22449cdc
 
 test:
 Constraints       : 2 [1.00]
@@ -274,9 +274,9 @@ Circuit Size      : 1 [0.00]
 
 test:
 Proof size: 1.74 KB
-Proof hash: 2d457895c9c50d3640713d40ec25e64842de2f907912f5e42932eaae4e2b522d
-Prover_pp hash: bc716130d987b309464e1a7031edd4d7cc313ebf9aa01f79934dda5af4ab9cca
-Verifier_pp hash: 1cdae686f8cb5edc7f2b868071f6aa040e2dee114162261df1b0a6df55c75b8c
+Proof hash: f32ab4bba697be2cea8b75bbb3e1b88984d3f44757e5cae999951279b9d315d9
+Prover_pp hash: cffe94907a3004e1d3e238b80dea04535abbfc105a9102637a8a8c6b09ea680f
+Verifier_pp hash: 0ab5cf594761bff558428772d7ecefe6da56e886aa27005c9e7a86fb22449cdc
 
 test:
 Constraints       : 2 [1.00]
@@ -294,9 +294,9 @@ Circuit Size      : 1 [0.00]
 
 test:
 Proof size: 1.74 KB
-Proof hash: 97e47b7c2361331b256d6e9add0e2c6cd9248d191bab33b22cd8e6fa835e2f20
-Prover_pp hash: bc716130d987b309464e1a7031edd4d7cc313ebf9aa01f79934dda5af4ab9cca
-Verifier_pp hash: 1cdae686f8cb5edc7f2b868071f6aa040e2dee114162261df1b0a6df55c75b8c
+Proof hash: f2972db25e0becff5b151f1863a541228354c8eef5e885efc8a2bb9c4ad189a1
+Prover_pp hash: cffe94907a3004e1d3e238b80dea04535abbfc105a9102637a8a8c6b09ea680f
+Verifier_pp hash: 0ab5cf594761bff558428772d7ecefe6da56e886aa27005c9e7a86fb22449cdc
 
 pow:
 Constraints       : 6 [2.58]
@@ -314,9 +314,9 @@ Circuit Size      : 4 [2.00]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 336bea393d22ecf8de47b5becd437dfde3674f9582ac0fe2ea663245ba40d711
-Prover_pp hash: 02be315b2df994f688e9a5157dd8d338d809aeb2d0d00b90cf8b36fe715141a8
-Verifier_pp hash: 3c506db115fefebb7d0f00ef9607ac93e3ebcbdab1a7fd86e3e23d653a7f32dd
+Proof hash: e3744c70bdb5631603ba42451687dd953d572660e5e5f21b7d8d27e1152ce2a7
+Prover_pp hash: 693041318fd50baf98ede3e7efbdb6de4bbc7a1c0fff555babcc3eb1381f8936
+Verifier_pp hash: a03a49f537059e2accced2908542751200c64f48465761beab04ddc2bacc1de5
 
 pow:
 Constraints       : 6 [2.58]
@@ -334,9 +334,9 @@ Circuit Size      : 4 [2.00]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 613898997107140fe97dee0cf878717e8bfc6642d5f0b9d77c9b9525886245c6
-Prover_pp hash: 02be315b2df994f688e9a5157dd8d338d809aeb2d0d00b90cf8b36fe715141a8
-Verifier_pp hash: 3c506db115fefebb7d0f00ef9607ac93e3ebcbdab1a7fd86e3e23d653a7f32dd
+Proof hash: 464a6d8c4deb1a57f2bffe3cd3a626fa641f3411bafad22489c69a7c51c4fc79
+Prover_pp hash: 693041318fd50baf98ede3e7efbdb6de4bbc7a1c0fff555babcc3eb1381f8936
+Verifier_pp hash: a03a49f537059e2accced2908542751200c64f48465761beab04ddc2bacc1de5
 
 pow:
 Constraints       : 10 [3.32]
@@ -354,9 +354,9 @@ Circuit Size      : 7 [2.81]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: be99a42b43dfbb7af50f873fb6a9ff1f9c90761baa0415cfb5054d6ba77fd9c9
-Prover_pp hash: cfc5a6388352669e3e564f7f5d0e20de16b157d4fd52338dfdb55dd7e705460d
-Verifier_pp hash: 09f90c3b391f8835206bf14f37a1b4632ad546cc3193b06ac34da9f8fc3f8e3c
+Proof hash: e4fffa74d60379999c6051de33ec9d7c1de7fc0551f8f89429abbc2732b6d6cd
+Prover_pp hash: 62083881e2eb8869d4f8250659c691dc06070f9c52da4fb3df2d02c413869aa1
+Verifier_pp hash: 07a6a1ba9a0c59be2e7db7bfe7797ee8fe0196339008e05dbf54887157bbcafc
 
 pow:
 Constraints       : 10 [3.32]
@@ -374,9 +374,9 @@ Circuit Size      : 7 [2.81]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 2f752c6e5144d38453e2a76062fc36118e1e506de8faac3e09026fe911483f9c
-Prover_pp hash: cfc5a6388352669e3e564f7f5d0e20de16b157d4fd52338dfdb55dd7e705460d
-Verifier_pp hash: 09f90c3b391f8835206bf14f37a1b4632ad546cc3193b06ac34da9f8fc3f8e3c
+Proof hash: df9bc75509d51e399015c75d7b0fe1b6163caf4933dbb1a4e51e1a161773d882
+Prover_pp hash: 62083881e2eb8869d4f8250659c691dc06070f9c52da4fb3df2d02c413869aa1
+Verifier_pp hash: 07a6a1ba9a0c59be2e7db7bfe7797ee8fe0196339008e05dbf54887157bbcafc
 
 pow:
 Constraints       : 18 [4.17]
@@ -394,9 +394,9 @@ Circuit Size      : 13 [3.70]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 03d77ac2f2e5d0c79f0fe7f1eb9a3496661db4290dc1413270fe64fcc979f1ae
-Prover_pp hash: fb62d2ac6ebb7dc928d2002b70a423e9fce59d7005cbf3bd7e33e457181b8f12
-Verifier_pp hash: 023ab4847279bccdbf760768aec98fe836c079b896024316a363c3a3a94704e4
+Proof hash: 76f933fea12939200db60d0f8d97f75ef35f4f0a7623759a0ea7f09d0ce20d48
+Prover_pp hash: ca87602071c7b3dbcef68318c3b796d7d67e6f9c9775c7fe7adca3750052fbbf
+Verifier_pp hash: 4f4d9144511c73dd2ad840f8e3f4283031accd954f27f753b0d52fb77225256d
 
 pow:
 Constraints       : 26 [4.70]
@@ -414,9 +414,9 @@ Circuit Size      : 19 [4.25]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 974b7cd76941defc2230bd3b5f02461751dcdd5f8872f86abaadb901bda84b30
-Prover_pp hash: ceae3d56202ec39754584a77f8dc6368a85287a553dbcad3c14867dbce55ee31
-Verifier_pp hash: 3326d9f276159d5a31dbb2432305d49b4b898800b1e4b9ee69ed47054dbdc04e
+Proof hash: 2827612b031c61d4a9e608a9fae1dc2d3bd03fb7ec756a83ccdc6cd0252690ee
+Prover_pp hash: c1ae864d35e750b0e10bec619795288f24f4505775870b3dae09b72b2e4cdf1e
+Verifier_pp hash: 462c05fdd8dde12b7b69917e938554330a2e126ee54c4d24e4ba96f7663fcd16
 
 pow:
 Constraints       : 14 [3.81]
@@ -434,9 +434,9 @@ Circuit Size      : 10 [3.32]
 
 pow:
 Proof size: 1.88 KB
-Proof hash: 46e995668877cebb454302d52bfb0ee3e8ba0cb4184a9a74c0db9df30e29cf44
-Prover_pp hash: 5a1ef163ff993109e0129b4eb9eb4fbe3833288207e42ca70ce0fea6832fec92
-Verifier_pp hash: 85bb7f33d3dd6e8d1aa6f29083e00e2e001a07f9d0c692d28c4d5b0cdcd6f531
+Proof hash: 1cd4748ec9d66cbdd7878d22482d3ebb8cf7554ffdc3e71f8a2b7d0233c8b7ec
+Prover_pp hash: 0588428cf18cf315c2d5e82a628c9bccbaf8aaec6d0a36819126d18b33cdac1d
+Verifier_pp hash: 75036f0a6b9629ef0505ba9ca1ad75b28addfe93f0d6a594f67d7072afe18b0a
 
 Num.test_equal:
 Constraints       : 1 [0.00]
@@ -454,9 +454,9 @@ Circuit Size      : 1 [0.00]
 
 Num.test_equal:
 Proof size: 1.97 KB
-Proof hash: d8859b47e16045614ea30d7ccd729d2099f54b3cd87ae9568ff89175f359906a
-Prover_pp hash: 8fea8486642b45c7be05d2010101cbc22bdfa42a820125f2ff21d7843be91f82
-Verifier_pp hash: 092428fe884a8a1824c92d2c375402ff5bd634fd77d2aa687f6c8969147c6731
+Proof hash: a9939058bd19f96064294aff5336669b77ab1b3c086494a4eb6155d307bd285b
+Prover_pp hash: 2ea926140c059d3f6abe821d939272bce207b966d67c30fa685cb4186bf49721
+Verifier_pp hash: d8b67a18fb1d61f3bcaf1e84ddef3697194e13f5d0f7110d7d4f2e1d1c6bd1e0
 
 Num.bits_of_scalar:
 Constraints       : 15 [3.91]
@@ -474,9 +474,9 @@ Circuit Size      : 6 [2.58]
 
 Num.bits_of_scalar:
 Proof size: 2.34 KB
-Proof hash: 6c0a255a0a30c671a255dee527637949a41031aeb2b9591c14ef6f3327a06614
-Prover_pp hash: baddad7fbf4c99bfea78c4ae7ee20a3e10d690ce9a10fca5b54f27bf12926d40
-Verifier_pp hash: fffe7fb4d591b9486795a30d4e3bf403c578a3501067b20f3c399c432e263ee5
+Proof hash: 04e58d16254f54fbdb956e6c417b0f5f80df840f006edd1d58a4000d680c5e01
+Prover_pp hash: 0bebce7805a10475ac408fce2855e1a823816b42c4ab6024c6bbf2c0830916e7
+Verifier_pp hash: a03f3278f3407e7562eee2da4e80a8a1f09d1ed8b5ab685ef163606d2299886e
 
 Num.bits_of_scalar:
 Constraints       : 15 [3.91]
@@ -494,9 +494,9 @@ Circuit Size      : 6 [2.58]
 
 Num.bits_of_scalar:
 Proof size: 2.34 KB
-Proof hash: 587cfd9d88b3d5b76657d946a65466d5227b188f453872ead69b491f63270a3c
-Prover_pp hash: e86b9bca4e0836274798b0449eb7e6d188df456fc31ef65df3a49e46787bb666
-Verifier_pp hash: 2cefb8566277501849561a5d6965a332c4717b94e7fd7230033b34d3b8c19945
+Proof hash: f25719a60623c44bef36d2589bd1491cb843bd667cfc2dda4ed6ae16a31f6a4e
+Prover_pp hash: ef881f0ce6c01bd3671f7851bf1b6f3b204875622a6ea3c2bf38a147ec3af379
+Verifier_pp hash: 40b0dda149d67893b10022bcfb47e9d7b973621c2e4ac3e774878889480b5ade
 
 Num.is_upper_bounded:
 Constraints       : 8 [3.00]
@@ -514,9 +514,9 @@ Circuit Size      : 4 [2.00]
 
 Num.is_upper_bounded:
 Proof size: 2.28 KB
-Proof hash: f4f47eafd1db952f21b737e9d2b4e019fd169e934bab3710c4ea59eb0192ae89
-Prover_pp hash: 6ed66d729931b09d66acabfc47e6c0a469aad8c57159f9f22fd7a258e002875c
-Verifier_pp hash: 53bb6b9a06a505d4edcf3f8a30fa276f0fc7d0da0bacb4192bd16d4ff2e8a8a3
+Proof hash: 891b6421f6a325053e1f8c2872e2ccde01178fe145f93b646a1ecdcdcfed9e7b
+Prover_pp hash: bae43650b8d1873c4380a44bb7695eb9168c85212400cf1edbb34990b4f5caf2
+Verifier_pp hash: f2a53c12967a7e7fb53a38bb559a3d8b062acffb3b7e5c406affbd5c17c04781
 
 Num.is_upper_bounded:
 Constraints       : 14 [3.81]
@@ -534,9 +534,9 @@ Circuit Size      : 7 [2.81]
 
 Num.is_upper_bounded:
 Proof size: 2.45 KB
-Proof hash: e6fe537ad98b2145ad8903efa01177d4a46023dd7d0d593ae5594ecf8cc2803c
-Prover_pp hash: 88297d28fee4293206a61a70809a7d849b4d2978aa58de7fb375db645baabe7f
-Verifier_pp hash: 39e52877b4fe44ea9ea042f17cc8f99b385217af05d0e06d0514c233af6bf2fc
+Proof hash: b6ba9724849943da6c50135e5ad77e611e53ed39061c6f9eac2bf9083a10f4e6
+Prover_pp hash: 4688be03448e645da0df61adc1d5136a53b1d21c407205787dd84bfc9fecbca4
+Verifier_pp hash: 90728e1a1a89e4e524061fa65a03ddfec01d8fdad5edd2d3f02d8bee26e1d433
 
 Num.is_upper_bounded:
 Constraints       : 26 [4.70]
@@ -554,9 +554,9 @@ Circuit Size      : 11 [3.46]
 
 Num.is_upper_bounded:
 Proof size: 2.91 KB
-Proof hash: 0f5c6cb8472c26a595e9187103c41eb0ad964768cb322be5bc1f8a66736af708
-Prover_pp hash: a1546be5925a402c8e2bc0f3f530fe6d669b2a4ce4b74cbc06c94941f4e6ca7d
-Verifier_pp hash: 1421d200f3ce887b940946542a2571e672f39cd4bd607eb3d560b0c242e81c8b
+Proof hash: b5bd5e45503da6e2d8b0823fd3e4bd6d45af1c52fc7ebc3bf9ea12ae5fbb8895
+Prover_pp hash: c2812eebb1a81c0cab8bcf0676cd07d0922201c2d4d760b88bfc4c90b402867d
+Verifier_pp hash: a5d9d00b6b9b95693cc150204b1cdd5272f049eeb039db16614800212807f759
 
 Num.is_upper_bounded:
 Constraints       : 738 [9.53]
@@ -574,9 +574,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 5658f60465c6c353c6d98c69e52857e25260bc8339388884a3b397b71e8464fb
-Prover_pp hash: 478bf6b595f3c3183dd4a65df5b757cb8ea241a4206f792fd5f5a7c53a2fe5e1
-Verifier_pp hash: 60b146b6a26d24fd3a8c6fb87e793763ddff31fe920033abd7466cd5f6a23ba9
+Proof hash: 1a0d9479ed8dc3221f85f22a678fdfb8e9f9357625d45acbc92d4915b9883e0e
+Prover_pp hash: e20087df859375c25288b91a4622c84e3c5d31e223d891edb91ac29fa1d8f2a7
+Verifier_pp hash: 0dd87291b30960d5d9de504153f6a78bb3ae80dc77cd847d249b40c7addc283b
 
 Num.is_upper_bounded:
 Constraints       : 8 [3.00]
@@ -594,9 +594,9 @@ Circuit Size      : 4 [2.00]
 
 Num.is_upper_bounded:
 Proof size: 2.28 KB
-Proof hash: f4f47eafd1db952f21b737e9d2b4e019fd169e934bab3710c4ea59eb0192ae89
-Prover_pp hash: 6ed66d729931b09d66acabfc47e6c0a469aad8c57159f9f22fd7a258e002875c
-Verifier_pp hash: 53bb6b9a06a505d4edcf3f8a30fa276f0fc7d0da0bacb4192bd16d4ff2e8a8a3
+Proof hash: 891b6421f6a325053e1f8c2872e2ccde01178fe145f93b646a1ecdcdcfed9e7b
+Prover_pp hash: bae43650b8d1873c4380a44bb7695eb9168c85212400cf1edbb34990b4f5caf2
+Verifier_pp hash: f2a53c12967a7e7fb53a38bb559a3d8b062acffb3b7e5c406affbd5c17c04781
 
 Num.is_upper_bounded:
 Constraints       : 735 [9.52]
@@ -614,9 +614,9 @@ Circuit Size      : 303 [8.24]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 3d9dfe608fce91346237379d0e08fe340d6b8d9d9635087456f77804b4d1574a
-Prover_pp hash: 535f2e9ac2492fdb538e02583d80c59525721e40d96f8ef3d3681bdb4ab46673
-Verifier_pp hash: 44db1c7f32cb349c575f4b81ec4a9f819c663c6c7b5ac114ed1a7bd460fe5f88
+Proof hash: 319ca5d6b383546e8452206fefeb2ba5334a0605f839e7a1d23a705e0294321f
+Prover_pp hash: 9eabc431e2355f1b02684febf6c57e46b8dec34b62cf7dfc3ff12576ffa44f1e
+Verifier_pp hash: 8b1b771048adf8d17b7af2ab68ca658d340872a094825f2f5ce283062e45c55d
 
 Num.is_upper_bounded:
 Constraints       : 765 [9.58]
@@ -634,9 +634,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 1d6b4265fc274866c09d98ec850e4155924431433a5f2f31876b0475ab6b50e0
-Prover_pp hash: 053b7fdd3986182e3e97358470d6c8d6a28657e9d9fd10fc93cc6eaa0cac866a
-Verifier_pp hash: dd65cf3943c179337f58340bde0f9431e7cc1fa12d393587ac4d4e0d4ae0c44d
+Proof hash: 3fb6eacf73548c0ed6d94c481688e1410dfc4bacb57b8dc067387fb2a5697d5a
+Prover_pp hash: 18f84d8e4ccec8d1855819864a717d6a2ff7be3e3f50f06de31c334d1ab41cae
+Verifier_pp hash: f56112f1baad3d3bb64e91c6871601ee89b34ec2fc2c5e46cd0f4ede619f4ac8
 
 Num.is_upper_bounded:
 Constraints       : 765 [9.58]
@@ -654,9 +654,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 191eecfde37fd4cf44b93c4c5513aa2fa327c52d298fee4f47608e1407d448fc
-Prover_pp hash: 82e718c6c3287286f9f1e3638bb57b0eb14969c7bb101dcfb8529d9cf1bc92b1
-Verifier_pp hash: a5d404c705a0cef7dc26364194607476537b9a6500a98ff3b1edd418b7198bba
+Proof hash: a042348041e24ae0ddadc44bd0076d3fda9fde33408a5353fe87680a64de177b
+Prover_pp hash: 8a5a258957eb35bbd9f8caee5911a2dfceb7fd20dc227a535d8d3b9add105757
+Verifier_pp hash: 4ee4366925be97e7b1d6e929a70e6def08fef6e3e877d0f787853d3b14920cef
 
 Num.is_upper_bounded:
 Constraints       : 767 [9.58]
@@ -674,9 +674,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 2814b8e24208d988d4e2909abc2f6bc60440ab5464c6765aa105acbedd0b27be
-Prover_pp hash: bcf6acce517d6d567494c9a32df689adb02150102413b61e08f47dec92e61323
-Verifier_pp hash: c34ae5315b80e1501edba43c0fba71598741192e390fd54e48d8ea5af65dcc0b
+Proof hash: 37d02f0faf5c15c2bdce27e2fe273398027b39e0d00b2ea2b82e164fa50e2e64
+Prover_pp hash: 883da1eee0b2c7f70380ef4ce9e17194affb9094a64565393ae69b5d38b7f012
+Verifier_pp hash: d9028e9514420db5b42f134cfd38bc1346ffc276cb4634486ace6e1553e17694
 
 Num.is_upper_bounded:
 Constraints       : 735 [9.52]
@@ -694,9 +694,9 @@ Circuit Size      : 303 [8.24]
 
 Num.is_upper_bounded:
 Proof size: 3.14 KB
-Proof hash: 3d9dfe608fce91346237379d0e08fe340d6b8d9d9635087456f77804b4d1574a
-Prover_pp hash: 535f2e9ac2492fdb538e02583d80c59525721e40d96f8ef3d3681bdb4ab46673
-Verifier_pp hash: 44db1c7f32cb349c575f4b81ec4a9f819c663c6c7b5ac114ed1a7bd460fe5f88
+Proof hash: 319ca5d6b383546e8452206fefeb2ba5334a0605f839e7a1d23a705e0294321f
+Prover_pp hash: 9eabc431e2355f1b02684febf6c57e46b8dec34b62cf7dfc3ff12576ffa44f1e
+Verifier_pp hash: 8b1b771048adf8d17b7af2ab68ca658d340872a094825f2f5ce283062e45c55d
 
 Num.is_upper_bounded_totality:
 Constraints       : 764 [9.58]
@@ -714,9 +714,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded_totality:
 Proof size: 3.51 KB
-Proof hash: a4d21e946749bfedb303681e00243706adb472103d643f89433ffcd1df497c69
-Prover_pp hash: 1a15af063c9ef462d5bec22aa9bcbf5b097007844226a96867464c9dae82fc09
-Verifier_pp hash: ef18f392837212a7284180e59703e0c342122e46895916e9f6895bb79143522a
+Proof hash: 98f92a94307d093fedc591cc87ff14833baee2303d1a938d7d29d357322ceb45
+Prover_pp hash: 85f2af456cecaa92f47ece31975bd3b228d3c4aebdf82d2006ace482b0aad0c3
+Verifier_pp hash: 8bf64e421c31630293b09e4cf81d716146e6a3f85868085be7aab2e83df47b33
 
 Num.is_upper_bounded_totality:
 Constraints       : 734 [9.52]
@@ -734,9 +734,9 @@ Circuit Size      : 303 [8.24]
 
 Num.is_upper_bounded_totality:
 Proof size: 3.51 KB
-Proof hash: 01fa5e35d4bf9f5613fadc1eda48f1095cf6bb9ea96ef78ab99ebea114f9af8e
-Prover_pp hash: 25f55f9aea56d2136675e0ee7b8f0ec8da00d8b54d4f47c780b312e9de350c24
-Verifier_pp hash: 2ec05d66f42ceaf1bc215dc7021abb73319be987ca3233886da6e141326a9992
+Proof hash: 831cb6d1e942d8ef905f9c70f840ea060021164f66244ddc4f8a17f0959f1789
+Prover_pp hash: 607e2aa41c7bd7acbd6d10ddcd91e1349a6d0cc5f4a4b4b91350c66917adb5f8
+Verifier_pp hash: c1a9cf508fc982634e1116f0a386bf8d80c1c8bbfce42e83d398615163a9c8b6
 
 Num.is_upper_bounded_totality:
 Constraints       : 766 [9.58]
@@ -754,9 +754,9 @@ Circuit Size      : 306 [8.26]
 
 Num.is_upper_bounded_totality:
 Proof size: 3.51 KB
-Proof hash: 9afa5c4d31b1fa1f236f001019147de9962da1de972d73aab9ccf5893737743c
-Prover_pp hash: 26313b2afa684df67981c362737d2a2ba456ec1f79b8a92a5fb0ee689807a0ae
-Verifier_pp hash: 8641a3dab8d42352cd956b2e1b6434eadb4087da5194c5b2a3577ee0cb2b63b3
+Proof hash: 126c90204e615b59a4d15444b1ccd946b2633d535af8dd9e9f5faaf479cc45d8
+Prover_pp hash: 82b7fe7710992c0c72bd874bd90efae3f686cbd38eaa7156fc80a7495eee58ca
+Verifier_pp hash: b26b9ac792820c40861484fea725ab0e06d3c99a551256f4b234c3a417bd535b
 
 Num.geq:
 Constraints       : 25 [4.64]
@@ -774,9 +774,9 @@ Circuit Size      : 9 [3.17]
 
 Num.geq:
 Proof size: 2.52 KB
-Proof hash: c1cde8129d15e3de6a48f946e58a147634227be2c6c03ef6da58c0f41c45a412
-Prover_pp hash: 23e32d233378fce2cb7e1b501b2247141d1fa50ac5bbf7ff1b85f5a3587bf71e
-Verifier_pp hash: 838c5280dda80e16d27288d052748e87d2ad384e1e836ae3e827d494af544eb8
+Proof hash: ad5e77df6dcc228edd1e95911ebd900ddf0a8cd5c474a620d82116ab4eeff3b4
+Prover_pp hash: 62bd011dd01f71a45f07fae9081772092eb1fd6ed885d9dab0331b8365db4eb2
+Verifier_pp hash: a785349c488cc06736f9db4cb6b8e18bf681b6dcde048c25121dfde483379128
 
 Num.geq:
 Constraints       : 22 [4.46]
@@ -794,9 +794,9 @@ Circuit Size      : 8 [3.00]
 
 Num.geq:
 Proof size: 2.47 KB
-Proof hash: e818860b964e51ba50a178c37aad06fa7e83853bc0cf3a8e9d276e0deed3a72e
-Prover_pp hash: 760e00318554798046080dc4932f2d487b199adb571a88f8034fe0c42920ec71
-Verifier_pp hash: 37ccba9a7a4d325cfde6e37c7832364cfbcdea2d030168374767746917fcda4f
+Proof hash: d73467a713f36ee952eb034d20b8debb31f884623125dd257b3fe72a25b5601f
+Prover_pp hash: d8b6b9876d273e8c75dfd7ebacf3275036c2fd0a0427c72fa9566501d78391e7
+Verifier_pp hash: ef577a7a5745677ba03d73dcc6e9e4e7c7459b01505b18f1e6441a2b781b81ff
 
 Num.test_add:
 Constraints       : 2 [1.00]
@@ -7330,11 +7330,11 @@ Tables            : 0 [0.00]
 Circuit Size      : 4067 [11.99]
 
 Weierstrass.test_scalar_mul_optimized:
-Constraints       : 3761 [11.88]
+Constraints       : 3776 [11.88]
 Range-Checks-Total: 0 [0.00]
 Range-Checks-Max  : 0 [0.00]
 Tables            : 0 [0.00]
-Circuit Size      : 3761 [11.88]
+Circuit Size      : 3776 [11.88]
 
 Weierstrass.test_scalar_mul:
 Constraints       : 4067 [11.99]
@@ -7344,11 +7344,11 @@ Tables            : 0 [0.00]
 Circuit Size      : 4067 [11.99]
 
 Weierstrass.test_scalar_mul_optimized:
-Constraints       : 3761 [11.88]
+Constraints       : 3776 [11.88]
 Range-Checks-Total: 0 [0.00]
 Range-Checks-Max  : 0 [0.00]
 Tables            : 0 [0.00]
-Circuit Size      : 3761 [11.88]
+Circuit Size      : 3776 [11.88]
 
 Weierstrass.is_on_curve_circuit:
 Constraints       : 4 [2.00]
@@ -8499,18 +8499,18 @@ Tables            : 0 [0.00]
 Circuit Size      : 8 [3.00]
 
 Range-checks:
-Constraints       : 12 [3.58]
-Range-Checks-Total: 31 [4.95]
-Range-Checks-Max  : 17 [4.09]
+Constraints       : 24 [4.58]
+Range-Checks-Total: 134 [7.07]
+Range-Checks-Max  : 68 [6.09]
 Tables            : 0 [0.00]
-Circuit Size      : 17 [4.09]
+Circuit Size      : 68 [6.09]
 
 Range-checks_optimized:
-Constraints       : 10 [3.32]
-Range-Checks-Total: 31 [4.95]
-Range-Checks-Max  : 18 [4.17]
+Constraints       : 22 [4.46]
+Range-Checks-Total: 134 [7.07]
+Range-Checks-Max  : 86 [6.43]
 Tables            : 0 [0.00]
-Circuit Size      : 18 [4.17]
+Circuit Size      : 86 [6.43]
 
 Optimizer.test_long_sum:
 Constraints       : 100 [6.64]

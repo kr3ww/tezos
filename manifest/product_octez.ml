@@ -1251,40 +1251,62 @@ let octez_plompiler =
 (*     ] *)
 
 (* Tests of this form are run in multiple PlonK-related packages. *)
-let make_plonk_runtest_invocation ~package =
+let make_plonk_runtest_invocation ~package ~output_mode =
+  let regression expected =
+    match output_mode with
+    | `Golden -> ([expected], [Dune.[S "diff?"; S expected; S "test.output"]])
+    | `Properties -> ([], [])
+  in
+  let quick_deps, quick_comparison = regression "test-quick.expected" in
+  let slow_deps, slow_comparison = regression "test-slow.expected" in
+  let slow_srs_dir = "%{env:SRS_DIR=plonk-srs}" in
+  let slow_srs_files =
+    List.map
+      (fun file -> slow_srs_dir ^ "/" ^ file)
+      [
+        "srs_filecoin_g1_21";
+        "srs_filecoin_g2_1";
+        "srs_zcash_g1_1";
+        "srs_zcash_g2_10";
+      ]
+  in
   Dune.
     [
       alias_rule
         "runtest"
         ~package
+        ~deps:quick_deps
         ~action:
           (G
              [
                setenv
                  "RANDOM_SEED"
                  "42"
-                 (progn
-                    [
-                      run_exe "main" ["-q"];
-                      [S "diff?"; S "test-quick.expected"; S "test.output"];
-                    ]);
+                 (setenv
+                    "QCHECK_SEED"
+                    "42"
+                    (progn
+                       ([setenv "SRS_DIR" "" (run_exe "main" ["-q"])]
+                       @ quick_comparison)));
              ])
         ~enabled_if:not_in_ci;
       alias_rule "runtest_slow" ~package ~action:(run_exe "main" []);
       alias_rule
         "runtest_slow_with_regression"
         ~package
+        ~deps:(slow_srs_files @ slow_deps)
         ~action:
           (G
              [
                setenv
                  "RANDOM_SEED"
                  "42"
-                 (progn
-                    [
-                      run_exe "main" [];
-                      [S "diff?"; S "test-slow.expected"; S "test.output"];
-                    ]);
+                 (setenv
+                    "QCHECK_SEED"
+                    "42"
+                    (progn
+                       ([setenv "SRS_DIR" slow_srs_dir (run_exe "main" [])]
+                       @ slow_comparison)));
              ]);
     ]
 
@@ -1336,7 +1358,8 @@ let octez_plonk_test_helpers =
     ~deps:[octez_plonk; octez_plonk_aggregation; octez_plonk_distribution]
     ~modules:["helpers"; "cases"]
     ~preprocess:(pps ppx_repr)
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+    ~dune:
+      (make_plonk_runtest_invocation ~package:"octez-libs" ~output_mode:`Golden)
 
 let _octez_plonk_test_helpers_main =
   private_exe
@@ -1374,7 +1397,10 @@ let _octez_plonk_distribution_test =
     ~opam:"octez-libs"
     ~deps:[bls12_381_archive; octez_plonk_aggregation; octez_plonk_test_helpers]
     ~modules:["main"; "test_polynomial_commitment"]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+    ~dune:
+      (make_plonk_runtest_invocation
+         ~package:"octez-libs"
+         ~output_mode:`Properties)
 
 let _octez_plonk_test_helpers_bench =
   private_exe
@@ -1429,7 +1455,8 @@ let _octez_plonk_test_plompiler_main =
       ]
     ~bisect_ppx:No
     ~deps:[bls12_381_archive; octez_plonk_test_helpers]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+    ~dune:
+      (make_plonk_runtest_invocation ~package:"octez-libs" ~output_mode:`Golden)
 
 let octez_distributed_plonk =
   octez_lib
@@ -1494,7 +1521,8 @@ let _octez_aplonk_test_main =
     ~opam:"octez-libs"
     ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
     ~modules:["main"; "test_aplonk"; "test_main_protocol"]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+    ~dune:
+      (make_plonk_runtest_invocation ~package:"octez-libs" ~output_mode:`Golden)
 
 let _octez_distributed_plonk_executable =
   private_exe
@@ -1539,7 +1567,8 @@ let _octez_epoxy_tx_tests =
       [
         bls12_381_archive; octez_epoxy_tx; octez_plonk_test_helpers; octez_aplonk;
       ]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+    ~dune:
+      (make_plonk_runtest_invocation ~package:"octez-libs" ~output_mode:`Golden)
 
 let octez_stdlib_unix =
   octez_lib

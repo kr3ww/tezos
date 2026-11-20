@@ -68,10 +68,15 @@ module RangeChecks (L : LIB) = struct
      - Negative test : PlonK with invalid range-checks
   *)
   let tests =
-    let n = 1 lsl (1 + Random.int 3) in
-    let bounds = List.init (1 lsl n) (fun _ -> 1 + Random.int 5) in
+    let random_state = Random.State.make [|Plonk_test.Helpers.get_seed ()|] in
+    let n = 1 lsl (1 + Random.State.int random_state 3) in
+    let bounds =
+      List.init (1 lsl n) (fun _ -> 1 + Random.State.int random_state 5)
+    in
     let w =
-      List.map (fun bound -> S.of_int (Random.int (1 lsl bound))) bounds
+      List.map
+        (fun bound -> S.of_int (Random.State.int random_state (1 lsl bound)))
+        bounds
     in
     let y = S.add_bulk w in
     (* Invalid range-check case *)
