@@ -978,7 +978,13 @@ let test_refutation_migration_scenario ?(flaky = false) ?commitment_period
     ~migrate_from
     ~migrate_to
     ~migration_on_event
-    (Sc_rollup_helpers.test_refutation_scenario_aux ~mode ~kind scenario)
+    (* Operations injected just before the L1 node restarts are lost with its
+       mempool; a short injection TTL makes the rollup nodes reinject them. *)
+    (Sc_rollup_helpers.test_refutation_scenario_aux
+       ~mode
+       ~kind
+       ~injection_ttl:5
+       scenario)
 
 let test_refutation_migration ~migrate_from ~migrate_to =
   let challenge_window = 10 in

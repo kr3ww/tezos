@@ -993,6 +993,7 @@ let bake_until ?hook cond n client =
 
 *)
 let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind ?with_dal
+    ?injection_ttl
     {
       loser_modes;
       inputs;
@@ -1012,6 +1013,12 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind ?with_dal
       loser_modes
   in
 
+  let injector_arguments =
+    Option.fold
+      ~none:[]
+      ~some:(fun ttl -> [Sc_rollup_node.Injection_ttl ttl])
+      injection_ttl
+  in
   let game_started = ref false in
   let conflict_detected = ref false in
   let detected_conflicts = ref [] in
@@ -1086,6 +1093,7 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind ?with_dal
         ~none:[]
         ~some:(fun dal -> [Sc_rollup_node.Dal_node dal])
         dal_node
+      @ injector_arguments
     in
     let* () =
       Sc_rollup_node.run
@@ -1131,7 +1139,10 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind ?with_dal
         in
         if priority = `Priority_loser then
           prioritize_refute_operations loser_sc_rollup_node ;
-        Sc_rollup_node.run loser_sc_rollup_node sc_rollup_address [])
+        Sc_rollup_node.run
+          loser_sc_rollup_node
+          sc_rollup_address
+          injector_arguments)
       loser_sc_rollup_nodes
   in
 

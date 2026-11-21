@@ -410,11 +410,13 @@ type reveal_hash = {message : string; filename : string}
 
 val reveal_hash : protocol:'a -> kind:string -> string -> reveal_hash
 
-(** A common test that use both in sc_rollup and sc_rollup_migration for refutation tests *)
+(** A common test that use both in sc_rollup and sc_rollup_migration for refutation tests.
+    [injection_ttl] is passed to all the rollup nodes of the scenario. *)
 val test_refutation_scenario_aux :
   mode:Sc_rollup_node.mode ->
   kind:string ->
   ?with_dal:(Protocol.t -> Node.t -> Client.t -> Dal_node.t option Lwt.t) ->
+  ?injection_ttl:int ->
   refutation_scenario_parameters ->
   Protocol.t ->
   Sc_rollup_node.t ->
