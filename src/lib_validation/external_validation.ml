@@ -432,7 +432,7 @@ let case_context_split tag =
   case
     tag
     ~title:"context_split"
-    unit
+    (constant "context_split")
     (function Erequest Context_split -> Some () | _ -> None)
     (fun () -> Erequest Context_split)
 
@@ -465,7 +465,7 @@ let request_encoding =
       case
         (Tag 3)
         ~title:"terminate"
-        unit
+        (constant "terminate")
         (function Erequest Terminate -> Some () | _ -> None)
         (fun () -> Erequest Terminate);
       case
