@@ -50,6 +50,8 @@ module type T = sig
 
   type dropbox
 
+  type callback
+
   type scope
 
   type metadata = {scope : scope option}
@@ -68,6 +70,7 @@ module type T = sig
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+    | Callback : (unit -> any_request) -> callback buffer_kind
 
   and any_request = Any_request : _ Request.t * metadata -> any_request
 
@@ -105,16 +108,19 @@ module type T = sig
     (** A function called when terminating a worker. *)
     val on_close : self -> unit Lwt.t
 
-    (** A function called at the end of the worker loop in case of an error. One
-        can first log the incoming error. Then, the error can be filtered out by
-        returning [return_unit] and the worker execution continues, or the error
-        can be propagated through a [tzresult], making the worker crash. *)
+    (** A function called at the end of the worker loop in case of an abnormal
+        error. This function can handle the error by returning [Ok `Continue]
+        for the worker loop to continue and take the next request, [Ok
+        `Shutdown] and stop the worker loop without crashing, or leave the
+        default unexpected error behaviour by returning its parameter. A
+        possibility is to handle the error for ad-hoc logging, and still use
+        {!trigger_shutdown} to kill the worker. *)
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      [`Continue | `Shutdown] tzresult Lwt.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -143,6 +149,11 @@ module type T = sig
   val shutdown : _ t -> unit Lwt.t
 
   val shutdown_eio : _ t -> unit
+
+  (** Waits for completion, but doesn't trigger the shutdown. *)
+  val wait_for_completion : _ t -> unit Lwt.t
+
+  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
 
   module type BOX = sig
     type t
@@ -260,7 +271,7 @@ module type T = sig
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult
+      [`Continue | `Shutdown] tzresult
 
     val on_completion :
       self ->
@@ -343,6 +354,8 @@ struct
 
   type dropbox
 
+  type callback
+
   type any_request = Any_request : _ Request.t * metadata -> any_request
 
   type _ buffer_kind =
@@ -353,17 +366,22 @@ struct
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+    | Callback : (unit -> any_request) -> callback buffer_kind
 
   and _ buffer =
     | Queue_buffer : message Eio.Stream.t -> infinite queue buffer
     | Bounded_buffer : message Eio.Stream.t -> bounded queue buffer
     | Dropbox_buffer : message Eio.Stream.t -> dropbox buffer
+    | Callback_buffer : (unit -> any_request) -> callback buffer
 
   and 'kind t = {
     mutex : Eio.Mutex.t;
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
     buffer : 'kind buffer;
+    mutable worker : unit Eio.Promise.t;
+    mutable resolver : unit Eio.Promise.u;
+    mutable running_domains : int;
     mutable stream_explorer : (Ptime.t * Request.view) list;
     (* Gives an approximate view of the requests in the buffer. Use with
        care. *)
@@ -405,6 +423,10 @@ struct
     | Queue_buffer q -> Eio.Stream.take q
     | Bounded_buffer q -> Eio.Stream.take q
     | Dropbox_buffer q -> Eio.Stream.take q
+    | Callback_buffer read ->
+        let (Any_request (request, metadata)) = read () in
+        let timestamp = Time.System.now () in
+        Message {request; metadata; timestamp; resolver = None}
 
   (** [take t] returns the next item from the queue of the worker.
      If no item is available, it waits until there is one. If some timeout
@@ -430,12 +452,15 @@ struct
     | Queue_buffer q -> Eio.Stream.take_nonblocking q
     | Bounded_buffer q -> Eio.Stream.take_nonblocking q
     | Dropbox_buffer q -> Eio.Stream.take_nonblocking q
+    | Callback_buffer read ->
+        let (Any_request (request, metadata)) = read () in
+        let timestamp = Time.System.now () in
+        Some (Message {request; metadata; timestamp; resolver = None})
 
-  let add (type a) (t : a t) (m : message) =
+  let add (type a) (t : a queue t) (m : message) =
     match t.buffer with
     | Queue_buffer q -> Eio.Stream.add q m
     | Bounded_buffer q -> Eio.Stream.add q m
-    | Dropbox_buffer q -> Eio.Stream.add q m
 
   type exn += Request_exn
 
@@ -483,7 +508,8 @@ struct
         (match w.buffer with
         | Queue_buffer q -> Eio.Stream.length q
         | Bounded_buffer q -> Eio.Stream.length q
-        | Dropbox_buffer q -> Eio.Stream.length q);
+        | Dropbox_buffer _ -> 1
+        | Callback_buffer _ -> 1);
     }
 
   let list {instances; _} =
@@ -516,7 +542,7 @@ struct
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      [`Continue | `Shutdown] tzresult Lwt.t
 
     val on_completion :
       self ->
@@ -546,7 +572,7 @@ struct
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult
+      [`Continue | `Shutdown] tzresult
 
     val on_completion :
       self ->
@@ -584,7 +610,7 @@ struct
 
   (** Clear the queue canceling promises until it is empty
       and add a [Shutdown] message for notifying others if needed. *)
-  let cancel_promises_and_notify_shutdown w =
+  let cancel_promises_and_notify_shutdown (type kind) (w : kind t) =
     let rec cancel_promises () =
       match take_nonblocking w with
       | None -> ()
@@ -598,7 +624,13 @@ struct
           cancel_promises ()
     in
     cancel_promises () ;
-    add w Shutdown
+    match w.buffer with
+    | Queue_buffer q -> Eio.Stream.add q Shutdown
+    | Bounded_buffer q -> Eio.Stream.add q Shutdown
+    | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+    | Callback_buffer _ -> ()
+
+  (* add w Shutdown *)
 
   (** On shutdown:
       - set the worker in a [Closing] status
@@ -610,13 +642,22 @@ struct
       be handheld by the [worker_loop] when it encounter a [Closed]
       worker status.
   *)
-  let rec shutdown_eio ?birth ?emit w =
+  let rec shutdown_eio : type kind.
+      ?birth:Time.System.t -> ?emit:(unit -> 'a Lwt.t) -> kind t -> unit =
+   fun ?birth ?emit w ->
     match w.status with
     | Launching _ ->
         Eio.Fiber.yield () ;
         shutdown_eio ?birth ?emit w
     | Closed _ | Closing _ ->
-        add w Shutdown ;
+        (match w.buffer with
+        | Queue_buffer q -> Eio.Stream.add q Shutdown
+        | Bounded_buffer q -> Eio.Stream.add q Shutdown
+        | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+        | Callback_buffer _ ->
+            ()
+            (* TODO: add a shutdown message to the
+                callback buffer *)) ;
         Eio.Fiber.yield ()
     | Running _ ->
         let now = Time.System.now () in
@@ -646,16 +687,22 @@ struct
              have handled this, but it cost nothing to add it here as a safety
              net *)
           cancel_promises_and_notify_shutdown worker ;
-          (* TODO: only call this one once *)
-          Handlers.on_close worker ;
-          (* TODO: check whether the canceler is used with the legacy
-             workers except when shutdowning the worker, as it
-             introduces a dependency to Lwt's event loop. *)
-          (* [Error_monad.cancel_with_exceptions] relies on
-             [Lwt_canceler.cancel] which means that it can be called multiple
-             times and still be executed only once. *)
-          ( Lwt_eio.run_lwt_in_main @@ fun () ->
-            Error_monad.cancel_with_exceptions worker.canceler ) ;
+          ( Eio.Mutex.with_lock_rw ~protect:false worker.mutex @@ fun () ->
+            worker.running_domains <- worker.running_domains - 1 ) ;
+          if worker.running_domains <= 0 then (
+            (* If all the domains are closed, we can close the worker *)
+            Nametbl.remove worker.table.instances worker.name ;
+
+            Handlers.on_close worker ;
+            (* TODO: check whether the canceler is used with the legacy
+               workers except when shutdowning the worker, as it
+               introduces a dependency to Lwt's event loop. *)
+            (* [Error_monad.cancel_with_exceptions] relies on
+               [Lwt_canceler.cancel] which means that it can be called multiple
+               times and still be executed only once. *)
+            ( Lwt_eio.run_lwt_in_main @@ fun () ->
+              Error_monad.cancel_with_exceptions worker.canceler ) ;
+            Eio.Promise.resolve worker.resolver ()) ;
           `Stop_daemon
       | Running birth -> (
           match take worker with
@@ -697,7 +744,11 @@ struct
                     Handlers.on_error worker status request e
                   in
                   match r with
-                  | Ok () -> loop ()
+                  | Ok `Continue -> loop ()
+                  | Ok `Shutdown ->
+                      let emit () = Worker_events.(emit terminated) () in
+                      shutdown_eio ~birth worker ~emit ;
+                      loop ()
                   | Error errs ->
                       (* On unrecoverable error, launch the shutdown process *)
                       let emit () = Worker_events.(emit crashed) errs in
@@ -710,7 +761,11 @@ struct
               (* If [Shutdown] is read, shutdown is already happening.
                  Propagate the info and loop, so that we will fall into the
                  [Closing _ | Closed _] case and handle the termination there. *)
-              add worker Shutdown ;
+              (match worker.buffer with
+              | Queue_buffer q -> Eio.Stream.add q Shutdown
+              | Bounded_buffer q -> Eio.Stream.add q Shutdown
+              | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+              | Callback_buffer _ -> ()) ;
               loop ())
     in
     loop ()
@@ -718,12 +773,13 @@ struct
   let create_table buffer_kind =
     {buffer_kind; last_id = 0; instances = Nametbl.create ~random:true 10}
 
-  let init (type kind) (table : kind table) ?timeout name parameters =
+  let init (type kind) (table : kind table) ?timeout domains name parameters =
     let buffer : kind buffer =
       match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
+      | Callback read -> Callback_buffer read
     in
     let name_s = Format.asprintf "%a" Name.pp name in
     let full_name =
@@ -741,11 +797,15 @@ struct
       let id_name =
         if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
       in
+      let worker, resolver = Eio.Promise.create () in
       ( {
           mutex = Eio.Mutex.create ();
           timeout;
           name;
+          worker;
+          resolver;
           parameters;
+          running_domains = domains;
           buffer;
           canceler = Lwt_canceler.create ();
           stream_explorer = [];
@@ -788,19 +848,20 @@ struct
       raise exn
 
   (** [launch table name parameters handlers] creates a single worker
-      instance, using exclusively Lwt handlers. *)
-  let launch (type kind launch_error) (table : kind table) ?timeout ?domains
-      name parameters
+      instance, using exclusively Lwt handlers. As such, it won't start multiple
+      domains. *)
+  let launch (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) name parameters
       (module Lwt_handlers : HANDLERS
         with type self = kind t
          and type launch_error = launch_error) :
       (kind t, launch_error) result Lwt.t =
     let module Handlers = MakeEIO (Lwt_handlers) in
-    let worker, id_name = init table ?timeout name parameters in
+    let worker, id_name = init table domains ?timeout name parameters in
     Lwt_eio.run_eio @@ fun () ->
     start
       worker
-      ?domains
+      ~domains
       ~name
       ~id_name
       parameters
@@ -811,13 +872,13 @@ struct
   (** [launch table name parameters handlers] creates a swarm of bees
       (workers), each running on a separate domain. By default only a single
       domain (then worker) is used to handle the requests. *)
-  let launch_eio (type kind launch_error) (table : kind table) ?timeout ?domains
-      ~name parameters
+  let launch_eio (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) ~name parameters
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) : (kind t, launch_error) result =
-    let worker, id_name = init table ?timeout name parameters in
-    start worker ?domains ~name ~id_name parameters (module Handlers)
+    let worker, id_name = init table domains ?timeout name parameters in
+    start worker ~domains ~name ~id_name parameters (module Handlers)
 
   let drop_request ?(_priority = 0) worker merge message_box request metadata =
     match worker.status with
@@ -876,6 +937,11 @@ struct
   let shutdown w =
     Lwt.bind (shutdown w) @@ fun () ->
     Lwt.map ignore (Lwt_canceler.when_canceled w.canceler)
+
+  let wait_for_completion_eio w = w.worker
+
+  let wait_for_completion w =
+    Lwt_eio.Promise.await_eio @@ wait_for_completion_eio w
 
   module type BOX = sig
     type t

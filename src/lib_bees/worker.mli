@@ -36,6 +36,8 @@ module type T = sig
 
   type dropbox
 
+  type callback
+
   type scope
 
   type metadata = {scope : scope option}
@@ -59,6 +61,7 @@ module type T = sig
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+    | Callback : (unit -> any_request) -> callback buffer_kind
 
   and any_request = Any_request : _ Request.t * metadata -> any_request
 
@@ -98,14 +101,15 @@ module type T = sig
 
     (** A function called at the end of the worker loop in case of an error. One
         can first log the incoming error. Then, the error can be filtered out by
-        returning [return_unit] and the worker execution continues, or the error
-        can be propagated through a [tzresult], making the worker crash. *)
+        returning [`Continue] and the worker execution continues, [`Shutdown]
+        and the worker shutdowns without crashing, or the error can be propagated
+        through a [tzresult], making the worker crash. *)
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      [`Continue | `Shutdown] tzresult Lwt.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -139,6 +143,11 @@ module type T = sig
   val shutdown : _ t -> unit Lwt.t
 
   val shutdown_eio : _ t -> unit
+
+  (** Waits for completion, but doesn't trigger the shutdown. *)
+  val wait_for_completion : _ t -> unit Lwt.t
+
+  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
 
   (** The following interface are common elements of multiple modules below.
       They are used to minimize repetition. *)
@@ -277,7 +286,7 @@ module type T = sig
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult
+      [`Continue | `Shutdown] tzresult
 
     val on_completion :
       self ->

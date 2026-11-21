@@ -45,18 +45,17 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
       return (ref [])
 
     let on_error (type a b) w _st (r : (a, b) Request.t) (errs : b) :
-        unit tzresult Lwt.t =
-      let open Lwt_result_syntax in
+        [`Continue | `Shutdown] tzresult Lwt.t =
       let history = Worker.state w in
       match r with
-      | Request.RqA _ -> return_unit
-      | Request.RqB -> return_unit
+      | Request.RqA _ -> Lwt.return @@ Ok `Continue
+      | Request.RqB -> Lwt.return @@ Ok `Continue
       | Request.RqErr _ -> (
           match errs with
           | `CrashError -> Lwt.return_error [TzCrashError]
           | `SimpleError ->
               history := "RqErr" :: !history ;
-              return_unit)
+              Lwt.return @@ Ok `Continue)
 
     let on_completion w r _ _st =
       let open Lwt_syntax in
@@ -320,6 +319,77 @@ let test_async_dropbox () =
   assert_history actual expected ;
   return_unit
 
+let create_callback_worker ?on_completion read =
+  let open Worker in
+  let table = Worker.create_table (Callback read) in
+  create table (create_handlers ?on_completion ())
+
+(* Simulates a stream of data with a blocking `pop` function. *)
+let make_stream () =
+  let open Worker in
+  let lock = Eio.Mutex.create () in
+  Eio.Mutex.lock lock ;
+  let l = ref [] in
+  let push v =
+    let empty = List.is_empty !l in
+    l := !l @ [v] ;
+    if empty then Eio.Mutex.unlock lock
+  in
+  let rec read () =
+    match !l with
+    | (Any_request (RqA i, _) as hd) :: tl ->
+        l := tl ;
+        (* Last requests are slower to evaluate *)
+        Unix.sleepf (0.1 -. (float_of_int i /. 100.)) ;
+        if List.is_empty !l then Eio.Mutex.lock lock ;
+        hd
+    | _ ->
+        Eio.Mutex.lock lock ;
+        Eio.Mutex.unlock lock ;
+        read ()
+  in
+  (push, read)
+
+let test_callback_worker () =
+  let open Lwt_result_syntax in
+  let nb_requests = 10 in
+  let nb_completions = ref 0 in
+  (* To ensure the worker has handled all the requests before testing its
+     history, we start a promise that will be resolved only once all the
+     requests have been completed. *)
+  let t_end, u_end = Lwt.task () in
+  (* The worker doesn't have a request buffer: it will take a function that
+     tries to read a value from somewhere, and is expected to block until
+     something is read. *)
+  let push_to_stream, read_from_stream = make_stream () in
+
+  let* w =
+    create_callback_worker
+      ~on_completion:(fun () ->
+        incr nb_completions ;
+        if !nb_completions = nb_requests then Lwt.wakeup u_end () ;
+        Lwt.return_unit)
+      read_from_stream
+      "stream_worker"
+  in
+  (* Initially the history should be empty. *)
+  let initial_history = get_history w in
+  assert_history initial_history [] ;
+  (* Now, we prepare a set of request that is pushed to a queue that is not
+     handled by the worker. It will only access to the `read` function. *)
+  let requests = Stdlib.List.init nb_requests (fun i -> RqA i) in
+  List.iter
+    (fun req -> push_to_stream Worker.(Any_request (req, {scope = None})))
+    requests ;
+  (* Wait for all the requests to be handled. *)
+  let*! () = t_end in
+  let expected =
+    build_expected_history @@ List.map (fun req -> Box req) requests
+  in
+  let actual = get_history w in
+  assert_history actual expected ;
+  return_unit
+
 let wrap_qcheck test () =
   let _ = QCheck_alcotest.to_alcotest test in
   Lwt_result_syntax.return_unit
@@ -347,8 +417,11 @@ let tests_status =
 let tests_buffer =
   ("Buffer handling", [tztest "Dropbox/Async" test_async_dropbox])
 
+let test_callback_worker =
+  ("Callbake worker", [tztest "callback" test_callback_worker])
+
 let () =
   Alcotezt_process.run
     ~__FILE__
     "Bees_workers"
-    [tests_history; tests_status; tests_buffer]
+    [tests_history; tests_status; tests_buffer; test_callback_worker]
