@@ -119,6 +119,33 @@ module Context : sig
     end
   end
 
+  (** Debug introspection of the in-memory cache content. The cached
+      values are opaque (lazily rebuilt by the protocol), so only the
+      metadata of each entry is exposed: [identifier], [size], [birth]
+      (age counter), [cache_nonce] (the block that introduced the entry)
+      and the LRU [rank]. *)
+  type cache_entry_snapshot = {
+    identifier : string;
+    size : int;
+    birth : int64;
+    cache_nonce : Bytes.t;
+    rank : int option;
+  }
+
+  (** Snapshot of one subcache: its index, current and maximal sizes,
+      and the metadata of all the entries it holds. *)
+  type subcache_snapshot = {
+    index : int;
+    size : int;
+    limit : int;
+    entries : cache_entry_snapshot list;
+  }
+
+  (** [cache_snapshot cache] returns a metadata-only snapshot of every
+      subcache of [cache], for debugging cache mutations. It does not
+      force the reconstruction of any cached value. *)
+  val cache_snapshot : cache -> subcache_snapshot list
+
   (** A cache is a block-dependent value: to know whether a cache can
      be reused or recycled in a given block, we need the block that
      produces it. *)

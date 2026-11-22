@@ -23,6 +23,48 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Proof = Block_services.Proof
+
+(* Configuration for dumping the replayed (and stored) context in the same
+   "raw bytes" style as the
+   [/chains/<chain>/blocks/<block>/context/raw/bytes] RPC. When set, the block
+   is applied with [~simulate:false] so that the replayed context is committed
+   and can be checked out for dumping. *)
+type dump_context_config = {
+  output_dir : string; (* directory where the JSON files are written *)
+  path : string list; (* context subtree to dump ([] = root) *)
+  depth : int; (* maximum depth ([max_int] = unbounded) *)
+}
+
+(* Reimplementation of [Block_directory.read_partial_context] (which is not
+   exported): walks the context tree at [path] up to [depth] and builds the
+   [Proof.raw_context] value that the [raw/bytes] RPC serializes. *)
+let read_partial_context =
+  let open Lwt_syntax in
+  let init = Proof.Dir String.Map.empty in
+  fun context path depth ->
+    if depth = 0 then Lwt.return Proof.Cut
+    else
+      let* o = Context_ops.find context path in
+      match o with
+      | Some v -> Lwt.return (Proof.Key v)
+      | None ->
+          Context_ops.fold_value
+            ~depth:(`Le depth)
+            context
+            path
+            ~order:`Sorted
+            ~init
+            ~f:(fun k lazy_value acc ->
+              let open Block_services in
+              if List.compare_length_with k depth >= 0 then
+                Lwt.return (raw_context_insert (k, Cut) acc)
+              else
+                let+ o = lazy_value () in
+                match o with
+                | None -> acc
+                | Some v -> raw_context_insert (k, Key v) acc)
+
 module Event = struct
   include Internal_event.Simple
 
@@ -64,6 +106,48 @@ module Event = struct
       ("expected", Context_hash.encoding)
       ~pp2:Context_hash.pp
       ("replay_result", Context_hash.encoding)
+
+  let resulting_context_hash =
+    declare_2
+      ~section
+      ~name:"resulting_context_hash"
+      ~msg:"resulting context hash - expected: {expected}, replay: {replay}"
+      ~level:Notice
+      ~pp1:Context_hash.pp
+      ("expected", Context_hash.encoding)
+      ~pp2:Context_hash.pp
+      ("replay", Context_hash.encoding)
+
+  let dumped_context =
+    declare_3
+      ~section
+      ~name:"dumped_context"
+      ~msg:"dumped {kind} context ({hash}) to {file}"
+      ~level:Notice
+      ("kind", Data_encoding.string)
+      ~pp2:Context_hash.pp
+      ("hash", Context_hash.encoding)
+      ("file", Data_encoding.string)
+
+  let dump_context_unavailable =
+    declare_2
+      ~section
+      ~name:"dump_context_unavailable"
+      ~msg:"cannot dump {kind} context: hash {hash} not found in context store"
+      ~level:Warning
+      ("kind", Data_encoding.string)
+      ~pp2:Context_hash.pp
+      ("hash", Context_hash.encoding)
+
+  let forcing_singleprocess =
+    declare_0
+      ~section
+      ~name:"forcing_singleprocess"
+      ~msg:
+        "context dumping requested: forcing single-process validation and \
+         read-write store access"
+      ~level:Notice
+      ()
 
   let pp_json_metadata ppf json =
     Format.fprintf
@@ -255,7 +339,34 @@ let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
       Lwt_io.flush stats_output)
     stats_output
 
-let replay_one_block strict repeat stats_output main_chain_store
+(* Checkout [hash] from the context [index], walk it as the [raw/bytes] RPC
+   does, and write the resulting JSON to
+   [<output_dir>/<level>_<kind>_raw_bytes_context.json]. *)
+let dump_context_to_file context_index {output_dir; path; depth} ~kind ~level
+    hash =
+  let open Lwt_syntax in
+  let* o = Context_ops.checkout context_index hash in
+  match o with
+  | None -> Event.(emit dump_context_unavailable) (kind, hash)
+  | Some context ->
+      let* raw = read_partial_context context path depth in
+      let json =
+        Data_encoding.Json.construct Block_services.raw_context_encoding raw
+      in
+      let filename =
+        Filename.concat
+          output_dir
+          (Format.sprintf "%ld_%s_raw_bytes_context.json" level kind)
+      in
+      let* () =
+        Lwt_io.with_file ~mode:Lwt_io.output filename (fun oc ->
+            Lwt_io.write
+              oc
+              (Data_encoding.Json.to_string ~newline:true ~minify:false json))
+      in
+      Event.(emit dumped_context) (kind, hash, filename)
+
+let replay_one_block ~dump_context strict repeat stats_output main_chain_store
     validator_process block previous_lpbl =
   let open Lwt_result_syntax in
   let block_name = block in
@@ -325,7 +436,7 @@ let replay_one_block strict repeat stats_output main_chain_store
       in
       let* result =
         Block_validator_process.apply_block
-          ~simulate:true
+          ~simulate:(Option.is_none dump_context)
           validator_process
           main_chain_store
           ~predecessor
@@ -349,6 +460,10 @@ let replay_one_block strict repeat stats_output main_chain_store
       in
       return (timing :: rem, result)
     in
+    let*! () =
+      Event.(emit resulting_context_hash)
+        (expected_context_hash, result.validation_store.resulting_context_hash)
+    in
     let* () =
       when_
         (not
@@ -362,6 +477,32 @@ let replay_one_block strict repeat stats_output main_chain_store
                 result.validation_store.resulting_context_hash )
           in
           return_unit)
+    in
+    let* () =
+      match dump_context with
+      | None -> return_unit
+      | Some config ->
+          let context_index =
+            Store.context_index (Store.Chain.global_store main_chain_store)
+          in
+          let level = Store.Block.level block in
+          let*! () =
+            dump_context_to_file
+              context_index
+              config
+              ~kind:"stored"
+              ~level
+              expected_context_hash
+          in
+          let*! () =
+            dump_context_to_file
+              context_index
+              config
+              ~kind:"replay"
+              ~level
+              result.validation_store.resulting_context_hash
+          in
+          return_unit
     in
     let block_metadata_bytes = fst result.block_metadata in
     let valid_context_hash =
@@ -467,9 +608,19 @@ let replay_one_block strict repeat stats_output main_chain_store
     in
     return_some lpbl
 
-let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
-    ~operation_metadata_size_limit (config : Config_file.t) blocks =
+let replay ~internal_events ~dump_context ~singleprocess ~strict ~repeat
+    ~stats_output ~operation_metadata_size_limit (config : Config_file.t) blocks
+    =
   let open Lwt_result_syntax in
+  (* Dumping the replayed context requires committing it (hence read-write
+     store access) and checking it out from the same process, so single-process
+     validation is mandatory. *)
+  let*! () =
+    if Option.is_some dump_context && not singleprocess then
+      Event.(emit forcing_singleprocess) ()
+    else Lwt.return_unit
+  in
+  let singleprocess = singleprocess || Option.is_some dump_context in
   let store_root = Data_version.store_dir config.data_dir in
   let data_dir = config.data_dir in
   let protocol_root = Data_version.protocol_dir config.data_dir in
@@ -482,7 +633,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
       operation_metadata_size_limit;
     }
   in
-  let readonly = true in
+  let readonly = Option.is_none dump_context in
   let* validator_process, store =
     if singleprocess then
       let* store =
@@ -563,6 +714,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
           (fun last_lafl -> function
             | Block_services.Block b ->
                 replay_one_block
+                  ~dump_context
                   strict
                   repeat
                   stats_output_chan
@@ -574,6 +726,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                 if Int32.compare starts ends > 0 then return_none
                 else if Int32.compare starts ends = 0 then
                   replay_one_block
+                    ~dump_context
                     strict
                     repeat
                     stats_output_chan
@@ -585,6 +738,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                   Seq.ES.fold_left
                     (fun lafl block ->
                       replay_one_block
+                        ~dump_context
                         strict
                         repeat
                         stats_output_chan
@@ -623,7 +777,7 @@ let[@warning "-32"] may_start_profiler data_dir
         backends
   | None -> ()
 
-let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
+let run ?verbosity ~dump_context ~singleprocess ~strict ~repeat ~stats_output
     ~operation_metadata_size_limit (config : Config_file.t) blocks =
   let open Lwt_result_syntax in
   let* () =
@@ -654,6 +808,7 @@ let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
          protect (fun () ->
              replay
                ~internal_events
+               ~dump_context
                ~singleprocess
                ~strict
                ~repeat
@@ -676,12 +831,47 @@ let check_data_dir dir =
          msg = Some (Format.sprintf "directory '%s' does not exists" dir);
        })
 
-let process verbosity singleprocess strict repeat blocks stats_output data_dir
-    config_file operation_metadata_size_limit =
+let process verbosity singleprocess strict repeat blocks stats_output
+    dump_context_flag dump_context_path dump_context_depth
+    dump_context_output_dir dump_cache_dir data_dir config_file
+    operation_metadata_size_limit =
   let verbosity =
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
   in
+  let dump_context =
+    if dump_context_flag then
+      let path =
+        String.split_on_char '/' dump_context_path
+        |> List.filter (fun s -> s <> "")
+      in
+      let depth = Option.value dump_context_depth ~default:max_int in
+      Some {output_dir = dump_context_output_dir; path; depth}
+    else None
+  in
+  (* Enable the per-block cache dump performed by [Block_validation] (see
+     [OCTEZ_DUMP_CACHE_DIR]). The cache lives in the validator that applies the
+     block, so single-process validation is forced to guarantee the dump runs
+     in this process, where the environment variable and the working directory
+     are set. The output directory is created and resolved to an absolute path
+     so the files land at a predictable, discoverable location. *)
+  let singleprocess = singleprocess || Option.is_some dump_cache_dir in
+  Option.iter
+    (fun dir ->
+      let dir =
+        if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir
+        else dir
+      in
+      let rec mkdir_p d =
+        if d = "" || d = "." || d = "/" || Sys.file_exists d then ()
+        else (
+          mkdir_p (Filename.dirname d) ;
+          try Unix.mkdir d 0o755
+          with Unix.Unix_error (Unix.EEXIST, _, _) -> ())
+      in
+      mkdir_p dir ;
+      Unix.putenv "OCTEZ_DUMP_CACHE_DIR" dir)
+    dump_cache_dir ;
 
   let run () =
     let open Lwt_result_syntax in
@@ -701,6 +891,7 @@ let process verbosity singleprocess strict repeat blocks stats_output data_dir
     let repeat = match repeat with Some i -> i | None -> 1 in
     run
       ?verbosity
+      ~dump_context
       ~singleprocess
       ~strict
       ~repeat
@@ -811,11 +1002,81 @@ module Term = struct
       & opt (some string) None
       & info ~docs:Shared_arg.Manpage.misc_section ~doc ["stats-output"])
 
+  let dump_context =
+    let open Cmdliner in
+    let doc =
+      "Dump the replayed context (and the stored one) for each replayed block \
+       in the same format as the \
+       $(b,/chains/<chain>/blocks/<block>/context/raw/bytes) RPC. For each \
+       block at level $(i,L), two files $(i,L_stored_raw_bytes_context.json) \
+       and $(i,L_replay_raw_bytes_context.json) are written, allowing a direct \
+       comparison between the on-disk and the recomputed context. This forces \
+       single-process validation and read-write store access (the replayed \
+       context is committed to the context store)."
+    in
+    Arg.(
+      value & flag
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["dump-context"])
+
+  let dump_context_path =
+    let open Cmdliner in
+    let doc =
+      "The context subtree to dump, as a '/'-separated path (e.g. \
+       $(i,data/contracts)). Defaults to the whole context, which can be very \
+       large; targeting a subtree is recommended. Only used together with \
+       $(b,--dump-context)."
+    in
+    Arg.(
+      value & opt string ""
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["dump-context-path"])
+
+  let dump_context_depth =
+    let open Cmdliner in
+    let doc =
+      "Maximum depth of the context subtree to dump. Defaults to unbounded. \
+       Only used together with $(b,--dump-context)."
+    in
+    Arg.(
+      value
+      & opt (some int) None
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["dump-context-depth"])
+
+  let dump_context_output_dir =
+    let open Cmdliner in
+    let doc =
+      "Directory where the context dump files are written. Defaults to the \
+       current directory. Only used together with $(b,--dump-context)."
+    in
+    Arg.(
+      value & opt string "."
+      & info
+          ~docs:Shared_arg.Manpage.misc_section
+          ~doc
+          ["dump-context-output-dir"])
+
+  let dump_cache_dir =
+    let open Cmdliner in
+    let doc =
+      "Dump a JSON snapshot of the protocol cache content after each replayed \
+       block to $(i,<dir>/<level>_cache.json). Useful to observe cache \
+       mutations across blocks (insertions, evictions, size and LRU-rank \
+       changes, originating block nonce). Only the entries' metadata is dumped \
+       (the cached values themselves are opaque). Unlike $(b,--dump-context), \
+       this does not require committing the context and works with the default \
+       read-only single- or multi-process replay."
+    in
+    Arg.(
+      value
+      & opt (some string) None
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["dump-cache-dir"])
+
   let term =
     Cmdliner.Term.(
       ret
         (const process $ verbosity $ singleprocess $ strict $ repeat $ blocks
-       $ stats_output $ Shared_arg.Term.data_dir $ Shared_arg.Term.config_file
+       $ stats_output $ dump_context $ dump_context_path $ dump_context_depth
+       $ dump_context_output_dir $ dump_cache_dir $ Shared_arg.Term.data_dir
+       $ Shared_arg.Term.config_file
        $ Shared_arg.Term.operation_metadata_size_limit))
 end
 
