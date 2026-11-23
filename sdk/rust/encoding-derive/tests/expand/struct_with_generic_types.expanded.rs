@@ -1,4 +1,6 @@
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+struct B;
+struct C;
 struct StructWithGenericTypes<A, D> {
     a: A,
     b: B,

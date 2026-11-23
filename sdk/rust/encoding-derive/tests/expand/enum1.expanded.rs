@@ -1,4 +1,5 @@
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+struct A;
 enum Enum1 {
     A(A),
 }

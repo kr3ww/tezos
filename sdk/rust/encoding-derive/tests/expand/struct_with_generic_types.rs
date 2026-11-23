@@ -6,5 +6,7 @@ use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
 
 // No constraint is generated in the where clause about the unused D generic type parameter.
 
+struct B;
+struct C;
 #[derive(HasEncoding, NomReader, BinWriter)]
 struct StructWithGenericTypes<A, D> { a : A, b : B, c : C }

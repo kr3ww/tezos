@@ -1,4 +1,6 @@
 use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
+struct A;
+struct B;
 struct Struct2 {
     a: A,
     b: B,

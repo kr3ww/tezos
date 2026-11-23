@@ -6,5 +6,6 @@ use tezos_data_encoding_derive::{BinWriter, NomReader, HasEncoding};
 
 // The "A : Trait" constraint is duplicated in the where clause but this is not an issue.
 
+struct A;
 #[derive(HasEncoding, NomReader, BinWriter)]
 struct StructWithDuplicatedConstraint { a1 : A, a2 : A }
