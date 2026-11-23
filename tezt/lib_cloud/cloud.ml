@@ -803,13 +803,17 @@ let adjust_traffic_control i agent =
         in
         loop (String.split_on_char ' ' ip_output)
       in
-      (* Run [tc] on this interface *)
+      (* Run [tc] on this interface. [replace] rather than [add]: the
+         interface already has a root qdisc (the container runs on the host
+         network, so this is the VM's own interface), and [add] fails with
+         "Exclusivity flag on, cannot modify". [replace] also makes a rerun
+         on the same VMs work. *)
       Agent.docker_run_command
         agent
         "tc"
         [
           "qdisc";
-          "add";
+          "replace";
           "dev";
           iface_name;
           "root";
