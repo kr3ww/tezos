@@ -610,9 +610,9 @@ where
         }
         StorageVersion::V68 => {
             // Enable the Michelson runtime gas refund.
-            const ENABLE_MICHELSON_GAS_REFUND_V68: RefPath =
-                RefPath::assert_from(b"/base/feature_flags/enable_michelson_gas_refund");
-            host.store_write(&ENABLE_MICHELSON_GAS_REFUND_V68, &[], 0)?;
+            const ENABLE_MICHELSON_GAS_REFUND_V68: Key =
+                Key::from_static(b"/feature_flags/enable_michelson_gas_refund");
+            base.write(&ENABLE_MICHELSON_GAS_REFUND_V68, 0, b"")?;
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V69 => {
@@ -1269,7 +1269,8 @@ mod tests {
             .is_none());
     }
 
-    /// V68 enables the Michelson runtime gas refund.
+    /// V68 enables the Michelson runtime gas refund at
+    /// `/base/feature_flags/enable_michelson_gas_refund`.
     #[test]
     fn v68_migration_enables_michelson_gas_refund() {
         let mut host = MockKernelHost::default();
@@ -1279,6 +1280,13 @@ mod tests {
         assert!(matches!(status, MigrationStatus::Done));
 
         assert!(crate::storage::enable_michelson_gas_refund(&base));
+        assert_eq!(
+            host.store_read_all(&RefPath::assert_from(
+                b"/base/feature_flags/enable_michelson_gas_refund"
+            ))
+            .unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     /// V69 moves the chunked transactions under `/base`, bytes unchanged.
