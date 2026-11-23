@@ -11,6 +11,9 @@ RUN apt-get update && apt-get install -y \
     netbase \
     # openssh-server is needed for sshd
     openssh-server \
+    # openssh-client provides scp, used by tezt-cloud to upload files
+    # to the agents (it is not necessarily pulled in by openssh-server)
+    openssh-client \
     # Tezos dependencies
     libgmp-dev curl libev-dev libhidapi-dev \
     # Teztale dependencies
