@@ -159,7 +159,7 @@ where
 {
     log!(Debug, "Entering stage zero.");
     init_storage_versioning(base)?;
-    storage_migration(host)
+    storage_migration(host, base)
 }
 
 fn set_kernel_version(base: &mut impl KeySpace) -> Result<(), Error> {

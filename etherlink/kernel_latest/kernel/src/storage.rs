@@ -869,14 +869,19 @@ pub fn store_storage_version(
     Ok(())
 }
 
-#[cfg(test)]
-pub fn read_storage_version(base: &impl KeySpace) -> Result<StorageVersion, Error> {
-    let version_u64: u64 = base
-        .get_le(&STORAGE_VERSION_KEY)
-        .ok_or_else(path_not_found)?;
-    let version = FromPrimitive::from_u64(version_u64).ok_or(Error::InvalidConversion)?;
-    log!(Debug, "Current storage version: {:?}", version);
-    Ok(version)
+/// Reads the storage version from the `/base` keyspace, as a little-endian
+/// `u64`. A value longer than 8 bytes counts its first 8 bytes only.
+///
+/// Returns `None` when it is absent or shorter than 8 bytes, and errors with
+/// [`Error::InvalidConversion`] when it is not a [`StorageVersion`].
+pub fn read_storage_version(
+    base: &impl KeySpace,
+) -> Result<Option<StorageVersion>, Error> {
+    base.get_le(&STORAGE_VERSION_KEY)
+        .map(|version: u64| {
+            FromPrimitive::from_u64(version).ok_or(Error::InvalidConversion)
+        })
+        .transpose()
 }
 
 pub fn read_kernel_version(base: &impl KeySpace) -> Result<String, Error> {
@@ -1506,7 +1511,7 @@ pub(crate) mod tests {
         super::store_storage_version(&mut base, super::STORAGE_VERSION).unwrap();
         assert_eq!(
             super::read_storage_version(&base).unwrap(),
-            super::STORAGE_VERSION
+            Some(super::STORAGE_VERSION)
         );
         // The keyspace writer must land at the historical absolute path.
         assert_eq!(
@@ -1564,7 +1569,7 @@ pub(crate) mod tests {
             crate::init_storage_versioning(&mut base).unwrap();
             assert_eq!(
                 super::read_storage_version(&base).unwrap(),
-                super::STORAGE_VERSION
+                Some(super::STORAGE_VERSION)
             );
         }
 

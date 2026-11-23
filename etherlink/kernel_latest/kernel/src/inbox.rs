@@ -1340,9 +1340,9 @@ mod tests {
             &68u64.to_le_bytes(),
         )
         .unwrap();
-        crate::migration::storage_migration(&mut host).unwrap();
-
         let mut bk = load_keyspaces(&mut host).unwrap();
+        crate::migration::storage_migration(&mut host, bk.base_mut()).unwrap();
+
         host.host.add_external(Bytes::from(input_to_bytes(
             SMART_ROLLUP_ADDRESS,
             inputs[2].clone(),
