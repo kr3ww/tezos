@@ -120,6 +120,7 @@ val register_test :
   ?with_runtimes:Tezosx_runtime.t list ->
   ?enable_michelson_gas_refund:bool ->
   ?enable_debug_precompiles:bool ->
+  ?enable_amsterdam:bool ->
   ?instant_confirmations:bool ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->

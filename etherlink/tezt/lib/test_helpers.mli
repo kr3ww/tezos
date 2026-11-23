@@ -325,6 +325,7 @@ val init_sequencer_sandbox :
   ?enable_michelson_gas_refund:bool ->
   ?michelson_hard_gas_limit_per_block:int ->
   ?enable_debug_precompiles:bool ->
+  ?enable_amsterdam:bool ->
   unit ->
   Evm_node.t Lwt.t
 
@@ -402,6 +403,7 @@ val register_sandbox :
   ?chain_id:int ->
   ?enable_michelson_gas_refund:bool ->
   ?enable_debug_precompiles:bool ->
+  ?enable_amsterdam:bool ->
   ?time_between_blocks:float ->
   (Evm_node.t -> unit Lwt.t) ->
   unit
