@@ -174,6 +174,10 @@ const MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY: Key =
 const ENABLE_MICHELSON_GAS_REFUND_KEY: Key =
     Key::from_static(b"/feature_flags/enable_michelson_gas_refund");
 
+// Key to the Amsterdam feature flag, inside the `/base` keyspace.
+// Resolves to `/base/feature_flags/enable_amsterdam`.
+const ENABLE_AMSTERDAM_KEY: Key = Key::from_static(b"/feature_flags/enable_amsterdam");
+
 // Debug Features
 const ENABLE_DEBUG_PRECOMPILES_KEY: Key =
     Key::from_static(b"/debug_features_flags/enable_debug_precompiles");
@@ -978,6 +982,10 @@ pub fn enable_michelson_gas_refund(base: &impl KeySpace) -> bool {
     base.contains(&ENABLE_MICHELSON_GAS_REFUND_KEY)
 }
 
+pub fn enable_amsterdam(base: &impl KeySpace) -> bool {
+    base.contains(&ENABLE_AMSTERDAM_KEY)
+}
+
 /// Returns true if legacy DAL slot import signals are disabled.
 /// When disabled, the kernel ignores `DalSlotImportSignals` external messages
 /// and instead relies on `DalAttestedSlots` internal messages.
@@ -1418,6 +1426,15 @@ mod tests {
         assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 120);
         assert!(super::enable_tezos_runtime(&base));
         assert!(super::enable_michelson_gas_refund(&base));
+        assert!(!super::enable_amsterdam(&base));
+
+        rk.host_mut()
+            .store_write_all(
+                &RefPath::assert_from(b"/base/feature_flags/enable_amsterdam"),
+                &[1u8],
+            )
+            .unwrap();
+        assert!(super::enable_amsterdam(&base));
     }
 
     // On a fresh `/base`, the delayed-inbox scalars fall back to their
@@ -1432,6 +1449,7 @@ mod tests {
         assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 720);
         assert!(!super::enable_tezos_runtime(&base));
         assert!(!super::enable_michelson_gas_refund(&base));
+        assert!(!super::enable_amsterdam(&base));
     }
 
     // `clear_events` reads the one-shot `keep_rollup_events` flag through the
