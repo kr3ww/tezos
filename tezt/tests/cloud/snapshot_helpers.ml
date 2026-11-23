@@ -147,13 +147,27 @@ let download_snapshot =
             Hashtbl.replace downloads key download ;
             download)
 
+(* Like downloads, copies of a local snapshot are memoized per agent and path:
+   a copy started early (see [prefetch]) must not be duplicated when the node
+   is initialized, as two transfers would write to the same file at once. *)
+let copy_local_snapshot =
+  let copies = Hashtbl.create 17 in
+  fun ~agent path ->
+    let key = (Tezt_cloud.Agent.name agent, path) in
+    match Hashtbl.find_opt copies key with
+    | Some copy -> copy
+    | None ->
+        toplog "Copying snapshot to destination" ;
+        let copy = Tezt_cloud.Agent.copy agent ~destination:path ~source:path in
+        Hashtbl.replace copies key copy ;
+        copy
+
 let ensure_snapshot_opt ~agent ~name = function
   | Docker_embedded path ->
       toplog "Using locally stored snapshot file: %s" path ;
       Lwt.return_some path
   | Local_file path ->
-      toplog "Copying snapshot to destination" ;
-      let* path = Tezt_cloud.Agent.copy agent ~destination:path ~source:path in
+      let* path = copy_local_snapshot ~agent path in
       Lwt.return_some path
   | Url url ->
       let* path = download_snapshot ~agent ~url ~name () in
