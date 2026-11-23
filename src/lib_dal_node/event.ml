@@ -1444,17 +1444,6 @@ open struct
       ("level", Data_encoding.int32)
       ("trace", Error_monad.trace_encoding)
 
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/8064 *)
-  let skip_attesting_shards =
-    declare_1
-      ~section:["dal_shards"; "skip"]
-      ~name:"skip_attesting_shards"
-      ~msg:
-        "Skip attested level {level} due to change in attestation lag at \
-         migration level."
-      ~level:Warning
-      ("level", Data_encoding.int32)
-
   let backfill_error =
     declare_1
       ~section
@@ -1511,20 +1500,6 @@ open struct
       ("index", Data_encoding.int31)
       ("kind", Data_encoding.string)
       ~pp3:Format.pp_print_string
-
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/8064 *)
-  let publish_crosses_migration =
-    declare_3
-      ~section
-      ~name:"publish_crosses_migration"
-      ~msg:
-        "Cannot publish slot at level {published_level} as it would cross \
-         protocol T to U migration at level {migration_level} (attested at \
-         level {attested_level})"
-      ~level:Warning
-      ("published_level", Data_encoding.int32)
-      ("migration_level", Data_encoding.int32)
-      ("attested_level", Data_encoding.int32)
 
   let snapshot_copying =
     declare_2
@@ -2002,8 +1977,6 @@ let emit_shard_committee_level_out_of_window ~committee_level ~head_level =
 let emit_dont_wait__committee_fetch_failed ~level ~trace =
   emit__dont_wait__use_with_care committee_fetch_failed (level, trace)
 
-let emit_skip_attesting_shards ~level = emit skip_attesting_shards level
-
 let emit_backfill_error ~error = emit backfill_error error
 
 let emit_publication ~block_level ~op_hash =
@@ -2026,12 +1999,6 @@ let emit_snapshot_copying ~resource ~step =
 let emit_snapshot_status ~path ~kind ~status ~min_level ~max_level =
   let fmt = function None -> "?" | Some l -> Int32.to_string l in
   emit snapshot_status (path, kind, status, fmt min_level, fmt max_level)
-
-let emit_publish_crosses_migration ~published_level ~migration_level
-    ~attested_level =
-  emit
-    publish_crosses_migration
-    (published_level, migration_level, attested_level)
 
 let emit_closing_store_failed errs = emit closing_store_failed errs
 
