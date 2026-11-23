@@ -3007,7 +3007,7 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_revm")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args18
+       (args19
           (config_key_arg
              ~name:"dal_publishers_whitelist"
              ~placeholder:"tz1...,tz2...,...")
@@ -3031,7 +3031,8 @@ let make_kernel_config_command =
              ~name:"michelson_to_evm_gas_multiplier"
              ~placeholder:"10")
           (config_key_flag ~name:"enable_michelson_gas_refund")
-          (config_key_flag ~name:"enable_debug_precompiles")))
+          (config_key_flag ~name:"enable_debug_precompiles")
+          (config_key_flag ~name:"enable_amsterdam")))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
@@ -3079,7 +3080,8 @@ let make_kernel_config_command =
              michelson_runtime_chain_id,
              michelson_to_evm_gas_multiplier,
              enable_michelson_gas_refund,
-             enable_debug_precompiles ) )
+             enable_debug_precompiles,
+             enable_amsterdam ) )
          output
          ()
        ->
@@ -3126,6 +3128,7 @@ let make_kernel_config_command =
         ?enable_fast_withdrawal
         ?enable_fast_fa_withdrawal
         ?enable_debug_precompiles
+        ?enable_amsterdam
         ?with_runtimes
         ?tez_bootstrap_accounts
         ~tez_bootstrap_balance
