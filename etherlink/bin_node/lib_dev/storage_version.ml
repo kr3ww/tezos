@@ -127,3 +127,8 @@ let traces_moved_to_common_world_state ~storage_version = storage_version >= 72
 
 (* V73: gas backlog in [/common_world_state]. *)
 let backlog_moved_to_common_world_state ~storage_version = storage_version >= 73
+
+(* V74: each big map has a keyspace of its own, [/tez/big_maps/<id>]. The V74
+   kernel migration moves the big maps out of [/tez/tez_accounts/big_map],
+   where a pre-V74 kernel still writes them. *)
+let big_maps_in_keyspaces ~storage_version = storage_version >= 74
