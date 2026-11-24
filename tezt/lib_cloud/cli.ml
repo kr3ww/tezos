@@ -547,7 +547,9 @@ let prometheus_export_path =
     Clap.optional_string
       ~section
       ~long:"prometheus-export-path"
-      ~description:"Path of the prometheus snapshot"
+      ~description:
+        "Path of the prometheus snapshot. Default: <artifacts-dir>/prometheus \
+         if --artifacts-dir is set, /tmp/<snapshot name> otherwise."
       ()
   in
   Option.fold ~none:config.prometheus_export_path ~some from_cli

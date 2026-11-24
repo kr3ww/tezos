@@ -402,8 +402,14 @@ let export_snapshot {snapshot_filename; name; port; _} =
   in
   let json = JSON.parse ~origin:"Prometheus.export" stdout in
   let snapshot_name = JSON.(json |-> "data" |-> "name" |> as_string) in
-  let destination =
-    Option.value ~default:(Path.tmp_dir // snapshot_name) snapshot_filename
+  let* destination =
+    match (snapshot_filename, Env.artifacts_dir) with
+    | Some destination, _ -> Lwt.return destination
+    | None, Some artifacts_dir ->
+        (* Keep the snapshot with the other artifacts. *)
+        let* () = Process.run "mkdir" ["-p"; artifacts_dir] in
+        Lwt.return (artifacts_dir // "prometheus")
+    | None, None -> Lwt.return (Path.tmp_dir // snapshot_name)
   in
   let* () =
     Docker.cp
