@@ -45,7 +45,7 @@ depends: [
   "ptime" {= "1.2.0"}
   "re" {= "1.14.0"}
   "rss" {= "3.0"}
-  "sexplib0" {= "v0.16.0"}
+  "sexplib0" {= "v0.17.0"}
   "stringext" {= "1.6.0"}
   "tezt" {= "4.3.0"}
   "topkg" {= "1.1.1"}

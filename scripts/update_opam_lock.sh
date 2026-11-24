@@ -103,15 +103,6 @@ opam pin add cohttp-lwt-unix.5.3.1~octez https://github.com/killian-delarue/ocam
 echo "---- Pinning memtrace"
 opam pin add https://github.com/mattiasdrp/memtrace.git#16f4b8dfd3956768526c78ce3795276bed176360 -n -y
 
-# Pin base to a commit that's compatible with latest versions of Mac OS.
-#
-# Base has a mechanism to detect if `-mpopcnt` is compatible with `cc`, it works
-# partially on recent versions of base. The version pinned is a fork of
-# `v0.16.4` cherry-picking a work-in-progress pull request that improves the
-# mechanism to check `-mpopcnt` compatibility.
-echo "---- Pinning base"
-opam pin add https://github.com/vch9/base.git#7f6581ba5e29fd340266cb901a59f24ebfbe67f1 -n -y
-
 # Ask opam to find a solution that covers both:
 # - 'octez-deps', so that we can compile Octez;
 # - 'octez-dev-deps', so that the solution is compatible with tools that devs
