@@ -63,29 +63,6 @@ type dal_delegate_participation = {
   attestable_slots : int;
 }
 
-module Slashed_deposits_history : sig
-  type slashed_percentage = Percentage.t
-
-  type t = (Cycle_repr.t * slashed_percentage) list
-
-  (** [add cycle percentage history] adds the [percentage] for the [cycle] in
-      the [history].
-      If the cycle exists, the associated percentage is updated and capped at
-      100 and the cycle order in the list is unchanged.
-      If the cycle does not exist, the new pair [(cycle, percentage)] is added
-      at the beginning of the list.
-  *)
-  val add : Cycle_repr.t -> slashed_percentage -> t -> t
-
-  (** [get cycle history] returns the percentage for [cycle] in [history] or
-      0 if there is no such cycle. *)
-  val get : Cycle_repr.t -> t -> slashed_percentage
-end
-
-(* TODO #6918: Remove after P *)
-module Slashed_deposits_history__Oxford :
-    module type of Slashed_deposits_history
-
 module Unstake_request : sig
   type request = Cycle_repr.t * Tez_repr.t
 
@@ -305,13 +282,6 @@ module Contract : sig
     Indexed_data_storage
       with type key = Contract_repr.t
        and type value = Z.t
-       and type t := Raw_context.t
-
-  (* TODO #6918: Remove after P *)
-  module Slashed_deposits__Oxford :
-    Indexed_data_storage
-      with type key = Contract_repr.t
-       and type value = Slashed_deposits_history.t
        and type t := Raw_context.t
 
   (** Associates a contract and a bond_id with a bond, i.e. an amount of tez
@@ -549,6 +519,25 @@ module Pending_denunciations :
     because there is no such limit for stake withdrawals.
     At worst we can revisit this decision in a later protocol amendment (in
     25 cycles) or clean up this storage manually or automatically. *)
+module Slashed_deposits_history : sig
+  type slashed_percentage = Percentage.t
+
+  type t = (Cycle_repr.t * slashed_percentage) list
+
+  (** [add cycle percentage history] adds the [percentage] for the [cycle] in
+      the [history].
+      If the cycle exists, the associated percentage is updated and capped at
+      100 and the cycle order in the list is unchanged.
+      If the cycle does not exist, the new pair [(cycle, percentage)] is added
+      at the beginning of the list.
+  *)
+  val add : Cycle_repr.t -> slashed_percentage -> t -> t
+
+  (** [get cycle history] returns the percentage for [cycle] in [history] or
+      0 if there is no such cycle. *)
+  val get : Cycle_repr.t -> t -> slashed_percentage
+end
+
 module Slashed_deposits :
   Indexed_data_storage
     with type t := Raw_context.t

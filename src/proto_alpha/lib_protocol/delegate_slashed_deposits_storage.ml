@@ -214,37 +214,10 @@ let apply_block_denunciations ctxt current_cycle block_denunciations_map =
                 (Misbehaviour_repr.compare miskey misbehaviour)
                 0) ;
             (* Validate ensures that [denunciations] contains [delegate] at most once *)
-            let delegate_contract = Contract_repr.Implicit delegate in
-            (* Oxford values *)
-            let* slash_history_opt_o =
-              Storage.Contract.Slashed_deposits__Oxford.find
-                ctxt
-                delegate_contract
-            in
-            let slash_history_o =
-              Option.value slash_history_opt_o ~default:[]
-              |> List.map (fun (a, b) -> (a, Percentage.convert_from_o_to_p b))
-            in
             let* slash_history_opt =
               Storage.Slashed_deposits.find ctxt delegate
             in
             let slash_history = Option.value slash_history_opt ~default:[] in
-
-            (* Concatenate both, Oxford first *)
-            let slash_history =
-              List.fold_left
-                (fun acc (cycle, percentage) ->
-                  Storage.Slashed_deposits_history.add cycle percentage acc)
-                slash_history_o
-                slash_history
-            in
-
-            let*! ctxt =
-              Storage.Contract.Slashed_deposits__Oxford.remove
-                ctxt
-                delegate_contract
-            in
-
             let previous_total_slashing_percentage =
               Storage.Slashed_deposits_history.get
                 misbehaviour_cycle

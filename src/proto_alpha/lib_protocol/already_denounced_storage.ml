@@ -7,8 +7,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let already_denounced_aux ctxt delegate (level : Level_repr.t) round kind =
+let already_denounced ctxt delegate {Misbehaviour_repr.level; round; kind} =
   let open Lwt_result_syntax in
+  let level = Level_storage.from_raw ctxt level in
   let* denounced_opt =
     Storage.Already_denounced.find
       (ctxt, level.cycle)
@@ -20,34 +21,6 @@ let already_denounced_aux ctxt delegate (level : Level_repr.t) round kind =
       return denounced.for_double_preattesting
   | Some denounced, Double_attesting -> return denounced.for_double_attesting
   | Some denounced, Double_baking -> return denounced.for_double_baking
-
-let already_denounced ctxt delegate {Misbehaviour_repr.level; round; kind} =
-  let open Lwt_result_syntax in
-  let level = Level_storage.from_raw ctxt level in
-  let* answer = already_denounced_aux ctxt delegate level round kind in
-  if answer || Round_repr.(round = zero) then return answer
-  else
-    let* first_level = Storage.Protocol_activation_level.get ctxt in
-    if Raw_level_repr.(level.level >= first_level) then return answer
-    else
-      (* Exception related to the migration from Oxford to P: because
-         Oxford doesn't record the round of misbehaviours, all
-         misbehaviours present in the storage at stitching time got
-         assigned the round zero. So we also check with the round set
-         to zero in the specific case where a misbehaviour:
-
-         - is old enough to have potentially been denounced during
-         Oxford (ie. its level is before the first level of P),
-
-         - has a non-zero round (otherwise the new check is identical
-         to the previous one anyway), and
-
-         - has not been found in the storage under its own round
-         (ie. [answer] is [false]).
-
-         TODO #6957: This whole control flow should be removed from
-         protocol Q. *)
-      already_denounced_aux ctxt delegate level Round_repr.zero kind
 
 let add_denunciation ctxt delegate {Misbehaviour_repr.level; round; kind} =
   let open Lwt_result_syntax in

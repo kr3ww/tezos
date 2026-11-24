@@ -9,9 +9,6 @@
     Precision of the representation is 0.01% *)
 type t
 
-(* TODO #6918: Remove after P *)
-val encoding_legacy_in_o : t Data_encoding.t
-
 val encoding : t Data_encoding.t
 
 (** Rounds down to the nearest 0.01% *)
@@ -52,8 +49,6 @@ val p100 : t
 module Compare : sig
   val ( >= ) : t -> t -> bool
 end
-
-val convert_from_o_to_p : t -> t
 
 module Internal_for_tests : sig
   val equal : t -> t -> bool

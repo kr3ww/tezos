@@ -87,3 +87,9 @@ Minor Changes
 
 Internal
 --------
+
+- Removed the code reading the slashing history written by Oxford and its
+  predecessors under ``contracts/index/<delegate>/slashed_deposits``
+  (obsolete since Paris), together with the legacy percentage encoding it
+  relied on. No migration is performed: a mainnet context scan found no
+  remaining entry under this path.

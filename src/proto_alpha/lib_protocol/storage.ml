@@ -182,53 +182,6 @@ module Dal_delegate_participation = struct
       (obj2 (req "attested_slots" int31) (req "attestable_slots" int31))
 end
 
-(* TODO #6918: move closer to its only use left after P *)
-module Slashed_deposits_history = struct
-  type slashed_percentage = Percentage.t
-
-  (* invariant: sorted list *)
-  type t = (Cycle_repr.t * slashed_percentage) list
-
-  let encoding =
-    let open Data_encoding in
-    list
-      (obj2
-         (req "cycle" Cycle_repr.encoding)
-         (req "slashed_percentage" Percentage.encoding))
-
-  let add cycle percentage history =
-    let rec loop rev_prefix = function
-      | (c, p) :: tl when Cycle_repr.(cycle = c) ->
-          let p = Percentage.add_bounded p percentage in
-          (* cycle found, do not change the order *)
-          List.rev_append rev_prefix ((c, p) :: tl)
-      | ((c, _) as hd) :: tl when Cycle_repr.(cycle > c) ->
-          (* [cycle] must be inserted later *)
-          loop (hd :: rev_prefix) tl
-      | suffix ->
-          (* [cycle] between [rev_prefix] and [suffix] *)
-          List.rev_append rev_prefix ((cycle, percentage) :: suffix)
-    in
-    loop [] history
-
-  let rec get cycle = function
-    | (c, p) :: _ when Cycle_repr.(cycle = c) -> p
-    | (c, _) :: tl when Cycle_repr.(cycle > c) -> get cycle tl
-    | _ -> Percentage.p0
-end
-
-(* TODO #6918: Remove after P *)
-module Slashed_deposits_history__Oxford = struct
-  include Slashed_deposits_history
-
-  let encoding =
-    let open Data_encoding in
-    list
-      (obj2
-         (req "cycle" Cycle_repr.encoding)
-         (req "slashed_percentage" Percentage.encoding_legacy_in_o))
-end
-
 module Unstake_request = struct
   type request = Cycle_repr.t * Tez_repr.t
 
@@ -542,15 +495,6 @@ module Contract = struct
         let name = ["frozen_deposits_limit"]
       end)
       (Tez_repr)
-
-  (* TODO #6918: Remove after P *)
-  module Slashed_deposits__Oxford =
-    Indexed_context.Make_map
-      (Ghost)
-      (struct
-        let name = ["slashed_deposits"]
-      end)
-      (Slashed_deposits_history__Oxford)
 
   module Bond_id_index =
     Make_indexed_subcontext
@@ -1206,6 +1150,40 @@ module Pending_denunciations =
        end))
        (Make_index (Implicit_account_repr.Index))
     (Denunciations_repr)
+
+module Slashed_deposits_history = struct
+  type slashed_percentage = Percentage.t
+
+  (* invariant: sorted list *)
+  type t = (Cycle_repr.t * slashed_percentage) list
+
+  let encoding =
+    let open Data_encoding in
+    list
+      (obj2
+         (req "cycle" Cycle_repr.encoding)
+         (req "slashed_percentage" Percentage.encoding))
+
+  let add cycle percentage history =
+    let rec loop rev_prefix = function
+      | (c, p) :: tl when Cycle_repr.(cycle = c) ->
+          let p = Percentage.add_bounded p percentage in
+          (* cycle found, do not change the order *)
+          List.rev_append rev_prefix ((c, p) :: tl)
+      | ((c, _) as hd) :: tl when Cycle_repr.(cycle > c) ->
+          (* [cycle] must be inserted later *)
+          loop (hd :: rev_prefix) tl
+      | suffix ->
+          (* [cycle] between [rev_prefix] and [suffix] *)
+          List.rev_append rev_prefix ((cycle, percentage) :: suffix)
+    in
+    loop [] history
+
+  let rec get cycle = function
+    | (c, p) :: _ when Cycle_repr.(cycle = c) -> p
+    | (c, _) :: tl when Cycle_repr.(cycle > c) -> get cycle tl
+    | _ -> Percentage.p0
+end
 
 module Slashed_deposits =
   Make_indexed_data_storage
