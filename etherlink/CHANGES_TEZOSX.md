@@ -7,6 +7,60 @@ Entries for the next release live as one file per merge request under
 stranded above a freshly cut release header. See
 [`.changes/README.md`](.changes/README.md).
 
+## Version 42.0 (6a25b698810a25b0d7a852ad0eb0fe7985fa2e7f)
+
+### Native Atomic Composability
+
+- A cross-runtime call whose balance credit fails no longer leaks its journal
+  checkpoints, and an error raised while closing the credit's checkpoint aborts
+  the transaction instead of being swallowed before the EVM state is committed. (!22811)
+
+### Storage versions
+
+- The storage version is now 73. The migration moves the gas backlog and its
+  timestamp from `/evm/world_state/fees/` to `/common_world_state/fees/`
+  (`backlog` and `last_timestamp`). The kernel keeps them in the
+  `/common_world_state` keyspace, under the block mirror, so a reverted block
+  leaves them unchanged. The fee configuration stays in
+  `/evm/world_state/fees/`. (!23188)
+- The storage version is now 72. It carries no data migration: the version is
+  the signal on which the node selects where it reads the `debug_trace*`
+  output (`/common_world_state/trace/`) and the per-transaction `http_trace*`
+  output (`/common_world_state/__http_trace/traces/`). The kernel writes both
+  in the `/common_world_state` keyspace instead of `/evm/world_state`. The
+  tracer input `/base/trace/input` and the flag `/base/__http_trace_enabled`
+  do not move. (!23182)
+- The storage version is now 71. The kernel now keeps the block in progress
+  at `/block_in_progress` in the `/common_world_state` keyspace, under the
+  block mirror, so a reverted block drops it. The migration deletes a block
+  in progress the previous kernel left at
+  `/tmp/evm/world_state/blocks/in_progress`, and the new kernel rebuilds that
+  block from its blueprint. (!23147)
+
+### Internals
+
+- The EVM side of the kernel now carries the wei amounts it authors as `Wei`:
+  the EVM ledger's credit and debit, the credits written from outside a
+  transaction, the EVM leg of the cross-runtime amount header, bridge
+  deposits, the EVM fee amounts, the prepay check and the simulation funding.
+  The EVM execution itself keeps its own integer type. (!22927)
+- The kernel's copies of the wei/mutez scale factor derive from
+  `ONE_MUTEZ_WEI`, and the tests of the predeployed contracts take their
+  expected values from it. (!22927)
+- The untyped `tezos_ethereum::wei::gas_from_wei` and `ceil_div` are removed
+  in favour of the typed `tezosx_types::wei_to_evm_gas`. (!22927)
+- An EVM transaction whose fee settlement cannot be computed (an overflow of
+  its fee amounts, or a zero base fee) now fails the block with an error
+  instead of panicking the kernel. These paths are unreachable for
+  well-formed input. (!22927)
+- Converting a fee to EVM gas tells a zero base fee from a gas amount past
+  `u64`. (!22927)
+- The rollback of a Michelson operation, and of the Michelson side of a
+  cross-runtime call, is a scope that only opens and closes around its body.
+  An error leaving an operation now reverts its scope before it propagates:
+  a delayed Michelson operation whose error is demoted no longer leaves its
+  storage copy behind until the next operation starts. (!22870)
+
 ## Version 0.11 (Etherlink 8.0) (c81d9f519b7b2031a564082c3cdb1411eba22b8c)
 
 ### EVM Runtime
