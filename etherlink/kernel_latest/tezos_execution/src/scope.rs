@@ -194,7 +194,8 @@ fn safe_copy_error(err: SafeCopyError) -> OperationError {
         SafeCopyError::Storage(err) => OperationError::RuntimeError(err),
         SafeCopyError::SavepointsOpen(_)
         | SafeCopyError::NotACopy
-        | SafeCopyError::NoCopy => OperationError::BlockAbort(err.to_string()),
+        | SafeCopyError::NoCopy
+        | SafeCopyError::BigMapsLoaded => OperationError::BlockAbort(err.to_string()),
     }
 }
 
