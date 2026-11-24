@@ -66,15 +66,6 @@ module Event = struct
       ~msg:"maintenance {debug}."
       ~level:Debug
       ("debug", Data_encoding.string)
-
-  let maintenance_event =
-    declare_1
-      ~section
-      ~name:"maintenance_event"
-      ~msg:"maintenance event {event}."
-      ~level:Debug
-      ~pp1:P2p_connection.P2p_event.pp
-      ("event", P2p_connection.P2p_event.encoding)
 end
 
 let filteri f l =
@@ -164,18 +155,21 @@ let rec connect ~timeout connect_handler point =
 module Triggers = struct
   module Too_many_connections = struct
     (* Test.
-       Test that the maintenance is triggered when there are too many active
-       connections.
+       Test that a node with an active maintenance rejects connections once it
+       has reached its connections threshold ([max_threshold] of its
+       maintenance bounds), and that this does not trigger the maintenance.
        1 - [target] maintenance is configured to not be trigger by the timer.
        2 - [target] maintenance establishes connections to [client]s and finish
            its initial maintain.
-       3 - [target] establishes more connections to reach [max_connections - 1]
-           active connections.
-       4 - [client_overconnect] try to establish a connection to [target] until
-           it success. Since, the number of connection is high, the connection
-           can be rejected.
-       5 - Checks that the connect handler triggers the maintenance and the
-           maintenance starts. *)
+       3 - [target] establishes more connections, one at a time, to reach
+           exactly [max_threshold] active connections.
+       4 - [client_overconnect] tries to establish a connection to [target],
+           which must be rejected with [Too_many_connections].
+       5 - Checks that [target] still has [max_threshold] active connections.
+
+       The maintenance is only triggered when the number of active connections
+       exceeds [max_threshold], which requires concurrent connections to be
+       accepted at the same time: this test does not try to reproduce that. *)
     let target expected_connections max_connections overconnect_points
         (node : Node.t) =
       let open Lwt_result_syntax in
@@ -224,113 +218,94 @@ module Triggers = struct
           ()
       in
       let pool = P2p_connect_handler.get_pool node.connect_handler in
-      let active_connections = P2p_pool.active_connections pool in
       let*! () = Event.(emit maintenance_stop) () in
-      let*! () = Event.(emit x_active_connections) active_connections in
-      (* Establish new client connection to get to max_connections - 1. *)
-      let nb_connections_to_add = max_connections - active_connections - 1 in
-      (*assert (nb_connections_to_add <= List.length overconnect_points) ;*)
       let*! () =
-        Event.(emit maintenance_debug)
-          (Format.asprintf
-             "nb_connections_to_add = %d - %d -1 = %d"
-             max_connections
-             active_connections
-             nb_connections_to_add)
+        Event.(emit x_active_connections) (P2p_pool.active_connections pool)
       in
-      let* _ =
-        List.map_ep
-          (fun point ->
-            connect
-              ~timeout:(Time.System.Span.of_seconds_exn 10.)
-              node.connect_handler
-              point)
-          (filteri (fun i _ -> i <= nb_connections_to_add) overconnect_points)
+      let {P2p_connect_handler.max_threshold; _} =
+        P2p_connect_handler.maintenance_bounds node.connect_handler
       in
-      let active_connections = P2p_pool.active_connections pool in
-      (*assert (active_connections = max_connections - 1) ;*)
-      let*! () = Event.(emit x_active_connections) active_connections in
-      (* We have max_connections - 1. Now we try to connect one mode client,
-         and wait for a Too_many_connections event *)
+      (* Connect to one point at a time, so that connections are never
+         accepted concurrently, until [max_threshold] is reached. *)
+      let rec fill points =
+        let active_connections = P2p_pool.active_connections pool in
+        if active_connections >= max_threshold then return_unit
+        else
+          match points with
+          | [] ->
+              failwith
+                "Not enough points to reach %d active connections (%d active)"
+                max_threshold
+                active_connections
+          | point :: points ->
+              let* _conn =
+                connect
+                  ~timeout:(Time.System.Span.of_seconds_exn 10.)
+                  node.connect_handler
+                  point
+              in
+              fill points
+      in
+      let* () = fill overconnect_points in
+      let*! () =
+        Event.(emit x_active_connections) (P2p_pool.active_connections pool)
+      in
+      (* Let [client_overconnect] try to connect. *)
       let* () = Node.sync node in
-      (* Check that the maintenance has been triggered by the scheduler *)
-      let* () =
-        P2p_test_utils.wait_pred_s
-          ~pred:(fun log ->
-            let*! e = Lwt_stream.get log in
-            let*! () =
-              Event.(emit maintenance_debug) "waiting Too_many_connections"
-            in
-            let*! () =
-              match e with
-              | None -> Lwt.return_unit
-              | Some e -> Event.(emit maintenance_event) e
-            in
-            Lwt.return
-            @@ Option.fold
-                 ~none:false
-                 ~some:(fun e ->
-                   e = P2p_connection.P2p_event.Too_many_connections)
-                 e)
-          ~arg:maintenance_log
-          ()
-      in
-      (* wait for the maintanance to start after the trigger *)
-      let* () =
-        P2p_test_utils.wait_pred_s
-          ~pred:(fun log ->
-            let*! e = Lwt_stream.get log in
-            Lwt.return
-            @@ Option.fold
-                 ~none:false
-                 ~some:(fun e ->
-                   e = P2p_connection.P2p_event.Maintenance_started)
-                 e)
-          ~arg:maintenance_log
-          ()
-      in
-      let*! () = Event.(emit maintenance_start) () in
       (* End of the test *)
       let* () = Node.sync node in
-      (* the number of connection is not back to max_connections - 1 *)
       let active_connections = P2p_pool.active_connections pool in
-      (*assert (active_connections = max_connections - 1) ;*)
       let*! () = Event.(emit x_active_connections) active_connections in
+      let* () =
+        if active_connections <> max_threshold then
+          failwith
+            "Expected %d active connections, got %d"
+            max_threshold
+            active_connections
+        else return_unit
+      in
       Lwt_watcher.shutdown maintenance_stopper ;
       let*! () = P2p_maintenance.shutdown maintenance in
       return_unit
 
     let client (node : Node.t) =
       let open Lwt_result_syntax in
-      (* Try to connect one mode client *)
+      (* Wait for [client_overconnect] *)
       let* () = Node.sync node in
       (* End of the test *)
       Node.sync node
 
     let client_overconnect (node : Node.t) =
       let open Lwt_result_syntax in
-      let rec overconnect = function
-        | [] -> Lwt.fail Alcotest.Test_error
-        | point :: _ as points -> (
+      (* Wait for [target] to reach [max_threshold] connections. *)
+      let* () = Node.sync node in
+      let* () =
+        match node.points with
+        | [] -> failwith "No point to connect to"
+        | target_point :: _ -> (
+            (* [target] is the first node, see [node] below. *)
             let*! res =
-              connect
-                ~timeout:(Time.System.Span.of_seconds_exn 10.)
+              P2p_connect_handler.connect
                 node.connect_handler
-                point
+                target_point
+                ~timeout:(Time.System.Span.of_seconds_exn 10.)
             in
             match res with
             | Error
-                [
-                  P2p_errors.Rejected_by_nack
-                    {motive = P2p_rejection.Too_many_connections; _};
-                ] ->
-                overconnect points
-            | Error _ -> Lwt.fail Alcotest.Test_error
-            | Ok c -> Lwt.return c)
+                (P2p_errors.Rejected_by_nack
+                   {motive = P2p_rejection.Too_many_connections; _}
+                :: _) ->
+                return_unit
+            | Ok _ ->
+                failwith
+                  "The connection to the target was accepted, it should have \
+                   been rejected with Too_many_connections"
+            | Error err ->
+                failwith
+                  "Unexpected error while connecting to the target: %a"
+                  pp_print_trace
+                  err)
       in
-      (* Try to connect one more client *)
-      let* () = Node.sync node in
-      let*! _conn = overconnect node.points in
       (* End of the test *)
       Node.sync node
 
@@ -558,7 +533,7 @@ let main () =
            [
              wrap addr "triggers.too-few-connections" (fun points ->
                  Triggers.Too_few_connections.run points);
-             wrap addr "triggers.too-many-connections" (fun points ->
+             wrap addr "too-many-connections.rejected" (fun points ->
                  Triggers.Too_many_connections.run points);
            ] );
        ]
