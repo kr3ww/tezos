@@ -175,10 +175,13 @@ let encoding =
         next_available_port;
         configuration;
         process_monitor;
-        service_manager = None;
+        (* This encoding is used when reattaching, and by the orchestrator
+           running on the proxy VM to get its agents. The latter needs a
+           service manager: it runs the services' shutdown callbacks, which
+           retrieve the artifacts. *)
+        service_manager = Service_manager.init () |> Option.some;
         artifacts_dir;
-        on_shutdown =
-          [] (* As of now, this encoding is only used when reattaching *);
+        on_shutdown = [];
       })
     (obj7
        (req "vm_name" (option string))
