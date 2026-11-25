@@ -127,13 +127,18 @@ let job_render ?needs pipeline_type =
 
    [render] only renders the site, so that the rendered site can be reviewed
    before [upload] publishes it. Their twins do the same with the test bucket.
+   They are only included for tags of versions and packaging revisions:
+   other tags add nothing to the release site.
    They do not need the [deploy-assets] jobs, as those are manual: the
    release manager runs them once the assets they want to publish are
    deployed, and can run them again if needed. *)
 
 let job_render_octez_release =
   make_job_render
-    ~only_if:Tezos_ci_pipelines.publishes_publicly
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.publishes_publicly)
     ~resource_group:(resource_group `real)
     ~upload:false
     ~name:"render"
@@ -141,7 +146,10 @@ let job_render_octez_release =
 
 let job_render_octez_release_test_bucket =
   make_job_render
-    ~only_if:Tezos_ci_pipelines.tests_publication
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.tests_publication)
     ~resource_group:(resource_group `test)
     ~upload:false
     ~name:"render-test-bucket"
@@ -166,14 +174,20 @@ let make_job_upload ~only_if ~name ~render pipeline_type =
 
 let job_upload_octez_release =
   make_job_upload
-    ~only_if:Tezos_ci_pipelines.publishes_publicly
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.publishes_publicly)
     ~name:"upload"
     ~render:job_render_octez_release
     `real
 
 let job_upload_octez_release_test_bucket =
   make_job_upload
-    ~only_if:Tezos_ci_pipelines.tests_publication
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.tests_publication)
     ~name:"upload-test-bucket"
     ~render:job_render_octez_release_test_bucket
     `test
