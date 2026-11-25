@@ -986,6 +986,14 @@ pub fn enable_amsterdam(base: &impl KeySpace) -> bool {
     base.contains(&ENABLE_AMSTERDAM_KEY)
 }
 
+/// Turns the Amsterdam feature flag on in `base`.
+#[cfg(test)]
+pub(crate) fn store_enable_amsterdam(
+    base: &mut impl KeySpace,
+) -> Result<(), KeySpaceError> {
+    base.set(&ENABLE_AMSTERDAM_KEY, [1u8])
+}
+
 /// Returns true if legacy DAL slot import signals are disabled.
 /// When disabled, the kernel ignores `DalSlotImportSignals` external messages
 /// and instead relies on `DalAttestedSlots` internal messages.

@@ -155,7 +155,6 @@ impl ExperimentalFeatures {
         self.enable_michelson_gas_refund
     }
 
-    #[expect(dead_code)]
     pub(crate) fn is_amsterdam_enabled(&self) -> bool {
         self.enable_amsterdam
     }

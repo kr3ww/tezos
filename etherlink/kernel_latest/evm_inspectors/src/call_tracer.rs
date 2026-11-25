@@ -13,13 +13,13 @@ use super::{
 };
 
 use revm::{
-    context::{result::ExecutionResult, ContextTr, CreateScheme, Transaction},
+    context::{result::ExecutionResult, ContextTr, CreateScheme},
+    context_interface::Cfg,
     interpreter::{
-        gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
-        CallOutcome, CallScheme, CreateInputs, CreateOutcome, InitialAndFloorGas,
-        InstructionResult, InterpreterTypes,
+        interpreter::ReturnDataImpl, CallInputs, CallOutcome, CallScheme, CreateInputs,
+        CreateOutcome, InitialAndFloorGas, InstructionResult, InterpreterTypes,
     },
-    primitives::{hardfork::SpecId, Address, Bytes, Log, B256, U256},
+    primitives::{Address, Bytes, Log, B256, U256},
     Inspector,
 };
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
@@ -220,32 +220,31 @@ pub struct CallTracer {
     /// drop the frames recorded below it.
     fake_top_level_start: usize,
     pub(crate) transaction_hash: Option<B256>,
-    spec_id: SpecId,
 }
 
 impl CallTracer {
-    pub fn new(
-        config: CallTracerConfig,
-        spec_id: SpecId,
-        transaction_hash: Option<B256>,
-    ) -> Self {
+    pub fn new(config: CallTracerConfig, transaction_hash: Option<B256>) -> Self {
         Self {
             config,
             call_trace: Vec::with_capacity(1),
             pending_traces: Vec::new(),
             fake_top_level_start: 0,
             transaction_hash,
-            spec_id,
         }
     }
 
+    /// Intrinsic gas of the transaction under the gas parameters the
+    /// transaction is executed with.
     #[inline]
-    fn initial_gas(&self, tx: impl Transaction) -> u64 {
+    fn initial_gas<CTX: ContextTr>(context: &CTX) -> u64 {
         let InitialAndFloorGas {
             initial_regular_gas,
             initial_state_gas,
             ..
-        } = calculate_initial_tx_gas_for_tx(tx, self.spec_id, None);
+        } = context
+            .cfg()
+            .gas_params()
+            .initial_tx_gas_for_tx(context.tx(), None);
         initial_regular_gas + initial_state_gas
     }
 
@@ -376,7 +375,7 @@ where
 
         // Only the top-level frame accounts the transaction's intrinsic gas.
         let initial_gas = if depth == 0 {
-            self.initial_gas(context.tx())
+            Self::initial_gas(context)
         } else {
             0
         };
@@ -427,7 +426,7 @@ where
 
         // Only the top-level frame accounts the transaction's intrinsic gas.
         let initial_gas = if depth == 0 {
-            self.initial_gas(context.tx())
+            Self::initial_gas(context)
         } else {
             0
         };
@@ -493,7 +492,6 @@ mod tests {
                 only_top_call,
                 with_logs: true,
             },
-            SpecId::default(),
             None,
         )
     }

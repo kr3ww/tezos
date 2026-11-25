@@ -6,7 +6,8 @@
 use revm::primitives::hardfork::SpecId;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceError};
 
-const EVM_VERSION_KEY: Key = Key::from_static(b"/evm_version");
+/// Key of the EVM version in the `evm_world_state` keyspace.
+pub const EVM_VERSION_KEY: Key = Key::from_static(b"/evm_version");
 
 // Note: Glamsterdam: there is no Amsterdam variant yet.
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
