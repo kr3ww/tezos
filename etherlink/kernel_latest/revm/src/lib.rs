@@ -2381,7 +2381,6 @@ mod test {
                     only_top_call: false,
                     with_logs: false,
                 },
-                DEFAULT_SPEC_ID,
                 None,
             )));
 
@@ -5609,7 +5608,7 @@ mod test {
         use crate::{
             run_transaction,
             test::{
-                utilities::{fund, Registry, DEFAULT_SPEC_ID, STATIC_CALLER_BYTECODE},
+                utilities::{fund, Registry, STATIC_CALLER_BYTECODE},
                 GAS_LIMIT,
             },
             ExecutionOutcome, GasData, TransactionOrigin,
@@ -5697,7 +5696,6 @@ mod test {
                     only_top_call: false,
                     with_logs: false,
                 },
-                DEFAULT_SPEC_ID,
                 Some(tx_hash),
             ))
         }
@@ -5960,7 +5958,6 @@ mod test {
                     only_top_call: false,
                     with_logs: false,
                 },
-                DEFAULT_SPEC_ID,
                 Some(tx_hash),
             );
 
@@ -6096,7 +6093,6 @@ mod test {
                     only_top_call: false,
                     with_logs: false,
                 },
-                DEFAULT_SPEC_ID,
                 Some(tx_hash),
             );
 
@@ -7581,6 +7577,99 @@ mod test {
             outcome.result.logs().is_empty(),
             "a below-mutez no-op must not emit any event"
         );
+    }
+    /// The call tracer reports the top-level frame's gas with the same
+    /// intrinsic gas the transaction is executed with, whatever the spec.
+    mod call_tracer_top_level_gas {
+        use evm_inspectors::{
+            call_tracer::{CallTracer, CallTracerConfig},
+            storage::call_trace_storage,
+            Tracer,
+        };
+        use revm::{
+            context::transaction::AccessList,
+            primitives::{hardfork::SpecId, Address, Bytes, B256, U256},
+        };
+        use rlp::Rlp;
+        use tezos_ethereum::block::BlockConstants;
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+        use tezosx_interfaces::RuntimeId;
+        use tezosx_journal::TezosXJournal;
+
+        use crate::{
+            run_transaction,
+            test::{
+                utilities::{fund, Registry},
+                GAS_LIMIT,
+            },
+            GasData, TransactionOrigin,
+        };
+
+        /// Runs a contract creation under `spec` with a call tracer and
+        /// returns the execution gas and the traced top-level gas.
+        fn creation_gas(spec: SpecId) -> (u64, u64) {
+            let mut host = MockKernelHost::default();
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let caller = Address::from([0x11; 20]);
+            fund(rk.eth_accounts_mut(), caller);
+            let mut block_constants = BlockConstants::test_block_with_no_fees();
+            block_constants.spec_id = spec;
+            let tx_hash = B256::from([0xC2; 32]);
+            let registry = Registry::new();
+            let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+            journal.evm.set_tracer(Tracer::CallTracer(CallTracer::new(
+                CallTracerConfig {
+                    only_top_call: true,
+                    with_logs: false,
+                },
+                Some(tx_hash),
+            )));
+            // PUSH1 1, PUSH1 0, SSTORE, STOP: a non-empty creation that
+            // writes to storage.
+            let initcode = vec![0x60, 0x01, 0x60, 0x00, 0x55, 0x00];
+            let outcome = run_transaction(
+                &mut rk,
+                &registry,
+                &mut journal,
+                &block_constants,
+                None,
+                caller,
+                None,
+                Bytes::from(initcode),
+                GasData::new(GAS_LIMIT, 1, GAS_LIMIT),
+                U256::ZERO,
+                None,
+                false,
+                TransactionOrigin::UserInput {
+                    access_list: AccessList::default(),
+                },
+            )
+            .unwrap();
+            assert!(outcome.result.is_success());
+            let mut tracer = journal.evm.take_tracer().unwrap();
+            tracer
+                .finalize(rk.evm_world_state_mut(), &outcome.result)
+                .unwrap();
+
+            let storage = call_trace_storage(&Some(tx_hash)).unwrap();
+            assert_eq!(storage.length(rk.evm_world_state()).unwrap(), 1);
+            let raw = storage.get_value(rk.evm_world_state(), 0).unwrap();
+            // `gas_used` is the sixth field of the RLP-encoded trace, as
+            // little-endian bytes.
+            let bytes: Vec<u8> = Rlp::new(&raw).val_at(5).unwrap();
+            let mut buffer = [0u8; 8];
+            buffer[..bytes.len()].copy_from_slice(&bytes);
+            (outcome.result.tx_gas_used(), u64::from_le_bytes(buffer))
+        }
+
+        #[test]
+        fn traced_creation_gas_matches_execution_gas() {
+            for spec in [SpecId::OSAKA, SpecId::AMSTERDAM] {
+                let (executed, traced) = creation_gas(spec);
+                assert_eq!(traced, executed, "{spec:?}");
+            }
+        }
     }
 }
 
