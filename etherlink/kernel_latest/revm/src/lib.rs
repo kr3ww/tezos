@@ -29,7 +29,7 @@ use revm::{
     },
     context_interface::{
         block::BlobExcessGasAndPrice,
-        cfg::gas_params::Eip2780TxInfo,
+        cfg::{gas_params::Eip2780TxInfo, GasParams},
         journaled_state::{JournalCheckpoint, JournalTr},
         Cfg, Transaction,
     },
@@ -357,7 +357,22 @@ pub fn validate_user_transaction(
     Ok(TxValidation::Accepted)
 }
 
+/// The pre-Amsterdam contract code size limit (EIP-170), kept under Amsterdam.
+const MAX_CODE_SIZE: usize = 24576;
+
+/// The pre-Amsterdam contract initcode size limit (EIP-3860), kept under
+/// Amsterdam.
+const MAX_INITCODE_SIZE: usize = 2 * MAX_CODE_SIZE;
+
 /// Configuration environment shared by every EVM context.
+///
+/// Under Amsterdam, the Amsterdam rules run with the Osaka gas table, the
+/// Amsterdam gas accounting changes (state gas, reduced intrinsic cost) are
+/// off, the ETH-transfer logs and the delayed clearing of self-destructed
+/// accounts are off, and the contract size limits stay at their
+/// pre-Amsterdam values. Amsterdam behaviours that revm keys on the spec
+/// alone (new opcodes, extcode access cost, self-destruct-to-self, precompile
+/// set) cannot be switched off here and remain active.
 fn cfg_env(
     chain_id: u64,
     spec_id: SpecId,
@@ -365,9 +380,22 @@ fn cfg_env(
     is_simulation: bool,
     is_cross_runtime: bool,
 ) -> CfgEnv {
-    let mut cfg = CfgEnv::new()
-        .with_chain_id(chain_id)
-        .with_spec_and_mainnet_gas_params(spec_id);
+    let mut cfg = if spec_id == SpecId::AMSTERDAM {
+        let mut cfg = CfgEnv::new()
+            .with_chain_id(chain_id)
+            .with_spec_and_gas_params(spec_id, GasParams::new_spec(SpecId::OSAKA))
+            .with_enable_amsterdam_eip8037(false)
+            .with_enable_amsterdam_eip2780(false);
+        cfg.limit_contract_code_size = Some(MAX_CODE_SIZE);
+        cfg.limit_contract_initcode_size = Some(MAX_INITCODE_SIZE);
+        cfg.amsterdam_eip7708_disabled = true;
+        cfg.amsterdam_eip8246_delayed_clear_disabled = true;
+        cfg
+    } else {
+        CfgEnv::new()
+            .with_chain_id(chain_id)
+            .with_spec_and_mainnet_gas_params(spec_id)
+    };
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
     // Cross-runtime calls carry `gas_price = 0` and now run against a
@@ -537,6 +565,12 @@ where
     // `Journal::new` is `unimplemented!()` and will panic.
     let mut journal = Journal::new_with_inner(db, journal);
     journal.set_spec_id(spec_id);
+    // The context is assembled field by field, so the journal does not learn
+    // the Amsterdam switches from the cfg on its own.
+    journal.set_eip7708_config(
+        cfg.is_eip7708_disabled(),
+        cfg.is_eip8246_delayed_clear_disabled(),
+    );
     let ctx = Context {
         tx,
         block,
@@ -595,6 +629,12 @@ where
     // `Journal::new` is `unimplemented!()` and will panic.
     let mut journal = Journal::new_with_inner(db, journal);
     journal.set_spec_id(spec_id);
+    // The context is assembled field by field, so the journal does not learn
+    // the Amsterdam switches from the cfg on its own.
+    journal.set_eip7708_config(
+        cfg.is_eip7708_disabled(),
+        cfg.is_eip8246_delayed_clear_disabled(),
+    );
     let ctx = Context {
         tx,
         block,
@@ -7541,5 +7581,72 @@ mod test {
             outcome.result.logs().is_empty(),
             "a below-mutez no-op must not emit any event"
         );
+    }
+}
+
+#[cfg(test)]
+mod cfg_env_tests {
+    use super::{cfg_env, MAX_CODE_SIZE, MAX_INITCODE_SIZE};
+    use revm::{
+        context::CfgEnv,
+        context_interface::{cfg::GasParams, Cfg},
+        primitives::hardfork::SpecId,
+    };
+
+    const CHAIN_ID: u64 = 1337;
+    const TX_GAS_CAP: u64 = 123_456;
+
+    // Every spec other than Amsterdam gets the stock mainnet configuration
+    // with only the shared overrides applied.
+    #[test]
+    fn non_amsterdam_specs_use_the_mainnet_configuration() {
+        for spec in [
+            SpecId::SHANGHAI,
+            SpecId::CANCUN,
+            SpecId::PRAGUE,
+            SpecId::OSAKA,
+        ] {
+            let cfg = cfg_env(CHAIN_ID, spec, TX_GAS_CAP, false, false);
+            let expected = CfgEnv::new()
+                .with_chain_id(CHAIN_ID)
+                .with_spec_and_mainnet_gas_params(spec);
+
+            assert_eq!(cfg.spec, spec);
+            assert_eq!(cfg.chain_id, CHAIN_ID);
+            assert!(cfg.gas_params == expected.gas_params, "{spec:?}");
+            assert_eq!(
+                cfg.enable_amsterdam_eip8037,
+                expected.enable_amsterdam_eip8037
+            );
+            assert_eq!(
+                cfg.enable_amsterdam_eip2780,
+                expected.enable_amsterdam_eip2780
+            );
+            assert_eq!(cfg.limit_contract_code_size, None);
+            assert_eq!(cfg.limit_contract_initcode_size, None);
+            assert!(!cfg.amsterdam_eip7708_disabled);
+            assert!(!cfg.amsterdam_eip8246_delayed_clear_disabled);
+            assert_eq!(cfg.tx_gas_limit_cap, Some(TX_GAS_CAP));
+        }
+    }
+
+    // Amsterdam runs with the Osaka gas table and the Amsterdam gas
+    // accounting, transfer logs and delayed clearing switched off.
+    #[test]
+    fn amsterdam_spec_switches_off_amsterdam_changes() {
+        let cfg = cfg_env(CHAIN_ID, SpecId::AMSTERDAM, TX_GAS_CAP, false, false);
+
+        assert_eq!(cfg.spec, SpecId::AMSTERDAM);
+        assert_eq!(cfg.chain_id, CHAIN_ID);
+        assert!(cfg.gas_params == GasParams::new_spec(SpecId::OSAKA));
+        assert!(!cfg.enable_amsterdam_eip8037);
+        assert!(!cfg.enable_amsterdam_eip2780);
+        assert!(cfg.amsterdam_eip7708_disabled);
+        assert!(cfg.amsterdam_eip8246_delayed_clear_disabled);
+        assert_eq!(cfg.limit_contract_code_size, Some(24_576));
+        assert_eq!(cfg.limit_contract_initcode_size, Some(49_152));
+        assert_eq!(MAX_CODE_SIZE, 24_576);
+        assert_eq!(MAX_INITCODE_SIZE, 49_152);
+        assert_eq!(cfg.tx_gas_limit_cap(), TX_GAS_CAP);
     }
 }
