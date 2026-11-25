@@ -15,7 +15,7 @@ brassaia
 brassaia-eio
 rust-toolchain
 lwt_domain
-vendors
+vendors/ledgerwallet-tezos
 data-encoding
 prometheus
 resto

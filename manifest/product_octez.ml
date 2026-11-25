@@ -44,9 +44,9 @@ include Product (struct
       "lwt_domain/";
       (* [vendors/ledgerwallet-tezos] is the library that
          [src/lib_signer_backends/unix] selects for Ledger support; without
-         it the tarball builds with [ledger.none.ml]. Entries are matched on
-         top-level paths only, so the whole of [vendors/] is shipped. *)
-      "vendors/";
+         it the tarball builds with [ledger.none.ml]. The rest of [vendors/]
+         is not used by Octez. *)
+      "vendors/ledgerwallet-tezos/";
     ]
     @ Product_data_encoding.product_source @ Product_prometheus.product_source
     @ Product_resto.product_source

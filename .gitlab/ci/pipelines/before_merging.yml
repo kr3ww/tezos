@@ -84,7 +84,7 @@ build-layer1-profiling:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -890,7 +890,7 @@ etherlink.build_tezt:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -1395,7 +1395,7 @@ etherlink.tezt:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -1482,7 +1482,7 @@ etherlink.tezt-extra:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -1569,7 +1569,7 @@ etherlink.tezt-flaky:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -1657,7 +1657,7 @@ etherlink.tezt-slow:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -2894,7 +2894,7 @@ oc.build:static-arm64-linux-experimental-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs: []
@@ -2965,7 +2965,7 @@ oc.build:static-arm64-linux-released-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs: []
@@ -3035,7 +3035,7 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3106,7 +3106,7 @@ oc.build:static-x86_64-linux-released-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3176,7 +3176,7 @@ oc.build_arm64-exp:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs: []
@@ -3257,7 +3257,7 @@ oc.build_arm64-extra-dev:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs: []
@@ -3337,7 +3337,7 @@ oc.build_arm64-released:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs: []
@@ -3421,7 +3421,7 @@ oc.build_kernels:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3506,7 +3506,8 @@ oc.build_x86_64-exp:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3601,7 +3602,8 @@ oc.build_x86_64-extra-dev:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3696,7 +3698,8 @@ oc.build_x86_64-released:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -3973,7 +3976,7 @@ oc.integration:compiler-rejections:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4323,7 +4326,7 @@ oc.script:test-gen-genesis:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4468,7 +4471,7 @@ oc.unit:non-proto-arm64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4546,7 +4549,7 @@ oc.unit:non-proto-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4631,7 +4634,7 @@ oc.unit:other-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4714,7 +4717,7 @@ oc.unit:proto-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4797,7 +4800,7 @@ oc.unit:protocol_compiles:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -4861,7 +4864,7 @@ oc.unit:webassembly-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -5244,7 +5247,7 @@ select_tezts:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -5394,7 +5397,7 @@ tezt:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -5479,7 +5482,7 @@ tezt-extra:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -5563,7 +5566,7 @@ tezt-flaky:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -5649,7 +5652,7 @@ tezt-riscv-slow:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -5731,7 +5734,7 @@ tezt-slow:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: manual
     allow_failure: true
   needs:
@@ -5816,7 +5819,7 @@ tezt-static-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
@@ -5901,7 +5904,7 @@ tezt-time-sensitive:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/ledgerwallet-tezos/**/*
     when: on_success
   needs:
   - trigger
