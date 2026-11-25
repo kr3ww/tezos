@@ -28,16 +28,14 @@ val check_publish_crosses_migration :
   (bool, [> Errors.other]) result Lwt.t
 
 module Tests : sig
-  (** [publish_slot_using_client ctxt rpc_ctxt block_level slot_index secret_key
-      msg Plugin] uses the layer 1 node accessible through [rpc_ctxt] to inject a
-      dal_publish operation of [msg] on [slot_index] signed with [secret_key]. *)
+  (** [publish_slot_using_client ctxt block_level slot_index msg] computes the
+      commitment of [msg] on [slot_index] and enqueues its publication in the
+      DAL injector (see {!Dal_injector}), which must have been started with
+      {!Dal_injector.start}. *)
   val publish_slot_using_client :
     Node_context.t ->
-    Tezos_rpc.Context.generic ->
     int32 ->
     int ->
-    Signature.secret_key ->
     string ->
-    (module Dal_plugin.T) ->
     (unit, [> Errors.other]) result Lwt.t
 end

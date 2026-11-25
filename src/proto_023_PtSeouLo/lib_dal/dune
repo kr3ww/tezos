@@ -11,6 +11,8 @@
   octez-libs.stdlib-unix
   octez-shell-libs.shell-services
   tezos-dal-node-lib
+  octez-injector
+  octez-shell-libs.client-base
   octez-protocol-023-PtSeouLo-libs.client
   octez-protocol-023-PtSeouLo-libs.plugin
   tezos-protocol-023-PtSeouLo.embedded-protocol
@@ -30,6 +32,8 @@
   -open Tezos_stdlib_unix
   -open Tezos_shell_services
   -open Tezos_dal_node_lib
+  -open Octez_injector
+  -open Tezos_client_base
   -open Tezos_client_023_PtSeouLo
   -open Tezos_protocol_plugin_023_PtSeouLo
   -open Tezos_embedded_protocol_023_PtSeouLo

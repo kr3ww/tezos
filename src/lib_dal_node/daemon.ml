@@ -81,6 +81,15 @@ let on_new_finalized_head ctxt cctxt crawler amplificator =
              {verbosity = Notice; profiler_module = Profiler}
                "new_finalized_head"])
         in
+        (* Trigger injection (and re-injection) of pending DAL publications on
+           each new head, when the regular publisher is enabled. *)
+        let*! () =
+          if
+            Option.is_some
+              (Node_context.get_config ctxt).publish_slots_regularly
+          then Dal_injector.inject ()
+          else Lwt.return_unit
+        in
         loop ()
   in
   let*! () = Event.emit_layer1_node_tracking_started () in
@@ -996,6 +1005,31 @@ let run ?(disable_shard_validation = false) ?(ignore_l1_history_check = false)
       config.profiling
   in
   () [@profiler.overwrite may_start_profiler data_dir profiling_config] ;
+  (* Start the injector used by the [--publish-slots-regularly] test feature. *)
+  let* () =
+    match config.publish_slots_regularly with
+    | None -> return_unit
+    | Some {secret_key; _} ->
+        let* () =
+          Dal_injector.start
+            ~data_dir
+            ~endpoint
+            ~secret_key
+            ~minimal_block_delay:proto_parameters.Types.minimal_block_delay
+              (* The DAL node's [proto_parameters] does not expose
+                 [delay_increment_per_round]; it is only consumed by the
+                 injector's [`Delay_block] strategy (via [time_until_next_block]),
+                 which this injector never uses (it runs [`Each_block]). Pass
+                 [minimal_block_delay] as a harmless placeholder. *)
+            ~delay_increment_per_round:
+              proto_parameters.Types.minimal_block_delay
+        in
+        let (_ : Lwt_exit.clean_up_callback_id) =
+          Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
+              Dal_injector.shutdown ())
+        in
+        return_unit
+  in
   let* () =
     let daemon =
       daemonize [on_new_finalized_head ctxt cctxt crawler amplificator]
