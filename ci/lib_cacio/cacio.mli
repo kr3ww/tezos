@@ -483,7 +483,7 @@ type global_pipeline
 
     [rule] is lazy because it is only forced by {!close}, i.e. once all
     components have been initialized. Some rules need this: the rule of the
-    [non_release_tag] pipelines is defined from the release tags of all
+    [octez_release] pipeline is defined from the release tags of all
     components (see {!get_release_tag_rexes}), which are only all known once
     every component has declared its release pipelines.
 
