@@ -558,8 +558,14 @@ let main () =
            [
              wrap addr "triggers.too-few-connections" (fun points ->
                  Triggers.Too_few_connections.run points);
+             (* FIXME: https://gitlab.com/tezos/tezos/-/issues/8295
+                This test is flaky: it sometimes fails, and used to hang until
+                the CI job timed out. It is disabled until the lib_p2p owners
+                review a fix such as !23196. *)
+             (*
              wrap addr "triggers.too-many-connections" (fun points ->
                  Triggers.Too_many_connections.run points);
+             *)
            ] );
        ]
 
