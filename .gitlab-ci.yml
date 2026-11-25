@@ -120,6 +120,7 @@ workflow:
       && $CI_COMMIT_TAG !~ /^octez-evm-node-v\d+\.\d+-(rc|pre)\d+$/ && $CI_COMMIT_TAG
       !~ /^octez-smart-rollup-node-v\d{8}(\.[1-9]\d*)?$/ && $CI_COMMIT_TAG !~ /^octez-smart-rollup-node-v\d{8}(\.[1-9]\d*)?-(rc|beta)\d+$/
       && $CI_COMMIT_TAG !~ /^tezos-sdk-v\d+\.\d+\.\d+$/ && $CI_COMMIT_TAG !~ /^teztale-v\d+\.\d+$/
+      || $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "TEST_RELEASE"
     variables:
       PIPELINE_TYPE: octez_release
       DOCKER_FORCE_BUILD: "true"
@@ -161,10 +162,6 @@ workflow:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_DAL_USE_BAKER"
     variables:
       PIPELINE_TYPE: schedule_extended_dal_use_baker
-    when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "TEST_RELEASE"
-    variables:
-      PIPELINE_TYPE: schedule_test_release
     when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "SECURITY_SCANS"
     variables:
@@ -341,6 +338,7 @@ include:
       && $CI_COMMIT_TAG !~ /^octez-evm-node-v\d+\.\d+-(rc|pre)\d+$/ && $CI_COMMIT_TAG
       !~ /^octez-smart-rollup-node-v\d{8}(\.[1-9]\d*)?$/ && $CI_COMMIT_TAG !~ /^octez-smart-rollup-node-v\d{8}(\.[1-9]\d*)?-(rc|beta)\d+$/
       && $CI_COMMIT_TAG !~ /^tezos-sdk-v\d+\.\d+\.\d+$/ && $CI_COMMIT_TAG !~ /^teztale-v\d+\.\d+$/
+      || $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "TEST_RELEASE"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_test.yml
   rules:
@@ -377,10 +375,6 @@ include:
 - local: .gitlab/ci/pipelines/schedule_extended_dal_use_baker.yml
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_DAL_USE_BAKER"
-    when: always
-- local: .gitlab/ci/pipelines/schedule_test_release.yml
-  rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "TEST_RELEASE"
     when: always
 - local: .gitlab/ci/pipelines/schedule_security_scans.yml
   rules:

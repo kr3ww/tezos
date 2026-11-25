@@ -34,7 +34,9 @@ val master_branch : Cacio.global_pipeline
     release candidate, beta, packaging revision).
     Jobs that publish are manual: the release manager decides what to publish.
     Jobs that publish somewhere visible are only included in the pipelines in
-    which they actually publish there. *)
+    which they actually publish there.
+    It also runs on a schedule, without tag, to check that release jobs
+    still work: such pipelines publish nothing. *)
 val octez_release : Cacio.global_pipeline
 
 (** {2 Conditions for the jobs of {!octez_release}}
@@ -51,18 +53,24 @@ val octez_revision_tag : Cacio.Condition.t
 (** The tag satisfies {!octez_version_tag} or {!octez_revision_tag}. *)
 val octez_version_or_revision_tag : Cacio.Condition.t
 
+(** The pipeline is a scheduled {!octez_release} pipeline,
+    which checks that release jobs still work. Such pipelines have no tag. *)
+val scheduled_test_release : Cacio.Condition.t
+
 (** Condition for jobs that publish in the GitLab project that runs
     the pipeline, e.g. in its container registry, its packages or its releases:
-    the tag is protected. *)
+    the pipeline is a tag pipeline and the tag is protected. *)
 val publishes_in_project : Cacio.Condition.t
 
 (** Condition for jobs that publish somewhere that users see,
     e.g. on Docker Hub or on the release page:
-    the tag is protected and the project is in the [tezos] namespace. *)
+    {!publishes_in_project} holds and the project is in the [tezos]
+    namespace. *)
 val publishes_publicly : Cacio.Condition.t
 
 (** Condition for the twins of jobs that publish publicly:
-    the tag is protected and the project is not in the [tezos] namespace.
+    {!publishes_in_project} holds and the project is not in the [tezos]
+    namespace.
 
     A twin is a job that is included instead of a job with
     {!publishes_publicly}, and that publishes somewhere that users do not see
@@ -111,9 +119,6 @@ val schedule_extended_dal_use_baker : Cacio.global_pipeline
     with different options. *)
 val register_custom_extended_test_jobs :
   (Cacio.trigger * Cacio.job) list -> unit
-
-(** Scheduled pipeline that runs a test release pipeline. *)
-val schedule_test_release : Cacio.global_pipeline
 
 (** Scheduled pipeline for various security scans. *)
 val schedule_security_scans : Cacio.global_pipeline

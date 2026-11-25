@@ -5,8 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* This module defines the jobs of the [octez_release] pipeline,
-   and of the [schedule_test_release] pipeline which tests some of them.
+(* This module defines the jobs of the [octez_release] pipeline.
 
    The [octez_release] pipeline runs on each push of a tag, unless it is
    the release tag of a component that has its own release pipelines.
@@ -66,12 +65,13 @@ let job_docker_container_scanning =
           vuln_predicate;
       ]
 
-(* Test [create_gitlab_package.sh] in [schedule_test_release] pipelines,
+(* Test [create_gitlab_package.sh] in scheduled [octez_release] pipelines,
    which are not tag pipelines: create a fake tag. *)
 let job_gitlab_publish_scheduled_test =
   CI.job
     "gitlab:publish"
     ~__POS__
+    ~only_if:Tezos_ci_pipelines.scheduled_test_release
     ~description:"Create a GitLab package (dry run)."
     ~image:Images.Base_images.ci_release
     ~stage:Publish
@@ -106,18 +106,6 @@ let release_page_variables ~mode =
         ("URL", "octez.tezos.com");
         ("DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
       ]
-
-let () =
-  (* Scheduled *)
-  Cacio.register_jobs
-    Tezos_ci_pipelines.schedule_test_release
-    [
-      (Auto, job_docker_merge_manifests `test);
-      (Manual, job_docker_mirror_to_gitlab_registry `test);
-      (Auto, job_docker_container_scanning `test);
-      (Auto, job_gitlab_publish_scheduled_test);
-    ] ;
-  ()
 
 (* Jobs of the [octez_release] pipeline.
 
@@ -405,6 +393,7 @@ let () =
       (Auto, Build.job_build_static_linux_released_binaries Arm64 `release);
       (Auto, job_docker_merge_manifests `release);
       (Auto, job_docker_container_scanning `release);
+      (Auto, job_gitlab_publish_scheduled_test);
       (Manual, job_docker_copy_to_gitlab_registry);
       (Manual, job_docker_hub_publish);
       (Manual, job_docker_hub_promote_to_latest);
@@ -416,6 +405,7 @@ let () =
       (Manual, job_release_page_deploy_assets);
       (Manual, job_release_page_deploy_assets_test_bucket);
       (Manual, Release_site_ci.job_render_octez_release);
+      (Auto, Release_site_ci.job_render_check_octez_release);
       (Manual, Release_site_ci.job_render_octez_release_test_bucket);
       (Manual, Release_site_ci.job_upload_octez_release);
       (Manual, Release_site_ci.job_upload_octez_release_test_bucket);

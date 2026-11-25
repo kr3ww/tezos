@@ -140,12 +140,20 @@ let release_description =
    are replaced by jobs with a different name that publish somewhere that
    users do not see, so that one can test releases on forks.
 
+   It also runs on a schedule on [master] ([TZ_SCHEDULE_KIND=TEST_RELEASE]),
+   to check that release jobs still work between releases. There is no tag in
+   such pipelines, so they include no job that publishes.
+
    The rule of this pipeline must not overlap with the rules of the release
    pipelines of other components, as GitLab would include the jobs of both. *)
 let octez_release =
   Cacio.new_global_pipeline
     "octez_release"
-    (lazy Rules.(If.(push && Lazy.force has_non_component_release_tag)))
+    (lazy
+      Rules.(
+        If.(
+          (push && Lazy.force has_non_component_release_tag)
+          || schedule_test_release)))
     ~variables:[("DOCKER_FORCE_BUILD", "true")]
     ~description:
       ("Release pipeline for Octez.\n\n\
@@ -157,7 +165,10 @@ let octez_release =
         protected tags of tezos/tezos. For protected tags of other projects, \
         jobs with other names, such as names starting with gcp_registry: or \
         ending with -test-bucket, are included instead, which publish \
-        somewhere that users do not see." ^ release_description)
+        somewhere that users do not see.\n\n\
+        This pipeline also runs on a schedule (TZ_SCHEDULE_KIND=TEST_RELEASE), \
+        to check that release jobs still work. Such pipelines have no tag, so \
+        they publish nothing." ^ release_description)
 
 (* Conditions for the jobs of [octez_release]. *)
 
@@ -177,15 +188,22 @@ let octez_version_or_revision_tag =
 let protected_ref =
   Cacio.Condition.variable_matches "CI_COMMIT_REF_PROTECTED" "true"
 
-let publishes_in_project = protected_ref
+(* The pipeline is a tag pipeline, not a scheduled pipeline. *)
+let tag_pipeline = Cacio.Condition.variable_matches "CI_COMMIT_TAG" ".+"
+
+let scheduled_test_release =
+  Cacio.Condition.variable_matches "CI_PIPELINE_SOURCE" "schedule"
+
+let publishes_in_project = Cacio.Condition.(tag_pipeline && protected_ref)
 
 let publishes_publicly =
   Cacio.Condition.(
-    variable_matches "CI_PROJECT_NAMESPACE" "tezos" && protected_ref)
+    variable_matches "CI_PROJECT_NAMESPACE" "tezos" && publishes_in_project)
 
 let tests_publication =
   Cacio.Condition.(
-    not_ (variable_matches "CI_PROJECT_NAMESPACE" "tezos") && protected_ref)
+    not_ (variable_matches "CI_PROJECT_NAMESPACE" "tezos")
+    && publishes_in_project)
 
 (* Scheduled pipelines should not be interruptible.
    We don't want to cancel them just because we created another one. *)
@@ -295,14 +313,6 @@ let register_custom_extended_test_jobs jobs =
   List.iter
     (fun pipeline -> Cacio.register_jobs pipeline jobs)
     custom_extended_test_pipelines
-
-let schedule_test_release =
-  new_global_scheduled_pipeline
-    "schedule_test_release"
-    (lazy Rules.schedule_test_release)
-    ~description:
-      "Scheduled pipeline that runs a test release pipeline. The jobs are the \
-       same as a release pipeline but run in dry-mode."
 
 let schedule_security_scans =
   new_global_scheduled_pipeline
