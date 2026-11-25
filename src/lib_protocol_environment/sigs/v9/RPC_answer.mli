@@ -33,6 +33,7 @@ type 'o t =
   | `Unauthorized of error list option (* 401 *)
   | `Forbidden of error list option (* 403 *)
   | `Not_found of error list option (* 404 *)
+  | `Gone of Error_monad.error list option (* 410 *)
   | `Conflict of error list option (* 409 *)
   | `Error of error list option (* 500 *) ]
 

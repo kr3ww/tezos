@@ -217,6 +217,13 @@ val resulting_context_hash :
 val read_block :
   block_store -> read_metadata:bool -> key -> Block_repr.t option tzresult Lwt.t
 
+type block_miss =
+  | Error_410
+  | Error_404
+
+val read_block_either :
+  block_store -> read_metadata:bool -> key -> (block_miss, Block_repr.t) Either.t tzresult Lwt.t
+
 (** [read_block_metadata block_store key] reads the metadata for the
    block [key] in [block_store] if present. Return [None] if the block
    is unknown or if the metadata are not present. *)

@@ -514,6 +514,17 @@ let recover_merge =
     ~msg:"recovering from an interrupted store merge"
     ()
 
+(* MLN: remove this *)
+let pp_temp ppf s = Format.pp_print_string ppf s
+let temp_debug =
+  declare_1
+    ~section
+    ~level:Notice
+    ~name:"temp_debug"
+    ~msg:
+      "{debug_str}"
+    ("debug_str", Data_encoding.string )
+    ~pp1:pp_temp
 let restore_protocols_table =
   declare_0
     ~section

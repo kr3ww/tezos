@@ -253,48 +253,72 @@ let mem block_store key =
                  block_store.cemented_store
                  predecessor_hash))
 
-let read_block block_store ~read_metadata key_kind =
+type block_miss =
+  | Error_410
+  | Error_404
+
+let note : 'a -> 'b option -> ('a, 'b) Either.t  =
+ fun left_default opt ->
+  match opt with
+  | Some x -> Either.right x
+  | None -> Either.left left_default
+
+let read_block_either block_store ~read_metadata key_kind
+  :  (block_miss, Block_repr.t) Either.t tzresult Lwt.t=
   let open Lwt_result_syntax in
   Lwt_idle_waiter.task block_store.merge_scheduler (fun () ->
-      (* Resolve the hash *)
+     (* Resolve the hash *)
       let* o = get_hash block_store key_kind in
-      match o with
-      | None -> return_none
-      | Some adjusted_hash ->
-          if Block_hash.equal block_store.genesis_block.hash adjusted_hash then
-            return_some block_store.genesis_block
-          else
-            let fetch_block adjusted_hash =
-              (* First look in the floating stores *)
-              let*! o =
-                List.find_map_s
-                  (fun store ->
-                    Floating_block_store.read_block store adjusted_hash)
-                  (block_store.rw_floating_block_store
-                 :: block_store.ro_floating_block_stores)
-              in
-              match o with
-              | Some block -> Lwt.return_some block
-              | None -> (
-                  (* Lastly, look in the cemented blocks *)
-                  let*! r =
-                    Cemented_block_store.get_cemented_block_by_hash
-                      ~read_metadata
-                      block_store.cemented_store
-                      adjusted_hash
-                  in
-                  match r with
-                  | Ok v -> Lwt.return v
-                  | Error _ -> Lwt.return_none)
+    match o with
+    | None ->
+      (* MLN: Hits this very often *)
+      (* let*! () = Store_events.(emit temp_debug *)
+      (* ("Block_store.read_block_either - get_hash returns None, returning Left 410")) in *)
+      Lwt.return_ok (note Error_410 None)
+    | Some adjusted_hash ->
+        if Block_hash.equal block_store.genesis_block.hash adjusted_hash then
+          Lwt.return_ok (Either.Right block_store.genesis_block)
+        else
+          let fetch_block adjusted_hash =
+            (* First look in the floating stores *)
+            let*! o =
+              List.find_map_s
+                (fun store ->
+                  Floating_block_store.read_block store adjusted_hash)
+                (block_store.rw_floating_block_store
+               :: block_store.ro_floating_block_stores)
             in
-            let*! block =
-              Block_lru_cache.bind_or_put
-                block_store.block_cache
-                adjusted_hash
-                fetch_block
-                Lwt.return
-            in
-            return block)
+            match o with
+            | Some block -> Lwt.return_some block
+            | None -> (
+                (* Lastly, look in the cemented blocks *)
+                let*! r =
+                  Cemented_block_store.get_cemented_block_by_hash
+                    ~read_metadata
+                    block_store.cemented_store
+                    adjusted_hash
+                in
+                match r with
+                | Ok v -> Lwt.return v
+                | Error _ -> Lwt.return_none)
+          in
+          let*! block =
+            Block_lru_cache.bind_or_put
+              block_store.block_cache
+              adjusted_hash
+              fetch_block
+              Lwt.return
+          in
+          match block with
+          | Some b -> return (Either.right b)
+          | None -> return (Either.Left Error_410))
+
+let read_block block_store ~read_metadata key_kind =
+  let open Lwt_result_syntax in
+  let* b = read_block_either block_store ~read_metadata key_kind in
+  match b with
+  | Left _ -> return_none
+  | Right r -> return_some r
 
 let read_block_metadata block_store key_kind =
   let open Lwt_result_syntax in
