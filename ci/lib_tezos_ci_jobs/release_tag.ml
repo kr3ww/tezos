@@ -692,6 +692,56 @@ let job_gitlab_release =
     ~resource_group:"gitlab-release"
     ~script:["./scripts/releases/create_gitlab_release.sh"]
 
+let make_job_release_page_deploy_assets mode ~only_if =
+  let bucket = match mode with `real -> `real | `twin -> `test in
+  CI.job
+    (match mode with
+    | `real -> "release_page.deploy-assets"
+    | `twin -> "release_page.deploy-assets-test-bucket")
+    ~__POS__
+    ~only_if
+    ~image:Images.Base_images.alpine_release_page
+    ~stage:Publish
+    ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
+    ~resource_group:(Release_site_ci.resource_group bucket)
+    ~description:
+      (match mode with
+      | `real ->
+          "Deploy the Octez release assets and versions.json in the \
+           [site.prod.octez.tezos.com] bucket. For packaging revisions, update \
+           the build number and the assets of the version they revise."
+      | `twin ->
+          "Deploy the Octez release assets and versions.json in the \
+           [release-page-test.nomadic-labs.com] bucket. For packaging \
+           revisions, update the build number and the assets of the version \
+           they revise.")
+    ~needs:
+      [
+        ( Artifacts,
+          Build.job_build_static_linux_released_binaries Amd64 `release );
+        ( Artifacts,
+          Build.job_build_static_linux_released_binaries Arm64 `release );
+      ]
+    ~variables:(release_page_variables ~mode:bucket)
+    ~script:
+      ["eval $(opam env)"; "./scripts/releases/deploy-release-page-assets.sh"]
+
+let job_release_page_deploy_assets =
+  make_job_release_page_deploy_assets
+    `real
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.publishes_publicly)
+
+let job_release_page_deploy_assets_test_bucket =
+  make_job_release_page_deploy_assets
+    `twin
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.tests_publication)
+
 let () =
   Cacio.register_jobs
     Tezos_ci_pipelines.octez_release
@@ -708,4 +758,10 @@ let () =
       (Manual, job_gcp_registry_promote_revision_to_version);
       (Manual, job_gitlab_create_package);
       (Manual, job_gitlab_release);
+      (Manual, job_release_page_deploy_assets);
+      (Manual, job_release_page_deploy_assets_test_bucket);
+      (Manual, Release_site_ci.job_render_octez_release);
+      (Manual, Release_site_ci.job_render_octez_release_test_bucket);
+      (Manual, Release_site_ci.job_upload_octez_release);
+      (Manual, Release_site_ci.job_upload_octez_release_test_bucket);
     ]

@@ -73,33 +73,110 @@ let release_site_variables = function
         ("DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
       ]
 
-let job_render ?(needs = []) pipeline_type =
+(* Jobs that read, modify and write the versions.json files of a bucket,
+   or that render the site from them, must not run concurrently:
+   they share a resource group per bucket. *)
+let resource_group = function
+  | `test -> "release-page-test-bucket"
+  | `real -> "release-page"
+
+let render_script = "./release_site/scripts/render_release_site.sh"
+
+let upload_script = "./release_site/scripts/upload_release_site.sh"
+
+(* With [~upload:true], the job also uploads the rendered site. *)
+let make_job_render ?(needs = []) ?only_if ?resource_group ~upload ~name
+    pipeline_type =
   CI.job
-    "render"
+    name
     ~__POS__
+    ?only_if
+    ?resource_group
     ~image:Images.Base_images.alpine_release_page
     ~stage:Publish
     ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
     ~description:
-      "Render the whole release site: regenerate every component's page from \
-       its published versions.json, then upload the site. Reflects what has \
-       been deployed by the [deploy-assets] jobs, so it neither deploys assets \
-       nor depends on any build job."
+      (if upload then
+         "Render the whole release site: regenerate every component's page \
+          from its published versions.json, then upload the site. Reflects \
+          what has been deployed by the [deploy-assets] jobs, so it neither \
+          deploys assets nor depends on any build job."
+       else
+         "Render the whole release site, without uploading it: regenerate \
+          every component's page from its published versions.json. Reflects \
+          what has been deployed by the [deploy-assets] jobs, so it neither \
+          deploys assets nor depends on any build job. The rendered site is an \
+          artifact of the job.")
     ~needs
     ~artifacts:
       ((* Keep the rendered site so a release's output can be inspected from
-          the job. *)
+          the job, and uploaded by another job. *)
        Gitlab_ci.Util.artifacts
          ~expire_in:(Duration (Days 1))
          ["_release_site"])
     ~variables:(release_site_variables pipeline_type)
     ~script:
-      [
-        "eval $(opam env)";
-        "./release_site/scripts/render_release_site.sh";
-        "./release_site/scripts/upload_release_site.sh";
-      ]
+      (["eval $(opam env)"; render_script]
+      @ if upload then [upload_script] else [])
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
+
+let job_render ?needs pipeline_type =
+  make_job_render ?needs ~upload:true ~name:"render" pipeline_type
+
+(* Jobs of the [octez_release] pipeline.
+
+   [render] only renders the site, so that the rendered site can be reviewed
+   before [upload] publishes it. Their twins do the same with the test bucket.
+   They do not need the [deploy-assets] jobs, as those are manual: the
+   release manager runs them once the assets they want to publish are
+   deployed, and can run them again if needed. *)
+
+let job_render_octez_release =
+  make_job_render
+    ~only_if:Tezos_ci_pipelines.publishes_publicly
+    ~resource_group:(resource_group `real)
+    ~upload:false
+    ~name:"render"
+    `real
+
+let job_render_octez_release_test_bucket =
+  make_job_render
+    ~only_if:Tezos_ci_pipelines.tests_publication
+    ~resource_group:(resource_group `test)
+    ~upload:false
+    ~name:"render-test-bucket"
+    `test
+
+let make_job_upload ~only_if ~name ~render pipeline_type =
+  CI.job
+    name
+    ~__POS__
+    ~only_if
+    ~resource_group:(resource_group pipeline_type)
+    ~image:Images.Base_images.alpine_release_page
+    ~stage:Publish
+    ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
+    ~description:
+      "Upload the release site rendered by the render job, and invalidate the \
+       CloudFront cache."
+    ~needs:[(Artifacts, render)]
+    ~variables:(release_site_variables pipeline_type)
+    ~script:[upload_script]
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
+
+let job_upload_octez_release =
+  make_job_upload
+    ~only_if:Tezos_ci_pipelines.publishes_publicly
+    ~name:"upload"
+    ~render:job_render_octez_release
+    `real
+
+let job_upload_octez_release_test_bucket =
+  make_job_upload
+    ~only_if:Tezos_ci_pipelines.tests_publication
+    ~name:"upload-test-bucket"
+    ~render:job_render_octez_release_test_bucket
+    `test
 
 let () =
   Tezos_ci_pipelines.register_merge_request_jobs [(Auto, job_test)] ;
