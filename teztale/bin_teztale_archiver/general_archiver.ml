@@ -564,8 +564,81 @@ module Loops (Archiver : Archiver.S) = struct
         in
         Lwt.return_unit
 
+  (* Records blocks observed on [/monitor/received_blocks] with no
+     validation/application time.  Unlike the validated/applied streams (which
+     carry the full header and a genuine validation/application instant), the
+     received-blocks stream only yields a block hash and signals "seen on the
+     network" — so we record the block's metadata only ([reception_times = []]),
+     never a fabricated timestamp. *)
+  let received_blocks_loop cctx =
+    let logger = Log.logger () in
+    let*! block_stream =
+      Shell_services.Monitor.received_blocks cctx cctx#chain
+    in
+    match block_stream with
+    | Error e -> print_error logger e
+    | Ok (block_stream, _stopper) ->
+        let*! _ =
+          Lwt_stream.fold_s
+            (fun hash () ->
+              let recorded =
+                let open Lwt_result_syntax in
+                (* The received-blocks stream gives only the hash; fetch the
+                   shell header (protocol-agnostic) for level / round /
+                   predecessor.  [block_round] reads only the shell, so an empty
+                   [protocol_data] is sufficient for the recorder. *)
+                let* shell =
+                  Shell_services.Blocks.Header.shell_header
+                    cctx
+                    ~chain:cctx#chain
+                    ~block:(`Hash (hash, 0))
+                    ()
+                in
+                let header =
+                  {Block_header.shell; protocol_data = Bytes.empty}
+                in
+                let level = shell.Block_header.level in
+                let* Shell_services.Blocks.{next_protocol; _} =
+                  Shell_services.Blocks.protocols
+                    cctx
+                    ~chain:cctx#chain
+                    ~block:(`Level (Int32.pred level))
+                    ()
+                in
+                match
+                  Protocol_hash.Table.find validated_block_machine next_protocol
+                with
+                | None ->
+                    let () =
+                      Log.error logger (fun () ->
+                          Format.asprintf
+                            "no block recorder found for protocol %a@."
+                            Protocol_hash.pp
+                            next_protocol)
+                    in
+                    return_unit
+                | Some get_validated_block ->
+                    (* Empty reception list: record the block, no timestamp. *)
+                    let* block_data =
+                      get_validated_block cctx level hash header []
+                    in
+                    let () = Archiver.add_block ~level block_data in
+                    return_unit
+              in
+              let*! () = print_failures logger recorded in
+              Lwt.return_unit)
+            block_stream
+            ()
+        in
+        Lwt.return_unit
+
   let blocks_loop cctx =
-    Lwt.join [reception_blocks_loop cctx; validation_blocks_loop cctx]
+    Lwt.join
+      [
+        reception_blocks_loop cctx;
+        validation_blocks_loop cctx;
+        received_blocks_loop cctx;
+      ]
 end
 
 module Json_loops = Loops (Json_archiver)
