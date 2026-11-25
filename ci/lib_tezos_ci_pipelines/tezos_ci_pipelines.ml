@@ -330,10 +330,11 @@ let non_release_tag_test =
 
    This pipeline does not depend on the kind of release (major, minor,
    release candidate, beta, packaging revision): jobs that publish are manual,
-   and the release manager decides which ones to run. On protected tags, jobs
-   that publish are included if they can publish from this project. On
-   unprotected tags, they are replaced by jobs with a different name that do
-   not actually publish, so that one can test releases.
+   and the release manager decides which ones to run. Jobs that publish are
+   only included for protected tags, and jobs that publish publicly only for
+   protected tags of tezos/tezos. For protected tags of other projects, they
+   are replaced by jobs with a different name that publish somewhere that
+   users do not see, so that one can test releases on forks.
 
    This pipeline will replace the [octez_*_release_tag], [octez_packaging_revision],
    [non_release_tag] and [octez_latest_release] pipelines, as well as
@@ -359,9 +360,38 @@ let octez_release =
         builds Octez automatically, but the jobs that publish are manual: the \
         release manager decides what to publish. Jobs that publish are only \
         included for protected tags, and jobs that publish publicly only for \
-        protected tags of tezos/tezos. For unprotected tags, jobs with other \
-        names, such as names ending with _dry_run or -test-bucket, are \
-        included instead, which do not publish." ^ release_description)
+        protected tags of tezos/tezos. For protected tags of other projects, \
+        jobs with other names, such as names starting with gcp_registry: or \
+        ending with -test-bucket, are included instead, which publish \
+        somewhere that users do not see." ^ release_description)
+
+(* Conditions for the jobs of [octez_release]. *)
+
+let octez_version_tag =
+  Cacio.Condition.variable_matches
+    "CI_COMMIT_TAG"
+    "octez-v\\d+\\.\\d+(?:-(?:rc\\d+|beta\\d+))?"
+
+let octez_revision_tag =
+  Cacio.Condition.variable_matches "CI_COMMIT_TAG" "octez-v\\d+\\.\\d+-\\d+"
+
+let octez_version_or_revision_tag =
+  Cacio.Condition.variable_matches
+    "CI_COMMIT_TAG"
+    "octez-v\\d+\\.\\d+(?:-(?:rc\\d+|beta\\d+|\\d+))?"
+
+let protected_ref =
+  Cacio.Condition.variable_matches "CI_COMMIT_REF_PROTECTED" "true"
+
+let publishes_in_project = protected_ref
+
+let publishes_publicly =
+  Cacio.Condition.(
+    variable_matches "CI_PROJECT_NAMESPACE" "tezos" && protected_ref)
+
+let tests_publication =
+  Cacio.Condition.(
+    not_ (variable_matches "CI_PROJECT_NAMESPACE" "tezos") && protected_ref)
 
 (* Add jobs to the release pipelines of all components. *)
 let register_release_jobs jobs =
