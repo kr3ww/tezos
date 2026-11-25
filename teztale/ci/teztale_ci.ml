@@ -136,16 +136,6 @@ let () =
     "daily"
     ~description:"Daily tests to run for Teztale."
     [(Auto, job_build `test Amd64); (Auto, job_build `test Arm64)] ;
-  Cacio.register_jobs
-    Tezos_ci_pipelines.schedule_test_release
-    [
-      (* The build jobs run to exercise them during the scheduled test release.
-         No manual job is registered here: it is not relevant to have manual
-         jobs in a pipeline that is triggered automatically on a schedule. The
-         release page is tested using test release tags instead. *)
-      (Auto, job_build `release Amd64);
-      (Auto, job_build `release Arm64);
-    ] ;
   CI.register_dedicated_release_pipeline
     [
       (Auto, job_gitlab_release);

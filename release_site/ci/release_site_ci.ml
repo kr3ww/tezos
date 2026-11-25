@@ -129,6 +129,11 @@ let job_render ?needs pipeline_type =
    before [upload] publishes it. Their twins do the same with the test bucket.
    They are only included for tags of versions and packaging revisions:
    other tags add nothing to the release site.
+   In scheduled pipelines of tezos/tezos, [render_check] checks that the
+   published site can still be rendered, with the credentials of releases.
+   It is [render], but automatic: a job has the same trigger in all the
+   pipelines in which it is included, and [render] must be manual in tag
+   pipelines, so it can only run after the [deploy-assets] jobs.
    They do not need the [deploy-assets] jobs, as those are manual: the
    release manager runs them once the assets they want to publish are
    deployed, and can run them again if needed. *)
@@ -142,6 +147,17 @@ let job_render_octez_release =
     ~resource_group:(resource_group `real)
     ~upload:false
     ~name:"render"
+    `real
+
+let job_render_check_octez_release =
+  make_job_render
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.scheduled_test_release
+        && variable_matches "CI_PROJECT_NAMESPACE" "tezos")
+    ~resource_group:(resource_group `real)
+    ~upload:false
+    ~name:"render_check"
     `real
 
 let job_render_octez_release_test_bucket =
