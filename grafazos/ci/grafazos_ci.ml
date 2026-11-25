@@ -59,11 +59,13 @@ let release_page_variables = function
         ("DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
       ]
 
-let job_deploy_release_page_assets =
-  Cacio.parameterize @@ fun pipeline_type ->
+let make_job_deploy_release_page_assets ?only_if ?resource_group ~name
+    pipeline_type =
   CI.job
-    "release-page-deploy-assets"
+    name
     ~__POS__
+    ?only_if
+    ?resource_group
     ~image:Tezos_ci.Images.Base_images.alpine_release_page
     ~stage:Publish
     ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
@@ -79,6 +81,35 @@ let job_deploy_release_page_assets =
         "eval $(opam env)";
         "./grafazos/scripts/releases/deploy_release_page_assets.sh";
       ]
+
+let job_deploy_release_page_assets =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_job_deploy_release_page_assets
+    ~name:"release-page-deploy-assets"
+    pipeline_type
+
+(* [release-page-deploy-assets] for the [octez_release] pipeline,
+   in which Grafazos is released together with Octez,
+   and its twin, which deploys to the test bucket. *)
+let job_deploy_release_page_assets_octez_release =
+  make_job_deploy_release_page_assets
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_tag
+        && Tezos_ci_pipelines.publishes_publicly)
+    ~resource_group:(Release_site_ci.resource_group `real)
+    ~name:"release-page-deploy-assets"
+    `real
+
+let job_deploy_release_page_assets_octez_release_test_bucket =
+  make_job_deploy_release_page_assets
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_tag
+        && Tezos_ci_pipelines.tests_publication)
+    ~resource_group:(Release_site_ci.resource_group `test)
+    ~name:"release-page-deploy-assets-test-bucket"
+    `test
 
 let () =
   Tezos_ci_pipelines.register_merge_request_jobs [(Auto, job_build Test)] ;
@@ -123,5 +154,19 @@ let () =
         Release_site_ci.job_render
           `test
           ~needs:[(Job, job_deploy_release_page_assets `test)] );
+    ] ;
+  (* Grafazos is released together with Octez,
+     if the release manager runs the deploy jobs.
+     The build is automatic, so that it is ready when the release
+     manager decides to release Grafazos, and so that scheduled pipelines
+     check it. It is included in all [octez_release] pipelines:
+     a job has the same condition in all the pipelines that include it,
+     and this build is also used by the release pipelines of Grafazos. *)
+  Cacio.register_jobs
+    Tezos_ci_pipelines.octez_release
+    [
+      (Auto, job_build Build);
+      (Manual, job_deploy_release_page_assets_octez_release);
+      (Manual, job_deploy_release_page_assets_octez_release_test_bucket);
     ] ;
   ()

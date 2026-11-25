@@ -29,6 +29,34 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
+dispatch-call:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-prebuild:master-31bfd6e2
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  rules:
+  - if: $CI_COMMIT_TAG =~ /^(?:octez-v\d+\.\d+(?:-(?:rc\d+|beta\d+))?)$/ && $CI_PROJECT_NAMESPACE
+      =~ /^(?:tezos)$/ && $CI_COMMIT_REF_PROTECTED =~ /^(?:true)$/
+    when: manual
+    allow_failure: true
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/releases/dispatch-call.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  environment:
+    name: tezcapital-dispatch
+    action: access
+  retry: 0
+
 docker:container_scanning:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-31bfd6e2
   stage: test
@@ -352,6 +380,105 @@ gitlab:release:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   resource_group: gitlab-release
+  retry: 0
+
+grafazos.build:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-jsonnet:trixie-master-31bfd6e2
+  stage: build
+  tags:
+  - gcp
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - cd grafazos/
+  - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec95ce32336fe47c8881361847c475b5254
+  - make
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    name: grafazos-dashboards
+    expire_in: 1 day
+    paths:
+    - grafazos/output/**/*.json
+    when: on_success
+
+grafazos.release-page-deploy-assets:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-release-page:master-31bfd6e2
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  rules:
+  - if: $CI_COMMIT_TAG =~ /^(?:octez-v\d+\.\d+(?:-(?:rc\d+|beta\d+))?)$/ && $CI_PROJECT_NAMESPACE
+      =~ /^(?:tezos)$/ && $CI_COMMIT_REF_PROTECTED =~ /^(?:true)$/
+    when: manual
+    allow_failure: true
+  needs:
+  - grafazos.build
+  dependencies:
+  - grafazos.build
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - eval $(opam env)
+  - ./grafazos/scripts/releases/deploy_release_page_assets.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    BUCKET_PATH: /releases
+    DISTRIBUTION_ID: ${CLOUDFRONT_DISTRIBUTION_ID}
+    S3_BUCKET: site-prod.octez.tezos.com
+    URL: octez.tezos.com
+  environment:
+    name: release-page
+    action: access
+  resource_group: release-page
+  retry: 0
+
+grafazos.release-page-deploy-assets-test-bucket:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-release-page:master-31bfd6e2
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  rules:
+  - if: $CI_COMMIT_TAG =~ /^(?:octez-v\d+\.\d+(?:-(?:rc\d+|beta\d+))?)$/ && $CI_PROJECT_NAMESPACE
+      !~ /^(?:tezos)$/ && $CI_COMMIT_REF_PROTECTED =~ /^(?:true)$/
+    when: manual
+    allow_failure: true
+  needs:
+  - grafazos.build
+  dependencies:
+  - grafazos.build
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - eval $(opam env)
+  - ./grafazos/scripts/releases/deploy_release_page_assets.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DISTRIBUTION_ID: E19JF46UG3Z747
+    S3_BUCKET: release-page-test.nomadic-labs.com
+  environment:
+    name: release-page
+    action: access
+  resource_group: release-page-test-bucket
   retry: 0
 
 oc.build:static-arm64-linux-released-binaries:
@@ -726,6 +853,178 @@ release_site.upload-test-bucket:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./release_site/scripts/upload_release_site.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DISTRIBUTION_ID: E19JF46UG3Z747
+    S3_BUCKET: release-page-test.nomadic-labs.com
+  environment:
+    name: release-page
+    action: access
+  resource_group: release-page-test-bucket
+  retry: 0
+
+teztale.build-arm64:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-31bfd6e2
+  stage: build
+  tags:
+  - gcp_arm64
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: cargo-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    policy: pull-push
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/take_ownership.sh
+  - . ./scripts/version.sh
+  - eval $(opam env)
+  - make teztale
+  - mkdir -p ./teztale-binaries/arm64
+  - mv octez-teztale-* ./teztale-binaries/arm64/
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
+  variables:
+    CARGO_INCREMENTAL: "0"
+    CARGO_NET_OFFLINE: "false"
+    PROFILE: static
+    SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
+    SCCACHE_GCS_KEY_PREFIX: sccache
+    SCCACHE_GCS_RW_MODE: READ_ONLY
+    SCCACHE_IDLE_TIMEOUT: "0"
+    SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+  artifacts:
+    name: teztale-binaries
+    expire_in: never
+    paths:
+    - teztale-binaries/arm64/octez-teztale-*
+    when: on_success
+
+teztale.build-x86_64:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-31bfd6e2
+  stage: build
+  tags:
+  - gcp_very_high_cpu
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: cargo-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    policy: pull-push
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/take_ownership.sh
+  - . ./scripts/version.sh
+  - eval $(opam env)
+  - make teztale
+  - mkdir -p ./teztale-binaries/x86_64
+  - mv octez-teztale-* ./teztale-binaries/x86_64/
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
+  variables:
+    CARGO_INCREMENTAL: "0"
+    CARGO_NET_OFFLINE: "false"
+    PROFILE: static
+    SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
+    SCCACHE_GCS_KEY_PREFIX: sccache
+    SCCACHE_GCS_RW_MODE: READ_ONLY
+    SCCACHE_IDLE_TIMEOUT: "0"
+    SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+  artifacts:
+    name: teztale-binaries
+    expire_in: never
+    paths:
+    - teztale-binaries/x86_64/octez-teztale-*
+    when: on_success
+
+teztale.release-page-deploy-assets:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-release-page:master-31bfd6e2
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  rules:
+  - if: $CI_COMMIT_TAG =~ /^(?:octez-v\d+\.\d+(?:-(?:rc\d+|beta\d+))?)$/ && $CI_PROJECT_NAMESPACE
+      =~ /^(?:tezos)$/ && $CI_COMMIT_REF_PROTECTED =~ /^(?:true)$/
+    when: manual
+    allow_failure: true
+  needs:
+  - teztale.build-x86_64
+  - teztale.build-arm64
+  dependencies:
+  - teztale.build-x86_64
+  - teztale.build-arm64
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - eval $(opam env)
+  - ./teztale/scripts/releases/deploy_release_page_assets.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    BUCKET_PATH: /releases
+    DISTRIBUTION_ID: ${CLOUDFRONT_DISTRIBUTION_ID}
+    S3_BUCKET: site-prod.octez.tezos.com
+    URL: octez.tezos.com
+  environment:
+    name: release-page
+    action: access
+  resource_group: release-page
+  retry: 0
+
+teztale.release-page-deploy-assets-test-bucket:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-release-page:master-31bfd6e2
+  stage: publish
+  tags:
+  - gcp_not_interruptible
+  rules:
+  - if: $CI_COMMIT_TAG =~ /^(?:octez-v\d+\.\d+(?:-(?:rc\d+|beta\d+))?)$/ && $CI_PROJECT_NAMESPACE
+      !~ /^(?:tezos)$/ && $CI_COMMIT_REF_PROTECTED =~ /^(?:true)$/
+    when: manual
+    allow_failure: true
+  needs:
+  - teztale.build-x86_64
+  - teztale.build-arm64
+  dependencies:
+  - teztale.build-x86_64
+  - teztale.build-arm64
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - eval $(opam env)
+  - ./teztale/scripts/releases/deploy_release_page_assets.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

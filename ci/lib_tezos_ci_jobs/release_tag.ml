@@ -742,6 +742,25 @@ let job_release_page_deploy_assets_test_bucket =
         Tezos_ci_pipelines.octez_version_or_revision_tag
         && Tezos_ci_pipelines.tests_publication)
 
+(* There is no way to test this job without triggering the actual pipeline
+   of tez-capital/tezos-macos-pipeline, so it has no twin. *)
+let job_dispatch_call_octez_release =
+  CI.job
+    "dispatch-call"
+    ~__POS__
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_tag
+        && Tezos_ci_pipelines.publishes_publicly)
+    ~image:Images.Base_images.alpine_prebuild
+    ~stage:Publish
+    ~description:
+      "Trigger the release pipeline from tez-capital/tezos-macos-pipeline, \
+       which builds macOS executables."
+    ~environment:
+      Gitlab_ci.Types.{name = "tezcapital-dispatch"; action = Some Access}
+    ~script:["./scripts/releases/dispatch-call.sh"]
+
 let () =
   Cacio.register_jobs
     Tezos_ci_pipelines.octez_release
@@ -764,4 +783,5 @@ let () =
       (Manual, Release_site_ci.job_render_octez_release_test_bucket);
       (Manual, Release_site_ci.job_upload_octez_release);
       (Manual, Release_site_ci.job_upload_octez_release_test_bucket);
+      (Manual, job_dispatch_call_octez_release);
     ]
