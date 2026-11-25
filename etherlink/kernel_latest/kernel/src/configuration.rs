@@ -21,6 +21,7 @@ use crate::{
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
 use primitive_types::U256;
+use revm::primitives::hardfork::SpecId;
 use revm_etherlink::storage::version::read_or_set_evm_version;
 use revm_etherlink::storage::world_state_handler::{
     read_sequencer, read_ticketer, NATIVE_TOKEN_TICKETER_KEY, SEQUENCER_KEY_KEY,
@@ -323,6 +324,10 @@ fn fetch_michelson_runtime_chain_id(
 /// The maximum gas per transaction is read from the `/evm/world_state`
 /// keyspace of `bk`. When it is absent, the default is written there, and a
 /// failed write is ignored.
+///
+/// The EVM spec is the stored EVM version (defaulted and persisted when
+/// absent), unless the Amsterdam feature flag is enabled, in which case it is
+/// Amsterdam and the stored version is left untouched.
 pub fn fetch_tezosx_configuration(
     bk: &mut BlueprintKeyspaces<impl KeySpace>,
 ) -> Result<TezosXChainConfig, KeySpaceError> {
@@ -331,8 +336,15 @@ pub fn fetch_tezosx_configuration(
     // is derived from it and persisted if absent.
     let evm_chain_id = fetch_evm_chain_id(bk.evm_world_state_mut())?;
     let limits = fetch_evm_limits(bk.evm_world_state_mut());
-    let spec_id = read_or_set_evm_version(bk.evm_world_state_mut())?.into();
     let experimental_features = ExperimentalFeatures::read_from_storage(bk.base());
+    // The stored EVM version is always read (and defaulted when absent); the
+    // Amsterdam flag only overrides the resulting spec.
+    let stored_evm_version = read_or_set_evm_version(bk.evm_world_state_mut())?;
+    let spec_id = if experimental_features.is_amsterdam_enabled() {
+        SpecId::AMSTERDAM
+    } else {
+        stored_evm_version.into()
+    };
     let debug_features = DebugFeatures::read_from_storage(bk.base());
     let michelson_chain_id =
         fetch_michelson_runtime_chain_id(bk.tez_world_state_mut(), evm_chain_id)?;
@@ -405,5 +417,77 @@ pub fn fetch_configuration(bk: &BlueprintKeyspaces<impl KeySpace>) -> Configurat
             common,
             mode: ConfigurationMode::Proxy,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::store_enable_amsterdam;
+    use revm_etherlink::storage::version::{
+        store_evm_version, EVMVersion, EVM_VERSION_KEY,
+    };
+    use tezos_evm_runtime::runtime::MockKernelHost;
+
+    fn stored_evm_version(bk: &BlueprintKeyspaces<impl KeySpace>) -> Option<Vec<u8>> {
+        bk.evm_world_state().get(&EVM_VERSION_KEY)
+    }
+
+    #[test]
+    fn spec_defaults_without_amsterdam_flag() {
+        let mut host = MockKernelHost::default();
+        let mut bk = BlueprintKeyspaces::load(&mut host).unwrap();
+
+        let config = fetch_tezosx_configuration(&mut bk).unwrap();
+
+        assert_eq!(config.spec_id, SpecId::OSAKA);
+        assert!(!config.experimental_features.is_amsterdam_enabled());
+        // The default version is still persisted.
+        assert_eq!(
+            stored_evm_version(&bk),
+            Some(EVMVersion::default().to_le_bytes().to_vec())
+        );
+    }
+
+    #[test]
+    fn spec_follows_stored_version_without_amsterdam_flag() {
+        let mut host = MockKernelHost::default();
+        let mut bk = BlueprintKeyspaces::load(&mut host).unwrap();
+        store_evm_version(bk.evm_world_state_mut(), EVMVersion::Cancun).unwrap();
+
+        let config = fetch_tezosx_configuration(&mut bk).unwrap();
+
+        assert_eq!(config.spec_id, SpecId::CANCUN);
+    }
+
+    #[test]
+    fn amsterdam_flag_selects_amsterdam_spec_and_keeps_stored_version() {
+        let mut host = MockKernelHost::default();
+        let mut bk = BlueprintKeyspaces::load(&mut host).unwrap();
+        store_enable_amsterdam(bk.base_mut()).unwrap();
+        store_evm_version(bk.evm_world_state_mut(), EVMVersion::Cancun).unwrap();
+        let before = stored_evm_version(&bk);
+
+        let config = fetch_tezosx_configuration(&mut bk).unwrap();
+
+        assert_eq!(config.spec_id, SpecId::AMSTERDAM);
+        assert_eq!(stored_evm_version(&bk), before);
+    }
+
+    // The default version is persisted whether or not the flag is on.
+    #[test]
+    fn amsterdam_flag_still_persists_the_default_version() {
+        let mut host = MockKernelHost::default();
+        let mut bk = BlueprintKeyspaces::load(&mut host).unwrap();
+        store_enable_amsterdam(bk.base_mut()).unwrap();
+        assert_eq!(stored_evm_version(&bk), None);
+
+        let config = fetch_tezosx_configuration(&mut bk).unwrap();
+
+        assert_eq!(config.spec_id, SpecId::AMSTERDAM);
+        assert_eq!(
+            stored_evm_version(&bk),
+            Some(EVMVersion::default().to_le_bytes().to_vec())
+        );
     }
 }
