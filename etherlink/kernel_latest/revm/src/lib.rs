@@ -7671,6 +7671,283 @@ mod test {
             }
         }
     }
+    /// Amsterdam runs with most of its changes switched off; these tests pin
+    /// which pieces are off and which are not yet gated.
+    mod amsterdam_spec {
+        use super::{get_balance, GAS_LIMIT};
+        use crate::EvmRunError;
+        use crate::{
+            run_transaction,
+            test::utilities::{fund, Registry},
+            ExecutionOutcome, GasData, TransactionOrigin,
+        };
+        use revm::{
+            context::{
+                result::{EVMError, ExecutionResult, InvalidTransaction, Output},
+                transaction::AccessList,
+            },
+            primitives::{eip8038, hardfork::SpecId, Address, Bytes, U256},
+        };
+        use revm::{
+            context::{CfgEnv, TxEnv},
+            database::InMemoryDB,
+            primitives::TxKind,
+            state::AccountInfo,
+            Context, ExecuteEvm, MainBuilder, MainContext,
+        };
+        use tezos_ethereum::block::BlockConstants;
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+        use tezosx_interfaces::RuntimeId;
+        use tezosx_journal::TezosXJournal;
+
+        const OSAKA: SpecId = SpecId::OSAKA;
+        const AMSTERDAM: SpecId = SpecId::AMSTERDAM;
+
+        const PUSH0: u8 = 0x5f;
+        const POP: u8 = 0x50;
+        const STOP: u8 = 0x00;
+        const SLOTNUM: u8 = 0x4b;
+        const DUPN: u8 = 0xe6;
+        const SWAPN: u8 = 0xe7;
+        const EXCHANGE: u8 = 0xe8;
+
+        struct Run {
+            outcome: ExecutionOutcome,
+            created: Option<Address>,
+            balance_of_created: Option<U256>,
+        }
+
+        /// Runs one transaction on a fresh state under `spec`.
+        fn try_run(
+            spec: SpecId,
+            to: Option<Address>,
+            data: Vec<u8>,
+            value: U256,
+        ) -> Result<Run, crate::EvmRunError> {
+            let mut host = MockKernelHost::default();
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let caller = Address::from([0x11; 20]);
+            fund(rk.eth_accounts_mut(), caller);
+            let mut block_constants = BlockConstants::test_block_with_no_fees();
+            block_constants.spec_id = spec;
+            let registry = Registry::new();
+            let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+            let outcome = run_transaction(
+                &mut rk,
+                &registry,
+                &mut journal,
+                &block_constants,
+                None,
+                caller,
+                to,
+                Bytes::from(data),
+                GasData::new(GAS_LIMIT, 1, GAS_LIMIT),
+                value,
+                None,
+                false,
+                TransactionOrigin::UserInput {
+                    access_list: AccessList::default(),
+                },
+            )?;
+            let created = match &outcome.result {
+                ExecutionResult::Success {
+                    output: Output::Create(_, addr),
+                    ..
+                } => *addr,
+                _ => None,
+            };
+            let balance_of_created =
+                created.map(|addr| get_balance(rk.eth_accounts_mut(), addr));
+            Ok(Run {
+                outcome,
+                created,
+                balance_of_created,
+            })
+        }
+
+        fn run(spec: SpecId, to: Option<Address>, data: Vec<u8>, value: U256) -> Run {
+            try_run(spec, to, data, value).unwrap()
+        }
+
+        fn create(spec: SpecId, initcode: Vec<u8>, value: U256) -> Run {
+            run(spec, None, initcode, value)
+        }
+
+        fn gas_used(run: &Run) -> u64 {
+            run.outcome.result.tx_gas_used()
+        }
+
+        /// Initcode deploying `size` zero bytes of runtime code.
+        fn deploy_zeros(size: u16) -> Vec<u8> {
+            let [hi, lo] = size.to_be_bytes();
+            // PUSH2 size, PUSH1 0, RETURN
+            vec![0x61, hi, lo, 0x60, 0x00, 0xf3]
+        }
+
+        // Transfers cost the base 21000 with no state gas, as under Osaka.
+        #[test]
+        fn transfer_costs_the_same_as_osaka() {
+            let to = Some(Address::from([0x22; 20]));
+            let osaka = run(OSAKA, to, vec![], U256::from(1));
+            let amsterdam = run(AMSTERDAM, to, vec![], U256::from(1));
+            assert!(amsterdam.outcome.result.is_success());
+            assert_eq!(gas_used(&osaka), 21_000);
+            assert_eq!(gas_used(&amsterdam), 21_000);
+        }
+
+        #[test]
+        fn storage_write_and_creation_cost_the_same_as_osaka() {
+            // PUSH1 1, PUSH1 0, SSTORE, STOP
+            let initcode = vec![0x60, 0x01, 0x60, 0x00, 0x55, STOP];
+            let osaka = create(OSAKA, initcode.clone(), U256::ZERO);
+            let amsterdam = create(AMSTERDAM, initcode, U256::ZERO);
+            assert!(amsterdam.outcome.result.is_success());
+            assert_eq!(gas_used(&osaka), gas_used(&amsterdam));
+
+            let osaka = create(OSAKA, deploy_zeros(1000), U256::ZERO);
+            let amsterdam = create(AMSTERDAM, deploy_zeros(1000), U256::ZERO);
+            assert!(amsterdam.outcome.result.is_success());
+            assert_eq!(gas_used(&osaka), gas_used(&amsterdam));
+        }
+
+        // Contract size limits stay at the pre-Amsterdam values.
+        #[test]
+        fn contract_code_size_limit_is_unchanged() {
+            let at_limit = create(AMSTERDAM, deploy_zeros(24_576), U256::ZERO);
+            assert!(at_limit.outcome.result.is_success());
+            let over_limit = create(AMSTERDAM, deploy_zeros(24_577), U256::ZERO);
+            assert!(!over_limit.outcome.result.is_success());
+        }
+
+        #[test]
+        fn initcode_size_limit_is_unchanged() {
+            // Initcode padded with STOPs after a trailing STOP.
+            let mut at_limit = vec![STOP];
+            at_limit.resize(49_152, STOP);
+            assert!(create(AMSTERDAM, at_limit.clone(), U256::ZERO)
+                .outcome
+                .result
+                .is_success());
+            at_limit.push(STOP);
+            // Over the limit the transaction is refused before execution.
+            assert_eq!(
+                try_run(AMSTERDAM, None, at_limit, U256::ZERO).err(),
+                Some(EvmRunError::RevmDB(EVMError::Transaction(
+                    InvalidTransaction::CreateInitCodeSizeLimit
+                )))
+            );
+        }
+
+        // The ETH-transfer logs are off. As a control, stock revm with the
+        // same spec and its default configuration does emit one, so the
+        // absence below comes from the configuration.
+        #[test]
+        fn value_transfer_emits_no_log() {
+            let to = Address::from([0x22; 20]);
+            let run = run(AMSTERDAM, Some(to), vec![], U256::from(1));
+            assert!(run.outcome.result.is_success());
+            assert!(run.outcome.result.logs().is_empty());
+
+            let caller = Address::from([0x11; 20]);
+            let mut db = InMemoryDB::default();
+            db.insert_account_info(
+                caller,
+                AccountInfo::from_balance(U256::from(1_000_000)),
+            );
+            let mut evm = Context::mainnet()
+                .with_db(db)
+                .with_cfg(CfgEnv::new().with_spec_and_mainnet_gas_params(AMSTERDAM))
+                .build_mainnet();
+            let tx = TxEnv::builder()
+                .caller(caller)
+                .kind(TxKind::Call(to))
+                .value(U256::from(1))
+                .gas_limit(1_000_000)
+                .build()
+                .unwrap();
+            let control = evm.transact_one(tx).unwrap();
+            assert_eq!(control.logs().len(), 1, "{control:?}");
+        }
+
+        // The precompile set is the Osaka one, including precompiles
+        // introduced by Osaka (P256VERIFY), which cost more than a plain call.
+        #[test]
+        fn osaka_precompiles_are_available() {
+            let p256verify = Some(Address::from_word(U256::from(0x100).into()));
+            let plain = run(
+                AMSTERDAM,
+                Some(Address::from([0x22; 20])),
+                vec![],
+                U256::ZERO,
+            );
+            let precompile = run(AMSTERDAM, p256verify, vec![], U256::ZERO);
+            assert!(precompile.outcome.result.is_success());
+            assert!(gas_used(&precompile) > gas_used(&plain));
+        }
+
+        // Currently active under Amsterdam, not yet gated: the new opcodes.
+        #[test]
+        fn new_opcodes_are_available() {
+            let mut stack_ops = vec![PUSH0; 18];
+            stack_ops.extend([DUPN, 0x80, SWAPN, 0x80, EXCHANGE, 0x01, STOP]);
+            for initcode in [vec![SLOTNUM, POP, STOP], stack_ops] {
+                assert!(
+                    !create(OSAKA, initcode.clone(), U256::ZERO)
+                        .outcome
+                        .result
+                        .is_success(),
+                    "unknown opcode before Amsterdam"
+                );
+                let result = create(AMSTERDAM, initcode, U256::ZERO).outcome.result;
+                assert!(result.is_success(), "{result:?}");
+            }
+        }
+
+        // Currently active under Amsterdam, not yet gated: the extcode
+        // opcodes have a higher static cost than under Osaka.
+        #[test]
+        fn extcode_static_cost_is_higher() {
+            let address = [0x33; 20];
+            // PUSH20 address, EXTCODESIZE, POP, STOP
+            let mut size = vec![0x73];
+            size.extend(address);
+            size.extend([0x3b, POP, STOP]);
+            // PUSH1 0 (size), PUSH1 0 (offset), PUSH1 0 (destination),
+            // PUSH20 address, EXTCODECOPY, STOP
+            let mut copy = vec![0x60, 0x00, 0x60, 0x00, 0x60, 0x00, 0x73];
+            copy.extend(address);
+            copy.extend([0x3c, STOP]);
+            for initcode in [size, copy] {
+                let osaka = create(OSAKA, initcode.clone(), U256::ZERO);
+                let amsterdam = create(AMSTERDAM, initcode, U256::ZERO);
+                assert!(amsterdam.outcome.result.is_success());
+                assert_eq!(
+                    gas_used(&amsterdam),
+                    gas_used(&osaka) + eip8038::WARM_ACCESS
+                );
+            }
+        }
+
+        // The delayed clearing of self-destructed accounts is off, so a
+        // contract created and self-destructed to itself in the same
+        // transaction loses its balance, as before Amsterdam. Currently
+        // active under Amsterdam, not yet gated: revm no longer burns the
+        // balance itself, it relies on the clearing step that is off.
+        #[test]
+        fn self_destruct_to_self_loses_balance_without_delayed_clear() {
+            // ADDRESS, SELFDESTRUCT
+            let initcode = vec![0x30, 0xff];
+            let osaka = create(OSAKA, initcode.clone(), U256::from(7));
+            assert!(osaka.outcome.result.is_success());
+            assert_eq!(osaka.balance_of_created, Some(U256::ZERO));
+
+            let amsterdam = create(AMSTERDAM, initcode, U256::from(7));
+            assert!(amsterdam.outcome.result.is_success());
+            assert!(amsterdam.created.is_some());
+            assert_eq!(amsterdam.balance_of_created, Some(U256::ZERO));
+        }
+    }
 }
 
 #[cfg(test)]
