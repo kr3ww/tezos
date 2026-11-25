@@ -646,6 +646,52 @@ let job_gcp_registry_promote_revision_to_version =
         Tezos_ci_pipelines.octez_revision_tag
         && Tezos_ci_pipelines.tests_publication)
 
+let job_gitlab_create_package =
+  CI.job
+    "gitlab:create_package"
+    ~__POS__
+    ~only_if:Tezos_ci_pipelines.publishes_in_project
+    ~description:
+      "Create GitLab packages with the static executables and the source code."
+    ~image:Images.Base_images.ci_release
+    ~stage:Publish
+    ~needs:
+      [
+        ( Artifacts,
+          Build.job_build_static_linux_released_binaries Amd64 `release );
+        ( Artifacts,
+          Build.job_build_static_linux_released_binaries Arm64 `release );
+      ]
+    ~id_tokens:Tezos_ci.id_tokens
+    ~allow_failure:No
+    ~tag:Gcp_not_interruptible
+    ~script:
+      [
+        (* We run the smoke test only for x86_64 since this job is executed on x86_64. *)
+        "./scripts/ci/static_smoke_test.sh x86_64 version";
+        "./scripts/ci/restrict_export_to_octez_source.sh";
+        "./scripts/ci/create_gitlab_package.sh";
+      ]
+
+(* This job reads which packages and Docker images were published.
+   So it does not need any other job: it can be run after them,
+   and run again if it was run too early. *)
+let job_gitlab_release =
+  CI.job
+    "gitlab:release"
+    ~__POS__
+    ~only_if:
+      Cacio.Condition.(
+        Tezos_ci_pipelines.octez_version_or_revision_tag
+        && Tezos_ci_pipelines.publishes_in_project)
+    ~description:
+      "Create or update the GitLab release, with links to the published \
+       packages and Docker images."
+    ~image:Images.Base_images.ci_release
+    ~stage:Publish
+    ~resource_group:"gitlab-release"
+    ~script:["./scripts/releases/create_gitlab_release.sh"]
+
 let () =
   Cacio.register_jobs
     Tezos_ci_pipelines.octez_release
@@ -660,4 +706,6 @@ let () =
       (Manual, job_gcp_registry_promote_to_latest);
       (Manual, job_docker_hub_promote_revision_to_version);
       (Manual, job_gcp_registry_promote_revision_to_version);
+      (Manual, job_gitlab_create_package);
+      (Manual, job_gitlab_release);
     ]
