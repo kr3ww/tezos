@@ -675,15 +675,14 @@ let job_gitlab_create_package =
 
 (* This job reads which packages and Docker images were published.
    So it does not need any other job: it can be run after them,
-   and run again if it was run too early. *)
+   and run again if it was run too early.
+   It is also included for tags that are not versions, so that the release
+   manager can decide whether such tags get a GitLab release. *)
 let job_gitlab_release =
   CI.job
     "gitlab:release"
     ~__POS__
-    ~only_if:
-      Cacio.Condition.(
-        Tezos_ci_pipelines.octez_version_or_revision_tag
-        && Tezos_ci_pipelines.publishes_in_project)
+    ~only_if:Tezos_ci_pipelines.publishes_in_project
     ~description:
       "Create or update the GitLab release, with links to the published \
        packages and Docker images."
