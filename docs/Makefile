@@ -106,7 +106,7 @@ odoc-lite:
 odoc-raw:
 	rm -rf $(TMPDOCDIR)/
 	mkdir -p $(TMPDOCDIR)/
-	cd ..; rsync --recursive --links --perms --exclude=target \
+	cd ..; rsync --recursive --links --perms --relative --exclude=target \
 		$$(cat script-inputs/octez-source-content) \
 		etherlink websocket lwt_domain efunc-core \
 		$(TMPDOCDIR)/
