@@ -90,10 +90,21 @@ rm -f "${VULNS_ERR}"
 # ---------------------------------------------------------------------------
 # Tally vulnerabilities by severity.
 # ---------------------------------------------------------------------------
-CRITICAL=$(printf '%s' "${VULNS_JSON}" | jq '[.[] | select(.vulnerability.effectiveSeverity == "CRITICAL")] | length')
-HIGH=$(printf '%s' "${VULNS_JSON}" | jq '[.[] | select(.vulnerability.effectiveSeverity == "HIGH")] | length')
-MEDIUM=$(printf '%s' "${VULNS_JSON}" | jq '[.[] | select(.vulnerability.effectiveSeverity == "MEDIUM")] | length')
-LOW=$(printf '%s' "${VULNS_JSON}" | jq '[.[] | select(.vulnerability.effectiveSeverity == "LOW")] | length')
+# [effectiveSeverity] is the Grafeas [Severity] enum
+# (grafeas/v1/severity.proto): SEVERITY_UNSPECIFIED, MINIMAL, LOW, MEDIUM,
+# HIGH, CRITICAL. The JSON output omits the field when it is
+# SEVERITY_UNSPECIFIED (the proto3 default), so an absent field means the
+# occurrence has no rating yet.
+count_severity() {
+  printf '%s' "${VULNS_JSON}" | jq --arg s "$1" \
+    '[.[] | select((.vulnerability.effectiveSeverity // "SEVERITY_UNSPECIFIED") == $s)] | length'
+}
+CRITICAL=$(count_severity CRITICAL)
+HIGH=$(count_severity HIGH)
+MEDIUM=$(count_severity MEDIUM)
+LOW=$(count_severity LOW)
+MINIMAL=$(count_severity MINIMAL)
+UNKNOWN=$(count_severity SEVERITY_UNSPECIFIED)
 TOTAL=$(printf '%s' "${VULNS_JSON}" | jq 'length')
 
 echo ""
@@ -102,7 +113,18 @@ echo "    CRITICAL : ${CRITICAL}"
 echo "    HIGH     : ${HIGH}"
 echo "    MEDIUM   : ${MEDIUM}"
 echo "    LOW      : ${LOW}"
+echo "    MINIMAL  : ${MINIMAL}"
+echo "    UNKNOWN  : ${UNKNOWN}"
 echo "    TOTAL    : ${TOTAL}"
+if [ "${UNKNOWN}" -gt 0 ]; then
+  echo "    Occurrences with no severity (SEVERITY_UNSPECIFIED):"
+  printf '%s' "${VULNS_JSON}" | jq -r '
+    .[]
+    | select((.vulnerability.effectiveSeverity // "SEVERITY_UNSPECIFIED") == "SEVERITY_UNSPECIFIED")
+    | .vulnerability as $v
+    | ($v.packageIssue // [{}] | .[0] // {}) as $pkg
+    | "      - \($v.shortDescription // "unknown") in \($pkg.affectedPackage // "?") \(($pkg.affectedVersion // {}).fullName // "?")"'
+fi
 
 # ---------------------------------------------------------------------------
 # GitLab Container Scanning report.
@@ -141,7 +163,7 @@ printf '%s' "${VULNS_JSON}" | jq \
         category: "container_scanning",
         severity: (
           { "CRITICAL": "Critical", "HIGH": "High",
-            "MEDIUM": "Medium", "LOW": "Low" }
+            "MEDIUM": "Medium", "LOW": "Low", "MINIMAL": "Info" }
           [$v.effectiveSeverity // ""] // "Unknown"
         ),
         name:        ($v.shortDescription // "Unknown vulnerability"),
