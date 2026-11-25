@@ -1023,13 +1023,13 @@ let check_parameter_type (cctxt : #Protocol_client_context.full) ~gas ~legacy
   in
   return_unit
 
-let check_action (cctxt : #Protocol_client_context.full) ~action ~balance ~gas
+let normalize_action (cctxt : #Protocol_client_context.full) ~action ~balance
     ~legacy () =
   let open Lwt_result_syntax in
   match action with
   | Change_keys (threshold, keys) ->
       let* () = check_threshold ~threshold ~keys () in
-      return_unit
+      return action
   | Transfer {amount; destination; entrypoint; parameter_type; parameter} ->
       let* () =
         check_parameter_type
@@ -1048,23 +1048,25 @@ let check_action (cctxt : #Protocol_client_context.full) ~action ~balance ~gas
            transaction *)
         Format.eprintf
           "Transferred amount is bigger than current multisig balance" ;
-      return_unit
+      return action
   | Lambda code ->
       let action_t =
         Tezos_micheline.Micheline.strip_locations (lambda_action_t ~loc:())
       in
-      let* _remaining_gas =
+      let+ code =
         trace (Ill_typed_lambda (code, action_t))
-        @@ Plugin.RPC.Scripts.typecheck_data
-             cctxt
-             (cctxt#chain, cctxt#block)
+        @@ Plugin.RPC.Scripts.normalize_data
+             ~legacy
+             ~other_contracts:None
+             ~extra_big_maps:None
              ~data:code
              ~ty:action_t
-             ~gas
-             ~legacy
+             ~unparsing_mode:Optimized
+             cctxt
+             (cctxt#chain, cctxt#block)
       in
-      return_unit
-  | _ -> return_unit
+      Lambda code
+  | _ -> return action
 
 let prepare_multisig_transaction (cctxt : #Protocol_client_context.full) ~chain
     ~block ~multisig_contract ~action () =
@@ -1076,7 +1078,6 @@ let prepare_multisig_transaction (cctxt : #Protocol_client_context.full) ~chain
   in
   let* chain_id = Chain_services.chain_id cctxt ~chain () in
   let contract = Contract.Originated contract in
-  let* bytes = multisig_bytes ~counter ~action ~contract ~descr ~chain_id () in
   let* balance =
     Client_proto_context.get_balance
       cctxt
@@ -1084,7 +1085,8 @@ let prepare_multisig_transaction (cctxt : #Protocol_client_context.full) ~chain
       ~block:cctxt#block
       contract
   in
-  let* () = check_action cctxt ~action ~balance ~gas:None ~legacy:false () in
+  let* action = normalize_action cctxt ~action ~balance ~legacy:false () in
+  let* bytes = multisig_bytes ~counter ~action ~contract ~descr ~chain_id () in
   return
     {
       bytes;

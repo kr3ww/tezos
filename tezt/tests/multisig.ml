@@ -482,15 +482,8 @@ let test_multisig ~sig_algs ~supports protocols =
       let* () =
         let msg =
           rex
-          @@
-          match msig.version with
-          | Generic ->
-              "The entrypoint b of contract .* called from a multisig contract \
-               is of type string; the provided parameter 42 is ill-typed."
-          | Legacy ->
-              "This multisig contract can only transfer tokens to contracts of \
-               type unit; calling a contract with argument 42 is not \
-               supported."
+          @@ "The entrypoint b of contract .* called from a multisig contract \
+              is of type string; the provided parameter 42 is ill-typed."
         in
         Client.spawn_prepare_multisig_transaction
           ~multisig
@@ -530,14 +523,6 @@ let test_multisig ~sig_algs ~supports protocols =
           bootstrap1_address
           bootstrap2_address
           bootstrap3_address
-      in
-      let* lambda =
-        Client.normalize_data
-          ~data:("text:" ^ lambda)
-            (* Force 'text' to avoid the client attempting read the lambda as a path *)
-          ~typ:"lambda unit (list operation)"
-          ~mode:Client.Optimized
-          client
       in
       let prepare_lambda () =
         Client.spawn_prepare_multisig_transaction_run_lambda
@@ -582,12 +567,8 @@ let test_multisig ~sig_algs ~supports protocols =
       let* () =
         let msg =
           rex
-          @@
-          match msig.version with
-          | Generic ->
-              "The provided lambda .* for multisig contract is ill-typed; .* \
-               is expected."
-          | Legacy -> "This multisig contract has a fixed set of actions."
+          @@ "The provided lambda .* for multisig contract is ill-typed; .* is \
+              expected."
         in
         Client.spawn_prepare_multisig_transaction_run_lambda
           ~multisig
