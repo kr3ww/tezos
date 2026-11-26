@@ -13,6 +13,9 @@ set -eu
 ### For packaging revisions (octez-vX.Y-N), no new release is created:
 ### the static binaries link of the release octez-vX.Y is updated instead.
 ###
+### For tags that are not Octez versions, the release is named after the tag,
+### and only links to the Docker images and the packages.
+###
 ### With --dry-run, print the release that would be created or updated,
 ### without creating or updating anything.
 
@@ -33,8 +36,8 @@ done
 # shellcheck source=./scripts/releases/octez-release.sh
 . ./scripts/releases/octez-release.sh
 
-if [ -z "${gitlab_release}" ]; then
-  echo "Error: '${CI_COMMIT_TAG:-}' is not an Octez release tag."
+if [ -z "${CI_COMMIT_TAG:-}" ]; then
+  echo "Error: this script must run in a tag pipeline."
   exit 1
 fi
 
@@ -100,8 +103,23 @@ if [ -n "${gitlab_packaging_revision_version}" ]; then
   echo "### Packaging revision ${gitlab_packaging_revision_version}: updating the static binaries of release '${release_tag}'"
   binaries_url=$(url_of package_web_path "${gitlab_octez_binaries_package_name}")
   add_link "Static binaries" "${binaries_url}" package
+elif [ -z "${gitlab_release}" ]; then
+  # A tag that is not an Octez version: it has no changelog, no
+  # announcement and no entry on the release page.
+  release_tag="${CI_COMMIT_TAG}"
+  gitlab_release_name="${CI_COMMIT_TAG}"
+  release_description="Octez, a reference implementation for the Tezos blockchain, built from tag ${CI_COMMIT_TAG}."
+  docker_url=$(url_of docker_image_url)
+  binaries_url=$(url_of package_web_path "${gitlab_octez_binaries_package_name}")
+  source_url=$(url_of package_web_path "${gitlab_octez_source_package_name}")
+  add_link "Docker image" "${docker_url}" image
+  add_link "Static binaries" "${binaries_url}" package
+  add_link "Octez source" "${source_url}" other
 else
   release_tag="${CI_COMMIT_TAG}"
+  release_description="Download Octez, a reference implementation for the Tezos blockchain.
+
+🔗 New Release Page: https://octez.tezos.com/releases/"
   add_link "NEW RELEASE PAGE (Use This Instead)" "https://octez.tezos.com/releases/" other
   add_link "Changelog" "https://octez.tezos.com/docs/CHANGES.html#version-${gitlab_release_no_dot}" other
   add_link "Announcement" "https://octez.tezos.com/docs/releases/version-${gitlab_release_major_version}.html" other
@@ -155,9 +173,7 @@ EOF
   release-cli create \
     --name="${gitlab_release_name}" \
     --tag-name="${release_tag}" \
-    --description="Download Octez, a reference implementation for the Tezos blockchain.
-
-🔗 New Release Page: https://octez.tezos.com/releases/" \
+    --description="${release_description}" \
     "$@"
 else
   echo "Release '${release_tag}' exists, updating its links..."
