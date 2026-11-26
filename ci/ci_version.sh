@@ -27,7 +27,8 @@ export base_images_tag=master-31bfd6e2
 ## the files of the other, which then stay in the cache forever
 ## (https://gitlab.com/tezos/tezos/-/issues/8436).
 ##
-## Update it together with [base_images_tag]. It is the version locked at the
-## commit the images were built from:
+## Update it together with [base_images_tag]; the [sanity_dune_version] job
+## checks it against the images whenever this file changes. It is the version
+## locked at the commit the images were built from:
 ##   git show 31bfd6e2:opam/virtual/octez-deps.opam.locked | grep '"dune" '
 export base_images_dune_version=3.20.2

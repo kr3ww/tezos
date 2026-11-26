@@ -66,7 +66,8 @@ Bumping the commit hash in `base_images_tag` is what makes the CI use a newer bu
 When doing so, also set `base_images_dune_version`, in the same file, to the
 version of dune locked at that commit
 (`git show <commit>:opam/virtual/octez-deps.opam.locked | grep '"dune" '`).
-The dune caches of the CI are keyed on it.
+The dune caches of the CI are keyed on it, and the `sanity_dune_version` job
+fails if it is not the version of dune in the images.
 
 If you want to modify the images used in CI jobs, you should:
 1. merge your changes on `master`

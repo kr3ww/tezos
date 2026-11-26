@@ -4093,6 +4093,30 @@ sanity_ci:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
+sanity_dune_version:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-build:master-31bfd6e2
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - ci/ci_version.sh
+    - scripts/ci/check_dune_version.sh
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/check_dune_version.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+
 sdk_bindings.test:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust-sdk-bindings:trixie-master-31bfd6e2
   stage: test

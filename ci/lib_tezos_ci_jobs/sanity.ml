@@ -43,6 +43,23 @@ let job_sanity_ci =
         "make --silent -C ci check";
       ]
 
+(* The key of the dune caches contains the dune version of the base images,
+   a constant written by hand next to [base_images_tag]: check it in an image
+   at that tag whenever one of the two may have changed. *)
+let job_sanity_dune_version =
+  CI.job
+    "sanity_dune_version"
+    ~__POS__
+    ~description:
+      "Check that the dune version recorded in ci/ci_version.sh is the one of \
+       the base images."
+    ~image:Tezos_ci.Images.Base_images.alpine_build
+    ~stage:Test
+    ~only_if:
+      (Cacio.Condition.changes
+         ["ci/ci_version.sh"; "scripts/ci/check_dune_version.sh"])
+    ~script:["./scripts/ci/check_dune_version.sh"]
+
 let job_docker_hadolint =
   let files_to_lint = ["build.Dockerfile"; "Dockerfile"] in
   CI.job
@@ -293,6 +310,7 @@ let () =
   Tezos_ci_pipelines.register_merge_request_jobs
     [
       (Immediate, job_sanity_ci);
+      (Immediate, job_sanity_dune_version);
       (Immediate, job_docker_hadolint);
       (Immediate, job_oc_ocaml_fmt);
       (Immediate, job_semgrep);
@@ -313,6 +331,7 @@ let () =
     Tezos_ci_pipelines.schedule_extended_test
     [
       (Immediate, job_sanity_ci);
+      (Immediate, job_sanity_dune_version);
       (Immediate, job_docker_hadolint);
       (Immediate, job_oc_ocaml_fmt);
       (Immediate, job_semgrep);
