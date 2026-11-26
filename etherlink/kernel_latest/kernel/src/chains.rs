@@ -102,6 +102,7 @@ impl DebugFeatures {
 #[derive(Debug, Default)]
 pub struct ExperimentalFeatures {
     enable_michelson_gas_refund: bool,
+    enable_amsterdam: bool,
     /// If `Some(level)`, the Michelson runtime is enabled and activates at the
     /// given EVM block number. `None` means the feature flag is not set.
     enabled_michelson_target_sunrise_level: Option<U256>,
@@ -126,8 +127,11 @@ impl ExperimentalFeatures {
             None
         };
 
+        let enable_amsterdam = crate::storage::enable_amsterdam(base);
+
         ExperimentalFeatures {
             enable_michelson_gas_refund,
+            enable_amsterdam,
             enabled_michelson_target_sunrise_level,
         }
     }
@@ -143,6 +147,11 @@ impl ExperimentalFeatures {
 
     pub(crate) fn is_michelson_gas_refund_enabled(&self) -> bool {
         self.enable_michelson_gas_refund
+    }
+
+    #[expect(dead_code)]
+    pub(crate) fn is_amsterdam_enabled(&self) -> bool {
+        self.enable_amsterdam
     }
 }
 

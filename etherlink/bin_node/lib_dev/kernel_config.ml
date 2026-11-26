@@ -333,7 +333,7 @@ let make ~storage_version ~eth_bootstrap_balance ?l2_chain_ids
     ?enable_revm ?enable_dal ?dal_slots ?dal_publishers_whitelist
     ?disable_legacy_dal_signals ?enable_fast_withdrawal
     ?enable_fast_fa_withdrawal ?enable_multichain ?enable_michelson_gas_refund
-    ?enable_debug_precompiles ?set_account_code
+    ?enable_debug_precompiles ?enable_amsterdam ?set_account_code
     ?max_delayed_inbox_blueprint_length ?evm_version ?(with_runtimes = [])
     ?tez_bootstrap_accounts ~tez_bootstrap_balance ?tez_bootstrap_contracts
     ~output () =
@@ -590,6 +590,9 @@ let make ~storage_version ~eth_bootstrap_balance ?l2_chain_ids
     @ make_instr
         ~path_prefix:["base"; "debug_features_flags"]
         enable_debug_precompiles
+    (* Read only by the latest kernel, hence written regardless of the storage
+       version. *)
+    @ make_instr ~path_prefix:feature_flag_prefix_base enable_amsterdam
     @ chain_ids_instr @ with_runtimes
   in
   Installer_config.to_file instrs ~output

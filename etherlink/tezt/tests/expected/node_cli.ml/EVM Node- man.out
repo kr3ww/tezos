@@ -809,7 +809,7 @@ Kernel commands:
       [--tez-bootstrap-contract <KT1...,0x...,0x....>]
       [--michelson-runtime-chain-id <NetXH12DFfBVHi4>]
       [--michelson-to-evm-gas-multiplier <10>] [--enable-michelson-gas-refund]
-      [--enable-debug-precompiles]
+      [--enable-debug-precompiles] [--enable-amsterdam]
     Create a configuration for the kernel installer.
     <kernel config file>: File path where the config will be written to.
     --kernel-compat <bifrost|calypso|...>: Generate a configuration compatible with the
@@ -882,6 +882,7 @@ Kernel commands:
     --enable-michelson-gas-refund: Enable flag enable_michelson_gas_refund in the installer
       config.
     --enable-debug-precompiles: Enable flag enable_debug_precompiles in the installer config.
+    --enable-amsterdam: Enable flag enable_amsterdam in the installer config.
   
   make l2 kernel installer config <kernel config file> [--kernel-compat <bifrost|calypso|...>]
       [--minimum-base-fee-per-gas <111...>] [--da-fee-per-byte <111...>]

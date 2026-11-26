@@ -62,7 +62,8 @@
   compact_receipt_encoding
   tezosx_address_translation
   faults
-  shadow_kernel))
+  shadow_kernel
+  amsterdam))
 
 (executable
  (name main)

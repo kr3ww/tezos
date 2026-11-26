@@ -50,6 +50,7 @@ val make :
   ?enable_multichain:string * string ->
   ?enable_michelson_gas_refund:string * string ->
   ?enable_debug_precompiles:string * string ->
+  ?enable_amsterdam:string * string ->
   ?set_account_code:(string * string) list ->
   ?max_delayed_inbox_blueprint_length:string * string ->
   ?evm_version:evm_version ->
