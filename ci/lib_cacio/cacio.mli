@@ -251,7 +251,8 @@ module type COMPONENT_API = sig
       Using sccache also forces incremental build in cargo.
 
       If [dune_cache] is [true], the resulting job uses dune's cache,
-      stored in GitLab's cache. The cache is per job name. Default is [false].
+      stored in GitLab's cache. The cache is per job name and per version of
+      dune (see [Tezos_ci.Images.Base_images.dune_version]). Default is [false].
 
       [?script] is used to specify the job's script.
 

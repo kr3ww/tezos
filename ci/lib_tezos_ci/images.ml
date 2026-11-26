@@ -148,6 +148,16 @@ module Base_images = struct
           "environment variable base_images_tag is unset or empty; source \
            ci/ci_version.sh before running the CI generator"
 
+  (* Version of dune in the base images. Like [base_images_tag], its value
+     lives in [ci/ci_version.sh] and is read from the environment. *)
+  let dune_version =
+    match Sys.getenv_opt "base_images_dune_version" with
+    | Some version when version <> "" -> version
+    | None | Some _ ->
+        failwith
+          "environment variable base_images_dune_version is unset or empty; \
+           source ci/ci_version.sh before running the CI generator"
+
   let make_img distro =
     Image.mk_external
       ~image_path:(sf "%s/%s-%s" path_prefix distro base_images_tag)

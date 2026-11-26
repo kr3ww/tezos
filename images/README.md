@@ -63,6 +63,10 @@ also that due to our retention policy, older CI images will be erased
 (currently after 30 days since the last push).
 
 Bumping the commit hash in `base_images_tag` is what makes the CI use a newer build.
+When doing so, also set `base_images_dune_version`, in the same file, to the
+version of dune locked at that commit
+(`git show <commit>:opam/virtual/octez-deps.opam.locked | grep '"dune" '`).
+The dune caches of the CI are keyed on it.
 
 If you want to modify the images used in CI jobs, you should:
 1. merge your changes on `master`

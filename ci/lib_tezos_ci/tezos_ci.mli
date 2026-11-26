@@ -392,6 +392,10 @@ module Images : sig
     (** The version tag shared by all CI base images. *)
     val base_images_tag : string
 
+    (** The version of dune in the CI base images (e.g. ["3.20.2"]).
+        It is part of the key of the dune caches. *)
+    val dune_version : string
+
     val debian_trixie : Image.t
 
     val debian_jsonnet_trixie : Image.t

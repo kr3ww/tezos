@@ -1346,7 +1346,12 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
         Gitlab_ci.Util.cache
           ~policy:Gitlab_ci.Types.Pull_push
           ~key:
-            ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+            (* Two versions of dune must not share a cache: each ignores the
+               files of the other, which are then never trimmed. *)
+            (sf
+               "dune_cache-%s-%s"
+               Tezos_ci.Images.Base_images.dune_version
+               Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
           [dune_cache_path]
         :: cache
       else cache
