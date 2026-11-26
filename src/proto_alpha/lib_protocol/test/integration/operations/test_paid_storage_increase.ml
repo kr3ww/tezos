@@ -117,7 +117,7 @@ let test_null_amount () =
   let open Lwt_result_syntax in
   let*! result = test_balances ~amount:Z.zero in
   Assert.proto_error ~loc:__LOC__ result (function
-    | Fees_storage.Negative_storage_input -> true
+    | Validate_errors.Manager.Negative_storage_increase_input -> true
     | _ -> false)
 
 (** We test the operation when the amount given is negative. *)
@@ -126,7 +126,7 @@ let test_negative_amount () =
   let amount = Z.of_int (-10) in
   let*! result = test_balances ~amount in
   Assert.proto_error ~loc:__LOC__ result (function
-    | Fees_storage.Negative_storage_input -> true
+    | Validate_errors.Manager.Negative_storage_increase_input -> true
     | _ -> false)
 
 (** We test the operation when the amount given does not fit an [int64] *)
@@ -135,7 +135,7 @@ let test_amount_overflow () =
   let amount = Z.succ (Z.of_int64 Int64.max_int) in
   let*! result = test_balances ~amount in
   Assert.proto_error ~loc:__LOC__ result (function
-    | Fees_storage.Storage_increase_amount_overflow _ -> true
+    | Validate_errors.Manager.Storage_increase_amount_overflow _ -> true
     | _ -> false)
 
 (** We create an implicit account with not enough tez to pay for the

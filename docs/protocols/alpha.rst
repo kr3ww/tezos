@@ -85,5 +85,9 @@ Bug Fixes
 Minor Changes
 -------------
 
+- ``Increase_paid_storage`` operations whose amount are negative or does not fit
+  in an ``int64`` are now rejected at validation instead of application. The
+  error message remains the same.
+
 Internal
 --------
