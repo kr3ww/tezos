@@ -444,9 +444,11 @@ let job_ocaml_check =
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
         "scripts/ci/dune.sh build @check --stop-on-first-error";
-        (* Must come last: this removes a package from the switch. *)
+        (* Must come after [@check]: this removes a package from the switch. *)
         "opam remove --yes ledgerwallet";
         "scripts/ci/dune.sh build @src/lib_signer_backends/unix/check";
+        (* Must come last: this removes [_build]. *)
+        "./scripts/ci/dune_cache_bound.sh";
       ]
 
 let job_test_sdk_rust =
