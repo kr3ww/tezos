@@ -43,19 +43,13 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_tezlink::operation::ManagerOperationField;
 use tezosx_types::{michelson_gas_to_mutez, Mutez, Wei};
 
-use tezos_evm_runtime::{
-    extensions::WithGas,
-    runtime_keyspaces::{
-        RuntimeKeyspaces, COMMON_WORLD_STATE_ROOT_PATH, ETH_ACCOUNTS_ROOT_PATH,
-        EVM_WORLD_STATE_ROOT_PATH, TEZ_ACCOUNTS_ROOT_PATH, TEZ_WORLD_STATE_ROOT_PATH,
-    },
-};
+use tezos_evm_runtime::{extensions::WithGas, runtime_keyspaces::RuntimeKeyspaces};
 use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, DaFeesError, FeeRefundConfig,
     ProcessedOperation,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
+use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
@@ -681,33 +675,6 @@ impl TezosXChainConfig {
         Host: StorageV1 + KeySpaceLoader + WasmHost,
     {
         start_simulation_mode(rk, base, registry, &self.spec_id)
-    }
-
-    /// The durable roots the failsafe mirror shadows: the world-state roots
-    /// this chain configuration owns at `block_number`.
-    pub fn world_states(&self, block_number: U256) -> Vec<OwnedPath> {
-        self.storage_root_paths(block_number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect()
-    }
-
-    pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath<'_>> {
-        if self.is_tezos_runtime_enabled(block_number) {
-            vec![
-                EVM_WORLD_STATE_ROOT_PATH,
-                TEZ_WORLD_STATE_ROOT_PATH,
-                TEZ_ACCOUNTS_ROOT_PATH,
-                ETH_ACCOUNTS_ROOT_PATH,
-                COMMON_WORLD_STATE_ROOT_PATH,
-            ]
-        } else {
-            vec![
-                EVM_WORLD_STATE_ROOT_PATH,
-                ETH_ACCOUNTS_ROOT_PATH,
-                COMMON_WORLD_STATE_ROOT_PATH,
-            ]
-        }
     }
 }
 

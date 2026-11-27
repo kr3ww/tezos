@@ -21,6 +21,7 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::nom::NomReader;
 use tezos_ethereum::keyspace::KeySpaceExtU256;
 use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::safe_storage::safe_path;
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -310,7 +311,7 @@ pub fn store_simulation_http_traces(
 /// Returns whether per-transaction HTTP trace capture is enabled for the
 /// current kernel run. Called exactly once per block, at the top of
 /// `block::produce` (and of `sub_block::handle_run_transaction`) before
-/// any `SafeStorage` wrapping, so the lookup is a single host call per
+/// the block's safe copy is loaded, so the lookup is a single host call per
 /// block and the result is passed down through the apply chain as a
 /// plain boolean. A missing key (the common case) returns `false`; an
 /// error is treated as "flag absent" so a transient storage failure
@@ -911,6 +912,10 @@ where
 // DO NOT RENAME: function name is used during benchmark
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
+//
+// Reads the block in progress of the block's safe copy, on the host the copy
+// is started from: under `/tmp`, where the copy stores it. Whether there is
+// one tells whether the copy is resumed or a new one is started.
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn read_block_in_progress<Host>(
     host: &Host,
@@ -918,7 +923,7 @@ pub fn read_block_in_progress<Host>(
 where
     Host: StorageV1,
 {
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
+    let path = safe_path(&EVM_BLOCK_IN_PROGRESS)?;
     if let Some(ValueType::Value) = host.store_has(&path)? {
         let bytes = host
             .store_read_all(&path)

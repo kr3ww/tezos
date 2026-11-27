@@ -8,8 +8,8 @@ use std::collections::VecDeque;
 use crate::{
     apply::WITHDRAWAL_OUTBOX_QUEUE,
     block::{
-        compute, promote_block, BlockInProgressComputationResult,
-        BlockInProgressProvenance, GAS_LIMIT,
+        close_block_copy, compute, delete_block_copy, promote_block, revert_block_copy,
+        BlockInProgressComputationResult, BlockInProgressProvenance, GAS_LIMIT,
     },
     block_in_progress::BlockInProgress,
     block_storage,
@@ -38,7 +38,6 @@ use tezos_ethereum::{
 use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::{BlueprintKeyspaces, RuntimeKeyspaces};
-use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
@@ -229,89 +228,105 @@ where
     // [block::produce].
     let http_trace_enabled = crate::storage::is_http_trace_enabled(bk.base());
 
-    let mut safe_host =
-        SafeStorage::new(host, config.world_states(input_data.block_number));
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
-    {
-        Some(bip) => {
-            if input_data.block_number != bip.number {
-                return Err(anyhow!(
-                    "Critical: Transaction and BIP block numbers do not match"
-                ));
+    let (provenance, mut block_in_progress) =
+        match crate::storage::read_block_in_progress(host)? {
+            Some(bip) => {
+                if input_data.block_number != bip.number {
+                    return Err(anyhow!(
+                        "Critical: Transaction and BIP block numbers do not match"
+                    ));
+                }
+                (BlockInProgressProvenance::Storage, bip)
             }
-            bip
-        }
-        None => {
-            safe_host.start()?;
-
-            BlockInProgress {
-                number: input_data.block_number,
-                tx_queue: VecDeque::new(),
-                valid_txs: Vec::new(),
-                delayed_txs: Vec::new(),
-                cumulative_gas: U256::zero(),
-                index: 0,
-                michelson_index: 0,
-                ethereum_parent_hash: match block_storage::read_current_hash(
-                    bk.evm_world_state(),
-                ) {
-                    Some(hash) => hash,
-                    None => H256::zero(),
+            None => (
+                BlockInProgressProvenance::Blueprint,
+                BlockInProgress {
+                    number: input_data.block_number,
+                    tx_queue: VecDeque::new(),
+                    valid_txs: Vec::new(),
+                    delayed_txs: Vec::new(),
+                    cumulative_gas: U256::zero(),
+                    index: 0,
+                    michelson_index: 0,
+                    ethereum_parent_hash: match block_storage::read_current_hash(
+                        bk.evm_world_state(),
+                    ) {
+                        Some(hash) => hash,
+                        None => H256::zero(),
+                    },
+                    logs_bloom: Bloom::default(),
+                    logs_offset: 0,
+                    timestamp: input_data.timestamp,
+                    base_fee_per_gas: block_constants
+                        .evm_runtime_block_constants
+                        .base_fee_per_gas(),
+                    cumulative_execution_gas: U256::zero(),
+                    cumulative_receipts: Vec::new(),
+                    cumulative_tx_objects: Vec::new(),
+                    cumulative_tezos_operation_receipts: OperationsWithReceipts::default(
+                    ),
+                    tezos_parent_hash: match block_storage::read_current_hash(
+                        bk.tez_world_state(),
+                    ) {
+                        Some(hash) => hash,
+                        None => {
+                            H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                        }
+                    },
                 },
-                logs_bloom: Bloom::default(),
-                logs_offset: 0,
-                timestamp: input_data.timestamp,
-                base_fee_per_gas: block_constants
-                    .evm_runtime_block_constants
-                    .base_fee_per_gas(),
-                cumulative_execution_gas: U256::zero(),
-                cumulative_receipts: Vec::new(),
-                cumulative_tx_objects: Vec::new(),
-                cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: match block_storage::read_current_hash(
-                    bk.tez_world_state(),
-                ) {
-                    Some(hash) => hash,
-                    None => H256(*tezos_tezlink::block::TezBlock::genesis_block_hash()),
-                },
-            }
-        }
-    };
+            ),
+        };
 
     block_in_progress.repush_tx(input_data.tx);
 
     drop(bk);
-    let computed = RuntimeKeyspaces::init(&mut safe_host)
-        .map_err(anyhow::Error::from)
-        .and_then(|mut rk| {
-            let computed = compute(
-                &mut rk,
-                &registry,
-                &config,
-                &outbox_queue,
-                &mut block_in_progress,
-                &block_constants,
-                sequencer_pool_address,
-                None,
-                http_trace_enabled,
+    // The block runs in a safe copy of the runtime keyspaces, which the next
+    // transaction of the block resumes and `assemble_block` promotes.
+    let mut rk = RuntimeKeyspaces::init(host)?;
+    let opened = match provenance {
+        BlockInProgressProvenance::Storage => rk.resume_safe(),
+        BlockInProgressProvenance::Blueprint => rk.start_safe(),
+    };
+    let mut copy = match opened {
+        Ok(copy) => copy,
+        // A copy that cannot be opened takes the block with it, as a failing
+        // run does below.
+        Err(err) => {
+            let err = anyhow::Error::from(err);
+            return match delete_block_copy(&mut rk) {
+                Ok(()) => Err(err),
+                Err(why) => Err(err.context(why)),
+            };
+        }
+    };
+    let computed = compute(
+        &mut copy,
+        &registry,
+        &config,
+        &outbox_queue,
+        &mut block_in_progress,
+        &block_constants,
+        sequencer_pool_address,
+        None,
+        http_trace_enabled,
+    )
+    .and_then(|computed| {
+        if let BlockInProgressComputationResult::Finished { .. } = computed {
+            block_storage::store_current_transactions_receipts(
+                copy.evm_world_state_mut(),
+                &block_in_progress.cumulative_receipts,
             )?;
+        }
 
-            if let BlockInProgressComputationResult::Finished { .. } = computed {
-                block_storage::store_current_transactions_receipts(
-                    rk.evm_world_state_mut(),
-                    &block_in_progress.cumulative_receipts,
-                )?;
-            }
-
-            Ok(computed)
-        });
+        Ok(computed)
+    });
 
     let err = match computed {
         Ok(BlockInProgressComputationResult::Finished { .. }) => {
-            match storage::store_block_in_progress(&mut safe_host, &block_in_progress) {
+            match storage::store_block_in_progress(copy.host_mut(), &block_in_progress) {
                 Ok(()) => return Ok(()),
                 Err(err) => err,
             }
@@ -323,9 +338,10 @@ where
     };
 
     // A run that fails, in the transaction or in a write after it, takes the
-    // whole block with it: the mirror holds the block in progress and every
+    // whole block with it: the copy holds the block in progress and every
     // write since its start.
-    match safe_host.revert() {
+    let reverted = copy.revert_safe();
+    match revert_block_copy(&mut rk, reverted) {
         Ok(()) => Err(err),
         Err(why) => Err(err.context(why)),
     }
@@ -364,40 +380,40 @@ where
 
     let mut configuration = fetch_configuration(&bk);
     let mut base = bk.into_base();
-    let mut safe_host =
-        SafeStorage::new(host, config.world_states(input_data.block_number));
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?
+    let block_in_progress = crate::storage::read_block_in_progress(host)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
-    let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
+    let mut rk = RuntimeKeyspaces::init(host)?;
+    let mut copy = rk.resume_safe()?;
     crate::gas_price::register_block(
-        rk.evm_world_state_mut(),
+        copy.evm_world_state_mut(),
         block_in_progress.cumulative_execution_gas,
         block_in_progress.timestamp,
         block_in_progress.queue_length(),
     )?;
     let number = block_in_progress.number;
     let block = block_in_progress.finalize_and_store(
-        &mut rk,
+        &mut copy,
         &block_constants,
         config.is_tezos_runtime_enabled(number),
     )?;
 
     let timestamp = block.timestamp();
-    // The key change writes into the block mirror, which `promote_block` moves
-    // to `/evm/world_state`. Its error is returned after the promotion: a
-    // rejected block fails again on each retry.
+    // The key change writes into the block's copy, which `promote_block`
+    // moves to `/evm/world_state`. Its error is returned after the promotion:
+    // a rejected block fails again on each retry.
     let key_change = upgrade::possible_sequencer_key_change(
-        rk.evm_world_state_mut(),
+        copy.evm_world_state_mut(),
         &mut base,
         timestamp,
     );
+    let keyspaces = close_block_copy(copy, &BlockInProgressProvenance::Storage)?;
     promote_block(
-        rk.into_host(),
+        rk,
+        keyspaces,
         &mut base,
         &outbox_queue,
-        &BlockInProgressProvenance::Storage,
         block.header(),
         &mut configuration,
         delayed_hashes,

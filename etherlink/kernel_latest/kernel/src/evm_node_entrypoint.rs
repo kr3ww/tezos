@@ -47,7 +47,6 @@ use tezos_evm_runtime::runtime::KernelHost;
 use tezos_evm_runtime::runtime_keyspaces::{
     BlueprintKeyspaces, RuntimeKeyspaces, TEZ_ACCOUNTS_KEYSPACE_NAME,
 };
-use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
@@ -402,8 +401,8 @@ where
             // setup it shares. The live simulation block goes in, not
             // `BlockConstants::dummy()`, so a CRAC dispatched here observes
             // `BASEFEE`, `GASLIMIT`, ... as execution would. The HTTP-trace
-            // flag is read on the base host, before any `SafeStorage`
-            // wrapping, exactly as the applied path does. The simulation block
+            // flag is read on the base host, before the block's safe copy is
+            // loaded, exactly as the applied path does. The simulation block
             // carries no prior operation, hence an internal-operation base of
             // 0, and no tracer: this entrypoint reports HTTP traces, not EVM
             // call traces.
@@ -678,25 +677,30 @@ impl From<Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>>
 /// originating it — the primitive behind the node's `run_script_view`.
 ///
 /// [`tezos_execution::run_code`] writes as it interprets; the run is
-/// wrapped in a [`SafeStorage`](tezos_evm_runtime::safe_storage::SafeStorage)
-/// transaction that is always reverted, so
-/// the entrypoint leaves the state it was given untouched. The result is
-/// written afterwards, through the unwrapped host.
+/// wrapped in a safe copy of the runtime keyspaces that is always reverted,
+/// so the entrypoint leaves the state it was given untouched. The result is
+/// written afterwards, through `/base`.
 #[allow(dead_code)]
 pub fn tezosx_run_code_fn<Host>(host: &mut Host)
 where
     Host: StorageV1 + CoreStorage,
 {
     let mut kernel_host: KernelHost<Host, &mut Host> = KernelHost::init(host);
-    let Some(mut bk) = load_keyspaces_or_log(&mut kernel_host) else {
+    let Some(bk) = load_keyspaces_or_log(&mut kernel_host) else {
         return;
     };
-    let result = match bk.base().get(&TEZOSX_RUN_CODE_INPUT_KEY) {
+    let (mut base, result) = match bk.base().get(&TEZOSX_RUN_CODE_INPUT_KEY) {
         // Reported through the error channel rather than leaving the node
         // to fail on an absent result key. `Host`, not `Execution`: the
         // caller's script is not what is wrong.
-        None => RunCodeResult::HostError("run_code input not found".to_string()),
-        Some(payload) => run_code_from_input(&mut kernel_host, &mut bk, &payload).into(),
+        None => (
+            bk.into_base(),
+            RunCodeResult::HostError("run_code input not found".to_string()),
+        ),
+        Some(payload) => {
+            let (base, result) = run_code_from_input(&mut kernel_host, bk, &payload);
+            (base, result.into())
+        }
     };
     let mut bytes = Vec::new();
     if let Err(err) = result.bin_write(&mut bytes) {
@@ -707,7 +711,7 @@ where
         );
         return;
     }
-    if let Err(err) = bk.base_mut().set(&TEZOSX_RUN_CODE_RESULT_KEY, bytes) {
+    if let Err(err) = base.set(&TEZOSX_RUN_CODE_RESULT_KEY, bytes) {
         log!(
             Error,
             "Error writing the Tezos X run_code result: {:?}",
@@ -779,114 +783,123 @@ fn run_code_params(
 }
 
 /// Decode and validate the input, build the block environment, and run
-/// the script.
+/// the script in a safe copy of the runtime keyspaces, which is always
+/// reverted. Gives `/base` back, with the result.
 fn run_code_from_input<Host>(
     host: &mut Host,
-    bk: &mut BlueprintKeyspaces<impl KeySpace>,
+    mut bk: BlueprintKeyspaces<Host::KeySpace>,
     payload: &[u8],
-) -> Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>
+) -> (
+    Host::KeySpace,
+    Result<tezos_execution::RunCodeOutput, tezos_execution::RunCodeError>,
+)
 where
     Host: StorageV1 + KeySpaceLoader,
 {
     use tezos_execution::RunCodeError;
 
-    let input = RunCodeInput::nom_read_exact(payload)
-        .map_err(|e| RunCodeError::Execution(format!("cannot decode the input: {e}")))?;
-
-    let chain_config = fetch_tezosx_configuration(bk).map_err(|err| {
-        RunCodeError::Host(format!("cannot read the chain configuration: {err}"))
-    })?;
-
-    // Reading the block header is durable-storage work: a failure here is
-    // infrastructure, not the caller's script being wrong.
-    let blueprint_header = read_current_blueprint_header(bk.base()).map_err(|err| {
-        RunCodeError::Host(format!("cannot read the blueprint header: {err:?}"))
-    })?;
-
-    let params = run_code_params(
-        input,
-        blueprint_header.timestamp.as_u64() as i64,
-        blueprint_header.number.low_u32(),
-    )
-    .map_err(RunCodeError::Execution)?;
-
-    let registry = chain_config.init_registry();
-    let block_in_progress = bip_from_blueprint(
-        bk.evm_world_state(),
-        &chain_config,
-        blueprint_header.number,
-        H256::zero(),
-        H256::zero(),
-        Blueprint {
-            transactions: vec![],
-            timestamp: blueprint_header.timestamp,
-        },
-    );
-    let mut block_constants = chain_config
-        .constants(
-            bk.evm_world_state_mut(),
-            &block_in_progress,
-            U256::zero(),
-            H160::zero(),
-        )
-        .map_err(|err| {
-            RunCodeError::Host(format!("cannot build block constants: {err:?}"))
+    let prepared = (|| {
+        let bk = &mut bk;
+        let input = RunCodeInput::nom_read_exact(payload).map_err(|e| {
+            RunCodeError::Execution(format!("cannot decode the input: {e}"))
         })?;
-    // A CRAC into the EVM reads its block from the journal's
-    // `outer_block`, so `block.number` / `block.timestamp` must answer
-    // with the same pair Michelson sees in `LEVEL` / `NOW`. Only these
-    // two: the rest stays gated on the real blueprint level.
-    block_constants.evm_runtime_block_constants.number =
-        U256::from(params.level.block_number);
-    block_constants.evm_runtime_block_constants.timestamp =
-        U256::from(params.now.as_u64());
-    let crac_id = tezosx_journal::CracId::new(0, 0);
-    // There is no operation to seed the identities from, and the run is
-    // always reverted: no origination address it derives outlives the call.
-    // Every world-state root of the chain, which the run may touch.
-    let mut safe_host =
-        SafeStorage::new(host, chain_config.world_states(blueprint_header.number));
-    safe_host.start().map_err(|err| {
-        RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
-    })?;
-    let result = RuntimeKeyspaces::init(&mut safe_host)
-        .map_err(|err| {
-            RunCodeError::Host(format!("cannot load the runtime keyspaces: {err:?}"))
-        })
-        .and_then(|mut rk| {
-            with_tezosx_journal(
-                &mut rk,
-                crac_id,
-                &TezosXHashes::zero(),
-                &block_constants.evm_runtime_block_constants,
-                false,
-                &chains::DebugFeatures::default(),
-                0,
-                None,
-                |rk, journal| {
-                    Ok::<_, anyhow::Error>((
-                        None::<revm::context::result::ExecutionResult>,
-                        tezos_execution::run_code(rk, &registry, journal, &params),
-                    ))
-                },
+
+        let chain_config = fetch_tezosx_configuration(bk).map_err(|err| {
+            RunCodeError::Host(format!("cannot read the chain configuration: {err}"))
+        })?;
+
+        // Reading the block header is durable-storage work: a failure here is
+        // infrastructure, not the caller's script being wrong.
+        let blueprint_header =
+            read_current_blueprint_header(bk.base()).map_err(|err| {
+                RunCodeError::Host(format!("cannot read the blueprint header: {err:?}"))
+            })?;
+
+        let params = run_code_params(
+            input,
+            blueprint_header.timestamp.as_u64() as i64,
+            blueprint_header.number.low_u32(),
+        )
+        .map_err(RunCodeError::Execution)?;
+
+        let registry = chain_config.init_registry();
+        let block_in_progress = bip_from_blueprint(
+            bk.evm_world_state(),
+            &chain_config,
+            blueprint_header.number,
+            H256::zero(),
+            H256::zero(),
+            Blueprint {
+                transactions: vec![],
+                timestamp: blueprint_header.timestamp,
+            },
+        );
+        let mut block_constants = chain_config
+            .constants(
+                bk.evm_world_state_mut(),
+                &block_in_progress,
+                U256::zero(),
+                H160::zero(),
             )
-            .map(|(_, outcome)| outcome)
             .map_err(|err| {
-                RunCodeError::Host(format!("cannot close the journal: {err:?}"))
-            })?
-        });
-    match (result, safe_host.revert()) {
-        (result, Ok(())) => result,
-        // A failed revert makes the simulation result unusable.
-        (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
-            "cannot revert the simulation: {why}"
-        ))),
-        // The run's own error is the one the caller asked about.
-        (Err(run_err), Err(why)) => {
-            log!(Error, "Reverting the run_code simulation failed: {}", why);
-            Err(run_err)
+                RunCodeError::Host(format!("cannot build block constants: {err:?}"))
+            })?;
+        // A CRAC into the EVM reads its block from the journal's
+        // `outer_block`, so `block.number` / `block.timestamp` must answer
+        // with the same pair Michelson sees in `LEVEL` / `NOW`. Only these
+        // two: the rest stays gated on the real blueprint level.
+        block_constants.evm_runtime_block_constants.number =
+            U256::from(params.level.block_number);
+        block_constants.evm_runtime_block_constants.timestamp =
+            U256::from(params.now.as_u64());
+        let crac_id = tezosx_journal::CracId::new(0, 0);
+        Ok((registry, block_constants, params, crac_id))
+    })();
+    // The run loads the runtime keyspaces, the world states included: only
+    // `/base` stays in hand.
+    let base = bk.into_base();
+    let result = prepared.and_then(|(registry, block_constants, params, crac_id)| {
+        let mut rk = RuntimeKeyspaces::init(host).map_err(|err| {
+            RunCodeError::Host(format!("cannot load the runtime keyspaces: {err:?}"))
+        })?;
+        let mut copy = rk.start_safe().map_err(|err| {
+            RunCodeError::Host(format!("cannot snapshot the state: {err:?}"))
+        })?;
+        // There is no operation to seed the identities from, and the run is
+        // always reverted: no origination address it derives outlives the
+        // call.
+        let result = with_tezosx_journal(
+            &mut copy,
+            crac_id,
+            &TezosXHashes::zero(),
+            &block_constants.evm_runtime_block_constants,
+            false,
+            &chains::DebugFeatures::default(),
+            0,
+            None,
+            |rk, journal| {
+                Ok::<_, anyhow::Error>((
+                    None::<revm::context::result::ExecutionResult>,
+                    tezos_execution::run_code(rk, &registry, journal, &params),
+                ))
+            },
+        )
+        .map_err(|err| RunCodeError::Host(format!("cannot close the journal: {err:?}")))
+        .and_then(|(_, outcome)| outcome);
+        match (result, copy.revert_safe()) {
+            (result, Ok(())) => result,
+            // A failed revert makes the simulation result unusable.
+            (Ok(_), Err(why)) => Err(RunCodeError::Host(format!(
+                "cannot revert the simulation: {why}"
+            ))),
+            // The run's own error is the one the caller asked about.
+            (Err(run_err), Err(why)) => {
+                log!(Error, "Reverting the run_code simulation failed: {}", why);
+                Err(run_err)
+            }
         }
-    }
+    });
+    (base, result)
 }
 
 /// Query the entrypoints and synthetic views of a contract and write
@@ -1180,10 +1193,6 @@ mod tests {
         use tezos_data_encoding::enc::BinWriter;
         use tezos_data_encoding::nom::NomReader;
         use tezos_evm_runtime::runtime::MockKernelHost;
-        use tezos_evm_runtime::runtime_keyspaces::ETH_ACCOUNTS_ROOT_PATH;
-        use tezos_evm_runtime::runtime_keyspaces::EVM_WORLD_STATE_ROOT_PATH;
-        use tezos_evm_runtime::runtime_keyspaces::TEZ_ACCOUNTS_ROOT_PATH;
-        use tezos_evm_runtime::runtime_keyspaces::TEZ_WORLD_STATE_ROOT_PATH;
         use tezos_evm_runtime::safe_storage::TMP_PATH;
         use tezos_execution::context::big_maps::big_map_path;
         use tezos_execution::TezlinkOperationGas;
@@ -1263,20 +1272,8 @@ mod tests {
         #[test]
         fn run_code_from_input_leaves_the_state_untouched() {
             let mut host = MockKernelHost::default();
-            // The Michelson roots join the mirror once the runtime is
-            // enabled, and `start` copies every mirrored root, so they all
-            // have to exist.
             host.store_write(&crate::storage::ENABLE_TEZOS_RUNTIME, &[], 0)
                 .unwrap();
-            for root in [
-                EVM_WORLD_STATE_ROOT_PATH,
-                TEZ_WORLD_STATE_ROOT_PATH,
-                TEZ_ACCOUNTS_ROOT_PATH,
-                ETH_ACCOUNTS_ROOT_PATH,
-                tezos_evm_runtime::runtime_keyspaces::COMMON_WORLD_STATE_ROOT_PATH,
-            ] {
-                host.store_write_all(&root, b"seed").unwrap();
-            }
             let mut bk = load_keyspaces(&mut host).unwrap();
             store_current_block_header(
                 bk.base_mut(),
@@ -1310,7 +1307,7 @@ mod tests {
                 ..full_input()
             });
 
-            let result = run_code_from_input(&mut host, &mut bk, &payload);
+            let (_, result) = run_code_from_input(&mut host, bk, &payload);
 
             // The returned storage names the big map the run allocated.
             assert_eq!(

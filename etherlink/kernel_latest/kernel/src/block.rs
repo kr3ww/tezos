@@ -35,8 +35,10 @@ use primitive_types::{H160, H256, U256};
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
-use tezos_evm_runtime::runtime_keyspaces::{BlueprintKeyspaces, RuntimeKeyspaces};
-use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::runtime_keyspaces::{
+    BlueprintKeyspaces, CopyKeyspaces, RuntimeKeyspaces, SafeCopyError,
+};
+use tezos_evm_runtime::safe_storage::TMP_PATH;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
@@ -349,8 +351,44 @@ where
     }
 }
 
+/// Deletes the block's safe copy of `rk` from under `/tmp`, where nothing
+/// else is, without closing it: for a copy that cannot be opened or
+/// reverted.
+pub fn delete_block_copy<Host>(rk: &mut RuntimeKeyspaces<'_, Host>) -> anyhow::Result<()>
+where
+    Host: StorageV1 + KeySpaceLoader,
+{
+    allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
+    Ok(())
+}
+
+/// Completes the revert of the block's safe copy of `rk`, given `reverted`,
+/// the result of [`RuntimeKeyspaces::revert_safe`] on it. A copy that cannot
+/// be reverted, e.g. with Michelson savepoints left open, is deleted by
+/// [`delete_block_copy`] instead.
+pub fn revert_block_copy<Host>(
+    rk: &mut RuntimeKeyspaces<'_, Host>,
+    reverted: Result<(), SafeCopyError>,
+) -> anyhow::Result<()>
+where
+    Host: StorageV1 + KeySpaceLoader,
+{
+    if let Err(why) = reverted {
+        log!(
+            Error,
+            "Reverting the safe copy of the block failed: {}",
+            why
+        );
+        delete_block_copy(rk)?;
+    }
+    Ok(())
+}
+
+/// Reverts the block, as [`revert_block_copy`] does, and drops its
+/// blueprint.
 fn revert_block<Host>(
-    host: &mut SafeStorage<&mut Host>,
+    rk: &mut RuntimeKeyspaces<'_, Host>,
+    reverted: Result<(), SafeCopyError>,
     base: &mut impl KeySpace,
     config: &mut Configuration,
     block_in_progress_provenance: &BlockInProgressProvenance,
@@ -358,7 +396,7 @@ fn revert_block<Host>(
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Error,
@@ -374,7 +412,7 @@ where
         number,
         error
     );
-    host.revert()?;
+    revert_block_copy(rk, reverted)?;
     drop_invalid_blueprint(base, config)?;
     Ok(())
 }
@@ -474,23 +512,36 @@ fn clean_delayed_transactions(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Closes the block's safe copy for [`promote_block`]. The block in progress
+/// a resumed copy holds is deleted first: it must not reach the live state.
+pub fn close_block_copy<Host>(
+    mut copy: RuntimeKeyspaces<'_, Host>,
+    block_in_progress_provenance: &BlockInProgressProvenance,
+) -> anyhow::Result<CopyKeyspaces<Host::KeySpace>>
+where
+    Host: StorageV1 + KeySpaceLoader,
+{
+    if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
+        storage::delete_block_in_progress(copy.host_mut())?;
+    }
+    Ok(copy.into_keyspaces()?)
+}
+
+/// Promotes `block`, the keyspaces of the block's safe copy of `rk` that
+/// [`close_block_copy`] gives, into `rk`, then records the block as applied.
 pub fn promote_block<Host>(
-    host: &mut SafeStorage<&mut Host>,
+    mut rk: RuntimeKeyspaces<'_, Host>,
+    block: CopyKeyspaces<Host::KeySpace>,
     base: &mut impl KeySpace,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
 {
-    if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(host)?;
-    }
-    host.promote()?;
+    rk.promote_from(block)?;
     drop_blueprint(base, block_header.blueprint_header.number)?;
     store_current_block_header(base, &block_header)?;
 
@@ -498,7 +549,7 @@ where
 
     event.store(base, &config.common)?;
 
-    let written = outbox_queue.flush_queue(host.host_mut());
+    let written = outbox_queue.flush_queue(rk.into_host());
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
@@ -538,30 +589,26 @@ where
 
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(bk.base());
 
-    let world_states = chain_config.world_states(next_bip_number);
-
-    let mut safe_host = SafeStorage::new(host, world_states);
-
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =
-        match read_block_in_progress(&safe_host)? {
+        match read_block_in_progress(host)? {
             Some(block_in_progress) => {
                 log!(Debug, "Restauring BIP from storage.");
                 (BlockInProgressProvenance::Storage, block_in_progress)
             }
             None => {
                 // The upgrade writes through `bk`, which addresses the durable
-                // roots: `safe_host.start` below copies them into the mirror.
+                // roots: `start_safe` below copies them into the block's copy.
                 upgrade::possible_sequencer_upgrade(&mut bk)?;
 
                 log!(Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
                 let block_in_progress = match build_next_bip_from_blueprints(
-                    safe_host.host_mut(),
+                    host,
                     &mut bk,
                     chain_config,
                     next_bip_number,
@@ -587,21 +634,23 @@ where
                     }
                 };
 
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
-                safe_host.start()?;
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
             }
         };
 
     let processed_blueprint = block_in_progress.number;
 
-    // The block runs on the mirror: only `/base`, which is not mirrored,
-    // stays in hand.
+    // The block runs in a safe copy of the runtime keyspaces, so that it can
+    // be reverted if it fails: resumed if a block is in progress, started
+    // otherwise. Only `/base`, which no copy covers, stays in hand.
     let mut base = bk.into_base();
-    let mut rk = RuntimeKeyspaces::init(&mut safe_host)?;
+    let mut rk = RuntimeKeyspaces::init(host)?;
+    let mut copy = match block_in_progress_provenance {
+        BlockInProgressProvenance::Storage => rk.resume_safe()?,
+        BlockInProgressProvenance::Blueprint => rk.start_safe()?,
+    };
     let computation_result = compute_bip(
-        &mut rk,
+        &mut copy,
         &registry,
         chain_config,
         &outbox_queue,
@@ -624,12 +673,12 @@ where
             // block hashed its state first, so the next Michelson state_root shows them.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
                 && crate::storage::read_michelson_runtime_sunrise_level(
-                    rk.tez_world_state(),
+                    copy.tez_world_state(),
                 )
                 .is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    rk.tez_world_state_mut(),
+                    copy.tez_world_state_mut(),
                     &processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
@@ -638,7 +687,7 @@ where
                 // The write is the same on every replica, and a second run
                 // changes nothing.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    rk.tez_accounts_mut(),
+                    copy.tez_accounts_mut(),
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -646,25 +695,26 @@ where
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(rk.tez_accounts_mut())
+                tezos_execution::mir_ctx::init_address_registry(copy.tez_accounts_mut())
                     .map_err(|e| {
                         anyhow::anyhow!("seeding address registry failed: {e}")
                     })?;
             }
-            // The key change writes into the block mirror, which
+            // The key change writes into the block's copy, which
             // `promote_block` moves to `/evm/world_state`. Its error is
             // returned after the promotion: a rejected block fails again on
             // each retry.
             let key_change = upgrade::possible_sequencer_key_change(
-                rk.evm_world_state_mut(),
+                copy.evm_world_state_mut(),
                 &mut base,
                 timestamp,
             );
+            let keyspaces = close_block_copy(copy, &block_in_progress_provenance)?;
             promote_block(
-                rk.into_host(),
+                rk,
+                keyspaces,
                 &mut base,
                 &outbox_queue,
-                &block_in_progress_provenance,
                 block.header(),
                 config,
                 included_delayed_transactions,
@@ -679,12 +729,14 @@ where
         }
         Ok(BlockComputationResult::RebootNeeded) => {
             // The computation will resume at next reboot, we leave the
-            // storage untouched.
+            // storage untouched: the copy is resumed then.
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
+            let reverted = copy.revert_safe();
             revert_block(
-                rk.into_host(),
+                &mut rk,
+                reverted,
                 &mut base,
                 config,
                 &block_in_progress_provenance,
@@ -986,7 +1038,7 @@ mod tests {
         }
     }
 
-    /// A host with the mirrored roots seeded and the dummy caller funded.
+    /// A host with the runtime roots seeded and the dummy caller funded.
     fn sub_block_host() -> MockKernelHost {
         let mut host = MockKernelHost::default();
         init_safe_storage_roots(&mut host);
@@ -1010,10 +1062,9 @@ mod tests {
         host
     }
 
-    /// The block in progress a sub-block run left under the mirror.
+    /// The block in progress a sub-block run left in the block's copy.
     fn mirrored_block_in_progress(host: &mut MockKernelHost) -> Option<BlockInProgress> {
-        let safe = SafeStorage::new(host, vec![]);
-        read_block_in_progress(&safe).unwrap()
+        read_block_in_progress(host).unwrap()
     }
 
     /// A second sub-block call for the same block resumes the block in
@@ -1044,7 +1095,8 @@ mod tests {
     }
 
     /// A sub-block run that fails once a block is in progress drops the
-    /// whole mirror: the block in progress and its transactions are gone.
+    /// block's whole copy: the block in progress and its transactions are
+    /// gone.
     #[test]
     fn failed_sub_block_run_drops_the_block_in_progress() {
         let mut host = sub_block_host();
@@ -1058,7 +1110,7 @@ mod tests {
         .expect("the first transaction runs");
         assert!(mirrored_block_in_progress(&mut host).is_some());
 
-        // Holding the mirrored accounts keyspace makes the run's own load
+        // Holding the copy's accounts keyspace makes the run's own load
         // fail, the way a storage failure inside the run would.
         let held = host
             .load_or_create(
@@ -1081,10 +1133,8 @@ mod tests {
         assert!(mirrored_block_in_progress(&mut host).is_none());
     }
 
-    /// Pre-populate all safe storage roots so that `SafeStorage::start()`'s
-    /// `store_copy` of each root succeeds. Required by every test that
-    /// produces blocks. Mirrors the production bootstrap performed by
-    /// [`crate::kernel`].
+    /// Pre-populate the runtime roots, as the production bootstrap performed
+    /// by [`crate::kernel`] does.
     fn init_safe_storage_roots(host: &mut impl StorageV1) {
         host.store_write_all(&EVM_WORLD_STATE_ROOT_PATH, b"placeholder")
             .expect("Write in durable storage should have succeeded");
@@ -1666,8 +1716,7 @@ mod tests {
         {
             let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
-            // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-            // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds.
+            // Allocate bootstrap2 in the Tezlink context.
             context::implicit_from_public_key_hash(&bootstrap2().pkh)
                 .expect("Account interface should be correct")
                 .allocate(rk.tez_accounts_mut())
@@ -1758,8 +1807,7 @@ mod tests {
         {
             let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
-            // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-            // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds.
+            // Allocate bootstrap2 in the Tezlink context.
             // (bootstrap2's TezosX balance is established below.)
             context::implicit_from_public_key_hash(&dst_pkh)
                 .expect("Account interface should be correct")
@@ -2097,8 +2145,7 @@ mod tests {
         {
             let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
-            // Allocate bootstrap2 in the Tezlink context so the SafeStorage
-            // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds.
+            // Allocate bootstrap2 in the Tezlink context.
             context::implicit_from_public_key_hash(&bootstrap2().pkh)
                 .expect("Account interface should be correct")
                 .allocate(rk.tez_accounts_mut())
@@ -2436,8 +2483,8 @@ mod tests {
             Some(Mutez::try_from(500_000 - 1 - storage_cost).unwrap())
         );
 
-        // No backup of the accounts is left behind, in the mirror or once
-        // promoted.
+        // No backup of the accounts is left behind, in the block's copy or
+        // once promoted.
         for backups in [&b"/tmp/__savepoint"[..], &b"/__savepoint"[..]] {
             let backups = tezos_smart_rollup_host::path::RefPath::assert_from(backups);
             assert_eq!(rk.host().store_has(&backups).unwrap(), None);
@@ -2477,8 +2524,7 @@ mod tests {
             {
                 let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
-                // Allocate bootstrap2 so the SafeStorage backup of the Tezos
-                // accounts root succeeds.
+                // Allocate bootstrap2 in the Tezlink context.
                 context::implicit_from_public_key_hash(&bootstrap2().pkh)
                     .unwrap()
                     .allocate(rk.tez_accounts_mut())
@@ -3610,9 +3656,8 @@ mod tests {
         let mut base = load_base(&mut host).unwrap();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
-        // Allocate bootstrap2 in Tezlink storage so the SafeStorage
-        // backup of TEZ_ACCOUNTS_ROOT_PATH succeeds,
-        // mirroring `test_tezblock_stored_after_tezos_operation`.
+        // Allocate bootstrap2 in Tezlink storage, as
+        // `test_tezblock_stored_after_tezos_operation` does.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
             .allocate(rk.tez_accounts_mut())
@@ -3811,7 +3856,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        // SafeStorage::start()'s store_copy needs each safe root to exist.
+        // As the production bootstrap does.
         init_safe_storage_roots(rk.host_mut());
 
         let chain_config = dummy_tezosx_config(SpecId::default());
@@ -3881,7 +3926,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut base = load_base(&mut host).unwrap();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        // SafeStorage::start()'s store_copy needs each safe root to exist.
+        // As the production bootstrap does.
         init_safe_storage_roots(rk.host_mut());
         store_inbox_blueprint(&mut base, almost_empty_blueprint())
             .expect("Should store a blueprint");
@@ -4034,7 +4079,7 @@ mod tests {
             produce(&mut host, bk, &chain_config, &mut configuration, None, None)
                 .expect("Should have produced");
         let base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
         // test no new block
         assert!(
@@ -4046,9 +4091,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host =
-            SafeStorage::new(rk.host_mut(), chain_config.world_states(U256::zero()));
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(rk.host())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -4141,7 +4184,7 @@ mod tests {
             produce(&mut host, bk, &chain_config, &mut configuration, None, None)
                 .expect("Should have produced");
         let base = load_base(&mut host).unwrap();
-        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let rk = RuntimeKeyspaces::init(&mut host).unwrap();
 
         // test no new block
         assert_eq!(
@@ -4154,9 +4197,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host =
-            SafeStorage::new(rk.host_mut(), chain_config.world_states(U256::zero()));
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(rk.host())
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
