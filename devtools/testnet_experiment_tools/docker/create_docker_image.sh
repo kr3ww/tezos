@@ -14,18 +14,15 @@ devtools_dir="$(cd "$(dirname "$testnet_experiments_dir")" && echo "$(pwd -P)/")
 
 src_dir="$(cd "$(dirname "$devtools_dir")" && echo "$(pwd -P)/")"
 
-script_dir="$src_dir"scripts
-
 cd "$src_dir"
 
-# shellcheck disable=SC1091
-. "$script_dir"/version.sh
-
-arch="${ARCH:-amd64}"
 image_name="${1:-tezos-}"
 image_version="${2:-latest}"
-ci_image_name=${3:-$ci_image_name}
-ci_image_version=${4:-${arch}--$(./images/image_tag.sh images/ci)}
+# Registry and tag of the alpine CI images the build starts FROM. Default to
+# the ones a local bake of images/ci/ci-images.hcl produces (see
+# images/README.md).
+ci_image_name=${3:-octez-local-ci}
+ci_image_version=${4:-latest}
 executables=${5:-$(cat "$devtools_docker_dir"/executables)}
 commit_short_sha="${6:-$(git rev-parse --short HEAD)}"
 docker_target="${7:-without-evm-artifacts}"
@@ -49,7 +46,7 @@ docker build \
   --target "$docker_target" \
   --cache-from "$build_image_name:$image_version" \
   --build-arg "BASE_IMAGE=$ci_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=alpine-build:$ci_image_version" \
   --build-arg "OCTEZ_EXECUTABLES=${executables}" \
   --build-arg "GIT_SHORTREF=${commit_short_sha}" \
   --build-arg "GIT_DATETIME=${commit_datetime}" \
@@ -70,8 +67,8 @@ docker build \
   -t "${image_name}bare:$image_version" \
   -f "$dockerfile_aux" \
   --build-arg "BASE_IMAGE=$ci_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-  --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=alpine-runtime:$ci_image_version" \
+  --build-arg "BASE_IMAGE_VERSION_NON_MIN=alpine-build:$ci_image_version" \
   --build-arg "BUILD_IMAGE=${build_image_name}" \
   --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
   --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
