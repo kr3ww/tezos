@@ -5025,3 +5025,6 @@ let swrr_credits ctxt block =
 let rpc_services =
   register () ;
   RPC_directory.merge rpc_services !Registration.patched_services
+
+let swrr_selected_bakers ctxt block =
+  RPC_context.make_call0 S.swrr_selected_bakers ctxt block None ()

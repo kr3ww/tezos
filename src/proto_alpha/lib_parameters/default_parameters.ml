@@ -451,7 +451,7 @@ let constants_mainnet : Constants.Parametric.t =
       Ratio.{numerator = 1; denominator = 2};
     (* Native contracts feature flag *)
     native_contracts_enable = false;
-    swrr_new_baker_lottery_enable = false;
+    swrr_new_baker_lottery_enable = true;
     tz5_account_enable = false;
   }
 
@@ -520,7 +520,7 @@ let constants_test =
     consensus_rights_delay = 2;
     delegate_parameters_activation_delay = 3;
     blocks_preservation_cycles = 1;
-    blocks_per_cycle = 12l;
+    blocks_per_cycle = 14l;
     blocks_per_commitment = 4l;
     nonce_revelation_threshold = 4l;
     cycles_per_voting_period = 2l;
