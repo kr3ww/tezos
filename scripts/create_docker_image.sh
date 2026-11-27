@@ -350,6 +350,13 @@ if [ "$push" = "true" ]; then
   builder_arg="--builder octez-bake"
 fi
 
+# bake refuses to read a secret file outside its working directory unless the
+# path is allowed explicitly ([ERROR: additional privileges requested]).
+secret_allow_arg=""
+if [ -n "$sccache_key_file" ]; then
+  secret_allow_arg="--allow fs.read=$sccache_key_file"
+fi
+
 # shellcheck disable=SC2086
 IMAGE_NAME="$image_name" \
   MINIMAL_IMAGE_NAME="${image_name%?}" \
@@ -368,6 +375,7 @@ IMAGE_NAME="$image_name" \
   docker buildx bake \
   $builder_arg \
   --allow network.host \
+  $secret_allow_arg \
   -f "$src_dir/docker-bake.hcl" \
   $bake_targets
 
