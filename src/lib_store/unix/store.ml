@@ -343,6 +343,27 @@ module Block = struct
     | None -> tzfail @@ Block_not_found {hash; distance}
     | Some block -> return block
 
+  let read_block_either {block_store; _} ?(distance = 0) hash =
+    let open Lwt_result_syntax in
+    (* let*! () = Store_events.(emit temp_debug ("Store.read_block_either")) in *)
+    let* o =
+      Block_store.read_block_either
+        ~read_metadata:false
+        block_store
+        (Block (hash, distance))
+    in
+    match o with
+    | Left Error_404 ->
+      let*! () = Store_events.(emit temp_debug ("Store.read_block_either - Left 404 -- calling tzfail @@ Block_not_found")) in
+      tzfail @@ Block_not_found {hash; distance}
+    | Left Error_410 ->
+      let*! () = Store_events.(emit temp_debug
+                   ("Store.read_block_either - Left 410 -- raising @@ Http_error_code_gone")) in
+      raise @@ Tezos_rpc.Directory.Http_error_code_gone
+    | Right block ->
+      let*! () = Store_events.(emit temp_debug ("Store.read_block_either - Right -- returning the block")) in
+      return block
+
   let read_block_metadata ?(distance = 0) chain_store hash =
     Block_store.read_block_metadata
       chain_store.block_store
@@ -429,10 +450,30 @@ module Block = struct
     let* r = locked_read_block_by_level chain_store head level in
     match r with Error _ -> Lwt.return_none | Ok b -> Lwt.return_some b
 
+  let locked_read_block_by_level_either chain_store head level =
+    let open Lwt_result_syntax in
+    let*! () = Store_events.(emit temp_debug ("Store.locked_read_block_by_level_either")) in
+    let distance = Int32.(to_int (sub (Block_repr.level head) level)) in
+    if distance < 0 then
+      tzfail
+        (Bad_level
+           {
+             head_level = Block_repr.level head;
+             given_level = Int32.of_int distance;
+           })
+    else read_block_either chain_store ~distance (Block_repr.hash head)
+
   let read_block_by_level chain_store level =
     let open Lwt_syntax in
     let* current_head = current_head chain_store in
     locked_read_block_by_level chain_store current_head level
+
+  let read_block_by_level_either chain_store level =
+    let open Lwt_result_syntax in
+    let*! () = Store_events.(emit temp_debug ("Store.read_block_by_level_either")) in
+    let open Lwt_syntax in
+    let* current_head = current_head chain_store in
+    locked_read_block_by_level_either chain_store current_head level
 
   let read_block_by_level_opt chain_store level =
     let open Lwt_syntax in
@@ -1120,7 +1161,7 @@ module Chain = struct
         let*! current_head = current_head chain_store in
         if n < 0 then not_found ()
         else if n = 0 then return current_head
-        else Block.read_block chain_store ~distance:n (Block.hash current_head)
+        else Block.read_block_either chain_store ~distance:n (Block.hash current_head)
     | (`Alias (_, n) | `Hash (_, n)) as b ->
         let*! hash =
           match b with
@@ -1136,7 +1177,7 @@ module Chain = struct
           | `Hash (h, _) -> Lwt.return h
         in
         if n < 0 then
-          let* block = Block.read_block chain_store hash in
+          let* block = Block.read_block_either chain_store hash in
           let*! current_head = current_head chain_store in
           let head_level = Block.level current_head in
           let block_level = Block.level block in
@@ -1144,11 +1185,13 @@ module Chain = struct
             Int32.(to_int (sub head_level (sub block_level (of_int n))))
           in
           if distance < 0 then not_found ()
-          else Block.read_block chain_store ~distance (Block.hash current_head)
-        else Block.read_block chain_store ~distance:n hash
+          else Block.read_block_either chain_store ~distance (Block.hash current_head)
+        else
+          Block.read_block_either chain_store ~distance:n hash
     | `Level i ->
+      let _ = Lwt.fail_with (Format.sprintf "MLN %s" "1") in
         if Compare.Int32.(i < 0l) then not_found ()
-        else Block.read_block_by_level chain_store i
+        else Block.read_block_by_level_either chain_store i
 
   let block_of_identifier_opt chain_store identifier =
     let open Lwt_syntax in

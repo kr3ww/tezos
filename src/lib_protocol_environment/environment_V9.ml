@@ -792,6 +792,7 @@ struct
       | `Unauthorized of Error_monad.error list option (* 401 *)
       | `Forbidden of Error_monad.error list option (* 403 *)
       | `Not_found of Error_monad.error list option (* 404 *)
+      | `Gone of Error_monad.error list option (* 410 *)
       | `Conflict of Error_monad.error list option (* 409 *)
       | `Error of Error_monad.error list option (* 500 *) ]
 
@@ -833,6 +834,9 @@ struct
           | `Not_found e ->
               let e = Option.map (List.map (fun e -> Ecoproto_error e)) e in
               Lwt.return (`Not_found e)
+          | `Gone e ->
+              let e = Option.map (List.map (fun e -> Ecoproto_error e)) e in
+              Lwt.return (`Gone e)
           | `Conflict e ->
               let e = Option.map (List.map (fun e -> Ecoproto_error e)) e in
               Lwt.return (`Conflict e)

@@ -26,12 +26,16 @@
 open Error_monad
 include Resto_directory.Make (RPC_encoding)
 
+exception Http_error_code_gone
+
 let gen_register dir service handler =
   register dir service (fun p q i ->
       Lwt.catch
         (fun () -> handler p q i)
         (function
-          | Not_found -> RPC_answer.not_found | exn -> RPC_answer.fail [Exn exn]))
+          | Http_error_code_gone -> RPC_answer.gone
+          | Not_found -> RPC_answer.not_found
+          | exn -> RPC_answer.fail [Exn exn]))
 
 let gen_register =
   (gen_register

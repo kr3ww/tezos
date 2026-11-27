@@ -159,8 +159,9 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
     | `Ok (Some v) -> return_ok (`Ok v)
     | `Ok None -> request_failed meth uri Empty_answer
     | ( `Conflict _ | `Error _ | `Forbidden _ | `Unauthorized _ | `Not_found _
-      | `Gone _ ) as v ->
+      ) as v ->
         return_ok v
+    | `Gone _ -> request_failed meth uri Gone
     | `Unexpected_status_code (code, (content, _, media_type)) ->
         let media_type = Option.map Media_type.name media_type in
         let* content = Cohttp_lwt.Body.to_string content in

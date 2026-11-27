@@ -51,6 +51,7 @@ type rpc_error =
   | Unauthorized_uri
   | Too_many_redirects of string
   | Redirect_without_location of string
+  | Gone
 
 type error +=
   | Request_failed of {
