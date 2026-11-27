@@ -650,7 +650,7 @@ impl MichelsonJournal {
         rk: &mut RuntimeKeyspaces<'_, Host>,
     ) -> Result<(), SnapshotError> {
         let enclosing = self.enclosing_savepoints(rk);
-        rk.tez_accounts_release_all();
+        rk.michelson_release_all();
         let released = enclosing?..self.savepoints;
         self.savepoints = released.start;
         match self.external_checkpoints.iter().find(|frame| {
@@ -722,7 +722,7 @@ impl MichelsonJournal {
         rk: &mut RuntimeKeyspaces<'_, Host>,
     ) -> Result<usize, SnapshotError> {
         let new_index = self.savepoints;
-        rk.tez_accounts_savepoint()?;
+        rk.michelson_savepoint()?;
         self.savepoints += 1;
         Ok(new_index)
     }
@@ -821,7 +821,7 @@ impl MichelsonJournal {
         }
         self.release_to(rk, watermark.saturating_add(1))?;
         if self.is_frame_revert_point(watermark) {
-            rk.tez_accounts_restore_top()
+            rk.michelson_restore_top()
         } else {
             self.rollback(rk)
         }
@@ -852,7 +852,7 @@ impl MichelsonJournal {
         &self,
         rk: &RuntimeKeyspaces<'_, Host>,
     ) -> Result<usize, SnapshotError> {
-        let held = rk.tez_accounts_snapshot().len();
+        let held = rk.michelson_snapshot().len();
         self.savepoints
             .checked_sub(held)
             .ok_or(SnapshotError::UntrackedSavepoints {
@@ -891,8 +891,8 @@ impl MichelsonJournal {
         if height < enclosing {
             return Err(SnapshotError::NoSavepoint);
         }
-        rk.tez_accounts_release_to(height - enclosing)?;
-        self.savepoints = enclosing + rk.tez_accounts_snapshot().len();
+        rk.michelson_release_to(height - enclosing)?;
+        self.savepoints = enclosing + rk.michelson_snapshot().len();
         Ok(())
     }
 
@@ -902,8 +902,8 @@ impl MichelsonJournal {
         rk: &mut RuntimeKeyspaces<'_, Host>,
     ) -> Result<(), SnapshotError> {
         let enclosing = self.enclosing_savepoints(rk)?;
-        rk.tez_accounts_rollback()?;
-        self.savepoints = enclosing + rk.tez_accounts_snapshot().len();
+        rk.michelson_rollback()?;
+        self.savepoints = enclosing + rk.michelson_snapshot().len();
         Ok(())
     }
 }
@@ -2425,7 +2425,7 @@ mod tests {
             journal.checkpoint_revert(&mut inner, idx_outer),
             Err(SnapshotError::NoSavepoint)
         );
-        assert_eq!(inner.tez_accounts_snapshot().len(), 1);
+        assert_eq!(inner.michelson_snapshot().len(), 1);
         assert_eq!(journal.savepoint_count(), 2);
         assert_eq!(read_data(&inner), b"inner");
 
@@ -2450,7 +2450,7 @@ mod tests {
             journal.release_all_savepoints(&mut inner),
             Err(SnapshotError::FrameRevertPointReleased { watermark: 1 })
         );
-        assert!(inner.tez_accounts_snapshot().is_empty());
+        assert!(inner.michelson_snapshot().is_empty());
         assert_eq!(journal.savepoint_count(), 1);
     }
 
@@ -2472,7 +2472,7 @@ mod tests {
             journal.release_all_savepoints(&mut inner),
             Err(SnapshotError::FrameRevertPointReleased { watermark: 2 })
         );
-        assert!(inner.tez_accounts_snapshot().is_empty());
+        assert!(inner.michelson_snapshot().is_empty());
         assert_eq!(journal.savepoint_count(), 1);
     }
 
@@ -2526,7 +2526,7 @@ mod tests {
         journal.revert_frame(&mut inner).unwrap();
         assert_eq!(read_data(&inner), b"i0");
         assert_eq!(journal.savepoint_count(), 1);
-        assert!(inner.tez_accounts_snapshot().is_empty());
+        assert!(inner.michelson_snapshot().is_empty());
     }
 
     // A savepoint released already (here by a commit of an older one)
@@ -2577,7 +2577,7 @@ mod tests {
             journal.checkpoint_commit(&mut inner, idx_outer),
             Err(SnapshotError::NoSavepoint)
         );
-        assert_eq!(inner.tez_accounts_snapshot().len(), 1);
+        assert_eq!(inner.michelson_snapshot().len(), 1);
         assert_eq!(journal.savepoint_count(), 2);
 
         journal.release_all_savepoints(&mut inner).unwrap();
@@ -2605,7 +2605,7 @@ mod tests {
             journal.commit_frame(&mut inner),
             Err(SnapshotError::NoSavepoint)
         );
-        assert_eq!(inner.tez_accounts_snapshot().len(), 1);
+        assert_eq!(inner.michelson_snapshot().len(), 1);
         assert_eq!(journal.savepoint_count(), 2);
 
         journal.release_all_savepoints(&mut inner).unwrap();
@@ -2650,7 +2650,7 @@ mod tests {
 
         write_data(&mut rk, b"v0");
         let idx = journal.checkpoint(&mut rk).unwrap();
-        rk.tez_accounts_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
         write_data(&mut rk, b"va");
         let untracked = || {
             Err(SnapshotError::UntrackedSavepoints {
@@ -2662,12 +2662,12 @@ mod tests {
         assert_eq!(journal.checkpoint_revert(&mut rk, idx), untracked());
         assert_eq!(journal.checkpoint_commit(&mut rk, idx), untracked());
         assert_eq!(read_data(&rk), b"va");
-        assert_eq!(rk.tez_accounts_snapshot().len(), 2);
+        assert_eq!(rk.michelson_snapshot().len(), 2);
         assert_eq!(journal.savepoint_count(), 1);
 
         assert_eq!(journal.release_all_savepoints(&mut rk), untracked());
         assert_eq!(read_data(&rk), b"va");
-        assert!(rk.tez_accounts_snapshot().is_empty());
+        assert!(rk.michelson_snapshot().is_empty());
         assert!(!has_snap(&rk, 0));
         assert!(!has_snap(&rk, 1));
     }

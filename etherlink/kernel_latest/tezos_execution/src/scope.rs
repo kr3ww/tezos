@@ -13,7 +13,9 @@
 //! handle (see [`RuntimeKeyspaces::start_safe`]).
 
 use crate::mir_ctx::TcCtx;
-use tezos_evm_runtime::runtime_keyspaces::{RuntimeKeyspaces, SafeCopyError};
+use tezos_evm_runtime::runtime_keyspaces::{
+    BigMapError, RuntimeKeyspaces, SafeCopyError,
+};
 use tezos_evm_runtime::snapshot::SnapshotError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -190,12 +192,16 @@ pub struct OperationScope<'s, 'j, Host: KeySpaceLoader> {
 /// The error of a safe copy that cannot be opened or closed.
 fn safe_copy_error(err: SafeCopyError) -> OperationError {
     match err {
-        SafeCopyError::Loader(err) => OperationError::KeySpace(err),
+        SafeCopyError::Loader(err) | SafeCopyError::BigMap(BigMapError::Loader(err)) => {
+            OperationError::KeySpace(err)
+        }
         SafeCopyError::Storage(err) => OperationError::RuntimeError(err),
         SafeCopyError::SavepointsOpen(_)
         | SafeCopyError::NotACopy
         | SafeCopyError::NoCopy
-        | SafeCopyError::BigMapsLoaded => OperationError::BlockAbort(err.to_string()),
+        | SafeCopyError::BigMap(BigMapError::Record(_) | BigMapError::MalformedRecord) => {
+            OperationError::BlockAbort(err.to_string())
+        }
     }
 }
 
@@ -732,7 +738,7 @@ mod tests {
             },
         );
 
-        assert_eq!(rk.tez_accounts_snapshot().len(), 1);
+        assert_eq!(rk.michelson_snapshot().len(), 1);
         assert_eq!(
             rk.host().store_has(&COPY_BACKUP).expect("readable"),
             None,
@@ -829,7 +835,7 @@ mod tests {
             |scope| -> Result<Close<()>, OperationError> {
                 let (scoped_rk, scoped_journal) = scope.parts_mut();
                 scoped_rk
-                    .tez_accounts_savepoint()
+                    .michelson_savepoint()
                     .expect("the untracked savepoint is open");
                 scoped_rk
                     .host_mut()
@@ -855,7 +861,7 @@ mod tests {
             rk.host().store_read_all(&probe()).expect("readable"),
             b"before"
         );
-        assert_eq!(rk.tez_accounts_snapshot().len(), 0);
+        assert_eq!(rk.michelson_snapshot().len(), 0);
         assert_eq!(rk.host().store_has(&COPY_BACKUP).expect("readable"), None);
         assert_eq!(rk.host().store_has(&TMP_PATH).expect("readable"), None);
         assert_eq!(journal.michelson.origination_index(), index_before);

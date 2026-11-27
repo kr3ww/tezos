@@ -123,15 +123,15 @@ impl<KS: KeySpace> Snapshot<KS> {
     /// Nothing checks it: both loaders yield the same keyspace type, hence
     /// the operations are crate-private.
     ///
-    /// Fails `Loader(AlreadyLoaded)` if another snapshot of `root` holds
-    /// the backup keyspace and `loader` tracks the keyspaces it lent (the
-    /// NDS loader does not), and `Loader(InvalidName)` if the backup name,
+    /// Fails `AlreadyLoaded` if another snapshot of `root` holds the backup
+    /// keyspace and `loader` tracks the keyspaces it lent (the NDS loader
+    /// does not), and `InvalidName` if the backup name,
     /// or the name `loader` derives from it, exceeds the name size limit.
     pub(crate) fn savepoint(
         &mut self,
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
         live: &KS,
-    ) -> Result<(), SnapshotError> {
+    ) -> Result<(), KeySpaceLoaderError> {
         // TODO: SDK-148
         // Under NDS, each backup name is mapped to its own database for
         // good: clearing a backup keeps its database allocated, so the
@@ -493,7 +493,7 @@ mod tests {
         let mut second = Snapshot::new();
         assert_eq!(
             second.savepoint(&mut host, &root),
-            Err(SnapshotError::Loader(KeySpaceLoaderError::AlreadyLoaded))
+            Err(KeySpaceLoaderError::AlreadyLoaded)
         );
         assert!(second.is_empty());
         assert_eq!(first.len(), 1);
