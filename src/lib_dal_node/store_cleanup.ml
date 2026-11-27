@@ -182,11 +182,18 @@ let clean_up_store_and_catch_up_for_no_refutation_support ctxt cctxt
     Int32.(min new_last_processed_level highest_level_with_data_for_cleaning)
   in
   let start_level = Int32.succ last_processed_level in
-  let end_level = last_level_for_cleaning in
-  let levels_to_clean_up = Int32.(succ @@ sub end_level start_level) in
+  let levels_to_clean_up =
+    Int32.(succ @@ sub last_level_for_cleaning start_level)
+  in
   if levels_to_clean_up > 0l then (
+    (* [end_level] is [new_last_processed_level], the level the node catches up
+       to and resumes processing from — not [last_level_for_cleaning], which is
+       only the (possibly smaller) upper bound of the local clean-up. *)
     let*! () =
-      Event.emit_start_catchup ~start_level ~end_level ~levels_to_clean_up
+      Event.emit_start_catchup
+        ~start_level
+        ~end_level:new_last_processed_level
+        ~levels_to_clean_up
     in
     let* () =
       clean_up_store
@@ -195,15 +202,38 @@ let clean_up_store_and_catch_up_for_no_refutation_support ctxt cctxt
         ~to_level:last_level_for_cleaning
         proto_parameters
     in
-    (* Catch up skip-list cells (unless bootstrap node). *)
+    (* Catch up skip-list cells (unless bootstrap node).
+
+       Unlike the clean-up above, the skip-list cells to (re)fetch are the ones
+       in the [storage_period] window ending at [new_last_processed_level] (the
+       last level before the node resumes normal processing). After a short
+       downtime this window starts at [start_level] (the usual case); after a
+       long downtime it is anchored to the head instead, since the cells around
+       the stop level are stale (their slots are long past attestation) and
+       useless. We also clamp the lower bound to the L1 node's savepoint: the
+       cells are fetched via [cells_of_level], which reads the L1 block context,
+       and a node running in a non-archive history mode has pruned the context
+       for levels below its savepoint. This keeps the catch-up cost bounded by
+       [storage_period] and independent of the downtime length. *)
     let* () =
       if Node_context.is_bootstrap_node ctxt then return_unit
       else
-        store_skip_list_cells_for_levels
-          ctxt
-          cctxt
-          ~from_level:start_level
-          ~to_level:last_level_for_cleaning
+        let* _block_hash, l1_savepoint_level =
+          Chain_services.Levels.savepoint cctxt ()
+        in
+        let from_level =
+          Int32.sub new_last_processed_level storage_period
+          |> Int32.max start_level
+          |> Int32.max l1_savepoint_level
+          |> Int32.max 2l
+        in
+        if from_level > new_last_processed_level then return_unit
+        else
+          store_skip_list_cells_for_levels
+            ctxt
+            cctxt
+            ~from_level
+            ~to_level:new_last_processed_level
     in
     (* Save progress only after both the clean-up and the skip-list catch-up
        have completed, so that on a crash the skip-list cells are refetched

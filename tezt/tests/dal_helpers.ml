@@ -125,6 +125,63 @@ let check_skip_list_store dal_node ~number_of_slots ~expected_levels =
   let _ = Sqlite3.db_close db in
   unit
 
+(* Used by the long-offline restart case. After the node has been offline for
+   longer than the L1 node's history window, the catch-up must not crash trying
+   to read pruned L1 context, and it must still bring the skip-list store up to
+   the tip. We check that the store is non-empty, reaches [max_level], and that
+   a *contiguous recent window* of at least [min_recent_window] published levels
+   ending at [max_level] is present — this is the window the catch-up
+   (re)fetched (clamped to the L1 savepoint) plus what normal processing added
+   afterwards. We do not assert anything about the lower levels: cells stored
+   before the node stopped are not old enough to be GC'd on such a short test
+   chain, so they linger and leave a gap below the recent window. *)
+let check_skip_list_store_recent_window dal_node ~max_level ~min_recent_window =
+  let path =
+    sf "%s/store/skip_list_store/store.sqlite" (Dal_node.data_dir dal_node)
+  in
+  let db = Sqlite3.db_open path in
+  let levels = ref [] in
+  let query = "SELECT DISTINCT published_level FROM skip_list_slots;" in
+  let res =
+    Sqlite3.exec_not_null_no_headers
+      ~cb:(fun row -> levels := int_of_string row.(0) :: !levels)
+      db
+      query
+  in
+  let () =
+    match res with
+    | Sqlite3.Rc.OK -> ()
+    | err ->
+        Test.fail
+          "Failure fetching the published levels from the sqlite db: %s"
+          (Sqlite3.Rc.to_string err)
+  in
+  let _ = Sqlite3.db_close db in
+  let levels = List.sort_uniq Int.compare !levels in
+  Check.(levels <> [])
+    ~__LOC__
+    Check.(list int)
+    ~error_msg:"Expected a non-empty skip-list store, got %L" ;
+  let max_stored = List.nth levels (List.length levels - 1) in
+  Check.(max_stored = max_level)
+    ~__LOC__
+    Check.int
+    ~error_msg:"Expected the store to reach level %R, but max stored is %L" ;
+  (* Length of the contiguous suffix max_level, max_level-1, ... present. *)
+  let rec run expected = function
+    | x :: tl when x = expected -> 1 + run (expected - 1) tl
+    | _ -> 0
+  in
+  let recent_window = run max_level (List.rev levels) in
+  if recent_window < min_recent_window then
+    Test.fail
+      "Expected a contiguous recent window of at least %d levels ending at %d, \
+       got only %d"
+      min_recent_window
+      max_level
+      recent_window ;
+  unit
+
 (* --- Event waiting helpers --- *)
 
 (* Wait for 'new_head' event. Note that the DAL node processes a new head with a
@@ -835,9 +892,10 @@ let scenario_with_layer1_and_dal_nodes ~__FILE__ ?regression ?(tags = [])
     ?number_of_slots ?attestation_lag ?attestation_threshold ?traps_fraction
     ?commitment_period ?challenge_window ?(dal_enable = true) ?incentives_enable
     ?dal_rewards_weight ?activation_timestamp ?bootstrap_profile
-    ?event_sections_levels ?operator_profiles ?observer_profiles ?history_mode
-    ?prover ?l1_history_mode ?all_bakers_attest_activation_threshold ?wait_ready
-    ?env ?disable_shard_validation ?disable_amplification ?ignore_pkhs
+    ?event_sections_levels ?attester_profiles ?operator_profiles
+    ?observer_profiles ?history_mode ?prover ?l1_history_mode
+    ?all_bakers_attest_activation_threshold ?wait_ready ?env
+    ?disable_shard_validation ?disable_amplification ?ignore_pkhs
     ?batching_time_interval variant scenario =
   let description = "Testing DAL node" in
   let tags = if List.mem team tags then tags else team :: tags in
@@ -882,6 +940,7 @@ let scenario_with_layer1_and_dal_nodes ~__FILE__ ?regression ?(tags = [])
       @@ fun parameters cryptobox node client ->
       with_dal_node
         ?bootstrap_profile
+        ?attester_profiles
         ?operator_profiles
         ?observer_profiles
         ?history_mode
