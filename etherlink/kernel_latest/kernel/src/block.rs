@@ -1262,7 +1262,7 @@ mod tests {
         let mut live = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut copy = live.start_safe().unwrap();
         copy.tez_accounts_mut().set(&probe, b"block").unwrap();
-        copy.tez_accounts_savepoint().unwrap();
+        copy.michelson_savepoint().unwrap();
 
         revert_block(
             copy,
