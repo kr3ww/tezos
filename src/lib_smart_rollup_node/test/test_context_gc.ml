@@ -82,5 +82,21 @@ let wrap n f =
 let tests = [wrap "Garbage collection" test_gc]
 
 let () =
-  Alcotest_lwt.run ~__FILE__ "lib_smart_rollup_node" [("Context", tests)]
+  (* This test runs the context GC, whose worker is created with
+     [Lwt_unix.fork]. Forking from a multi-threaded process is unsafe: if
+     another thread holds a lock (e.g. the allocator) at fork time, the worker
+     inherits it locked and deadlocks, hanging the test. In the regular Tezt
+     job, tests run 6-at-a-time in one process, so this test's fork races the
+     threads of concurrently-running WASM tests. The [time_sensitive] tag moves
+     it to the dedicated job that runs tests sequentially, removing the
+     concurrency (the tag is for isolation here, not timing sensitivity).
+
+     TODO: https://linear.app/tezos/issue/TZX-191
+     This tag only isolates the test. The same fork-vs-NDS-thread deadlock can
+     hang the rollup node itself, and should be fixed at the GC/fork side. *)
+  Alcotest_lwt.run
+    ~__FILE__
+    ~tags:["time_sensitive"]
+    "lib_smart_rollup_node"
+    [("Context", tests)]
   |> Lwt_main.run
