@@ -2615,10 +2615,163 @@ let test_graft_rejected_when_topic_cap_reached rng limits parameters =
       "Peer must not be in mesh for graft_topic after a rejected Graft" ;
   unit
 
+(** Regression test: Subscribe/Unsubscribe churn on distinct topics must not
+    leave empty entries in the global [topic_to_peers] map.
+
+    Before the fix, [Connections.unsubscribe] stored [Some Peer.Set.empty]
+    instead of removing the key, and [Connections.remove] (disconnect path) had
+    the same bug.  Both made dead entries invisible to disconnect cleanup because
+    [Connections.remove] only iterates the peer's live topic set.  This test
+    exercises the Unsubscribe path; [test_subscribe_churn_disconnect_reclaims]
+    exercises the disconnect path. *)
+let test_subscribe_unsubscribe_churn_reclaims_topics rng limits parameters =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:"Gossipsub: Subscribe/unsubscribe churn reclaims empty topic keys"
+    ~tags:["gossipsub"; "subscribe"; "unsubscribe"; "spam"; "regression"]
+  @@ fun () ->
+  let peer = 0 in
+  let state =
+    GS.make rng limits parameters |> fun state ->
+    let state, _ =
+      GS.add_peer
+        {peer; direct = false; outbound = false; bootstrap = false}
+        state
+    in
+    state
+  in
+  let churn_count = limits.max_topics_per_peer in
+  let state =
+    Stdlib.List.init churn_count (fun i -> "churn-" ^ string_of_int i)
+    |> List.fold_left
+         (fun state topic ->
+           let state, output = GS.handle_subscribe {topic; peer} state in
+           assert_output ~__LOC__ output GS.Subscribed ;
+           let state, output = GS.handle_unsubscribe {topic; peer} state in
+           assert_output ~__LOC__ output GS.Unsubscribed ;
+           state)
+         state
+  in
+  let live_topic_count =
+    GS.Introspection.(get_subscribed_topics peer (view state)) |> List.length
+  in
+  if live_topic_count <> 0 then
+    Test.fail
+      ~__LOC__
+      "Expected 0 live peer topics after churn, got %d"
+      live_topic_count ;
+  let retained_topic_count =
+    GS.Introspection.(Connections.peers_per_topic_map (view state).connections)
+    |> Topic.Map.cardinal
+  in
+  if retained_topic_count <> 0 then
+    Test.fail
+      ~__LOC__
+      "Expected 0 global topic keys after churn, got %d"
+      retained_topic_count ;
+  unit
+
+(** Regression test: a peer that disconnects while still subscribed must not
+    leave empty entries in [topic_to_peers].
+
+    Before the fix, [Connections.remove] stored [Some Peer.Set.empty] for
+    topics whose last subscriber disconnected without first unsubscribing. *)
+let test_subscribe_churn_disconnect_reclaims rng limits parameters =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:
+      "Gossipsub: disconnect without unsubscribe reclaims empty topic keys \
+       (regression)"
+    ~tags:["gossipsub"; "subscribe"; "disconnect"; "spam"; "regression"]
+  @@ fun () ->
+  let peer = 0 in
+  let n = 10 in
+  let state =
+    GS.make rng limits parameters |> fun state ->
+    let state, _ =
+      GS.add_peer
+        {peer; direct = false; outbound = false; bootstrap = false}
+        state
+    in
+    state
+  in
+  let state =
+    Stdlib.List.init n (fun i -> "disc-" ^ string_of_int i)
+    |> List.fold_left
+         (fun state topic ->
+           let state, output = GS.handle_subscribe {topic; peer} state in
+           assert_output ~__LOC__ output GS.Subscribed ;
+           state)
+         state
+  in
+  (* Disconnect without unsubscribing — Connections.remove must clean up. *)
+  let state, _output = GS.remove_peer {peer} state in
+  let retained_topic_count =
+    GS.Introspection.(Connections.peers_per_topic_map (view state).connections)
+    |> Topic.Map.cardinal
+  in
+  if retained_topic_count <> 0 then
+    Test.fail
+      ~__LOC__
+      "Expected 0 global topic keys after disconnect, got %d"
+      retained_topic_count ;
+  unit
+
+(** Regression test: the per-peer topic cap must not be bypassable by cycling
+    Subscribe/Unsubscribe on the same topic.
+
+    Without Fix 2 (monotonic [subscribe_count]), the cap check only looks at
+    [Topic.Set.cardinal connection.topics], which resets to 0 on each
+    Unsubscribe.  A peer could therefore issue Subscribe(A)/Unsubscribe(A)
+    indefinitely and never hit the cap.  With the fix the monotonic counter
+    reaches [max_topics_per_peer] after that many accepted Subscribes, and any
+    further Subscribe on a topic not currently in the set is rejected. *)
+let test_subscribe_cap_bypass_prevented rng limits parameters =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:
+      "Gossipsub: Subscribe/Unsubscribe cycle cannot bypass \
+       max_topics_per_peer (regression)"
+    ~tags:["gossipsub"; "subscribe"; "unsubscribe"; "spam"; "regression"]
+  @@ fun () ->
+  let peer = 0 in
+  let topic = "A" in
+  let state =
+    GS.make rng limits parameters |> fun state ->
+    let state, _ =
+      GS.add_peer
+        {peer; direct = false; outbound = false; bootstrap = false}
+        state
+    in
+    state
+  in
+  let max_topics = limits.max_topics_per_peer in
+  (* Cycle Subscribe(A)/Unsubscribe(A) exactly [max_topics] times.
+     Each accepted Subscribe increments [subscribe_count]; Unsubscribe does not
+     decrement it.  All [max_topics] subscribes must be accepted. *)
+  let state =
+    Stdlib.List.init max_topics Fun.id
+    |> List.fold_left
+         (fun state _i ->
+           let state, sub_out = GS.handle_subscribe {topic; peer} state in
+           assert_output ~__LOC__ sub_out GS.Subscribed ;
+           let state, _unsub_out = GS.handle_unsubscribe {topic; peer} state in
+           state)
+         state
+  in
+  (* After [max_topics] cycles [subscribe_count = max_topics], so the next
+     Subscribe must be rejected even though [connection.topics] is now empty. *)
+  let _state, output = GS.handle_subscribe {topic; peer} state in
+  assert_output ~__LOC__ output GS.Subscribe_ignored_topic_limit_exceeded ;
+  unit
+
 let register ~message_handlings rng limits parameters =
   test_ignore_graft_from_unknown_topic rng limits parameters ;
   test_handle_received_subscriptions rng limits parameters ;
   test_subscribe_flood_is_capped rng limits parameters ;
+  test_subscribe_unsubscribe_churn_reclaims_topics rng limits parameters ;
+  test_subscribe_churn_disconnect_reclaims rng limits parameters ;
+  test_subscribe_cap_bypass_prevented rng limits parameters ;
   test_graft_rejected_when_topic_cap_reached rng limits parameters ;
   test_join_adds_peers_to_mesh rng limits parameters ;
   test_join_adds_fanout_to_mesh rng limits parameters ;

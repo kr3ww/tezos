@@ -164,6 +164,11 @@ module Make (C : AUTOMATON_CONFIG) :
 
   type connection = {
     topics : Topic.Set.t;  (** The set of topics the peer subscribed to. *)
+    subscribe_count : int;
+        (** Monotonically increasing count of Subscribe messages accepted from
+            this peer.  Unlike [Topic.Set.cardinal topics], this counter does not
+            decrease on Unsubscribe, so a peer cannot reset it by cycling
+            Subscribe/Unsubscribe on the same topic. *)
     direct : bool;
         (** A direct (aka explicit) connection is a connection to which we
             forward all the messages. *)
@@ -232,13 +237,23 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let mem peer map = Peer.Map.mem peer map.peer_to_conn
 
+    let remove_peer_from_topic peer peers_in_topic =
+      let peers_in_topic = Peer.Set.remove peer peers_in_topic in
+      if Peer.Set.is_empty peers_in_topic then None else Some peers_in_topic
+
     let add_peer peer ~direct ~outbound ~bootstrap map =
       if mem peer map then `already_known
       else
         let peer_to_conn =
           Peer.Map.add
             peer
-            {topics = Topic.Set.empty; direct; outbound; bootstrap}
+            {
+              topics = Topic.Set.empty;
+              subscribe_count = 0;
+              direct;
+              outbound;
+              bootstrap;
+            }
             map.peer_to_conn
         in
         `added {map with peer_to_conn}
@@ -247,9 +262,15 @@ module Make (C : AUTOMATON_CONFIG) :
       match find peer map with
       | None -> `unknown_peer
       | Some connection ->
-          (* We could detect that [peer] is already subscribed to [topic]. *)
+          let already_subscribed = Topic.Set.mem topic connection.topics in
           let connection =
-            {connection with topics = Topic.Set.add topic connection.topics}
+            {
+              connection with
+              topics = Topic.Set.add topic connection.topics;
+              subscribe_count =
+                (if already_subscribed then connection.subscribe_count
+                 else connection.subscribe_count + 1);
+            }
           in
           let peer_to_conn = Peer.Map.add peer connection map.peer_to_conn in
           let topic_to_peers =
@@ -276,7 +297,7 @@ module Make (C : AUTOMATON_CONFIG) :
               (function
                 | None -> None
                 | Some peers_in_topic ->
-                    Some (Peer.Set.remove peer peers_in_topic))
+                    remove_peer_from_topic peer peers_in_topic)
               map.topic_to_peers
           in
           `unsubscribed {peer_to_conn; topic_to_peers}
@@ -297,7 +318,7 @@ module Make (C : AUTOMATON_CONFIG) :
                         (* Should never happen by invariant on type [t]. *)
                         None
                     | Some peers_in_topic ->
-                        Some (Peer.Set.remove peer peers_in_topic))
+                        remove_peer_from_topic peer peers_in_topic)
                   topic_to_peers)
               topics
               map.topic_to_peers
@@ -765,7 +786,7 @@ module Make (C : AUTOMATON_CONFIG) :
       | None -> return Subscribe_to_unknown_peer
       | Some connection
         when (not (Topic.Set.mem topic connection.topics))
-             && Topic.Set.cardinal connection.topics >= max_topics_per_peer ->
+             && connection.subscribe_count >= max_topics_per_peer ->
           return Subscribe_ignored_topic_limit_exceeded
       | Some _ -> (
           match Connections.subscribe peer topic connections with
@@ -1040,7 +1061,7 @@ module Make (C : AUTOMATON_CONFIG) :
       let*! max_topics_per_peer in
       if
         Topic.Set.mem topic connection.topics
-        || Topic.Set.cardinal connection.topics < max_topics_per_peer
+        || connection.subscribe_count < max_topics_per_peer
       then pass ()
       else
         let*! prune_backoff in
@@ -1110,7 +1131,8 @@ module Make (C : AUTOMATON_CONFIG) :
           (* Not possible due to invariant. *)
           ()
       | Subscribe_ignored_topic_limit_exceeded ->
-          (* Not possible: check_topic_cap ensures there is room. *)
+          (* Not possible: check_topic_cap uses the same subscribe_count
+             predicate as Subscribe.handle, so the cap cannot be exceeded here. *)
           ()
       | Subscribed ->
           (* Expected case. *)
@@ -2616,6 +2638,7 @@ module Make (C : AUTOMATON_CONFIG) :
 
     type nonrec connection = connection = {
       topics : Topic.Set.t;
+      subscribe_count : int;
       direct : bool;
       outbound : bool;
       bootstrap : bool;
@@ -2742,6 +2765,11 @@ module Make (C : AUTOMATON_CONFIG) :
           [
             (if Topic.Set.is_empty c.topics then []
              else [Fmt.field "topics" (fun c -> c.topics) pp_topic_set]);
+            (if c.subscribe_count = 0 then []
+             else
+               [
+                 Fmt.field "subscribe_count" (fun c -> c.subscribe_count) Fmt.int;
+               ]);
             [Fmt.field "direct" (fun c -> c.direct) Fmt.bool];
             [Fmt.field "outbound" (fun c -> c.outbound) Fmt.bool];
           ]
