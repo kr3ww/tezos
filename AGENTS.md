@@ -487,6 +487,43 @@ Document interfaces in `.mli` files using docstrings:
 val my_function : int -> int -> int
 ```
 
+### Comment Locality (keep comments from going stale)
+
+A comment stays accurate only when the code that can falsify it sits right next
+to it. A comment rots when it restates behavior owned by *another* module —
+whoever changes that module will not think to update a comment living elsewhere.
+
+- **Describe only what is local** to the annotated function: its purpose and the
+  calls it makes.
+- **Reference, don't restate.** Point at other functions by name (`[Module.fn]`)
+  instead of paraphrasing what they do; keep each fact at its single
+  authoritative source (the docstring of the function that owns the behavior).
+- **Put "why we call this here" rationale at the call site**, not in the callee's
+  docstring.
+- When a comment must mention external behavior, phrase it as a pointer
+  (`see [X]`), not a copy.
+
+### Process Context: How Much, and Where
+
+Context about *how* a change was made (the investigation, the author's setup,
+false starts) is useful, but not equally relevant everywhere. Match the amount
+to the reader of each artifact — least in code, most in the MR:
+
+- **Code docstrings/comments** — strictly necessary context only, ideally none.
+  Document what the code does and why it exists, not the process that produced
+  it.
+- **Commit messages** — enough to understand *this commit* in isolation: the
+  problem and the essence of the change. Not the full investigation.
+- **MR descriptions** — the place for broader context, in the `# Why` section.
+  Even here, exclude what the reader cannot use or should not see:
+  - the author's local/machine setup or personal workflow;
+  - "this is part of a larger effort" — *unless* it points to concrete,
+    reader-accessible artifacts (other MRs `!NNNN`, issues `#NNNN`, milestones);
+  - sensitive details, e.g. how a security bug can be exploited.
+
+When unsure how much context to include in a commit message or MR description,
+**ask the user**. (For docstrings the default is simply to omit it.)
+
 ### TODO/FIXME Comments
 
 Use this format for tracking work:
@@ -587,6 +624,8 @@ Use this format:
 
 Keep the first line under 72 characters. Use imperative mood ("fix", "add", "update") not past tense ("fixed", "added").
 
+For how much process-context to put in the body, see *Process Context: How Much, and Where* above.
+
 ---
 
 ## Pull Request Requirements
@@ -607,6 +646,10 @@ Keep the first line under 72 characters. Use imperative mood ("fix", "add", "upd
 2. **What changed**: Summary of modifications
 3. **Testing**: How was this tested? Manual testing instructions if applicable
 4. **Breaking changes**: Any impact on users or other components
+
+For how much context belongs here vs. the commit message, and what to keep out
+(author setup, unlinkable "larger effort" mentions, exploit details), see
+*Process Context: How Much, and Where* above.
 
 ### Changelog
 
