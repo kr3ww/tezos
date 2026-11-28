@@ -418,8 +418,8 @@ module Make_s
     in
     ((let to_replace =
         List.filter_map
-          (fun (replaced_oph, new_classification) ->
-            reclassify_replaced_manager_op replaced_oph shell new_classification)
+          (fun (replaced_oph, classification) ->
+            reclassify_replaced_manager_op replaced_oph shell classification)
           replacements
       in
       let to_handle = (op, classification) :: to_replace in
@@ -470,55 +470,20 @@ module Make_s
       the current head, and if not, why. If yes, the operation is accumulated in
       the given [mempool].
 
-      The function returns a tuple [(validation_state, validated_operation,
-      to_handle)], where:
-      - [validation_state] is the (possibly) updated validation_state,
-      - [validated_operation] is an (operation * bool) option set to [None] if
-        the operation has not been validated. If the operation has been
-        validated the function return [Some (operation,is_advertisable)].
-        [is_advertisable] is true if the operation must be advertise.
-      - [to_handle] contains the given operation and its classification, and all
-        operations whose classes are changed/impacted by this classification
-        (eg. in case of operation replacement).
-  *)
-  let legacy_classify_operation shell ~config ~validation_state
-      (status_and_priority : Pending_ops.status_and_priority) op :
-      (prevalidation_t
-      * (Operation_hash.t * bool) option
-      * (protocol_operation operation * Classification.classification) list)
-      Lwt.t =
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7985 *)
-    let open Lwt_syntax in
-    let* validation_state, op, classification, replacements =
-      Prevalidation_t.legacy_add_operation validation_state config op
-    in
-    let validated_operation, to_handle =
-      handle_classify_operation_result
-        shell
-        status_and_priority
-        op
-        classification
-        replacements
-    in
-    Lwt.return (validation_state, validated_operation, to_handle)
-
-  (** Determine the classification of a given operation in the current
-      validation state, i.e. whether it could be included in a block on top of
-      the current head, and if not, why. If yes, the operation is accumulated in
-      the given [mempool].
+      [res] is either [Ok op] if [partial_op_validation] succeeded, or
+      [Error (op, classification)] if it already determined the operation is
+      invalid.
 
       The function returns a tuple [(validation_state, validated_operation,
       to_handle)], where:
-      - [validation_state] is the (possibly) updated validation_state,
-      - [validated_operation] is an (operation * bool) option set to [None] if
-        the operation has not been validated. If the operation has been
-        validated the function return [Some (operation,is_advertisable)].
-        [is_advertisable] is true if the operation must be advertise.
+      - [validation_state] is the (possibly) updated validation state,
+      - [validated_operation] is [None] if the operation was not validated, or
+        [Some (oph, is_advertisable)] if it was; [is_advertisable] is [true] if
+        the operation should be advertised to peers,
       - [to_handle] contains the given operation and its classification, and all
         operations whose classes are changed/impacted by this classification
-        (eg. in case of operation replacement).
-  *)
-  let new_classify_operation shell ~config ~validation_state
+        (e.g. in case of operation replacement). *)
+  let classify_operation shell ~config ~validation_state
       (status_and_priority : Pending_ops.status_and_priority) res :
       prevalidation_t
       * (Operation_hash.t * bool) option
@@ -537,84 +502,6 @@ module Make_s
         replacements
     in
     (validation_state, validated_operation, to_handle)
-
-  (* Classify pending operations into either:
-     [Refused | Outdated | Branch_delayed | Branch_refused | Validated].
-     To ensure fairness with other worker requests, classification of
-     operations is done by batch of [operation_batch_size] operations.
-
-     This function ensures the following invariants:
-
-     - If an operation is classified, it is not part of the [pending]
-     map
-
-     - See {!type-Prevalidator_classification.t} for additional details
-     and invariants on the classifications themselves.
-
-     Moreover, this function ensures that only each newly classified
-     operations are advertised to the remote peers. However, if a peer
-     requests our mempool, we advertise all our classified operations and
-     all our pending operations. *)
-  let legacy_classify_pending_operations ~notifier shell config state =
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7985 *)
-    let open Lwt_syntax in
-    let* r =
-      Pending_ops.fold_es
-        (fun status_and_priority
-             oph
-             op
-             ( acc_validation_state,
-               advertisable_mempool,
-               validated_mempool,
-               limit )
-           ->
-          if limit <= 0 then
-            (* Using Error as an early-return mechanism *)
-            Lwt.return_error
-              (acc_validation_state, advertisable_mempool, validated_mempool)
-          else (
-            (* Defined as a function to avoid an useless allocation *)
-            shell.pending <- Pending_ops.remove oph shell.pending ;
-            let* new_validation_state, validated_operation, to_handle =
-              legacy_classify_operation
-                shell
-                ~config
-                ~validation_state:acc_validation_state
-                status_and_priority
-                op
-            in
-            List.iter (handle_classification ~notifier shell) to_handle ;
-            let+ () = Events.(emit operation_classified) oph in
-            let advertisable_mempool, validated_mempool =
-              match validated_operation with
-              | None -> (advertisable_mempool, validated_mempool)
-              | Some (oph, true) ->
-                  ( Mempool.cons_valid oph advertisable_mempool,
-                    Mempool.cons_valid oph validated_mempool )
-              | Some (oph, false) ->
-                  ( advertisable_mempool,
-                    Mempool.cons_valid oph validated_mempool )
-            in
-            Ok
-              ( new_validation_state,
-                advertisable_mempool,
-                validated_mempool,
-                limit - 1 )))
-        shell.pending
-        ( state,
-          Mempool.empty,
-          Mempool.empty,
-          shell.parameters.limits.operations_batch_size )
-    in
-    match r with
-    | Error (state, advertisable_mempool, validated_mempool) ->
-        (* Early return after iteration limit was reached *)
-        let* (_was_pushed : bool) =
-          shell.worker.push_request Request.Leftover
-        in
-        Lwt.return (state, advertisable_mempool, validated_mempool)
-    | Ok (state, advertisable_mempool, validated_mempool, _) ->
-        Lwt.return (state, advertisable_mempool, validated_mempool)
 
   (** [create_batches state operations batch_size] build a list sub-batches
       containing at most [batch_size] operations each. This step sequentially
@@ -670,7 +557,7 @@ module Make_s
     let* () = Events.(emit operation_classified) oph in
     shell.pending <- Pending_ops.remove oph shell.pending ;
     let state, validated_operation, to_handle =
-      new_classify_operation
+      classify_operation
         shell
         ~config
         ~validation_state
@@ -706,7 +593,7 @@ module Make_s
       operations are advertised to the remote peers. However, if a peer
       requests our mempool, we advertise all our classified operations and
       all our pending operations. *)
-  let new_classify_pending_operations ~notifier shell config state =
+  let classify_pending_operations ~notifier shell config state =
     let open Lwt_syntax in
     let max_batch_size = shell.parameters.limits.operations_batch_size in
     let sub_batch_size =
@@ -733,6 +620,8 @@ module Make_s
     in
     let* (state, advertisable_mempool, validated_mempool), leftover =
       match pending with
+      | [] ->
+          Lwt.return ((state, advertisable_mempool, validated_mempool), leftover)
       | [[op]] ->
           process_partially_validated_op op
           |> update_after_operation_validation
@@ -778,12 +667,6 @@ module Make_s
       else Lwt.return_unit
     in
     Lwt.return (state, advertisable_mempool, validated_mempool)
-
-  let classify_pending_operations =
-    if Protocol.compare_version Proto.environment_version V15 < 0 then
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7985 *)
-      legacy_classify_pending_operations
-    else new_classify_pending_operations
 
   let update_advertised_mempool_fields pv_shell advertisable_mempool
       validated_mempool =
@@ -1021,13 +904,22 @@ module Make_s
         else
           let* parsed_op = parse_op oph op in
           let notifier = mk_notifier pv.operation_stream in
-          let*! validation_state, validated_operation, to_handle =
-            legacy_classify_operation
+          let*! checks =
+            Prevalidation_t.partial_op_validation pv.validation_state parsed_op
+          in
+          let res =
+            Result.map_error
+              (fun classification ->
+                (parsed_op, (classification :> Classification.classification)))
+              (Prevalidation_t.handle_partially_validated checks)
+          in
+          let validation_state, validated_operation, to_handle =
+            classify_operation
               pv.shell
               ~config:pv.config
               ~validation_state:pv.validation_state
               status_and_priority
-              parsed_op
+              res
           in
           let op_status =
             (* to_handle contains the given operation and its classification, and

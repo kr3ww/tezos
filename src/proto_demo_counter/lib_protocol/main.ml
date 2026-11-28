@@ -313,14 +313,6 @@ module Mempool = struct
     | None -> Error (Validation_error (trace_of_error Error.Invalid_operation))
     | Some state -> Ok (state, Added)
 
-  let add_operation ?check_signature:_ ?conflict_handler:_
-      (_info : validation_info) state ((_oph : Operation_hash.t), op) =
-    match Apply.apply state op.protocol_data with
-    | None ->
-        Lwt.return_error
-          (Validation_error (trace_of_error Error.Invalid_operation))
-    | Some state -> return (state, Added)
-
   (* This mempool does not currently support removing an operation. *)
   let remove_operation _ _ = assert false
 

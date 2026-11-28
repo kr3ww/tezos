@@ -298,8 +298,8 @@ let assert_refused_error ~__LOC__ = function
 
 type proto_replacement = Replacement | No_replacement
 
-(** Possible outcomes of protocol's [Mempool.add_operation] that we
-    want to test. *)
+(** Possible outcomes of protocol's [Mempool.add_valid_operation] that
+    we want to test. *)
 type proto_outcome =
   | Proto_success of proto_replacement
       (** Return either [Proto.Mempool.Added] (when [proto_replacement] is
@@ -332,7 +332,7 @@ let random_oph_from_map ophmap =
   fst QCheck2.Gen.(generate1 (oneofl (Operation_hash.Map.bindings ophmap)))
 
 (** Mock protocol with a toy mempool that has an adjustable
-    [add_operation] function.
+    [add_valid_operation] function.
 
     At the center of the toy mempool is the [Mempool.t] type, which is
     no longer [unit] as in [Mock_protocol]. Instead, this type has two
@@ -343,7 +343,7 @@ let random_oph_from_map ophmap =
       that operations were correctly added or removed.
 
     - A [proto_outcome] that allows the caller of
-      [Mempool.add_operation] to specify the desired outcome of this
+      [Mempool.add_valid_operation] to specify the desired outcome of this
       function. It is then returned unchanged by the function. It is
       first initialized to [Proto_success No_replacement], so that the
       mempool can easily be filled with valid operations by simply
@@ -383,8 +383,9 @@ module Toy_proto :
         =
       if Option.is_none conflict_handler then
         Test.fail
-          "Prevalidation should always call [Proto.Mempool.add_operation] with \
-           an explicit [conflict_handler]." ;
+          "Prevalidation should always call \
+           [Proto.Mempool.add_valid_operation] with an explicit \
+           [conflict_handler]." ;
       match desired_outcome with
       (* To be able to replace an operation, we need the mempool to be
          non-empty. If it is empty, then [Proto_success Replacement] falls back
@@ -519,10 +520,10 @@ module Toy_bounding :
     else state
 end
 
-(** Test [Prevalidation.add_operation].
+(** Test [Prevalidation.add_valid_operation].
 
-    For various outcomes of the protocol's [Mempool.add_operation] and
-    the filter's [Mempool.add_operation_and_enforce_mempool_bound],
+    For various outcomes of the protocol's [Mempool.add_valid_operation] and
+    the filter's mempool bound enforcement,
     check the returned classification and the updates of the protocol
     and filter internal states. *)
 let () =
@@ -546,8 +547,34 @@ let () =
     let state =
       set_bounding_state state (bounding_ophmap_before, bounding_outcome)
     in
+    let*! checks = P.partial_op_validation state op in
     let*! state, returned_op, classification, replacements =
-      P.legacy_add_operation state P.default_config op
+      let open Lwt_syntax in
+      let* res =
+        protect (fun () ->
+            match P.handle_partially_validated checks with
+            | Ok valid_op ->
+                Lwt.return_ok
+                  (P.add_valid_operation state P.default_config valid_op)
+            | Error classification ->
+                Lwt.return_ok
+                  ( state,
+                    op,
+                    (classification
+                      :> Prevalidator_classification.classification),
+                    [] ))
+      in
+      match res with
+      | Ok add_result -> Lwt.return add_result
+      | Error trace ->
+          let classification =
+            match classify_trace trace with
+            | Branch -> `Branch_refused trace
+            | Permanent -> `Refused trace
+            | Temporary -> `Branch_delayed trace
+            | Outdated -> `Outdated trace
+          in
+          Lwt.return (state, op, classification, [])
     in
     (* Check the classification. *)
     (match (proto_outcome, bounding_outcome) with
@@ -591,10 +618,16 @@ let () =
         assert (not (Operation_hash.Map.mem op.hash bounding_ophmap)) ;
         assert (List.is_empty replacements) ;
         assert (count = count_before)) ;
-    (* Check that the operation has been correctly updated (or left alone). *)
+    (* Check that the operation has been correctly updated (or left alone).
+       For [Proto_crash]: the exception escapes [add_valid_operation] and is
+       caught by [protect] above, which returns the original [op] — physical
+       identity holds. For all other outcomes: [handle_partially_validated]
+       succeeded and recorded the signature check before [add_valid_operation]
+       ran, so [returned_op.signature_checked = true] regardless of whether
+       [add_valid_operation] itself succeeded. *)
     (match proto_outcome with
-    | Proto_success _ | Proto_unchanged -> assert returned_op.signature_checked
-    | _ -> assert (returned_op == op)) ;
+    | Proto_crash -> assert (returned_op == op)
+    | _ -> assert returned_op.signature_checked) ;
     Lwt.return state
   in
   let timestamp : Time.Protocol.t = now () in
@@ -651,10 +684,14 @@ let () =
   let*! initial_state =
     List.fold_left_s
       (fun state op ->
-        let*! state, _op, _classification, _replacement =
-          P.legacy_add_operation state P.default_config op
-        in
-        Lwt.return state)
+        let*! checks = P.partial_op_validation state op in
+        match P.handle_partially_validated checks with
+        | Ok valid_op ->
+            let state, _op, _classification, _replacement =
+              P.add_valid_operation state P.default_config valid_op
+            in
+            Lwt.return state
+        | Error _ -> Lwt.return state)
       state
       (mk_ops nb_initial_ops)
   in

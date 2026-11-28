@@ -1211,7 +1211,7 @@ struct
     let activate = Context.set_protocol
 
     module type PROTOCOL =
-      Environment_protocol_T_V15.T
+      Environment_protocol_T_V17.T
         with type context := Context.t
          and type cache_value := Environment_context.Context.cache_value
          and type cache_key := Environment_context.Context.cache_key
@@ -1508,16 +1508,31 @@ struct
           convert_error
           (Mempool.add_valid_operation ?conflict_handler mempool op)
 
+      (* TODO/FIXME: this is dead code. It could be removed as soon as the
+         environment updater will be updated. *)
       let add_operation ?check_signature ?conflict_handler info mempool op :
           (t * add_result, add_error) result Lwt.t =
-        Lwt_result.map_error
-          convert_error
-          (Mempool.add_operation
-             ?check_signature
-             ?conflict_handler
-             info
-             mempool
-             op)
+        let open Lwt_syntax in
+        let* checks =
+          Lwt_result.map_error
+            (fun e -> Validation_error (wrap_tztrace e))
+            (Mempool.partial_op_validation ?check_signature info (snd op))
+        in
+        match checks with
+        | Error _ as e -> Lwt.return e
+        | Ok checks -> (
+            match
+              List.iter_e
+                (fun check -> check () |> Result.map_error wrap_tztrace)
+                checks
+            with
+            | Error e -> Lwt.return_error (Validation_error e)
+            | Ok () ->
+                Lwt.return
+                  (Result.map_error
+                     convert_error
+                     (Mempool.add_valid_operation ?conflict_handler mempool op))
+            )
 
       let init ctxt chain_id ~head_hash ~head ~cache =
         let open Lwt_result_syntax in

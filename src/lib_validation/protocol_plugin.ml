@@ -279,26 +279,7 @@ module Patch_T (Proto : T) : T = struct
     | `Well_formed ->
         Proto.validate_operation ?check_signature validation_state oph op
 
-  module Mempool = struct
-    include Proto.Mempool
-
-    let add_operation ?check_signature ?conflict_handler validation_info
-        mempool_state (oph, op) =
-      let open Lwt_syntax in
-      let* status = Proto.Plugin.syntactic_check op in
-      match status with
-      | `Ill_formed ->
-          Lwt.return_error
-            (Proto.Mempool.Validation_error
-               (TzTrace.make (Ill_formed_operation oph)))
-      | `Well_formed ->
-          Proto.Mempool.add_operation
-            ?check_signature
-            ?conflict_handler
-            validation_info
-            mempool_state
-            (oph, op)
-  end
+  module Mempool = Proto.Mempool
 end
 
 let proto_with_validation_plugin ~block_hash protocol_hash =

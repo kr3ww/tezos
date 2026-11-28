@@ -80,7 +80,7 @@ module type T = sig
   type replacements =
     (Operation_hash.t * Prevalidator_classification.error_classification) list
 
-  (** Result of {!add_operation}.
+  (** Result of {!add_valid_operation}.
 
       Contain the updated (or unchanged) state {!t}, the operation (in
       which the [signature_checked] field has been updated if
@@ -122,17 +122,6 @@ module type T = sig
     (valid_operation, Prevalidator_classification.error_classification) Result.t
 
   val add_valid_operation : t -> config -> valid_operation -> add_result
-
-  (** Try and add an operation to the protocol's mempool; also ensure
-      that this mempool remains bounded (in terms of both operation
-      count and total byte size; the bounds are specified in the [config]).
-
-      See {!add_result} for a description of the output. *)
-  val legacy_add_operation :
-    t ->
-    config ->
-    protocol_operation Shell_operation.operation ->
-    add_result Lwt.t
 
   (** Remove an operation from the state.
 
