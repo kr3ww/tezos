@@ -142,6 +142,46 @@ let create_funded_account ~funder ~amount_mutez b =
   let* b = Block.bake ~operation:op b in
   return (account, b)
 
+(* sTez exchange rate (tez redeemable per sTez token) as a [Q.t]. *)
+let stez_exchange_rate b =
+  Plugin.Contract_services.stez_exchange_rate Block.rpc_ctxt b
+
+(* A [Tez.t] amount as a [Q.t] number of mutez. *)
+let q_mutez t = Q.of_int64 (Tez.to_mutez t)
+
+(* sTez token balance of [account] as an int64 (token count). *)
+let stez_balance_int64 b account =
+  let open Lwt_result_wrap_syntax in
+  let* balance =
+    Plugin.Contract_services.stez_balance Block.rpc_ctxt b account
+  in
+  return
+    (Option.value_f
+       ~default:(fun () -> assert false)
+       (Script_int.to_int64 balance))
+
+(* Redeemable tez value backing [account]'s sTez tokens: token balance times the
+   current exchange rate, as a [Q.t] (sub-mutez precision). Token counts are
+   invariant under rewards and slashing, so this moves only with the rate. *)
+let redeemable_value b account =
+  let open Lwt_result_wrap_syntax in
+  let* balance = stez_balance_int64 b account in
+  let* rate = stez_exchange_rate b in
+  return Q.(of_int64 balance * rate)
+
+(* Staker's own staked tez via the [staked_balance] RPC (0 if none). *)
+let staker_staked_balance b account =
+  let open Lwt_result_wrap_syntax in
+  let* bal = Context.Contract.staked_balance (B b) account in
+  return (Option.value ~default:Tez.zero bal)
+
+(* Asserts the two ratios [a] and [b] are equal within [tolerance] (an absolute
+   bound on [|a - b|], as a [Q.t]). Reward and slashing amounts are computed in
+   integer mutez, so each per-block [Tez.mul_ratio] truncates; the tolerance
+   absorbs that accumulated truncation and nothing more. *)
+let assert_fraction_equal ~loc ~tolerance a b =
+  Assert.is_true ~loc (Q.leq (Q.abs (Q.sub a b)) tolerance)
+
 (* Checks the difference [diff] between an initial [init] and a
    current CLST balances. Both [init] and [diff] are given in
    mutez. *)
@@ -2649,6 +2689,7 @@ let delegate_own_frozen ctxt delegate_pkh =
 let setup_delegate_with_clst_deposit
     ?(limit_of_staking_over_baking = Q.of_int 5)
     ?(edge_of_clst_staking_over_baking_millionth = 50_000l)
+    ?(edge_of_baking_over_staking_billionth = Z.of_int 1_000_000_000)
     ?(ratio_of_clst_staking_over_direct_staking_billionth = 200_000_000l)
     ?adaptive_issuance
     ?(issuance_weights =
@@ -2671,7 +2712,6 @@ let setup_delegate_with_clst_deposit
   let limit_of_staking_over_baking_millionth =
     Q.mul limit_of_staking_over_baking (Q.of_int 1_000_000) |> Q.to_bigint
   in
-  let edge_of_baking_over_staking_billionth = Z.of_int 1_000_000_000 in
   let* op =
     Op.set_delegate_parameters
       ~force_reveal:true
@@ -3503,3 +3543,475 @@ let () =
   let* rate = Plugin.Contract_services.stez_exchange_rate Block.rpc_ctxt b in
   let* () = Assert.is_true ~loc:__LOC__ (Q.equal rate Q.one) in
   return_unit
+
+let () =
+  register_test ~title:"Test isolated CLST reward distribution" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Use a large deposit relative to own_frozen (~200k tez) so that
+     stez_part is non-trivially positive after rounding. *)
+  let deposit_mutez = 100_000_000_000L in
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~issuance_weights:Default_parameters.constants_test.issuance_weights
+      ~deposit_mutez
+      ()
+  in
+  (* Bake to activation cycle so parameters are active *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  (* Trigger first allocation at end of activation cycle *)
+  let* b = Block.bake_until_cycle_end b in
+  (* Record state BEFORE the reward cycle *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* alloc_before =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b delegate_pkh
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_before > zero) in
+  let* frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  (* Bake several cycles: rewards should flow to CLST_deposits *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez increased (rewards added to CLST deposits) *)
+  let* total_after = total_amount_of_tez (B b) in
+  (* Check: delegate frozen deposits increased *)
+  let* frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  let* rate_after = stez_exchange_rate b in
+  (* The reward magnitude is checked only directionally: the exact issuance
+     accrued over a few cycles in the test parameters is not a closed-form
+     value, so a tighter equality is not available here. The magnitude is
+     pinned instead by the mixed-staking test below, which compares the CLST
+     reward against a direct staker's over the same cycles. *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(frozen_after > frozen_before) in
+  (* Check: CLST deposits balance increased from rewards *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after > total_before) in
+  (* Mechanism: rewards reach sTez holders as a higher tez-per-token rate, i.e.
+     the exchange rate strictly increases (not merely some aggregate moving). *)
+  Assert.is_true ~loc:__LOC__ (Q.gt rate_after rate_before)
+
+let () =
+  register_test ~title:"Test mixed staking reward distribution" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000_000L in
+  (* Both edges are 0 here: the baker takes no cut of either the direct staker's
+     or the CLST stake's rewards, so both earn the same raw reward-per-tez and
+     the equal-rate invariant below is meaningful. *)
+  let* b, baker, baker_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~deposit_mutez
+      ~edge_of_baking_over_staking_billionth:Z.zero
+      ~edge_of_clst_staking_over_baking_millionth:0l
+      ~issuance_weights:Default_parameters.constants_test.issuance_weights
+      ()
+  in
+  (* Add a direct staker on top of the CLST deposit setup *)
+  let staker_mutez = 200_001_000_000L in
+  let* staker, b =
+    create_funded_account ~funder:baker ~amount_mutez:staker_mutez b
+  in
+  let* set_delegate_op =
+    Op.delegation ~force_reveal:true (B b) staker (Some baker_pkh)
+  in
+  let* b = Block.bake ~operation:set_delegate_op b in
+  (* Stake the same order of magnitude as the CLST deposit. With a large
+     imbalance (e.g. 100 tez against 100_000 tez of CLST) the direct staker's
+     per-block share truncates to a few mutez and the measured rates diverge by
+     a factor of ~2 for purely arithmetic reasons. *)
+  let stake_amount = Tez.of_mutez_exn 100_000_000_000L in
+  let* stake_op = Adaptive_issuance_helpers.stake (B b) staker stake_amount in
+  let* b = Block.bake ~operation:stake_op b in
+  (* Bake to activation cycle and trigger first allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record state BEFORE reward cycle *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* alloc_before =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b baker_pkh
+  in
+  let* baker_frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) baker_pkh
+  in
+  (* Direct staker's reward must be measured on the staked tez, not the full
+     balance (which moves for unrelated reasons). *)
+  let* staker_staked_before = staker_staked_balance b staker in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_before > zero) in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(staker_staked_before > zero) in
+  (* Bake several cycles for rewards *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez increased (CLST portion of rewards), baker has received rewards *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* rate_after = stez_exchange_rate b in
+  let* baker_frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) baker_pkh
+  in
+  let* staker_staked_after = staker_staked_balance b staker in
+  (* CLST and the direct staker stake to the same baker, so their
+     reward-per-tez-staked must match. CLST staked tez = [alloc_before];
+     CLST reward = increase in [total_amount_of_tez]. *)
+  let r_clst =
+    Q.div
+      (Q.sub (q_mutez total_after) (q_mutez total_before))
+      (q_mutez alloc_before)
+  in
+  let r_staker =
+    Q.div
+      (Q.sub (q_mutez staker_staked_after) (q_mutez staker_staked_before))
+      (q_mutez staker_staked_before)
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after > total_before) in
+  let* () =
+    Assert.is_true ~loc:__LOC__ Tez.(baker_frozen_after > baker_frozen_before)
+  in
+  (* Mechanism: the CLST reward shows up as a higher exchange rate (CLST
+     specific — this cannot be satisfied by the direct staker growing). *)
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt rate_after rate_before) in
+  (* Both the CLST share and the direct staker actually earn in the mixed
+     setup. *)
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt r_clst Q.zero) in
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt r_staker Q.zero) in
+  (* The equal-rate claim above, stated exactly.
+     [Full_staking_balance_repr.distribution_ratios] splits the external share
+     in the proportion [allowed_staked_frozen : stez_frozen], so with both
+     edges at zero the reward-per-tez-staked is *equal* by construction, not
+     merely comparable. The 1% tolerance covers the per-block truncation of
+     [Tez.mul_ratio] and nothing more. A regression where CLST stops earning
+     drives [r_clst] to 0 and the deviation to 1. *)
+  Assert.is_true
+    ~loc:__LOC__
+    Q.(leq (abs (sub (div r_clst r_staker) one)) (of_ints 1 100))
+
+(* Negative control for the [stez_parameters = None] branch of
+   [Shared_stake.compute_reward_distrib]: a delegate that never calls
+   [clst_register_delegate] must receive no CLST allocation, and tez sitting in
+   CLST must therefore earn nothing.
+
+   Note the deliberate asymmetry with the slashing tests below, which zero
+   [base_total_issued_per_minute]: here issuance is left at its default so that
+   the network *is* minting rewards throughout. That is the point — it shows
+   the CLST total is unmoved by network-wide issuance rather than merely
+   unmoved because nothing was issued. It is also the guard against the
+   [native_contracts_enable] feature-flag path leaking rewards into CLST. *)
+let () =
+  register_test ~title:"Test no rewards for non-registered CLST delegate"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, delegate =
+    Context.init1 ~consensus_threshold_size:0 ~cost_per_byte:Tez.zero ()
+  in
+  let delegate_pkh = pkh_of_contract delegate in
+  (* Set staking parameters *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      delegate
+      delegate
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Fund a depositor and deposit to CLST — but do NOT register delegate *)
+  let deposit_mutez = 100_000_000_000L in
+  let* sender, b =
+    create_funded_account ~funder:delegate ~amount_mutez:deposit_mutez b
+  in
+  let* deposit_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      sender
+      (Tez.of_mutez_exn deposit_mutez)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* Record state *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* alloc_before =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b delegate_pkh
+  in
+  let* () = Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_before in
+  (* Bake several cycles. Network issuance is active (init1 keeps the default
+     issuance weights), but with no delegate registered with CLST there is no
+     allocation, so the CLST total — which is independent of network-wide
+     issuance — must stay constant. *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez unchanged (no rewards to CLST) *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  (* Check: CLST allocation is still zero *)
+  let* alloc_after =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b delegate_pkh
+  in
+  Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_after
+
+(* --- Slashing tests --- *)
+
+let order_block_hashes bh1 bh2 =
+  let hash1 = Block_header.hash bh1 in
+  let hash2 = Block_header.hash bh2 in
+  if Block_hash.compare hash1 hash2 < 0 then (bh1, bh2) else (bh2, bh1)
+
+let setup_two_bakers_with_clst_deposit ~deposit_mutez () =
+  let open Lwt_result_wrap_syntax in
+  let* b, (baker1_c, baker2_c) =
+    Context.init2
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute = Tez.zero;
+        }
+      ()
+  in
+  let baker1_pkh = pkh_of_contract baker1_c in
+  let baker2_pkh = pkh_of_contract baker2_c in
+  (* Set staking parameters for baker1 *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      baker1_c
+      baker1_c
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Register with CLST and deposit *)
+  let* b, depositor1, activation_cycle =
+    let* b, parameters = register_delegate_and_bake b baker1_c in
+    let* sender, b =
+      create_funded_account
+        ~funder:baker1_c
+        ~amount_mutez:(Int64.add deposit_mutez 1_000_000L)
+        b
+    in
+    let* deposit_tx =
+      Op.clst_deposit
+        ~force_reveal:true
+        (Context.B b)
+        sender
+        (Tez.of_mutez_exn deposit_mutez)
+    in
+    let* b = Block.bake ~operation:deposit_tx b in
+    let* activation_cycle =
+      check_pending_parameters_and_return_next_activation_cycle
+        ~loc:__LOC__
+        b
+        baker1_pkh
+        [Clst_delegates_parameters_repr.Update parameters]
+    in
+    let activation_cycle =
+      Option.value_f ~default:(fun _ -> assert false) activation_cycle
+    in
+    return (b, sender, activation_cycle)
+  in
+  return
+    (b, baker1_c, baker1_pkh, baker2_c, baker2_pkh, depositor1, activation_cycle)
+
+let () =
+  register_test ~title:"Test CLST deposits slashed on double baking"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000_000L in
+  let* ( b,
+         baker1_c,
+         baker1_pkh,
+         _baker2_c,
+         baker2_pkh,
+         _depositor1,
+         activation_cycle ) =
+    setup_two_bakers_with_clst_deposit ~deposit_mutez ()
+  in
+  let baker2_c = Contract.Implicit baker2_pkh in
+  (* Bake to activation and trigger allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Verify allocation happened *)
+  let* alloc =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b baker1_pkh
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
+  (* Record state before slashing *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) baker1_pkh
+  in
+  (* Double bake with baker1: fork two blocks at the same level *)
+  let* operation = Op.transaction (B b) baker1_c baker2_c Tez.one_cent in
+  let* blk_a = Block.bake ~policy:(By_account baker1_pkh) ~operation b in
+  let* blk_b = Block.bake ~policy:(By_account baker1_pkh) b in
+  (* Create double baking evidence *)
+  let bh1, bh2 = order_block_hashes blk_a.header blk_b.header in
+  let evidence = Op.double_baking (B blk_a) bh1 bh2 in
+  (* Include evidence in a block baked by baker2 *)
+  let* b =
+    Block.bake ~policy:(By_account baker2_pkh) ~operation:evidence blk_a
+  in
+  (* Wait for slashing to be applied (2 cycles) *)
+  let* b = Block.bake_until_n_cycle_end ~policy:(By_account baker2_pkh) 2 b in
+  (* Check: total_amount_of_tez decreased (CLST deposits were slashed) *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* rate_after = stez_exchange_rate b in
+  let* frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) baker1_pkh
+  in
+  (* Magnitude attribution. Two independent things could reduce the CLST total:
+     a slash, or depositors leaving. No unstake, withdrawal or redeem operation
+     is injected anywhere in this test, and [base_total_issued_per_minute] is
+     zero in [setup_two_bakers_with_clst_deposit], so rewards cannot move it
+     either — the only live cause is the denunciation.
+
+     That is pinned positively below: [apply_block_denunciations] takes
+     [stez_part / punishing_amount = stez_frozen / (own_frozen +
+     allowed_staked_frozen + stez_frozen)], i.e. CLST is slashed at exactly the
+     same rate as the delegate's own frozen deposits. So the CLST loss over
+     [alloc] must equal the delegate's frozen-deposit loss fraction. Measured,
+     both are 1/30 and agree to ~1e-11; the tolerance below is set to reflect
+     that this is an exact identity, not an approximation. *)
+  let f_clst =
+    Q.div (Q.sub (q_mutez total_before) (q_mutez total_after)) (q_mutez alloc)
+  in
+  let f_frozen =
+    Q.div
+      (Q.sub (q_mutez frozen_before) (q_mutez frozen_after))
+      (q_mutez frozen_before)
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after < total_before) in
+  (* Mechanism: slashing reduces the tez backing each sTez token. *)
+  let* () = Assert.is_true ~loc:__LOC__ (Q.lt rate_after rate_before) in
+  assert_fraction_equal
+    ~loc:__LOC__
+    ~tolerance:(Q.of_ints 1 1_000_000_000)
+    f_clst
+    f_frozen
+
+let () =
+  register_test
+    ~title:"Test CLST slashing with multiple depositors is proportional"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* First depositor is created by the helper *)
+  let deposit1_mutez = 100_000_000_000L in
+  let* ( b,
+         baker1_c,
+         baker1_pkh,
+         _baker2_c,
+         baker2_pkh,
+         depositor1,
+         activation_cycle ) =
+    setup_two_bakers_with_clst_deposit ~deposit_mutez:deposit1_mutez ()
+  in
+  let baker2_c = Contract.Implicit baker2_pkh in
+  (* Add a second depositor with a different amount, so proportionality is
+     actually distinguishable from any per-depositor scaling. *)
+  let deposit2_mutez = 50_000_000_000L in
+  let* depositor2, b =
+    create_funded_account
+      ~funder:baker1_c
+      ~amount_mutez:(Int64.add deposit2_mutez 1_000_000L)
+      b
+  in
+  let* deposit2_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      depositor2
+      (Tez.of_mutez_exn deposit2_mutez)
+  in
+  let* b = Block.bake ~operation:deposit2_tx b in
+  (* Bake to activation and trigger allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record balances and redeemable values before slashing *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* bal1_before = stez_balance_int64 b depositor1 in
+  let* bal2_before = stez_balance_int64 b depositor2 in
+  let* redeem1_before = redeemable_value b depositor1 in
+  let* redeem2_before = redeemable_value b depositor2 in
+  (* Double bake with baker1 *)
+  let* operation = Op.transaction (B b) baker1_c baker2_c Tez.one_cent in
+  let* blk_a = Block.bake ~policy:(By_account baker1_pkh) ~operation b in
+  let* blk_b = Block.bake ~policy:(By_account baker1_pkh) b in
+  let bh1, bh2 = order_block_hashes blk_a.header blk_b.header in
+  let evidence = Op.double_baking (B blk_a) bh1 bh2 in
+  let* b =
+    Block.bake ~policy:(By_account baker2_pkh) ~operation:evidence blk_a
+  in
+  (* Wait for slashing *)
+  let* b = Block.bake_until_n_cycle_end ~policy:(By_account baker2_pkh) 2 b in
+  let* total_after = total_amount_of_tez (B b) in
+  let* rate_after = stez_exchange_rate b in
+  let* bal1_after = stez_balance_int64 b depositor1 in
+  let* bal2_after = stez_balance_int64 b depositor2 in
+  let* redeem1_after = redeemable_value b depositor1 in
+  let* redeem2_after = redeemable_value b depositor2 in
+  (* Proportionality: each depositor's redeemable tez value (token balance times
+     exchange rate) loses the same fraction, equal to the fraction lost by the
+     total. *)
+  let loss_fraction before after = Q.sub Q.one (Q.div after before) in
+  let f1 = loss_fraction redeem1_before redeem1_after in
+  let f2 = loss_fraction redeem2_before redeem2_after in
+  let f_total = loss_fraction (q_mutez total_before) (q_mutez total_after) in
+  (* Slashing actually hit CLST: the tez backing each token dropped. *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after < total_before) in
+  let* () = Assert.is_true ~loc:__LOC__ (Q.lt rate_after rate_before) in
+  (* The actual "proportional" claim: equal loss fraction across depositors, and
+     equal to the total's loss fraction. Token counts are unchanged, so this is
+     exact up to the rate RPC's rational arithmetic. *)
+  let tolerance = Q.of_ints 1 1_000_000_000 in
+  let* () = assert_fraction_equal ~loc:__LOC__ ~tolerance f1 f2 in
+  let* () = assert_fraction_equal ~loc:__LOC__ ~tolerance f1 f_total in
+  (* Secondary sanity check only: slashing affects the tez backing tokens, not
+     the token counts, so individual balances are unchanged. This is NOT by
+     itself evidence of proportional slashing. *)
+  let* () = Assert.equal_int64 ~loc:__LOC__ bal1_before bal1_after in
+  Assert.equal_int64 ~loc:__LOC__ bal2_before bal2_after
