@@ -101,6 +101,82 @@ let () =
     Block.check_constants_consistency
     [constants_mainnet; constants_sandbox; constants_test]
 
+(* [Constants_repr.check_constants] works on the [_repr] type, so the
+   constants are converted through their (shared) binary encoding. *)
+let expect_invalid_constants ~loc
+    (constants : Protocol.Alpha_context.Constants.Parametric.t) error_msg =
+  let constants =
+    Data_encoding.Binary.(
+      of_bytes_exn
+        Protocol.Constants_parametric_repr.encoding
+        (to_bytes_exn
+           Protocol.Alpha_context.Constants.Parametric.encoding
+           constants))
+  in
+  match Protocol.Constants_repr.check_constants constants with
+  | Ok () -> failwith "%s: the constants should have been rejected" loc
+  | Error errs -> (
+      Assert.expect_error ~loc (Environment.wrap_tztrace errs) @@ function
+      | [Protocol.Constants_repr.Invalid_protocol_constants msg] ->
+          String.equal msg error_msg
+      | _ -> false)
+
+let () =
+  register_test ~title:"blocks_per_commitment must be strictly positive"
+  @@ fun () ->
+  let constants = Default_parameters.constants_test in
+  expect_invalid_constants
+    ~loc:__LOC__
+    {constants with blocks_per_commitment = 0l}
+    "The number of blocks per commitment must be strictly positive."
+
+let () =
+  register_test ~title:"attestation_lags must be strictly positive" @@ fun () ->
+  let constants = Default_parameters.constants_test in
+  (* Increasing, and ending with [attestation_lag], so that only the
+     positivity check can reject it. *)
+  let attestation_lags = [0; constants.dal.attestation_lag] in
+  expect_invalid_constants
+    ~loc:__LOC__
+    {constants with dal = {constants.dal with attestation_lags}}
+    "The attestation_lags must be strictly positive."
+
+let () =
+  register_test ~title:"issuance weights must be non-negative and not all zero"
+  @@ fun () ->
+  let open Lwt_result_syntax in
+  let constants = Default_parameters.constants_test in
+  let with_weights issuance_weights = {constants with issuance_weights} in
+  let weights = constants.issuance_weights in
+  let* () =
+    expect_invalid_constants
+      ~loc:__LOC__
+      (with_weights {weights with seed_nonce_revelation_tip_weight = -1})
+      "The issuance weights must be non-negative."
+  in
+  let* () =
+    expect_invalid_constants
+      ~loc:__LOC__
+      (with_weights {weights with dal_rewards_weight = -1})
+      "The issuance weights must be non-negative."
+  in
+  (* A positive DAL rewards weight does not make up for all the other
+     weights being zero. *)
+  expect_invalid_constants
+    ~loc:__LOC__
+    (with_weights
+       {
+         weights with
+         baking_reward_fixed_portion_weight = 0;
+         baking_reward_bonus_weight = 0;
+         attesting_reward_weight = 0;
+         seed_nonce_revelation_tip_weight = 0;
+         vdf_revelation_tip_weight = 0;
+         dal_rewards_weight = 1;
+       })
+    "At least one issuance weight other than dal_rewards_weight must be \
+     strictly positive."
+
 let () =
   register_test ~title:"max_operations_ttl is 1 hour" @@ fun () ->
   let open Lwt_result_wrap_syntax in

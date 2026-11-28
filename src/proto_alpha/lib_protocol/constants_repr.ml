@@ -251,6 +251,12 @@ let check_constants constants =
           blocks_per_cycle and strictly positive.")
   in
   let* () =
+    error_unless
+      Compare.Int32.(constants.blocks_per_commitment > 0l)
+      (Invalid_protocol_constants
+         "The number of blocks per commitment must be strictly positive.")
+  in
+  let* () =
     let benchmark_ips = Int64.of_int 200_000 in
     let difficulty period_in_blocks ~ips ~factor =
       let block_time = Period_repr.to_seconds constants.minimal_block_delay in
@@ -361,6 +367,14 @@ let check_constants constants =
          "The attestation_lags must contain at least one element.")
   in
   let* () =
+    error_unless
+      (List.for_all
+         (fun lag -> Compare.Int.(lag > 0))
+         constants.dal.attestation_lags)
+      (Invalid_protocol_constants
+         "The attestation_lags must be strictly positive.")
+  in
+  let* () =
     let last_lag =
       Option.value ~default:0 @@ List.hd
       @@ List.rev constants.dal.attestation_lags
@@ -393,6 +407,42 @@ let check_constants constants =
       Q.(constants.dal.rewards_ratio < one)
       (Invalid_protocol_constants
          "The DAL rewards_ratio should be strictly less than one.")
+  in
+  let* () =
+    let {
+      base_total_issued_per_minute = _;
+      baking_reward_fixed_portion_weight;
+      baking_reward_bonus_weight;
+      attesting_reward_weight;
+      seed_nonce_revelation_tip_weight;
+      vdf_revelation_tip_weight;
+      dal_rewards_weight;
+    } =
+      constants.issuance_weights
+    in
+    (* The DAL rewards weight is left out of the sum, because it only counts
+       when DAL incentives are enabled. *)
+    let non_dal_weights =
+      [
+        baking_reward_fixed_portion_weight;
+        baking_reward_bonus_weight;
+        attesting_reward_weight;
+        seed_nonce_revelation_tip_weight;
+        vdf_revelation_tip_weight;
+      ]
+    in
+    let* () =
+      error_unless
+        (List.for_all
+           (fun weight -> Compare.Int.(weight >= 0))
+           (dal_rewards_weight :: non_dal_weights))
+        (Invalid_protocol_constants "The issuance weights must be non-negative.")
+    in
+    error_unless
+      Compare.Int.(List.fold_left ( + ) 0 non_dal_weights > 0)
+      (Invalid_protocol_constants
+         "At least one issuance weight other than dal_rewards_weight must be \
+          strictly positive.")
   in
   let* () =
     error_unless
