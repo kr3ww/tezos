@@ -8,12 +8,13 @@ RUN git init tezos
 WORKDIR /build/tezos
 RUN git remote add origin https://gitlab.com/tezos/tezos.git
 # This commit was hardcoded. It is supposed to be a recent commit, if the user
-# encounters errors, because of incompatibilities between current master and 
+# encounters errors, because of incompatibilities between current master and
 # given commit, please change the commit locally to something more recent.
 # FIXME: Can we get the latest commit instead?
 RUN git fetch --depth 1 origin 093ed36b2ee3b5882434d18008c8e41f8a12bf25
 RUN git checkout 093ed36b2ee3b5882434d18008c8e41f8a12bf25
 RUN ./scripts/slim-mode.sh on
+# hadolint ignore=SC2046
 RUN eval $(opam env) && make octez-node
 
 # This step might not be necessary for some environments, depending on docker.
@@ -23,24 +24,27 @@ FROM step2
 ARG COMMIT
 RUN git fetch --depth 1 origin $COMMIT
 RUN git checkout $COMMIT
+# hadolint ignore=SC2046
 RUN eval $(opam env) && make octez-node octez-dal-node octez-client octez-experimental-agnostic-baker
 
 
+# The image runs sshd as root.
+# hadolint ignore=DL3002
 USER root
 # SSH key that will be used for the SSH server
 ARG SSH_PUBLIC_KEY
 
 # This is extracted from the link below
 # https://dev.to/yakovlev_alexey/running-ssh-in-an-alpine-docker-container-3lop
+# hadolint ignore=DL3018
 RUN mkdir -p /root/.ssh \
     && chmod 0700 /root/.ssh \
     && echo "$SSH_PUBLIC_KEY" > /root/.ssh/authorized_keys \
-    && apk add openrc openssh \
+    && apk add --no-cache openrc openssh \
     && ssh-keygen -A \
-    && echo -e "PasswordAuthentication no" >> /etc/ssh/sshd_config \
+    && echo "PasswordAuthentication no" >> /etc/ssh/sshd_config \
     && mkdir -p /run/openrc \
     && touch /run/openrc/softlevel
 
 CMD ["-D", "-p", "30000", "-e"]
 ENTRYPOINT ["/usr/sbin/sshd"]
-

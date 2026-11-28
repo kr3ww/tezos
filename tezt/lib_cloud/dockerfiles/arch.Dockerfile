@@ -1,3 +1,5 @@
+# Arch Linux is a rolling release, the image has no versioned tag.
+# hadolint ignore=DL3007
 FROM archlinux:latest AS raw
 
 # Fixes packages fetching stalling, provided by ChatGPT
@@ -29,6 +31,8 @@ RUN ln -sf /usr/bin/python3 /usr/bin/python && \
 
 # Prepare nginx directories for DAL reverse proxy, which are not created by default
 RUN mkdir -p /etc/nginx/sites-available && mkdir -p /etc/nginx/sites-enabled
+# /bin/sh is bash on Arch Linux, so `echo -e` is defined.
+# hadolint ignore=SC3037
 RUN rm -f /etc/nginx/nginx.conf &&\
     echo -e "events {\n      worker_connections  1024;\n}\n\
              http {\n    include sites-enabled/*;\n}" > /etc/nginx/nginx.conf

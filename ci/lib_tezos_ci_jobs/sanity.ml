@@ -43,16 +43,26 @@ let job_sanity_ci =
         "make --silent -C ci check";
       ]
 
+(* Every Dockerfile of the repository, at any depth: [Dockerfile],
+   [<name>.Dockerfile] and [Dockerfile.<name>]. The job uses [find] rather
+   than [git ls-files] because the hadolint image has no [git]. Findings are
+   filtered by the repository's [.hadolint.yaml]. *)
 let job_docker_hadolint =
-  let files_to_lint = ["build.Dockerfile"; "Dockerfile"] in
+  let dockerfile_patterns =
+    ["**/Dockerfile"; "**/*.Dockerfile"; "**/Dockerfile.*"]
+  in
   CI.job
     "docker:hadolint"
     ~__POS__
-    ~description:"Run hadolint on some Docker files."
+    ~description:"Run hadolint on every Dockerfile of the repository."
     ~image:Tezos_ci.Images.hadolint
     ~stage:Test
-    ~only_if:(Cacio.Condition.changes files_to_lint)
-    ~script:(List.map (( ^ ) "hadolint ") files_to_lint)
+    ~only_if:(Cacio.Condition.changes (".hadolint.yaml" :: dockerfile_patterns))
+    ~script:
+      [
+        "find . -type f \\( -name Dockerfile -o -name '*.Dockerfile' -o -name \
+         'Dockerfile.*' \\) -print0 | xargs -0 hadolint";
+      ]
 
 let job_oc_ocaml_fmt =
   CI.job

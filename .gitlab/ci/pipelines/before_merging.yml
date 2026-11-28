@@ -394,8 +394,10 @@ docker:hadolint:
   - gcp
   rules:
   - changes:
-    - Dockerfile
-    - build.Dockerfile
+    - '**/*.Dockerfile'
+    - '**/Dockerfile'
+    - '**/Dockerfile.*'
+    - .hadolint.yaml
     when: on_success
   needs: []
   dependencies: []
@@ -406,8 +408,8 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - hadolint build.Dockerfile
-  - hadolint Dockerfile
+  - find . -type f \( -name Dockerfile -o -name '*.Dockerfile' -o -name 'Dockerfile.*'
+    \) -print0 | xargs -0 hadolint
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

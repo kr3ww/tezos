@@ -103,6 +103,8 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # happens to be latest.
 RUN git clone https://github.com/trilitech/umami-v2 /tmp/umami-v2
 WORKDIR /tmp/umami-v2
+# yarn and turbo are not pinned.
+# hadolint ignore=DL3016
 RUN npm install -g yarn pnpm@9.9.0 turbo
 RUN pnpm install --frozen-lockfile
 
