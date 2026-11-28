@@ -463,9 +463,10 @@ impl<Host: SmartRollupCore> StorageV1 for Host {
         };
         match Error::wrap(res) {
             Ok(size) => Ok(size),
-            Err(e) => {
-                Err(RuntimeError::HostErr(e)).map_err(check_path_has_value(self, path))
+            Err(Error::StoreNotAValue | Error::StoreNotANode) => {
+                Err(RuntimeError::PathNotFound)
             }
+            Err(e) => Err(RuntimeError::HostErr(e)),
         }
     }
 

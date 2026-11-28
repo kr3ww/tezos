@@ -813,8 +813,6 @@ mod tests {
         const PATH: RefPath<'static> = RefPath::assert_from(b"/prefix/of/other/paths");
         mock.expect_store_value_size()
             .return_const(tezos_smart_rollup_core::STORE_NOT_A_VALUE);
-        mock.expect_store_has()
-            .return_const(tezos_smart_rollup_core::VALUE_TYPE_NONE);
 
         assert_eq!(
             Err(RuntimeError::PathNotFound),
