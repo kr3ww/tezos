@@ -218,7 +218,7 @@ let extract_pqc state (new_proposal : proposal) =
                     Int64.add
                       (voting_power_of_slot slot)
                       aggregated_voting_power)
-                  0L
+                  voting_power
                   committee
             | _ -> voting_power)
           0L
