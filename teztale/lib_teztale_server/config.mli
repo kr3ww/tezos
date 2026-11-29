@@ -40,6 +40,10 @@ type t = {
   with_transaction : opt_with_transactions;
   with_metrics : bool;
   verbosity : Log.level;
+  gc_levels_to_keep : int32 option;
+      (** If [Some n], garbage collection is triggered whenever a new (higher)
+          level is received, pruning all data strictly below
+          [head_level - n].  If [None], garbage collection is disabled. *)
 }
 
 (** Encoding driver for a structure with two required fields: "login" and "password" *)

@@ -21,6 +21,7 @@ depends: [
   "octez-version"
   "octez-libs"
   "lwt" { >= "5.7.0" & < "5.9.0" }
+  "caqti"
   "cmdliner" { >= "1.1.0" }
   "octez-rust-deps"
   "octez-shell-libs"

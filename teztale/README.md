@@ -34,7 +34,8 @@ following the schema:
            <archivers_allowed_to_post_data>
          ],
 "max_batch_size": <number_of_levels_queryable_at_once>,
-"public_directory": "optionally_a_path_to_a_build_of_the_frontend"
+"public_directory": "optionally_a_path_to_a_build_of_the_frontend",
+"history": <optional_number_of_levels_to_keep>
 }
 ```
 
@@ -45,6 +46,10 @@ the config file will automatically be added to the database at launch,
 configuration and restart your server if you want to modify them,
   - the `db` field must be prefixed by the sqlite3 or postgres hint, such as
     `sqlite3:path_to_the_database` or `postgres://user:password@addr:port/db`
+  - `history` enables garbage collection: when set, every time the server
+receives a new (higher) level, all data strictly below `head_level - history`
+is pruned. The value is the number of levels to keep. If the field is absent,
+data is retained indefinitely.
 
 You can know the list of users allowed (but not the password) with
 
@@ -62,6 +67,14 @@ Removing a user can be achieve with
 
 ```
 curl -X DELETE 'http://admin:zzz@localhost:8080/user' -d '{ "login" : "michmuch" }'
+```
+
+Pruning all data strictly below a given level can be triggered on demand
+(admin only). This is the same operation as the automatic `history`-based
+garbage collection, but for an explicit level:
+
+```
+curl -X POST 'http://admin:zzz@localhost:8080/<level>/prune'
 ```
 
 You can launch the server by giving your config file as argument like

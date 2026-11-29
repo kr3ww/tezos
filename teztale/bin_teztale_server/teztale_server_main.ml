@@ -645,9 +645,41 @@ module Block_lru_cache =
   Aches.Vache.Set (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
     (Tezos_base.TzPervasives.Block_hash)
 
+(* Garbage collection.
+
+   When [gc_levels_to_keep] is set in the config, a prune is triggered the
+   first time a block introduces a new highest level: every row strictly
+   below [level - gc_levels_to_keep] is removed (see
+   {!Retention.prune_below}).  The [high_water] guard ensures at most one
+   prune per new level, and the prune runs asynchronously so it never delays
+   the archiver's request. *)
+let maybe_trigger_gc ~logger (conf : Config.t) db_pool ~high_water ~level =
+  match conf.gc_levels_to_keep with
+  | None -> ()
+  | Some keep ->
+      if Int32.compare level !high_water > 0 then (
+        high_water := level ;
+        let cutoff = Int32.sub level keep in
+        if Int32.compare cutoff 0l > 0 then
+          Lwt.dont_wait
+            (fun () ->
+              Lwt.bind (Retention.prune_below db_pool ~level:cutoff) @@ function
+              | Ok () ->
+                  Lib_teztale_base.Log.info logger (fun () ->
+                      Format.asprintf "GC: pruned data below level %ld" cutoff) ;
+                  Lwt.return_unit
+              | Error e ->
+                  Lib_teztale_base.Log.error logger (fun () ->
+                      Format.asprintf "GC failed: %s" (Caqti_error.show e)) ;
+                  Lwt.return_unit)
+            (fun exn ->
+              Lib_teztale_base.Log.error logger (fun () ->
+                  Format.asprintf "GC raised: %s" (Printexc.to_string exn))))
+
 let block_callback =
   let block_cache = Block_lru_cache.create 100 in
   let block_operations_cache = Block_lru_cache.create 100 in
+  let gc_high_water = ref Int32.min_int in
   fun ~logger
       conf
       db_pool
@@ -796,6 +828,10 @@ let block_callback =
           return_unit)
         db_pool
     in
+    (* Trigger a garbage collection if the config enables it and this block
+       introduces a new highest level.  Fire-and-forget: it neither blocks
+       nor fails the response. *)
+    maybe_trigger_gc ~logger conf db_pool ~high_water:gc_high_water ~level ;
     with_caqti_error ~logger out (fun () ->
         Cohttp_lwt_unix.Server.respond_string
           ~headers:
@@ -1275,6 +1311,25 @@ let routes :
                       (let* () = delete_user conf db_pool login in
                        refresh_users conf db_pool users)
                       (reply_ok login))
+            | `OPTIONS -> options_respond methods
+            | _ -> method_not_allowed_respond methods) );
+    ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/prune"],
+      fun g ~logger ~conf:_ ~admins ~users:_ db_pool header meth _body ->
+        with_admin_authentification admins header (fun _admin ->
+            let methods = [`OPTIONS; `POST] in
+            match meth with
+            | `POST ->
+                let level = Int32.of_string (Re.Group.get g 1) in
+                with_caqti_error
+                  ~logger
+                  (Retention.prune_below db_pool ~level)
+                  (fun () ->
+                    Lib_teztale_base.Log.info logger (fun () ->
+                        Format.asprintf "Pruned data below level %ld" level) ;
+                    reply_json
+                      Data_encoding.(
+                        obj2 (req "status" string) (req "pruned_below" int32))
+                      ("OK", level))
             | `OPTIONS -> options_respond methods
             | _ -> method_not_allowed_respond methods) );
     ( Re.str "/users",
