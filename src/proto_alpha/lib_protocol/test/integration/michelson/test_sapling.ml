@@ -647,23 +647,28 @@ module Interpreter_tests = struct
 
   (* In this test, we use a contract which takes a list of transactions, applies
      all of them, and assert all of them are correct. It also enforces a 1-to-1
-     conversion with mutez by asking an amount to shield and asking for a pkh to
+     conversion with a fungible token by asking an amount to shield and asking for a pkh to
      unshield.
      We create 2 keys a and b. We originate the contract, then do two lists of
      shield for a, then transfers several outputs to b while unshielding, then
      transfer all of b inputs to a while adding dummy inputs and outputs.
      At last, we fail by making a faulty transaction. *)
-  let test_shielded_tez () =
+  let test_shielded_token init () =
     let open Lwt_result_wrap_syntax in
-    let* genesis, baker, src0, src1 = init () in
+    let* genesis, baker, src0, src1, token_kind = init () in
     let memo_size = 8 in
+    let script, init_storage =
+      match token_kind with
+      | Mutez -> (path // "contracts/sapling_contract.tz", "{ }")
+      | FA_1_2 {contract; admin = _} ->
+          ( path // "contracts/sapling_contract_fa_1_2.tz",
+            Format.asprintf "Pair { } \"%a\"" Contract_hash.pp contract )
+      | FA2 {contract; admin = _} ->
+          ( "contracts/sapling_contract_fa_2.tz",
+            Format.asprintf "Pair { } \"%a\" 0" Contract_hash.pp contract )
+    in
     let* dst, b1, anti_replay =
-      originate_contract_hash
-        (path // "contracts/sapling_contract.tz")
-        "{ }"
-        src0
-        genesis
-        baker
+      originate_contract_hash script init_storage src0 genesis baker
     in
     let wa = wallet_gen () in
     let list_transac, total =
@@ -672,7 +677,7 @@ module Interpreter_tests = struct
     let parameters = parameters_of_list list_transac in
     (* a does a list of shield transaction *)
     let* b2, _state =
-      transac_and_sync ~memo_size b1 parameters total src0 dst baker
+      transac_and_sync ~token_kind ~memo_size b1 parameters total src0 dst baker
     in
     (* we shield again on another block, forging with the empty state *)
     let list_transac, total' =
@@ -681,10 +686,18 @@ module Interpreter_tests = struct
     let parameters = parameters_of_list list_transac in
     (* a does a list of shield transaction *)
     let* b3, state =
-      transac_and_sync ~memo_size b2 parameters total' src0 dst baker
+      transac_and_sync
+        ~token_kind
+        ~memo_size
+        b2
+        parameters
+        total'
+        src0
+        dst
+        baker
     in
     (* address that will receive an unshield *)
-    let* balance_before_shield = Context.Contract.balance (B b3) src1 in
+    let* balance_before_shield = get_balance ~token_kind src1 b3 in
     (* address that will receive an unshield *)
     let wb = wallet_gen () in
     let list_addr = gen_addr 2 wb.vk in
@@ -736,19 +749,15 @@ module Interpreter_tests = struct
     in
     (* a transfers to b and unshield some money to src_1 (the pkh) *)
     let* b4, state =
-      transac_and_sync ~memo_size b3 parameters 0 src0 dst baker
+      transac_and_sync ~token_kind ~memo_size b3 parameters 0 src0 dst baker
     in
-    let* balance_after_shield = Context.Contract.balance (B b4) src1 in
-    let diff_due_to_shield =
-      Int64.sub
-        (Tez_helpers.to_mutez balance_after_shield)
-        (Tez_helpers.to_mutez balance_before_shield)
-    in
+    let* balance_after_shield = get_balance ~token_kind src1 b4 in
+    let diff_due_to_shield = Z.sub balance_after_shield balance_before_shield in
     (* The balance after shield is obtained from the balance before shield by
        the shield specific update. *)
     (* The inputs total [total] mutez and 2 of those are transfered in shielded tez *)
     let* () =
-      Assert.equal_int ~loc:__LOC__ (Int64.to_int diff_due_to_shield) (total - 2)
+      Assert.equal_z ~loc:__LOC__ diff_due_to_shield (Z.of_int (total - 2))
     in
     let list_forge_input =
       List.map
@@ -788,7 +797,7 @@ module Interpreter_tests = struct
     in
     (* b transfers to a with dummy inputs and outputs *)
     let* b, state =
-      transac_and_sync ~memo_size b4 parameters 0 src0 dst baker
+      transac_and_sync ~token_kind ~memo_size b4 parameters 0 src0 dst baker
     in
     (* Here we fail by doing the same transaction again*)
     let* incr = Incremental.begin_construction b in
@@ -839,6 +848,60 @@ module Interpreter_tests = struct
         operation
     in
     return_unit
+
+  let test_shielded_tez () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      (fun () ->
+        let+ genesis, baker, src0, src1 = init () in
+        (genesis, baker, src0, src1, Mutez))
+      ()
+
+  (* Same but the contract keeps peg with a FA1.2 token instead of
+     mutez. *)
+  let test_shielded_fa_1_2 () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      (fun () ->
+        let* genesis, baker, src0, src1 = init () in
+        let admin = src1 in
+        let+ contract, b0 =
+          (* Originate a FA1.2 contract administrated by src1. *)
+          Contract_helpers.originate_contract_hash
+            "contracts/fa_1_2.tz"
+            (Format.asprintf "Pair {} {} \"%a\" 0" Contract.pp admin)
+            src0
+            genesis
+            baker
+        in
+        (b0, baker, src0, src1, FA_1_2 {contract; admin}))
+      ()
+
+  (* Same but the contract keeps peg with a fungible FA2 token. *)
+  let test_shielded_fa2 () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      (fun () ->
+        let* genesis, baker, src0, src1 = init () in
+        let admin = src1 in
+        let admin_str = Format.asprintf "\"%a\"" Contract.pp admin in
+        let+ contract, b0 =
+          (* Originate a FA2 contract administrated by src1. *)
+          Contract_helpers.originate_contract_hash
+            "contracts/fa2_fungible_archetype.tz"
+            (Format.asprintf
+               "Pair %s %s None False { Elt 0 (Pair 0 { Elt \"\" \
+                0x697066733a2f2f516d617635756142437a4d77377871446f55364d444534743473695855484e4737664a68474c746f79774b35694a \
+                }) } { Elt %s 123000000000000 } { } { Elt \"\" 0x}"
+               admin_str
+               admin_str
+               admin_str)
+            src0
+            genesis
+            baker
+        in
+        (b0, baker, src0, src1, FA2 {contract; admin}))
+      ()
 
   let test_push_sapling_state_should_be_forbidden () =
     let open Lwt_result_syntax in
@@ -912,6 +975,7 @@ module Interpreter_tests = struct
     in
     let*! result =
       transac_and_sync
+        ~token_kind:Mutez
         ~memo_size
         block
         parameters
@@ -957,7 +1021,15 @@ module Interpreter_tests = struct
       Alpha_context.Script.(lazy_expr (Expr.from_string string_1))
     in
     let* block_1, state =
-      transac_and_sync ~memo_size block_start parameters_1 15 src dst baker
+      transac_and_sync
+        ~token_kind:Mutez
+        ~memo_size
+        block_start
+        parameters_1
+        15
+        src
+        dst
+        baker
     in
     let intermediary_root = Tezos_sapling.Storage.get_root state in
     let addr =
@@ -986,7 +1058,15 @@ module Interpreter_tests = struct
       Alpha_context.Script.(lazy_expr (Expr.from_string string_2))
     in
     let* block_1, state_1 =
-      transac_and_sync ~memo_size block_1 parameters_2 0 src dst baker
+      transac_and_sync
+        ~token_kind:Mutez
+        ~memo_size
+        block_1
+        parameters_2
+        0
+        src
+        dst
+        baker
     in
     let final_root = Tezos_sapling.Storage.get_root state_1 in
     let* _root, diff_1 =
@@ -1316,6 +1396,9 @@ let tests =
       `Quick
       Alpha_context_tests.test_verifyupdate_two_transactions;
     Tztest.tztest "shielded_tez" `Quick Interpreter_tests.test_shielded_tez;
+    Tztest.tztest "shielded_fa1.2" `Quick Interpreter_tests.test_shielded_fa_1_2;
+    Tztest.tztest "shielded_fa1.2" `Quick Interpreter_tests.test_shielded_fa_1_2;
+    Tztest.tztest "test_shielded_fa2" `Quick Interpreter_tests.test_shielded_fa2;
     Tztest.tztest
       "use state from other contract and transact"
       `Quick
