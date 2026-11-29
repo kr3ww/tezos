@@ -1356,6 +1356,21 @@ open struct
       ("backup_uri", Data_encoding.string)
       ("status", Data_encoding.string)
 
+  let slot_from_backup_too_large =
+    declare_4
+      ~section
+      ~prefix_name_with_section:true
+      ~name:"slot_from_backup_too_large"
+      ~msg:
+        "The content of the slot published at level {published_level} and \
+         index {slot_index} fetched from {backup_uri} exceeds the maximum \
+         expected size of {max_size} bytes and was discarded."
+      ~level:Warning
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+      ("backup_uri", Data_encoding.string)
+      ("max_size", Data_encoding.int31)
+
   let shard_validation_is_disabled =
     declare_0
       ~section
@@ -1632,6 +1647,12 @@ let emit_fetching_slot_from_backup_failed ~published_level ~slot_index
       slot_index,
       Uri.to_string backup_uri,
       Cohttp.Code.string_of_status status )
+
+let emit_slot_from_backup_too_large ~published_level ~slot_index ~backup_uri
+    ~max_size =
+  emit
+    slot_from_backup_too_large
+    (published_level, slot_index, Uri.to_string backup_uri, max_size)
 
 let emit_starting_node ~network_name ~version =
   emit starting_node (network_name, version)
