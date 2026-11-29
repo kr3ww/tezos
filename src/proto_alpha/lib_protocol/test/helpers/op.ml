@@ -1759,7 +1759,7 @@ let clst_update_operator ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
     Tez.zero
 
 let clst_transfer ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
-    (ctxt : Context.t) ~sender
+    ?(token_id = 0) (ctxt : Context.t) ~sender
     (batch : (Contract.t * (Contract.t * int64) list) list) =
   let open Lwt_result_wrap_syntax in
   let* alpha_ctxt = Context.get_alpha_ctxt ctxt in
@@ -1776,7 +1776,7 @@ let clst_transfer ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
                   Script.D_Pair,
                   [
                     String (dummy_location, Contract.to_b58check dst);
-                    Int (dummy_location, Z.zero);
+                    Int (dummy_location, Z.of_int token_id);
                     Int (dummy_location, Z.of_int64 amount);
                   ],
                   [] ))

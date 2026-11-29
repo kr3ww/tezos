@@ -1893,6 +1893,249 @@ let () =
   return_unit
 
 let () =
+  register_test ~title:"Test transfer funded by previous transfer" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, (account1, account2, account3) =
+    Context.init3 ~consensus_threshold_size:0 ()
+  in
+  (* account1 has 100 stez *)
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* account2 has 0 stez *)
+  let* () = check_clst_balance_diff ~loc:__LOC__ ~init:0L ~diff:0L b account2 in
+  (* account2 has a finite allowance of 50 stez of account1 *)
+  let allowance = 50_000_000L in
+  let* approve_tx =
+    Op.clst_approve (B b) ~sender:account1 [(account1, account2, allowance)]
+  in
+  let* b = Block.bake ~operation:approve_tx b in
+
+  (* account2 makes a single operation with two transfers:
+     - account1 -> account2 with 40 stez, using account1's allowance
+     - account2 -> account3 with 30 stez, funded by the first transfer *)
+  let transfer_1_to_2 = 40_000_000L in
+  let transfer_2_to_3 = 30_000_000L in
+  let* transfer_tx =
+    Op.clst_transfer
+      ~force_reveal:true
+      (B b)
+      ~sender:account2
+      [
+        (account1, [(account2, transfer_1_to_2)]);
+        (account2, [(account3, transfer_2_to_3)]);
+      ]
+  in
+  let* b = Block.bake ~operation:transfer_tx b in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:(Int64.neg transfer_1_to_2)
+      b
+      account1
+  in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:0L
+      ~diff:(Int64.sub transfer_1_to_2 transfer_2_to_3)
+      b
+      account2
+  in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:0L
+      ~diff:transfer_2_to_3
+      b
+      account3
+  in
+  let* allowance_after = get_allowance ~owner:account1 ~spender:account2 b in
+  let* () =
+    Assert.equal_int64
+      ~loc:__LOC__
+      (Int64.sub allowance transfer_1_to_2)
+      allowance_after
+  in
+  return_unit
+
+let () =
+  register_test ~title:"Test atomic failure of batch transfers" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, (account1, account2) = Context.init2 ~consensus_threshold_size:0 () in
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+
+  (* Single operation with two sub-transfers with total 110 > 100 *)
+  let* transfer_tx =
+    Op.clst_transfer
+      (B b)
+      ~sender:account1
+      [(account1, [(account2, 50_000_000L); (account2, 60_000_000L)])]
+  in
+  let*! result = Block.bake ~operation:transfer_tx b in
+  let* () =
+    match result with
+    | Ok _ -> Test.fail "Expected failure due to insufficient balance"
+    | Error trace ->
+        Error_helpers.expect_clst_standard_error
+          ~loc:__LOC__
+          ~str:"FA2_INSUFFICIENT_BALANCE"
+          trace
+  in
+  (* Verify balances unchanged *)
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:0L
+      b
+      account1
+  in
+  let* () = check_clst_balance_diff ~loc:__LOC__ ~init:0L ~diff:0L b account2 in
+  return_unit
+
+let () =
+  register_test ~title:"Test transfer with undefined token_id" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, (account1, account2) = Context.init2 ~consensus_threshold_size:0 () in
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* token_id <> 0 *)
+  let* transfer_tx =
+    Op.clst_transfer
+      ~token_id:1
+      (B b)
+      ~sender:account1
+      [(account1, [(account2, 10_000_000L)])]
+  in
+  let*! result = Block.bake ~operation:transfer_tx b in
+  match result with
+  | Ok _ -> Test.fail "Expected failure due to undefined token_id"
+  | Error trace ->
+      Error_helpers.expect_clst_standard_error
+        ~loc:__LOC__
+        ~str:"FA2_TOKEN_UNDEFINED"
+        trace
+
+let () =
+  register_test ~title:"Test self-transfer exceeding balance" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, account1 = Context.init1 ~consensus_threshold_size:0 () in
+  let deposit_amount = 50_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+
+  let* transfer_tx =
+    Op.clst_transfer
+      (B b)
+      ~sender:account1
+      [(account1, [(account1, 60_000_000L)])]
+  in
+  let*! result = Block.bake ~operation:transfer_tx b in
+  let* () =
+    match result with
+    | Ok _ -> Test.fail "Expected failure due to insufficient balance"
+    | Error trace ->
+        Error_helpers.expect_clst_standard_error
+          ~loc:__LOC__
+          ~str:"FA2_INSUFFICIENT_BALANCE"
+          trace
+  in
+  (* Verify balance unchanged *)
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:0L
+      b
+      account1
+  in
+  return_unit
+
+let () =
+  register_test ~title:"Test empty transfer lists" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, account1 = Context.init1 ~consensus_threshold_size:0 () in
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* Empty top-level list *)
+  let* transfer_tx = Op.clst_transfer (B b) ~sender:account1 [] in
+  let* b = Block.bake ~operation:transfer_tx b in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:0L
+      b
+      account1
+  in
+  (* Empty per-sender txs list *)
+  let* transfer_tx = Op.clst_transfer (B b) ~sender:account1 [(account1, [])] in
+  let* b = Block.bake ~operation:transfer_tx b in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:0L
+      b
+      account1
+  in
+  return_unit
+
+let () =
+  register_test ~title:"Test transfer with contract address as from or to"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, account1 = Context.init1 ~consensus_threshold_size:0 () in
+  let* clst_hash = get_clst_hash (B b) in
+  let originated = Contract.Originated clst_hash in
+
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+
+  (* Transfer with originated contract as to_ *)
+  let* transfer_tx =
+    Op.clst_transfer
+      (B b)
+      ~sender:account1
+      [(account1, [(originated, 10_000_000L)])]
+  in
+  let*! result = Block.bake ~operation:transfer_tx b in
+  let* () =
+    match result with
+    | Ok _ -> Test.fail "Expected failure: originated contract as destination"
+    | Error trace ->
+        Error_helpers.expect_clst_non_implicit_depositer ~loc:__LOC__ trace
+  in
+  (* Transfer with originated contract as from_ *)
+  let* transfer_tx =
+    Op.clst_transfer (B b) ~sender:account1 [(originated, [(account1, 0L)])]
+  in
+  let*! result = Block.bake ~operation:transfer_tx b in
+  match result with
+  | Ok _ -> Test.fail "Expected failure: originated contract as source"
+  | Error trace ->
+      Error_helpers.expect_clst_non_implicit_depositer ~loc:__LOC__ trace
+
+let () =
   register_test ~title:"Test export_ticket entrypoint with finite allowance"
   @@ fun () ->
   let open Lwt_result_wrap_syntax in

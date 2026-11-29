@@ -993,6 +993,7 @@ val clst_transfer :
   ?fee:Tez.t ->
   ?gas_limit:gas_limit ->
   ?storage_limit:Z.t ->
+  ?token_id:int ->
   Context.t ->
   sender:Contract.t ->
   (Contract.t * (Contract.t * int64) list) list ->
