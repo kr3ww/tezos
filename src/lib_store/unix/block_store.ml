@@ -1466,9 +1466,7 @@ let merge_stores block_store ~(on_error : tztrace -> unit tzresult Lwt.t)
     Profiler.reset_block_section (Block_repr.hash new_head, [])] ;
   let*! () = Lwt_mutex.lock block_store.merge_mutex in
   protect
-    ~on_error:(fun err ->
-      Lwt_mutex.unlock block_store.merge_mutex ;
-      Lwt.return (Error err))
+    ~on_error:(fun err -> Lwt.return (Error err))
     (fun () ->
       let*! store_status = status block_store in
       let* () =
@@ -1677,6 +1675,19 @@ let merge_stores block_store ~(on_error : tztrace -> unit tzresult Lwt.t)
             return_unit)
       in
       return_unit)
+  |> fun p ->
+  (* Unlock the merge mutex if the merging thread was never started.
+     If a merging thread was started, its own [Lwt.finalize] (see above) is
+     responsible for unlocking the mutex when the merge completes or fails. This
+     finalizer also runs on Lwt cancellation, which [on_error] never sees. *)
+  Lwt.finalize
+    (fun () -> p)
+    (fun () ->
+      match block_store.merging_thread with
+      | Some _ -> Lwt.return_unit
+      | None ->
+          Lwt_mutex.unlock block_store.merge_mutex ;
+          Lwt.return_unit)
 
 let get_merge_status block_store =
   match block_store.merging_thread with
