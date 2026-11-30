@@ -78,7 +78,7 @@ module Pool = struct
       (fun () -> connect ?register uri)
 end
 
-type sqlite_journal_mode = Wal | Other
+type sqlite_journal_mode = Wal | Delete | Other of string
 
 type t = {
   db_pool : Pool.t;
@@ -310,8 +310,10 @@ module Q = struct
 
   let journal_mode =
     custom
-      ~encode:(function Wal -> Ok "wal" | Other -> Ok "delete")
-      ~decode:(function "wal" -> Ok Wal | _ -> Ok Other)
+      ~encode:(function
+        | Wal -> Ok "wal" | Delete -> Ok "delete" | Other mode -> Ok mode)
+      ~decode:(function
+        | "wal" -> Ok Wal | "delete" -> Ok Delete | mode -> Ok (Other mode))
       string
 
   let vacuum_self =
@@ -331,6 +333,10 @@ module Q = struct
     let set_wal =
       (unit ->! journal_mode) ~name:"Sqlite.Journal_mode.set_wal"
       @@ {|PRAGMA journal_mode=wal|}
+
+    let set_delete =
+      (unit ->! journal_mode) ~name:"Sqlite.Journal_mode.set_delete"
+      @@ {|PRAGMA journal_mode=delete|}
   end
 
   let table_exists =
@@ -370,6 +376,14 @@ let set_wal_journal_mode store =
   let* current_mode = Db.find conn Q.Journal_mode.get () in
   when_ (current_mode <> Wal) @@ fun () ->
   let* _wal = Db.find conn Q.Journal_mode.set_wal () in
+  return_unit
+
+let set_delete_journal_mode store =
+  let open Lwt_result_syntax in
+  with_connection store @@ fun conn ->
+  let* current_mode = Db.find conn Q.Journal_mode.get () in
+  when_ (current_mode <> Delete) @@ fun () ->
+  let* _delete = Db.find conn Q.Journal_mode.set_delete () in
   return_unit
 
 let close {db_pool; _} = Lwt_pool.clear db_pool
@@ -542,6 +556,10 @@ let init ~path ~perm ?max_conn_reuse_count ?register migration_code =
   in
   let store = {db_pool; trace; add_attrs} in
   use store @@ fun conn ->
-  let* () = set_wal_journal_mode conn in
+  let* () =
+    match perm with
+    | Read_write -> set_wal_journal_mode conn
+    | Read_only _ -> return_unit
+  in
   let* () = with_transaction conn migration_code in
   return store

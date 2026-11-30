@@ -1705,7 +1705,15 @@ let export_store ~data_dir ~output_db_file ?at_level () =
         if is_head then return_unit else reset_to_level store ~level
     | None -> return_unit
   in
-  let* () = Sqlite.use store @@ fun conn -> Sqlite.vacuum_self ~conn in
+  let* () =
+    Sqlite.use store @@ fun conn ->
+    let* () = Sqlite.vacuum_self ~conn in
+    (* Set delete mode explicitly on the exported store so it can be reopened
+     * read-only even if `vacuum_self` did not preserve WAL mode, leaving behind
+     * no `*.sqlite-wal` / `*.sqlite-shm` files. This can happen if Caqti does
+     * not reuse the connection which initially set the WAL mode. *)
+    Sqlite.set_delete_journal_mode conn
+  in
   let*! () = close store in
   return_unit
 
