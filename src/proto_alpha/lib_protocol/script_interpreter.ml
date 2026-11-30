@@ -423,11 +423,16 @@ module Raw = struct
         (fun logger (ctxt, _) gas kloc tv accu ->
           let v = accu in
           let ctxt = update_context gas ctxt in
-          let* v, _ctxt =
+          let* v, ctxt =
             trace Cannot_serialize_failure (unparse_data ctxt Optimized tv v)
           in
+          let*? tv, _ctxt =
+            record_trace
+              Cannot_serialize_failure
+              (Script_ir_unparser.unparse_ty ~loc:() ctxt tv)
+          in
           let* log = get_log logger in
-          tzfail (Reject (kloc, v, log)));
+          tzfail (Reject (kloc, Micheline.strip_locations tv, v, log)));
     }
 
   and iexec : type a b c d e f g. (a, b, c, d, e, f, g) iexec_type =

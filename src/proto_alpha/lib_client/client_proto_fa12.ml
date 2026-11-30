@@ -772,7 +772,7 @@ let extract_error trace =
     (fun _ error ->
       match error with
       | Environment.Ecoproto_error
-          (Script_interpreter_errors.Reject (loc, param, _)) -> (
+          (Script_interpreter_errors.Reject (loc, _, param, _)) -> (
           match root param with
           | Prim (_, Script.D_Pair, [String (_, error); res], _) ->
               parse_error (error, res)

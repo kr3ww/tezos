@@ -12,7 +12,8 @@ open Alpha_context
 open Script_typed_ir
 
 type error +=
-  | Reject of Script.location * Script.expr * execution_trace option
+  | Reject of
+      Script.location * Script.expr * Script.expr * execution_trace option
   | Overflow of Script.location * execution_trace option
   | Runtime_contract_error of Contract_hash.t
   | Bad_contract_parameter of Contract.t (* `Permanent *)
@@ -35,12 +36,14 @@ let () =
     ~id:"michelson_v1.script_rejected"
     ~title:"Script failed"
     ~description:"A FAILWITH instruction was reached"
-    (obj3
+    (obj4
        (req "location" Script.location_encoding)
+       (req "ty" Script.expr_encoding)
        (req "with" Script.expr_encoding)
        (opt "trace" trace_encoding))
-    (function Reject (loc, v, trace) -> Some (loc, v, trace) | _ -> None)
-    (fun (loc, v, trace) -> Reject (loc, v, trace)) ;
+    (function
+      | Reject (loc, tv, v, trace) -> Some (loc, tv, v, trace) | _ -> None)
+    (fun (loc, tv, v, trace) -> Reject (loc, tv, v, trace)) ;
   (* Overflow *)
   register_error_kind
     `Temporary

@@ -288,7 +288,7 @@ let expect_clst_standard_error ~loc ~str errs =
     (* CLST is interacted with as a Michelson contract, as such the trace is
        always part of the interpreter error trace. *)
     | Script_interpreter_errors.Runtime_contract_error _
-      :: Script_interpreter_errors.Reject (_, node, _)
+      :: Script_interpreter_errors.Reject (_, _, node, _)
       :: _ -> (
         match Environment.Micheline.root node with
         | String (_, str_) -> String.equal str_ str

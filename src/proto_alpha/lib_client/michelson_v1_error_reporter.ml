@@ -102,7 +102,7 @@ let collect_error_locations errs =
         | Invalid_contract (loc, _)
         | Comparable_type_expected (loc, _)
         | Overflow (loc, _)
-        | Reject (loc, _, _)
+        | Reject (loc, _, _, _)
         | Pair_bad_argument loc
         | Unpair_bad_argument loc
         | Dup_n_bad_argument loc )
@@ -811,14 +811,17 @@ let report_errors ~details ~show_source
               tya
               print_ty
               tyb
-        | Reject (loc, v, trace) ->
+        | Reject (loc, tv, v, trace) ->
             Format.fprintf
               ppf
-              "%ascript reached FAILWITH instruction@ @[<hov 2>with@ %a@]%a"
+              "%ascript reached FAILWITH instruction@ @[<hov 2>with@ %a@ of \
+               type@ %a@]%a"
               print_loc
               loc
               print_expr
               v
+              print_expr
+              tv
               (fun ppf -> function
                 | None -> ()
                 | Some trace ->

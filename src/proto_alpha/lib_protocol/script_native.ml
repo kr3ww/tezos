@@ -18,7 +18,10 @@ open Script_typed_ir
 let standard_error ~mnemonic =
   let open Micheline in
   Script_interpreter_errors.Reject
-    (dummy_location, strip_locations (String (dummy_location, mnemonic)), None)
+    ( dummy_location,
+      strip_locations (Prim ((), Michelson_v1_primitives.T_string, [], [])),
+      strip_locations (String (dummy_location, mnemonic)),
+      None )
 
 module CLST_contract = struct
   open Script_native_types.CLST_types

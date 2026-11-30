@@ -67,6 +67,6 @@ Runtime error in contract [CONTRACT_HASH]:
   3:   code { CAR ; CONTRACT unit ; ASSERT_SOME ; DROP ; UNIT ; NIL operation ; PAIR } }
 At line 3 characters 31 to 42,
 script reached FAILWITH instruction
-with Unit
+with Unit of type unit
 Fatal error:
   transfer simulation failed

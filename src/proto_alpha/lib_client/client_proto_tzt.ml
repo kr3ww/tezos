@@ -18,7 +18,7 @@ let convert_error trace =
   let open Result_syntax in
   let open Micheline in
   function
-  | Script_interpreter_errors.Reject (_loc, value, _trace) ->
+  | Script_interpreter_errors.Reject (_loc, _ty, value, _trace) ->
       let value = Michelson_v1_primitives.strings_of_prims value in
       return (Prim (0, "Failed", [root value], []))
   | Tez_repr.Addition_overflow _ | Tez_repr.Multiplication_overflow _
