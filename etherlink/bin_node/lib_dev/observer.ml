@@ -151,8 +151,9 @@ let install_finalizer_observer ~rollup_node_tracking ~shadow
   let*! () = Option.iter_s Shadow_kernel.shutdown shadow in
   when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
 
-let main ?network ?kernel_path ?shadow_kernel ~shadow_compare_state_root
-    ~(config : Configuration.t) ~no_sync ~init_from_snapshot ~sandbox () =
+let main ?network ?kernel_path ?shadow_kernel ?shadow_report_file
+    ~shadow_compare_state_root ~(config : Configuration.t) ~no_sync
+    ~init_from_snapshot ~sandbox () =
   let open Lwt_result_syntax in
   let open Configuration in
   let* () =
@@ -248,6 +249,10 @@ let main ?network ?kernel_path ?shadow_kernel ~shadow_compare_state_root
     Option.map_es
       (fun kernel_path ->
         Shadow_kernel.create
+          ~report_file:
+            (Option.value
+               shadow_report_file
+               ~default:(Filename.concat config.data_dir "shadow_report.csv"))
           ~kernel_path
           ~compare_state_root:shadow_compare_state_root
           ~data_dir:config.data_dir

@@ -17,7 +17,8 @@
   test_tezlink_prevalidation
   test_transaction_object
   test_evm_store_range
-  test_block_diff)
+  test_block_diff
+  test_shadow_kernel)
  (libraries
   octez-evm-node-libs.evm_node_rust_deps
   bls12-381.archive
@@ -189,3 +190,12 @@
   invalidRLPTest.json
   ../../kernel_latest/kernel/tests/resources/mainnet_kernel.wasm)
  (action (run %{dep:./test_block_diff.exe})))
+
+(rule
+ (alias runtest)
+ (package octez-evm-node-tests)
+ (deps
+  rlptest.json
+  invalidRLPTest.json
+  ../../kernel_latest/kernel/tests/resources/mainnet_kernel.wasm)
+ (action (run %{dep:./test_shadow_kernel.exe})))

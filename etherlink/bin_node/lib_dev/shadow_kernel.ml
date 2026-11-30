@@ -13,12 +13,15 @@ module Event = struct
   let section = Events.section @ ["shadow"]
 
   let started =
-    declare_1
+    declare_2
       ~section
       ~name:"shadow_kernel_started"
-      ~msg:"shadow mode: blueprints are also applied with the kernel {kernel}"
+      ~msg:
+        "shadow mode: blueprints are also applied with the kernel {kernel}, \
+         its divergences are reported in {report_file}"
       ~level:Notice
       ("kernel", Data_encoding.string)
+      ("report_file", Data_encoding.string)
 
   let diverged =
     declare_2
@@ -44,6 +47,7 @@ end
 
 module Types = struct
   type parameters = {
+    report_file : string;
     kernel_path : Pvm_types.kernel;
     compare_state_root : bool;
     data_dir : string;
@@ -58,6 +62,7 @@ module Types = struct
             block is expensive. Instead, it is written once, when the worker is
             launched, and the resulting subtree (whose hashes are computed
             once) is grafted into each state. *)
+    channel : Lwt_io.output_channel;  (** The CSV report. *)
     compare_state_root : bool;
     data_dir : string;
     chain_family : L2_types.ex_chain_family;
@@ -153,6 +158,73 @@ let init_kernel_subtree kernel =
       then return subtree
       else failwith "the grafted state differs from the written one"
 
+let csv_header = "level,tx_index,tx_hash,kind,reference,candidate"
+
+(* There is no CSV library among the dependencies of the node. The fields are
+   quoted as specified by RFC 4180, which only the error messages need. *)
+let csv_escape field =
+  if
+    String.exists
+      (function ',' | '"' | '\n' | '\r' -> true | _ -> false)
+      field
+  then "\"" ^ String.concat "\"\"" (String.split_on_char '"' field) ^ "\""
+  else field
+
+let csv_line {Block_diff.level; transaction; kind; reference; candidate} =
+  let tx_index, tx_hash =
+    match transaction with
+    | None -> ("", "")
+    | Some {index; hash} ->
+        (string_of_int index, Block_diff.transaction_hash_to_string hash)
+  in
+  String.concat
+    ","
+    (List.map
+       csv_escape
+       [
+         Z.to_string level;
+         tx_index;
+         tx_hash;
+         Block_diff.kind_to_string kind;
+         reference;
+         candidate;
+       ])
+
+(** Appends [rows] to the report, in a single write so that the rows of a block
+    are not interleaved with the ones of another block. *)
+let write_rows channel rows =
+  let open Lwt_syntax in
+  let lines = List.map (fun row -> csv_line row ^ "\n") rows in
+  let* () = Lwt_io.write channel (String.concat "" lines) in
+  Lwt_io.flush channel
+
+(** Opens [report_file] in append mode, and writes the header of the report in
+    it if it is empty. *)
+let open_report report_file =
+  let open Lwt_result_syntax in
+  Lwt.catch
+    (fun () ->
+      let*! () = Lwt_utils_unix.create_dir (Filename.dirname report_file) in
+      let*! fd =
+        Lwt_unix.openfile report_file [O_WRONLY; O_CREAT; O_APPEND] 0o644
+      in
+      let*! stats = Lwt_unix.fstat fd in
+      let channel = Lwt_io.of_fd ~mode:Output fd in
+      let*! () =
+        if stats.st_size = 0 then
+          let*! () = Lwt_io.write_line channel csv_header in
+          Lwt_io.flush channel
+        else Lwt.return_unit
+      in
+      return channel)
+    (function
+      | Unix.Unix_error (error, _, _) ->
+          failwith
+            "Cannot open the shadow report file %s: %s"
+            report_file
+            (Unix.error_message error)
+      | exn -> Lwt.reraise exn)
+
 (** [shadow_failure ~level error] is the row reporting that the shadow kernel
     failed to produce a block at [level]. *)
 let shadow_failure ~level error =
@@ -205,7 +277,7 @@ let block_receipts (block : _ block) state =
       storage_version
       state
 
-let compare_with_shadow ~compare_state_root ~level shadow_result
+let compare_with_shadow ~channel ~compare_state_root ~level shadow_result
     ~(block : legacy_transaction_object block) ~tezos_block ~post_state =
   let open Lwt_result_syntax in
   let* rows =
@@ -259,7 +331,9 @@ let compare_with_shadow ~compare_state_root ~level shadow_result
     |> List.length
   in
   let*! () =
-    if diverged_block then Event.(emit diverged) (level, List.length rows)
+    if diverged_block then
+      let*! () = write_rows channel rows in
+      Event.(emit diverged) (level, List.length rows)
     else Lwt.return_unit
   in
   Metrics.record_shadow_comparison ~level ~diverged_transactions ~diverged_block ;
@@ -278,6 +352,7 @@ let apply_and_compare state ~pre_state ~chunks
   let* result =
     protect @@ fun () ->
     compare_with_shadow
+      ~channel:state.channel
       ~compare_state_root:state.compare_state_root
       ~level
       shadow_result
@@ -311,7 +386,15 @@ module Handlers = struct
   type launch_error = tztrace
 
   let on_launch _w ()
-      Types.{kernel_path; compare_state_root; data_dir; chain_family; config} =
+      Types.
+        {
+          report_file;
+          kernel_path;
+          compare_state_root;
+          data_dir;
+          chain_family;
+          config;
+        } =
     let open Lwt_result_syntax in
     let* kernel, is_binary = Pvm.Kernel.read_kernel kernel_path in
     let*! kernel =
@@ -319,16 +402,19 @@ module Handlers = struct
       else Wasm_utils_functor.wat2wasm kernel
     in
     let* kernel_subtree = init_kernel_subtree kernel in
+    let* channel = open_report report_file in
     let*! () =
       Event.(emit started)
-        (match kernel_path with
-        | In_memory _ -> "<memory>"
-        | On_disk path -> path)
+        ( (match kernel_path with
+          | In_memory _ -> "<memory>"
+          | On_disk path -> path),
+          report_file )
     in
     return
       Types.
         {
           kernel_subtree;
+          channel;
           compare_state_root;
           data_dir;
           chain_family;
@@ -347,18 +433,23 @@ module Handlers = struct
   (* Called before the state is dropped. Waits for the execution in progress
      on the pool, if any, which cannot be cancelled. The pool is torn down from
      another thread: the execution needs the main thread for each storage
-     access. *)
+     access. The report is closed afterwards. *)
   let on_close w =
-    Lwt_preemptive.detach Lwt_domain.teardown_pool (Worker.state w).pool
+    let open Lwt_syntax in
+    let state = Worker.state w in
+    let* () = Lwt_preemptive.detach Lwt_domain.teardown_pool state.pool in
+    Lwt_io.close state.channel
 end
 
 let table = Worker.create_table Queue
 
-let create ~kernel_path ~compare_state_root ~data_dir ~chain_family ~config =
+let create ~report_file ~kernel_path ~compare_state_root ~data_dir ~chain_family
+    ~config =
   Worker.launch
     table
     ()
     {
+      report_file;
       kernel_path;
       compare_state_root;
       data_dir;
