@@ -817,6 +817,37 @@ let run_stresstest stresstesters tps seed =
       Lwt.return_unit)
     stresstesters
 
+(** Starts fetching the snapshot on every agent that runs a node, in
+    parallel, without waiting. Downloads are memoized (see
+    [Snapshot_helpers.download_snapshot]), so each node reuses its own when it
+    is initialized, instead of downloading only once the previous nodes are set
+    up. Failures are reported when the download is awaited. *)
+let prefetch_snapshots ~(configuration : Scenarios_configuration.LAYER1.t) cloud
+    =
+  let runs_a_node agent =
+    Agent.name agent = name_of Bootstrap
+    || List.exists
+         (fun r -> match_agent_name r agent)
+         [
+           Agent_kind.rex_stresstest_index;
+           Agent_kind.rex_baker_index;
+           Agent_kind.rex_producer_index;
+         ]
+  in
+  Cloud.agents cloud |> List.filter runs_a_node
+  |> List.iter (fun agent ->
+         Lwt.dont_wait
+           (fun () ->
+             let* _path =
+               Snapshot_helpers.ensure_snapshot
+                 ~agent
+                 ~name:(Agent.name agent)
+                 ~network:(Network.to_public configuration.network)
+                 configuration.snapshot
+             in
+             unit)
+           (fun _exn -> ()))
+
 let init ~(configuration : Scenarios_configuration.LAYER1.t) cloud =
   let open Scenarios_configuration.LAYER1 in
   let () = toplog "Init" in
@@ -1394,7 +1425,17 @@ let register (module Cli : Scenarios_cli.Layer1) =
      are modified locally. This way we always use the latest ones. *)
     ~vms
     ~proxy_files:
-      ([yes_wallet_exe]
+      (* In proxy mode, the orchestrator uploads the binaries to the agents
+         from the proxy, but the docker image only provides [octez-node]. *)
+      ([
+         yes_wallet_exe;
+         Uses.path Constant.octez_client;
+         Uses.path Constant.octez_agnostic_baker;
+         Uses.path Constant.teztale_server;
+         Uses.path Constant.teztale_archiver;
+       ]
+      @ (if configuration.without_dal then []
+         else [Uses.path Constant.octez_dal_node])
       @
       match configuration.snapshot with
       | Local_file snapshot -> [snapshot]
@@ -1430,6 +1471,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
   toplog "Creating the agents" ;
   let agents = Cloud.agents cloud in
   toplog "Created %d agents" (List.length agents) ;
+  prefetch_snapshots ~configuration cloud ;
   let* () =
     if configuration.auto_faketime && Tezt_cloud_cli.faketime = None then
       let* snapshot_timestamp =

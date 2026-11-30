@@ -33,6 +33,13 @@ let project_id =
       Lwt.return !project_id)
     else Lwt.return !project_id
 
+(* Most [gcloud] invocations below do not pass [--project]. When the
+   project is given on the CLI, export it through the environment so
+   that every [gcloud] subprocess (including the ssh wrappers used by
+   the runners) targets it instead of the default project from the
+   local gcloud configuration. *)
+let () = Option.iter (Unix.putenv "CLOUDSDK_CORE_PROJECT") Cli.project_id
+
 type cmd_wrapper = {cmd : string; args : string list}
 
 let cmd_wrapper ~zone ~vm_name ~ssh_private_key_filename =
