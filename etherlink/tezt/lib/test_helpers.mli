@@ -302,6 +302,7 @@ val find_and_execute_withdrawal :
     rollup node. Will setup bootstrap accounts by default, for activated
     runtimes (EVM is always active). *)
 val init_sequencer_sandbox :
+  ?path:string ->
   ?maximum_gas_per_transaction:int64 ->
   ?genesis_timestamp:Client.timestamp ->
   ?tx_queue_max_lifespan:int ->

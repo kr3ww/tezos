@@ -633,7 +633,7 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
   in
   return withdrawal_level
 
-let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
+let init_sequencer_sandbox ?path ?maximum_gas_per_transaction ?genesis_timestamp
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
     ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ?history_mode
     ?patch_config ?websockets ?(kernel = Kernel.Latest) ?evm_version
@@ -721,6 +721,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
   in
   let node_setup =
     Evm_node.make_setup
+      ?path
       ?history_mode
       ?websockets
       ~initial_kernel:output
