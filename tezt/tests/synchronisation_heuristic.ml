@@ -611,6 +611,115 @@ let test_many_nodes_bootstrap =
 
   unit
 
+(* Regression test: a node stuck in [Not_synchronised] with its
+   [is_bootstrapped] flag set to [false] must still propagate blocks
+   that are injected on it.
+
+   We start two nodes:
+   - [unsynced_node] with a synchronisation threshold of [10]. Since
+     it only has a single peer, its heuristic can never reach
+     [Synchronised] and the [is_bootstrapped] flag stays [false].
+   - [observer_node] with threshold [0], always bootstrapped.
+
+   The protocol is activated from a client attached to [unsynced_node]
+   and a few blocks are then baked on it. We verify that
+   [observer_node] catches up to the latest level, even though
+   [unsynced_node] reports [Unsynced] and [is_bootstrapped = false]
+   throughout. *)
+let test_unbootstrapped_block_propagation =
+  let blocks_to_bake = 3 in
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Unbootstrapped node propagates injected blocks"
+    ~tags:
+      [
+        team;
+        "synchronisation_threshold";
+        "bootstrap";
+        "node";
+        "propagation";
+        "injection";
+      ]
+  @@ fun protocol ->
+  Log.info "Initialize nodes." ;
+  let* unsynced_node =
+    Node.init ~name:"unsynced_node" [Synchronisation_threshold 10]
+  in
+  let* observer_node =
+    Node.init ~name:"observer_node" [Synchronisation_threshold 0]
+  in
+  let* client = Client.init ~endpoint:(Node unsynced_node) () in
+  Log.info "Activate protocol on unsynced node." ;
+  let* () = Client.activate_protocol ~protocol client in
+  Log.info "Connect observer to unsynced node." ;
+  let* () = Client.Admin.connect_address client ~peer:observer_node in
+  Log.info "Wait for both nodes to reach the activation block." ;
+  let* _ = Node.wait_for_level unsynced_node 1 in
+  let* _ = Node.wait_for_level observer_node 1 in
+  let check_unbootstrapped () =
+    let* state = Client.RPC.call client @@ RPC.get_chain_is_bootstrapped () in
+    Check.(state.sync_state = Unsynced)
+      sync_state_typ
+      ~error_msg:"Expected node to be %R, was %L" ;
+    Check.(
+      (state.bootstrapped = false)
+        bool
+        ~error_msg:"Expected unsynced node bootstrapped flag to be %R, was %L") ;
+    unit
+  in
+  Log.info "Check that the unsynced node is not bootstrapped." ;
+  let* () = check_unbootstrapped () in
+  Log.info "Bake %d blocks on the unsynced node." blocks_to_bake ;
+  let* () =
+    Client.bake_for_and_wait
+      ~minimal_timestamp:true
+      client
+      ~count:blocks_to_bake
+  in
+  let expected_level = 1 + blocks_to_bake in
+  Log.info
+    "Wait for the observer node to receive blocks up to level %d."
+    expected_level ;
+  let* _ = Node.wait_for_level observer_node expected_level in
+  Log.info
+    "Check that the unsynced node is still not bootstrapped after propagation." ;
+  let* () = check_unbootstrapped () in
+  (* Second phase: restart the unsynced node with [--disable-mempool]
+     and check that injected blocks still propagate even though the
+     prevalidator's [advertise_current_head] path is off (the only
+     remaining broadcast channels are the peer-pull responses in
+     [p2p_reader], since the chain_validator's own [Advertise] is
+     still gated by [is_bootstrapped = false]). *)
+  Log.info "Restart the unsynced node with the mempool disabled." ;
+  let* () = Node.terminate unsynced_node in
+  let* () =
+    Node.run unsynced_node [Synchronisation_threshold 10; Disable_mempool]
+  in
+  let* () = Node.wait_for_ready unsynced_node in
+  Log.info "Reconnect observer to unsynced node." ;
+  let* () = Client.Admin.connect_address client ~peer:observer_node in
+  Log.info "Check that the restarted node is not bootstrapped." ;
+  let* () = check_unbootstrapped () in
+  Log.info
+    "Bake %d more blocks on the unsynced node (no mempool)."
+    blocks_to_bake ;
+  let* () =
+    Client.bake_for_and_wait
+      ~minimal_timestamp:true
+      client
+      ~count:blocks_to_bake
+  in
+  let expected_level = expected_level + blocks_to_bake in
+  Log.info
+    "Wait for the observer node to receive blocks up to level %d."
+    expected_level ;
+  let* _ = Node.wait_for_level observer_node expected_level in
+  Log.info
+    "Check that the unsynced node is still not bootstrapped after mempool-less \
+     propagation." ;
+  let* () = check_unbootstrapped () in
+  unit
+
 let register ~protocols =
   check_node_synchronization_state protocols ;
   test_threshold_zero protocols ;
@@ -619,4 +728,5 @@ let register ~protocols =
   test_threshold_stuck protocols ;
   test_threshold_split_view protocols ;
   test_many_nodes_bootstrap protocols ;
-  check_prevalidator_start protocols
+  check_prevalidator_start protocols ;
+  test_unbootstrapped_block_propagation protocols

@@ -624,6 +624,45 @@ let test_bootstrapped_2 () =
   let* () = force_bootstrapped heuristic true in
   p
 
+(* Test that the bootstrapped flag resets to [false] when candidates
+   become stale (status transitions to [Not_synchronised]), and can be
+   set back to [true] once fresh candidates arrive. *)
+let test_bootstrapped_reset_and_set () =
+  let open Lwt_syntax in
+  let latency = 1 in
+  let heuristic = create ~threshold:2 ~latency () in
+  let* () = activate heuristic in
+  (* Bootstrap with distinct timestamps *)
+  let peer1 = forge_peer_id () in
+  let peer2 = forge_peer_id () in
+  let timestamp = forge_timestamp () in
+  let* () = update heuristic @@ forge_value ~peer:peer1 ~timestamp () in
+  let timestamp2 = Time.Protocol.add timestamp 1L in
+  let* () =
+    update heuristic @@ forge_value ~peer:peer2 ~timestamp:timestamp2 ()
+  in
+  Assert.equal (is_bootstrapped heuristic) true ;
+  (* Wait for candidates to become stale, then trigger re-evaluation *)
+  let* () = Lwt_unix.sleep 2.0 in
+  let peer3 = forge_peer_id () in
+  let* () =
+    update heuristic @@ forge_value ~peer:peer3 ~delay:(latency * -10) ()
+  in
+  Assert.equal ~pp Not_synchronised (get_status heuristic) ;
+  Assert.equal (is_bootstrapped heuristic) false ;
+  (* Re-bootstrap by updating with fresh recent candidates *)
+  let* () = update heuristic @@ forge_value ~peer:peer1 () in
+  let timestamp3 = Time.Protocol.add (forge_timestamp ()) 1L in
+  let* () =
+    update heuristic @@ forge_value ~peer:peer2 ~timestamp:timestamp3 ()
+  in
+  Assert.equal
+    ~pp
+    (Synchronised {is_chain_stuck = false})
+    (get_status heuristic) ;
+  Assert.equal (is_bootstrapped heuristic) true ;
+  Lwt.return_unit
+
 (* A copy of test_threshold_is_three_and_stuck *)
 let test_threshold_is_three_and_stuck_with_callbacks () =
   let open Lwt_syntax in
@@ -683,6 +722,7 @@ let tests_lwt_raw : (string * (Lwt_switch.t -> unit -> unit Lwt.t)) list =
     ("test is bootstrapped 3", wrap test_is_bootstrapped_3);
     ("test waiting for bootstrapped", wrap test_bootstrapped);
     ("test waiting for bootstrapped 2", wrap test_bootstrapped_2);
+    ("test bootstrapped reset and set", wrap test_bootstrapped_reset_and_set);
     ( "test when status changes",
       wrap test_threshold_is_three_and_stuck_with_callbacks );
   ]

@@ -277,6 +277,8 @@ module Bootstrapping = struct
     match new_status with
     | Synchronised _ when state.bootstrapped = false ->
         set_bootstrapped state true
+    | Not_synchronised when state.bootstrapped = true ->
+        set_bootstrapped state false
     | _ -> Lwt.return_unit
 
   let get_status state = Core.get_status state.heuristic

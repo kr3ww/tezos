@@ -131,8 +131,17 @@ end
 
     - When [force_bootstrapped state b] is called with [b = true]
 
-    Only the function [force_bootstrapped] can set the boolean flag to
-    [false]. *)
+    The bootstrap flag is set to [false] when:
+
+    - The status transitions to [Not_synchronised]. This can happen
+      when the most recently validated block's header timestamp is
+      older than [now - latency]: typically after a long block
+      validation (e.g. a protocol activation with expensive
+      stitching) or after a prolonged absence of peer activity. In
+      normal operation the flag is expected to be set back to [true]
+      as soon as fresh candidates from peers arrive.
+
+    - When [force_bootstrapped state b] is called with [b = false] *)
 module Bootstrapping : sig
   type t
 
