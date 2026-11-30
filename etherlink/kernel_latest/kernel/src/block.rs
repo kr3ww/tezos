@@ -21,7 +21,6 @@ use crate::delayed_inbox::{DelayedInbox, Hash};
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
-use crate::migration::allow_path_not_found;
 use crate::outbox_queue::flush_outbox_queue;
 use crate::storage;
 use crate::storage::{inside_stage_one, read_block_in_progress_in_safe_copy};
@@ -37,7 +36,7 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::{
-    BlueprintKeyspaces, RuntimeKeyspaces, SafeCopyError, TMP_PATH,
+    BlueprintKeyspaces, RuntimeKeyspaces, SafeCopyError,
 };
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -382,7 +381,7 @@ pub fn health_check<Host>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
 {
     if host.last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
@@ -391,7 +390,7 @@ where
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
-            allow_path_not_found(host.store_delete(&TMP_PATH))?;
+            RuntimeKeyspaces::init_left_copy(host)?.revert_safe()?;
 
             drop_next_blueprint(bk, config)?;
         }
@@ -771,10 +770,7 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime_keyspaces::{
-        load_in_safe_copy, COMMON_WORLD_STATE_KEYSPACE_NAME,
-        EVM_WORLD_STATE_KEYSPACE_NAME,
-    };
+    use tezos_evm_runtime::runtime_keyspaces::{EVM_WORLD_STATE_KEYSPACE_NAME, TMP_PATH};
     use tezos_execution::context;
     use tezos_smart_rollup_keyspace::Key;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -1052,9 +1048,9 @@ mod tests {
         host: &mut MockKernelHost,
         bip: &BlockInProgress,
     ) {
-        let mut common_world_state =
-            load_in_safe_copy(host, COMMON_WORLD_STATE_KEYSPACE_NAME).unwrap();
-        store_block_in_progress(&mut common_world_state, bip).unwrap();
+        let mut rk = RuntimeKeyspaces::init(host).unwrap();
+        let mut copy = rk.start_safe().unwrap();
+        store_block_in_progress(copy.common_world_state_mut(), bip).unwrap();
     }
 
     /// A second sub-block call for the same block resumes the block in
@@ -1233,11 +1229,11 @@ mod tests {
     #[test]
     fn failed_resumed_block_drops_the_block_in_progress() {
         let mut host = MockKernelHost::default();
-        let mut bk = load_keyspaces(&mut host).unwrap();
-        store_block_fees(bk.evm_world_state_mut(), &dummy_block_fees()).unwrap();
         // A number out of the `BlockNumber` range makes the block constants fail.
         let bip = BlockInProgress::new(U256::MAX, VecDeque::new(), U256::zero());
         leave_block_in_progress_in_safe_copy(&mut host, &bip);
+        let mut bk = load_keyspaces(&mut host).unwrap();
+        store_block_fees(bk.evm_world_state_mut(), &dummy_block_fees()).unwrap();
         let chain_config = dummy_tezosx_config(SpecId::default());
         let mut config = dummy_configuration();
 
@@ -5547,6 +5543,11 @@ mod tests {
         let legacy = RefPath::assert_from(b"/tmp/evm/world_state/blocks/in_progress");
         let current = RefPath::assert_from(b"/tmp/common_world_state/block_in_progress");
         host.store_move(&current, &legacy).unwrap();
+        // A V70 kernel did not mark its safe copy as open.
+        host.store_delete(&RefPath::assert_from(
+            b"/tmp/common_world_state/__safe_copy",
+        ))
+        .unwrap();
         // As under a V70 kernel, the safe copy holds no `/common_world_state`.
         assert!(host
             .store_has(&RefPath::assert_from(b"/tmp/common_world_state"))

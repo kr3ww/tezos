@@ -192,7 +192,8 @@ fn safe_copy_error(err: SafeCopyError) -> OperationError {
     match err {
         SafeCopyError::Loader(err) => OperationError::KeySpace(err),
         SafeCopyError::Storage(err) => OperationError::RuntimeError(err),
-        SafeCopyError::SavepointsOpen(_)
+        SafeCopyError::KeySpace(_)
+        | SafeCopyError::SavepointsOpen(_)
         | SafeCopyError::NotACopy
         | SafeCopyError::NoCopy => OperationError::BlockAbort(err.to_string()),
     }
