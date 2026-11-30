@@ -32,7 +32,8 @@ let line {Block_diff.level; transaction; kind; reference; candidate} =
   let index, tx_hash =
     match transaction with
     | None -> ("", "")
-    | Some {index; hash = Hash h} -> (string_of_int index, hex_to_string h)
+    | Some {index; hash} ->
+        (string_of_int index, Block_diff.transaction_hash_to_string hash)
   in
   String.concat
     ","
@@ -130,6 +131,48 @@ let test_unexplained_block_hash () =
        {block with hash = block_hash 'f'})
     [sf "7,,,block_hash,%s,%s" (hash_s 'a') (hash_s 'f')]
 
+let receipt ?(status = 1) c : Transaction_receipt.t =
+  {
+    transactionHash = hash c;
+    transactionIndex = Qty Z.zero;
+    blockHash = block_hash 'a';
+    blockNumber = Qty level;
+    from = Address (Hex (String.make 40 '2'));
+    to_ = None;
+    cumulativeGasUsed = Qty (Z.of_int 21_000);
+    effectiveGasPrice = Qty (Z.of_int 1_000_000_000);
+    gasUsed = Qty (Z.of_int 21_000);
+    logs = [];
+    logsBloom = Hex (String.make 512 '0');
+    type_ = Qty Z.zero;
+    status = Qty (Z.of_int status);
+    contractAddress = None;
+  }
+
+let test_receipts () =
+  check_rows
+    ~__LOC__
+    (Block_diff.compare_all_receipts
+       ~level
+       [receipt '1'; receipt '2']
+       [receipt '1'; receipt ~status:0 '2'])
+    [sf "7,1,%s,status,1,0" (hash_s '2')] ;
+  (* The receipts are compared by position. *)
+  check_rows
+    ~__LOC__
+    (Block_diff.compare_all_receipts
+       ~level
+       [receipt '1']
+       [receipt '1'; receipt '2'])
+    [sf "7,1,%s,missing_in_reference,," (hash_s '2')] ;
+  check_rows
+    ~__LOC__
+    (Block_diff.compare_all_receipts
+       ~level
+       [receipt '1'; receipt '2']
+       [receipt '1'])
+    [sf "7,1,%s,missing_in_candidate,," (hash_s '2')]
+
 let tezos_block : L2_types.Tezos_block.t =
   {
     hash = block_hash 'a';
@@ -210,6 +253,33 @@ let test_tezos_unexplained_block_hash () =
        {tezos_block with hash = block_hash 'f'})
     [sf "7,,,tezos_block_hash,%s,%s" (hash_s 'a') (hash_s 'f')]
 
+let test_tezos_undecodable_operations () =
+  match
+    compare_tezos_blocks
+      tezos_block
+      {
+        tezos_block with
+        hash = block_hash 'f';
+        operations = Bytes.of_string "\255";
+      }
+  with
+  | [
+   {
+     Block_diff.kind = Tezos_operations_undecodable;
+     reference = "";
+     candidate;
+     _;
+   };
+  ]
+    when candidate <> "" ->
+      ()
+  | rows ->
+      Test.fail
+        ~__LOC__
+        "Expected the operations of the shadow kernel to be reported as \
+         undecodable, got the rows %s"
+        (String.concat "\n" (List.map line rows))
+
 let tests =
   [
     ( "EVM blocks",
@@ -223,6 +293,7 @@ let tests =
           `Quick,
           test_unexplained_block_hash );
       ] );
+    ("Receipts", [("compared by position", `Quick, test_receipts)]);
     ( "Tezos blocks",
       [
         ("a missing block is reported", `Quick, test_tezos_block_missing);
@@ -233,6 +304,9 @@ let tests =
         ( "an unexplained block hash is reported",
           `Quick,
           test_tezos_unexplained_block_hash );
+        ( "undecodable operations are reported",
+          `Quick,
+          test_tezos_undecodable_operations );
       ] );
   ]
 
