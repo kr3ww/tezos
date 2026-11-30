@@ -53,6 +53,9 @@ val feature_of_signal_name : string -> feature option
     on known features. *)
 val signal_name_of_feature : feature -> string
 
+(** [signal_name_of_feature Nds_host_functions] as a constant. *)
+val nds_host_functions_signal : string
+
 (** [of_signals signals] builds a typed config from the env-sig
     [(signal_name, activation_level)] list. Entries whose name has no
     matching feature are dropped silently. *)

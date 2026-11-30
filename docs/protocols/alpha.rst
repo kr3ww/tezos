@@ -22,8 +22,13 @@ Smart Rollups
 - The protocol can now designate a canonical rollup per chain, which
   can send signals to activate rollup-specific features without
   requiring a protocol amendment. The first supported signal,
-  ``WASM_PVM_ENABLE_NEW_DURABLE_STORAGE``, enables the WASM PVM to use
+  ``nds_host_functions``, enables the WASM PVM to use
   a new backend for its durable storage. (MR :gl:`!21634`)
+
+- The WASM PVM used to verify refutation proofs now exposes both durable
+  storages to the kernel, so it can verify proofs of ticks that use the
+  new durable storage. Proofs of ticks that do not are unaffected, and
+  encode exactly as before. (MR :gl:`!22796`)
 
 Data Availability Layer
 -----------------------

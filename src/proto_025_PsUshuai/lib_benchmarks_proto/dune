@@ -24,7 +24,7 @@
   octez-protocol-025-PsUshuai-libs.client
   octez-protocol-025-PsUshuai-libs.plugin
   octez-proto-libs.protocol-environment
-  octez-libs.smart-rollup-wasm-in-memory)
+  octez-libs.smart-rollup-wasm-in-memory-dual)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

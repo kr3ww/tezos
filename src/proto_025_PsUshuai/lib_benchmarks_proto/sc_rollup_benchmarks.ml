@@ -284,9 +284,11 @@ end
 module Sc_rollup_verify_output_proof_benchmark = struct
   open Pvm_state_generator
 
+  (* The protocol verifies with the same machine, so the model measures the
+     code that runs. *)
   module Full_Wasm = Sc_rollup_wasm.V2_0_0.Make_pvm (struct
     include
-      (val Tezos_smart_rollup_wasm_in_memory.wasm_pvm_machine
+      (val Tezos_smart_rollup_wasm_in_memory_dual.wasm_pvm_machine
              ~config:Tezos_scoru_wasm.Wasm_pvm_config.empty)
 
     let compute_step =
@@ -475,7 +477,10 @@ module Sc_rollup_verify_output_proof_benchmark = struct
           rng_state
       in
       (* produce an output proof, and also return the length of its encoding.*)
-      let*! pf = Full_Wasm.produce_output_proof context initial_tree output in
+      let (initial_state : Full_Wasm.state) =
+        {irmin = initial_tree; nds = Inactive}
+      in
+      let*! pf = Full_Wasm.produce_output_proof context initial_state output in
       match pf with
       | Ok proof ->
           let proof_length =
@@ -505,9 +510,11 @@ module Sc_rollup_deserialize_output_proof_benchmark = struct
   open Pvm_state_generator
   open Benchmarks_proto
 
+  (* The protocol verifies with the same machine, so the model measures the
+     code that runs. *)
   module Full_Wasm = Sc_rollup_wasm.V2_0_0.Make_pvm (struct
     include
-      (val Tezos_smart_rollup_wasm_in_memory.wasm_pvm_machine
+      (val Tezos_smart_rollup_wasm_in_memory_dual.wasm_pvm_machine
              ~config:Tezos_scoru_wasm.Wasm_pvm_config.empty)
 
     let compute_step =
@@ -628,7 +635,10 @@ module Sc_rollup_deserialize_output_proof_benchmark = struct
       in
       (* Produce an output proof, and return its encoding and the length of the
          encoding. *)
-      let*! pf = Full_Wasm.produce_output_proof context initial_tree output in
+      let (initial_state : Full_Wasm.state) =
+        {irmin = initial_tree; nds = Inactive}
+      in
+      let*! pf = Full_Wasm.produce_output_proof context initial_state output in
       match pf with
       | Ok proof ->
           let encoded_proof =
@@ -707,7 +717,12 @@ module Sc_rollup_install_boot_sector_benchmark = struct
     in
     let workload = {boot_sector_length} in
     let boot_sector = uniform_string ~nbytes:boot_sector_length rng_state in
-    let state = empty_tree in
+    (* The state of [protocol_implementation] is the dual state, so the tree
+       is its Irmin half. [install_boot_sector] receives an [Inactive]
+       state. *)
+    let state : Tezos_smart_rollup_wasm_in_memory_dual.Dual_state.state =
+      {irmin = empty_tree; nds = Inactive}
+    in
 
     let closure () =
       let (module Full_Wasm) =

@@ -416,10 +416,7 @@ module Make_pair (C : sig
   val config : Wasm_pvm_config.t
 end) =
 struct
-  module Slow =
-    (val Dual.wasm_pvm_machine_dual
-           ~config:C.config
-           ~make_empty_nds:Octez_riscv_nds_memory.make_empty_normal_nds)
+  module Slow = (val Dual.wasm_pvm_machine ~config:C.config)
 
   module Fast =
     Tezos_scoru_wasm_fast.Pvm.Make_pvm

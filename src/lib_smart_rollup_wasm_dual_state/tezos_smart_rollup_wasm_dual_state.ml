@@ -549,7 +549,50 @@ struct
 
       let make_empty_nds = Some make_empty_nds
     end) in
-    (module Tezos_scoru_wasm.Wasm_pvm.Make_pvm (Vm) (Dual_state)
+    let nds_signalled =
+      Option.is_some
+        (Tezos_scoru_wasm.Wasm_pvm_config.activation_level
+           config
+           Nds_host_functions)
+    in
+    (* Until Layer 1 records the NDS signal, the machine reads proofs and
+       states as the single-storage machine does (see the .mli). Thus Octez
+       versions with and without the dual-state machine give the same verdict
+       on every refutation or outbox proof of a released protocol. *)
+    let module State = struct
+      include Dual_state
+
+      let proof_encoding =
+        if nds_signalled then proof_encoding
+        else
+          Data_encoding.conv
+            (function
+              | Irmin_only proof -> proof
+              | Dual _ ->
+                  invalid_arg
+                    "Dual_state: a Dual proof has no encoding before Layer 1 \
+                     records the NDS signal")
+            (fun proof -> Irmin_only proof)
+            Irmin.proof_encoding
+
+      module Encoding_runner = struct
+        include Dual_state.Encoding_runner
+
+        let decode (state : state) =
+          match state.nds with
+          | Inactive when not nds_signalled ->
+              Irmin.Encoding_runner.decode state.irmin
+          | Inactive | Active _ -> Dual_state.Encoding_runner.decode state
+
+        let decode_storage (state : state) =
+          match state.nds with
+          | Inactive when not nds_signalled ->
+              Irmin.Encoding_runner.decode_storage state.irmin
+          | Inactive | Active _ ->
+              Dual_state.Encoding_runner.decode_storage state
+      end
+    end in
+    (module Tezos_scoru_wasm.Wasm_pvm.Make_pvm (Vm) (State)
     : Tezos_scoru_wasm.Wasm_pvm_sig.S
       with type context = Dual_state.context
        and type state = Dual_state.state
