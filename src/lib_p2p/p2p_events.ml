@@ -305,10 +305,10 @@ module P2p_connect_handler = struct
       ~msg:
         "Too many connections : trigger maintenance \
          (active_connections={active_connections} / \
-         max_connections={max_connections})"
+         connections_threshold={connections_threshold})"
       ~level:Debug
       ("active_connections", Data_encoding.int16)
-      ("max_connections", Data_encoding.int16)
+      ("connections_threshold", Data_encoding.int16)
 
   let trigger_maintenance_too_few_connections =
     declare_2
