@@ -96,8 +96,11 @@ alloy-sol-types.workspace = true
 alloy-primitives.workspace = true
 
 [features]
-default = ["panic-hook"]
+default = ["panic-hook", "irmin-compat"]
 panic-hook = []
+# The durable storage is Irmin's: the state hash covers the big maps through
+# the hash of `/tez/big_maps`.
+irmin-compat = ["tezos-smart-rollup-keyspace/irmin-compat"]
 testing = ["proptest", "debug"]
 debug = ["tezos-evm-logging/debug"]
 benchmark = ["tezos-evm-logging/benchmark"]

@@ -56,7 +56,8 @@ use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+use tezos_smart_rollup_core::STORE_HASH_SIZE;
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
@@ -96,8 +97,7 @@ const TEZ_ACCOUNTS_ROOT: &str = "/tez/tez_accounts";
 /// the Michelson runtime.
 pub const TEZ_ACCOUNTS_KEYSPACE_NAME: Name = Name::from_static(TEZ_ACCOUNTS_ROOT);
 
-/// The durable path of [`TEZ_ACCOUNTS_KEYSPACE_NAME`], for the raw accesses
-/// to the big maps, which have no keyspace yet.
+/// The durable path of [`TEZ_ACCOUNTS_KEYSPACE_NAME`].
 pub const TEZ_ACCOUNTS_ROOT_PATH: RefPath =
     RefPath::assert_from(TEZ_ACCOUNTS_ROOT.as_bytes());
 
@@ -444,6 +444,55 @@ impl<'a, Host: KeySpaceLoader> BigMaps<'a, Host> {
         Ok(())
     }
 
+    /// Overwrites big map `to` with a copy of big map `from`, both loaded
+    /// through `host`, the host of the handle, with `height` savepoints open,
+    /// as [`Self::get_or_load`] does. No-op if they are the same map. In a
+    /// safe copy, `to` is recorded once it holds the copy.
+    ///
+    /// A `to` loaded here while no savepoint is open is not filled, as the
+    /// copy overwrites it. Otherwise it is filled and backed up, see
+    /// [`Self::load`], so that its backup holds what it held at each
+    /// savepoint.
+    ///
+    /// Errors with [`BigMapError::Loader`], writing nothing: a `to` loaded
+    /// here is dropped, so that a later access loads and fills it again.
+    /// Errors with [`BigMapError::Record`] after the copy, if a map cannot
+    /// be recorded: the handle keeps it loaded.
+    fn copy(
+        &mut self,
+        host: &mut RawHost<&mut Host>,
+        tez_world_state: &mut Host::KeySpace,
+        height: usize,
+        from: &BigMapKeyspaceId,
+        to: &BigMapKeyspaceId,
+    ) -> Result<(), BigMapError> {
+        if from == to {
+            return Ok(());
+        }
+        let (mut target, loaded_here) = match self.loaded.remove(to) {
+            Some(target) => (target, false),
+            None if height > 0 => (Self::load(self.parent, host, height, to)?, true),
+            None => (
+                LoadedMap::new(host.load_or_create(big_map_name(to)?)?),
+                true,
+            ),
+        };
+        match self.get_or_load(host, tez_world_state, height, from) {
+            Ok(source) => target.keyspace.copy_from(source),
+            Err(err) => {
+                if !loaded_here {
+                    self.loaded.insert(*to, target);
+                }
+                return Err(err);
+            }
+        }
+        self.loaded.insert(*to, target);
+        if loaded_here && self.parent.is_some() {
+            append_to_record(tez_world_state, to)?;
+        }
+        Ok(())
+    }
+
     /// Resumes the big maps of a safe copy: loads each map the record in
     /// `tez_world_state`, the copy's, names, through `host`, the host of the
     /// copy, as stored under its prefix, not filled from the parent again.
@@ -599,6 +648,28 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
             &mut self.keyspaces.tez_world_state,
             height,
             id,
+        )
+    }
+
+    /// Overwrites big map `to` with a copy of big map `from`. No-op if they
+    /// are the same map. In a safe copy, both are recorded as
+    /// [`Self::big_map`] does, `to` once it holds the copy.
+    ///
+    /// Errors with [`BigMapError::Loader`], as [`Self::big_map`], writing
+    /// nothing. Errors with [`BigMapError::Record`] after the copy, if a map
+    /// cannot be recorded.
+    pub fn big_map_copy(
+        &mut self,
+        from: &BigMapKeyspaceId,
+        to: &BigMapKeyspaceId,
+    ) -> Result<(), BigMapError> {
+        let height = self.michelson_savepoints();
+        self.big_maps.copy(
+            &mut self.host,
+            &mut self.keyspaces.tez_world_state,
+            height,
+            from,
+            to,
         )
     }
 
@@ -929,6 +1000,68 @@ impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
         delete_if_present(self.host.host, &prefix)?;
         Ok(())
     }
+
+    /// The hash of `/tez/big_maps` as it is once `self` is promoted, or
+    /// `None` if it does not exist then.
+    ///
+    /// A safe copy only holds the big maps it loaded, under its prefix: the
+    /// hash is the one of a scratch tree under the prefix, a copy of the
+    /// `/tez/big_maps` of the handle it copies, over which each map it holds
+    /// is copied, or deleted if it is empty. Only meaningful where a subtree
+    /// has one hash, with Irmin, where copying it is cheap.
+    ///
+    /// Errors with [`SafeCopyError::NestedCopy`] if `self` copies a safe
+    /// copy, whose `/tez/big_maps` is partial as well, or with
+    /// [`SafeCopyError::Storage`].
+    pub fn big_maps_hash(
+        &mut self,
+    ) -> Result<Option<[u8; STORE_HASH_SIZE]>, SafeCopyError> {
+        let host = &mut *self.host.host;
+        let Some(prefix) = &self.host.prefix else {
+            return Ok(hash_if_present(host, &BIG_MAPS_ROOT_PATH)?);
+        };
+        if prefix.as_bytes() != TMP_PATH.as_bytes() {
+            return Err(SafeCopyError::NestedCopy);
+        }
+        let scratch = concat(prefix, &BIG_MAPS_HASH_SCRATCH)
+            .map_err(|_| RuntimeError::PathNotFound)?;
+        delete_if_present(host, &scratch)?;
+        if host.store_has(&BIG_MAPS_ROOT_PATH)?.is_some() {
+            host.store_copy(&BIG_MAPS_ROOT_PATH, &scratch)?;
+        }
+        for id in self.big_maps.loaded.keys() {
+            let map = OwnedPath::try_from(format!("/{id}"))
+                .map_err(|_| RuntimeError::PathNotFound)?;
+            let in_copy = concat(prefix, &BIG_MAPS_ROOT_PATH)
+                .and_then(|maps| concat(&maps, &map))
+                .map_err(|_| RuntimeError::PathNotFound)?;
+            let in_scratch =
+                concat(&scratch, &map).map_err(|_| RuntimeError::PathNotFound)?;
+            if host.store_has(&in_copy)?.is_some() {
+                host.store_copy(&in_copy, &in_scratch)?;
+            } else {
+                delete_if_present(host, &in_scratch)?;
+            }
+        }
+        let hash = hash_if_present(host, &scratch)?;
+        delete_if_present(host, &scratch)?;
+        Ok(hash)
+    }
+}
+
+/// Where [`RuntimeKeyspaces::big_maps_hash`] builds its scratch tree, under
+/// the prefix of a safe copy, outside its keyspaces.
+const BIG_MAPS_HASH_SCRATCH: RefPath = RefPath::assert_from(b"/big_maps_hash");
+
+/// The hash of `path` in `host`, or `None` if it does not exist.
+fn hash_if_present(
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<Option<[u8; STORE_HASH_SIZE]>, RuntimeError> {
+    match host.store_has(path)? {
+        None => Ok(None),
+        Some(_) => Ok(Some(host.store_get_hash(path)?)),
+    }
 }
 
 /// Why a big map cannot be loaded.
@@ -957,6 +1090,8 @@ pub enum SafeCopyError {
     NotACopy,
     #[error("no safe copy to resume")]
     NoCopy,
+    #[error("the big maps of a copy of a safe copy cannot be hashed")]
+    NestedCopy,
 }
 
 /// Deletes `path` from `host`, if present.
@@ -2455,10 +2590,199 @@ mod tests {
         );
     }
 
+    #[test]
+    fn big_map_copy_overwrites_the_target_with_the_source() {
+        let mut host = host_with_map();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            rk.big_map_mut(&map(1))
+                .unwrap()
+                .set(&PROBE, b"stale")
+                .unwrap();
+            let other = Key::from_static(b"/other");
+            rk.big_map_mut(&map(1))
+                .unwrap()
+                .set(&other, b"stale")
+                .unwrap();
+            let mut copy = rk.start_safe().unwrap();
+            copy.big_map_copy(&map(0), &map(1)).unwrap();
+            assert_eq!(
+                copy.big_map(&map(1)).unwrap().get(&PROBE).as_deref(),
+                Some(&b"before"[..])
+            );
+            assert_eq!(copy.big_map(&map(1)).unwrap().get(&other), None);
+            // A map copied onto itself is left as is.
+            copy.big_map_copy(&map(0), &map(0)).unwrap();
+            assert_eq!(
+                copy.big_map(&map(0)).unwrap().get(&PROBE).as_deref(),
+                Some(&b"before"[..])
+            );
+            let keyspaces = copy.into_keyspaces().unwrap();
+            rk.promote_from(keyspaces).unwrap();
+        }
+        assert_eq!(map_probe_in(&mut host, "", 1), Some(b"before".to_vec()));
+        assert_eq!(map_probe_in(&mut host, "", 0), Some(b"before".to_vec()));
+    }
+
+    #[test]
+    fn big_map_copy_failing_writes_nothing() {
+        let mut host = host_with_map();
+        let held = host
+            .load_or_create(Name::from_static("/tez/big_maps/0"))
+            .unwrap();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            rk.big_map_mut(&map(1))
+                .unwrap()
+                .set(&PROBE, b"kept")
+                .unwrap();
+            assert_eq!(
+                rk.big_map_copy(&map(0), &map(1)),
+                Err(BigMapError::Loader(KeySpaceLoaderError::AlreadyLoaded))
+            );
+            assert_eq!(
+                rk.big_map(&map(1)).unwrap().get(&PROBE).as_deref(),
+                Some(&b"kept"[..])
+            );
+        }
+        drop(held);
+        assert_eq!(map_probe_in(&mut host, "", 1), Some(b"kept".to_vec()));
+    }
+
+    #[test]
+    fn big_map_copy_records_the_target_it_fills() {
+        let mut host = host_with_map();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut copy = rk.start_safe().unwrap();
+            copy.big_map_copy(&map(0), &map(1)).unwrap();
+            assert_eq!(recorded(copy.tez_world_state()), vec![map(0), map(1)]);
+        }
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let keyspaces = rk.resume_safe().unwrap().into_keyspaces().unwrap();
+        rk.promote_from(keyspaces).unwrap();
+        assert_eq!(
+            rk.big_map(&map(1)).unwrap().get(&PROBE).as_deref(),
+            Some(&b"before"[..])
+        );
+    }
+
+    #[test]
+    fn big_map_copy_failing_in_a_copy_leaves_the_target_unloaded() {
+        let mut host = host_with_map();
+        RuntimeKeyspaces::init(&mut host)
+            .unwrap()
+            .big_map_mut(&map(1))
+            .unwrap()
+            .set(&PROBE, b"one")
+            .unwrap();
+        let held = host
+            .load_or_create(Name::from_static("/tmp/tez/big_maps/0"))
+            .unwrap();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut copy = rk.start_safe().unwrap();
+            assert_eq!(
+                copy.big_map_copy(&map(0), &map(1)),
+                Err(BigMapError::Loader(KeySpaceLoaderError::AlreadyLoaded))
+            );
+            assert_eq!(recorded(copy.tez_world_state()), vec![]);
+            // Not loaded unfilled: the next access fills it.
+            assert_eq!(
+                copy.big_map(&map(1)).unwrap().get(&PROBE).as_deref(),
+                Some(&b"one"[..])
+            );
+        }
+        drop(held);
+    }
+
+    #[test]
+    fn big_map_copy_under_a_savepoint_is_rolled_back() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut copy = rk.start_safe().unwrap();
+        set_map_probe(&mut copy, 0, b"zero");
+        copy.michelson_savepoint().unwrap();
+        copy.big_map_copy(&map(0), &map(1)).unwrap();
+        assert_eq!(map_probe(&mut copy, 1), Some(b"zero".to_vec()));
+        copy.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut copy, 1), None);
+        assert_eq!(map_probe(&mut copy, 0), Some(b"zero".to_vec()));
+    }
+
+    /// The hash of `/tez/big_maps` in `host`, if it exists.
+    fn live_big_maps_hash(host: &MockKernelHost) -> Option<[u8; STORE_HASH_SIZE]> {
+        hash_if_present(host, &BIG_MAPS_ROOT_PATH).unwrap()
+    }
+
+    #[test]
+    fn big_maps_hash_in_a_copy_is_the_one_after_promote() {
+        let mut host = host_with_map();
+        RuntimeKeyspaces::init(&mut host)
+            .unwrap()
+            .big_map_mut(&map(1))
+            .unwrap()
+            .set(&PROBE, b"one")
+            .unwrap();
+        let in_copy = {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            assert_eq!(
+                rk.big_maps_hash().unwrap(),
+                live_big_maps_hash(rk.host().host)
+            );
+            let mut copy = rk.start_safe().unwrap();
+            // Untouched by the copy: the hash still covers it.
+            assert_eq!(
+                copy.big_maps_hash().unwrap(),
+                live_big_maps_hash(copy.host().host)
+            );
+            copy.big_map_mut(&map(0))
+                .unwrap()
+                .set(&PROBE, b"after")
+                .unwrap();
+            copy.big_map_mut(&map(1)).unwrap().clear();
+            copy.big_map_mut(&map(2))
+                .unwrap()
+                .set(&PROBE, b"two")
+                .unwrap();
+            let in_copy = copy.big_maps_hash().unwrap();
+            assert_ne!(in_copy, live_big_maps_hash(copy.host().host));
+            let keyspaces = copy.into_keyspaces().unwrap();
+            rk.promote_from(keyspaces).unwrap();
+            in_copy
+        };
+        assert!(in_copy.is_some());
+        assert_eq!(in_copy, live_big_maps_hash(&host));
+        // The scratch tree is gone with the copy.
+        assert_eq!(host.store_has(&TMP_PATH).unwrap(), None);
+    }
+
+    #[test]
+    fn big_maps_hash_is_none_without_big_maps() {
+        let mut host = seeded_host();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        assert_eq!(rk.big_maps_hash().unwrap(), None);
+        let mut copy = rk.start_safe().unwrap();
+        assert_eq!(copy.big_maps_hash().unwrap(), None);
+        // A map loaded empty creates nothing.
+        copy.big_map(&map(0)).unwrap();
+        assert_eq!(copy.big_maps_hash().unwrap(), None);
+    }
+
+    #[test]
+    fn big_maps_hash_refuses_a_copy_of_a_copy() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut outer = rk.start_safe().unwrap();
+        let mut inner = outer.start_safe().unwrap();
+        assert_eq!(inner.big_maps_hash(), Err(SafeCopyError::NestedCopy));
+    }
+
     /// A step of the Michelson journal over a handle, for
     /// [`lazy_big_maps_follow_the_savepoints_as_eager_ones`].
     #[derive(Clone, Copy, Debug)]
     enum Step {
+        CopyOver,
         Savepoint,
         Write,
         Rollback,
@@ -2468,7 +2792,8 @@ mod tests {
         ReleaseAll,
     }
 
-    const STEPS: [Step; 7] = [
+    const STEPS: [Step; 8] = [
+        Step::CopyOver,
         Step::Savepoint,
         Step::Write,
         Step::Rollback,
@@ -2478,12 +2803,12 @@ mod tests {
         Step::ReleaseAll,
     ];
 
-    /// What each step returned, and what big map 0 and the accounts hold at
-    /// the probe at the end.
-    type StepsRun = (Vec<Result<(), SnapshotError>>, [Option<Vec<u8>>; 2]);
+    /// What each step returned, and what big maps 0 and 1 and the accounts
+    /// hold at the probe at the end.
+    type StepsRun = (Vec<Result<(), SnapshotError>>, [Option<Vec<u8>>; 3]);
 
     /// Runs `steps` on big map 0 of `rk`, loaded first if `eager`, and
-    /// returns what each step returned and what the map holds at the end.
+    /// returns what each step returned and what the maps hold at the end.
     fn run_steps<Host: KeySpaceLoader>(
         rk: &mut RuntimeKeyspaces<'_, Host>,
         steps: &[Step],
@@ -2496,6 +2821,10 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(i, step)| match step {
+                Step::CopyOver => {
+                    rk.big_map_copy(&map(1), &map(0)).unwrap();
+                    Ok(())
+                }
                 Step::Savepoint => rk.michelson_savepoint(),
                 Step::Write => {
                     let value = format!("v{i}");
@@ -2516,7 +2845,11 @@ mod tests {
                 }
             })
             .collect();
-        let end = [map_probe(rk, 0), rk.tez_accounts().get(&PROBE)];
+        let end = [
+            map_probe(rk, 0),
+            map_probe(rk, 1),
+            rk.tez_accounts().get(&PROBE),
+        ];
         (results, end)
     }
 
@@ -2544,6 +2877,11 @@ mod tests {
             for steps in sequences(5) {
                 let runs = [false, true].map(|eager| {
                     let mut host = host_with_map();
+                    set_map_probe(
+                        &mut RuntimeKeyspaces::init(&mut host).unwrap(),
+                        1,
+                        b"other",
+                    );
                     let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
                     if in_copy {
                         let mut copy = rk.start_safe().unwrap();

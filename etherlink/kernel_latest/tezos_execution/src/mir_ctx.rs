@@ -33,7 +33,6 @@ use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, OperationHash, ScriptExprH
 use tezos_data_encoding::types::{Narith, Zarith};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_protocol::contract::Contract;
-use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
@@ -256,10 +255,14 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> TypecheckingCtx<'a>
         id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
         let arena = Arena::new();
-        let key_type_key = key_type_key(id)?;
-        let value_type_key = value_type_key(id)?;
+        let map_id = keyspace_id(id)?;
 
-        let Some(encoded_key_type) = self.rk.tez_accounts().get(&key_type_key) else {
+        let Some(encoded_key_type) = self
+            .rk
+            .big_map(&map_id)
+            .map_err(big_map_error)?
+            .get(&KEY_TYPE_KEY)
+        else {
             return Ok(None);
         };
 
@@ -270,7 +273,12 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> TypecheckingCtx<'a>
         )??
         .parse_ty(self.gas())?;
 
-        let Some(encoded_value_type) = self.rk.tez_accounts().get(&value_type_key) else {
+        let Some(encoded_value_type) = self
+            .rk
+            .big_map(&map_id)
+            .map_err(big_map_error)?
+            .get(&VALUE_TYPE_KEY)
+        else {
             return Ok(None);
         };
         let value_type = Micheline::decode_raw(
@@ -1140,34 +1148,24 @@ impl<Host: KeySpaceLoader + StorageV1> TcCtx<'_, '_, Host> {
     }
 }
 
-fn remove_big_map<Host: StorageV1>(
-    host: &mut Host,
-    id: &BigMapId,
-) -> Result<(), LazyStorageError> {
-    // The keyspace cannot delete every key under a path, so this uses the raw host.
-    host.store_delete(&big_map_path(id)?)?;
-
-    Ok(())
-}
-
 /// Remove every temporary big map `allocator` handed out.
 ///
 /// To be called once the last frame allowed to reach those big maps is over,
 /// otherwise a big map still in use further down the execution path gets
 /// cleared. Takes the allocator itself, so the range covered can only be the
 /// temporary IDs: they run from -1 down to the last one it handed out.
-pub fn clear_temporary_big_maps<Host: StorageV1>(
-    host: &mut Host,
+pub fn clear_temporary_big_maps<Host: KeySpaceLoader>(
+    rk: &mut RuntimeKeyspaces<'_, Host>,
     allocator: &TemporaryBigMapIdAllocator,
 ) -> Result<(), LazyStorageError> {
     for id in (allocator.last_allocated()..0).rev() {
         let id: BigMapId = id.into();
         // An ID can have no storage: the frame that allocated it may have
-        // reverted, and the counter does not roll back with it.
-        match remove_big_map(host, &id) {
-            Ok(()) | Err(LazyStorageError::RuntimeError(RuntimeError::PathNotFound)) => {}
-            Err(err) => return Err(err),
-        }
+        // reverted, and the counter does not roll back with it. Clearing it
+        // is then a no-op.
+        rk.big_map_mut(&keyspace_id(&id)?)
+            .map_err(big_map_error)?
+            .clear();
     }
     Ok(())
 }
@@ -1295,25 +1293,20 @@ const BYTES_SIZE_FOR_BIG_MAP_KEY: u64 = 65;
 /// Value from `src/proto_023_PtSeouLo/lib_protocol/lazy_storage_diff.ml`.
 const BYTES_SIZE_FOR_EMPTY: u64 = 33;
 
-/// Read the `total_bytes` counter persisted for a big-map.
-fn total_bytes(
-    tez_accounts: &impl KeySpace,
-    id: &BigMapId,
-) -> Result<Zarith, LazyStorageError> {
-    let key = total_bytes_key(id)?;
-    tez_accounts
-        .read_nom::<Zarith>(&key)?
+/// Read the `total_bytes` counter persisted in `map`, the keyspace of big
+/// map `id`.
+fn total_bytes(map: &impl KeySpace, id: &BigMapId) -> Result<Zarith, LazyStorageError> {
+    map.read_nom::<Zarith>(&TOTAL_BYTES_KEY)?
         .ok_or_else(|| LazyStorageError::MissingTotalBytes(id.clone()))
 }
 
-/// Write the `total_bytes` counter persisted for a big-map.
+/// Write the `total_bytes` counter persisted in `map`, the keyspace of a big
+/// map.
 fn set_total_bytes(
-    tez_accounts: &mut impl KeySpace,
-    id: &BigMapId,
+    map: &mut impl KeySpace,
     value: &Zarith,
 ) -> Result<(), LazyStorageError> {
-    let key = total_bytes_key(id)?;
-    tez_accounts.store_bin(&key, value)?;
+    map.store_bin(&TOTAL_BYTES_KEY, value)?;
     Ok(())
 }
 
@@ -1334,10 +1327,10 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         key: &TypedValue,
         value_type: &Type,
     ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        let value_key = value_key(id, &hash_key(key.clone(), self.gas())?)?;
+        let value_key = value_key(&hash_key(key.clone(), self.gas())?)?;
         let Some(encoded_value) = read_big_map_value_metered(
             self.operation_gas,
-            self.rk.tez_accounts(),
+            self.rk.big_map(&keyspace_id(id)?).map_err(big_map_error)?,
             &value_key,
         )?
         else {
@@ -1365,10 +1358,14 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         key: &TypedValue,
     ) -> Result<bool, LazyStorageError> {
         let key_hashed = hash_key(key.clone(), self.gas())?;
-        let key = value_key(id, &key_hashed)?;
+        let key = value_key(&key_hashed)?;
         // Mirrors L1's carbonated `Big_map.Contents.mem`.
         consume_storage_read_milligas(self.operation_gas, 1, 0)?;
-        Ok(self.rk.tez_accounts().contains(&key))
+        Ok(self
+            .rk
+            .big_map(&keyspace_id(id)?)
+            .map_err(big_map_error)?
+            .contains(&key))
     }
 
     fn big_map_update_ref(
@@ -1388,16 +1385,16 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         // key_hashed: hash of packed encoding (with 0x05 prefix), used for storage path
         // See: https://gitlab.com/tezos/tezos/-/blob/master/src/proto_023_PtSeouLo/lib_protocol/script_ir_translator.ml#L5563
         let key_hashed = hash_micheline_expr(&micheline_expr, self.gas())?;
-        let value_key = value_key(id, &key_hashed)?;
+        let value_key = value_key(&key_hashed)?;
+        let map_id = keyspace_id(id)?;
         match value {
             None => {
                 consume_storage_write_milligas(self.operation_gas, 1, 0)?;
                 let mut lazy_storage_size_diff = Zarith(BigInt::from(0));
-                if let Some(previous_value_size) =
-                    self.rk.tez_accounts().value_length(&value_key)
-                {
+                let map = self.rk.big_map_mut(&map_id).map_err(big_map_error)?;
+                if let Some(previous_value_size) = map.value_length(&value_key) {
                     let previous_value_size: BigInt = previous_value_size.into();
-                    self.rk.tez_accounts_mut().delete(&value_key);
+                    map.delete(&value_key);
 
                     lazy_storage_size_diff = Zarith(
                         -(BigInt::from(BYTES_SIZE_FOR_BIG_MAP_KEY) + previous_value_size),
@@ -1420,14 +1417,18 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
                     )?
                     .encode(&mut self.operation_gas.remaining)??;
                 let new_value_size: BigInt = encoded.len().into();
-                let lazy_storage_size_diff =
-                    match self.rk.tez_accounts().value_length(&value_key) {
-                        None => Zarith(BYTES_SIZE_FOR_BIG_MAP_KEY + new_value_size),
-                        Some(previous_value_size) => {
-                            let previous_value_size: BigInt = previous_value_size.into();
-                            Zarith(new_value_size - previous_value_size)
-                        }
-                    };
+                let lazy_storage_size_diff = match self
+                    .rk
+                    .big_map(&map_id)
+                    .map_err(big_map_error)?
+                    .value_length(&value_key)
+                {
+                    None => Zarith(BYTES_SIZE_FOR_BIG_MAP_KEY + new_value_size),
+                    Some(previous_value_size) => {
+                        let previous_value_size: BigInt = previous_value_size.into();
+                        Zarith(new_value_size - previous_value_size)
+                    }
+                };
                 self.interpret_context
                     .record_lazy_storage_size_diff(id, &lazy_storage_size_diff);
 
@@ -1437,7 +1438,10 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
                     1,
                     encoded.len() as u64,
                 )?;
-                self.rk.tez_accounts_mut().set(&value_key, &encoded)?;
+                self.rk
+                    .big_map_mut(&map_id)
+                    .map_err(big_map_error)?
+                    .set(&value_key, &encoded)?;
 
                 // Write the update in the big_map_diff
                 self.big_map_diff_update(
@@ -1462,12 +1466,12 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         if delta.0.is_zero() {
             return Ok(());
         }
-        let current = total_bytes(self.rk.tez_accounts(), id)?;
-        set_total_bytes(
-            self.rk.tez_accounts_mut(),
-            id,
-            &Zarith(current.0 + &delta.0),
-        )
+        let map = self
+            .rk
+            .big_map_mut(&keyspace_id(id)?)
+            .map_err(big_map_error)?;
+        let current = total_bytes(map, id)?;
+        set_total_bytes(map, &Zarith(current.0 + &delta.0))
     }
 
     fn big_map_new(
@@ -1478,21 +1482,19 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
     ) -> Result<BigMapId, LazyStorageError> {
         let arena = Arena::new();
         let id = self.generate_id(temporary)?;
-        let key_type_key = key_type_key(&id)?;
-        let value_type_key = value_type_key(&id)?;
         let key_type_encoded = key_type
             .into_micheline_optimized_legacy(&arena, self.gas())?
             .encode(&mut self.operation_gas.remaining)??;
         let value_type_encoded = value_type
             .into_micheline_optimized_legacy(&arena, self.gas())?
             .encode(&mut self.operation_gas.remaining)??;
-        self.rk
-            .tez_accounts_mut()
-            .set(&value_type_key, &value_type_encoded)?;
-        self.rk
-            .tez_accounts_mut()
-            .set(&key_type_key, &key_type_encoded)?;
-        set_total_bytes(self.rk.tez_accounts_mut(), &id, &Zarith(BigInt::from(0)))?;
+        let map = self
+            .rk
+            .big_map_mut(&keyspace_id(&id)?)
+            .map_err(big_map_error)?;
+        map.set(&VALUE_TYPE_KEY, &value_type_encoded)?;
+        map.set(&KEY_TYPE_KEY, &key_type_encoded)?;
+        set_total_bytes(map, &Zarith(BigInt::from(0)))?;
 
         self.interpret_context.record_lazy_storage_size_diff(
             &id,
@@ -1510,16 +1512,16 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
         temporary: bool,
     ) -> Result<BigMapId, LazyStorageError> {
         let dest_id = self.generate_id(temporary)?;
-
-        let src_path = big_map_path(id)?;
-        let dest_path = big_map_path(&dest_id)?;
+        let src_map = keyspace_id(id)?;
 
         // The copy is paid for in *storage burn*, via the `total_bytes(src) + bytes_size_for_empty`
         // returned by `apply_init`
-        let source_total_bytes = total_bytes(self.rk.tez_accounts(), id)?;
+        let source_total_bytes =
+            total_bytes(self.rk.big_map(&src_map).map_err(big_map_error)?, id)?;
 
-        // The keyspace cannot copy every key under a path, so this uses the raw host.
-        self.rk.host_mut().store_copy(&src_path, &dest_path)?;
+        self.rk
+            .big_map_copy(&src_map, &keyspace_id(&dest_id)?)
+            .map_err(big_map_error)?;
 
         self.interpret_context.record_lazy_storage_size_diff(
             &dest_id,
@@ -1540,12 +1542,16 @@ impl<'a, 'host, Host: KeySpaceLoader + StorageV1> LazyStorage<'a>
     }
 
     fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
-        let total = total_bytes(self.rk.tez_accounts(), id)?;
+        let map = self
+            .rk
+            .big_map_mut(&keyspace_id(id)?)
+            .map_err(big_map_error)?;
+        let total = total_bytes(map, id)?;
+        map.clear();
         self.interpret_context.record_lazy_storage_size_diff(
             id,
             &Zarith(-(BigInt::from(BYTES_SIZE_FOR_EMPTY) + total.0)),
         );
-        remove_big_map(self.rk.host_mut(), id)?;
 
         // Write in the diff that there was a remove
         self.big_map_diff_remove(id.value.clone());
@@ -1672,19 +1678,24 @@ pub mod tests {
         }
     }
 
+    /// The keyspace of big map `id` of `rk`.
+    fn map_of<'r, Host: KeySpaceLoader>(
+        rk: &'r mut RuntimeKeyspaces<'_, Host>,
+        id: &BigMapId,
+    ) -> &'r mut Host::KeySpace {
+        rk.big_map_mut(&keyspace_id(id).unwrap()).unwrap()
+    }
+
     fn assert_big_map_removed<'a, Host: KeySpaceLoader + StorageV1>(
-        ctx: &TcCtx<'a, '_, Host>,
+        ctx: &mut TcCtx<'a, '_, Host>,
         id: &BigMapId,
     ) {
-        let key_type_key = key_type_key(id).unwrap();
         assert!(
-            !ctx.rk.tez_accounts().contains(&key_type_key),
+            !map_of(ctx.rk, id).contains(&KEY_TYPE_KEY),
             "Key type should have been removed",
         );
-
-        let value_type_key = value_type_key(id).unwrap();
         assert!(
-            !ctx.rk.tez_accounts().contains(&value_type_key),
+            !map_of(ctx.rk, id).contains(&VALUE_TYPE_KEY),
             "Value type should have been removed",
         );
     }
@@ -1833,7 +1844,7 @@ pub mod tests {
         // Remove the big_map
         storage.big_map_remove(&map_id).unwrap();
 
-        assert_big_map_removed(&storage, &map_id);
+        assert_big_map_removed(&mut storage, &map_id);
 
         // Verify that the big_map_mem function returns the expected result
         assert!(!storage.big_map_mem(&map_id, &TypedValue::int(0)).unwrap());
@@ -2469,7 +2480,7 @@ pub mod tests {
 
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
 
-        assert_eq!(total_bytes(ctx.rk.tez_accounts(), &id).unwrap(), 0.into());
+        assert_eq!(total_bytes(map_of(ctx.rk, &id), &id).unwrap(), 0.into());
     }
 
     /// Makes sure that `big_map_new` fails on a next-ID counter that does not
@@ -2496,13 +2507,13 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
-        let old_total_bytes = total_bytes(ctx.rk.tez_accounts(), &id).unwrap();
+        let old_total_bytes = total_bytes(map_of(ctx.rk, &id), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(1), Some(value))
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             (old_total_bytes.0 + (BYTES_SIZE_FOR_BIG_MAP_KEY + value_size)).into()
         );
     }
@@ -2519,7 +2530,7 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(small))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.rk.tez_accounts(), &id).unwrap();
+        let old_total_bytes = total_bytes(map_of(ctx.rk, &id), &id).unwrap();
 
         let big = TypedValue::String("hello, world".into());
         let big_size = encoded_size(&big);
@@ -2528,7 +2539,7 @@ pub mod tests {
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             (old_total_bytes.0 + big_size - small_size).into()
         );
     }
@@ -2545,7 +2556,7 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(big))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.rk.tez_accounts(), &id).unwrap();
+        let old_total_bytes = total_bytes(map_of(ctx.rk, &id), &id).unwrap();
 
         let small = TypedValue::String("hi".into());
         let small_size = encoded_size(&small);
@@ -2554,7 +2565,7 @@ pub mod tests {
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             (old_total_bytes.0 + small_size - big_size).into()
         );
     }
@@ -2571,12 +2582,12 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(value))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.rk.tez_accounts(), &id).unwrap();
+        let old_total_bytes = total_bytes(map_of(ctx.rk, &id), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             (old_total_bytes.0 - (BYTES_SIZE_FOR_BIG_MAP_KEY + value_size)).into()
         );
     }
@@ -2587,12 +2598,12 @@ pub mod tests {
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         make_default_ctx!(ctx, rk);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
-        let old_total_bytes = total_bytes(ctx.rk.tez_accounts(), &id).unwrap();
+        let old_total_bytes = total_bytes(map_of(ctx.rk, &id), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(42), None).unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             old_total_bytes
         );
     }
@@ -2615,12 +2626,12 @@ pub mod tests {
             Some(TypedValue::String("bb".into())),
         )
         .unwrap();
-        let src_total = total_bytes(ctx.rk.tez_accounts(), &src).unwrap();
+        let src_total = total_bytes(map_of(ctx.rk, &src), &src).unwrap();
 
         let dest = ctx.big_map_copy(&src, false).unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &dest).unwrap(),
+            total_bytes(map_of(ctx.rk, &dest), &dest).unwrap(),
             src_total
         );
     }
@@ -2693,10 +2704,7 @@ pub mod tests {
         .unwrap();
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
-        assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
-            0u64.into()
-        );
+        assert_eq!(total_bytes(map_of(ctx.rk, &id), &id).unwrap(), 0u64.into());
     }
 
     #[test]
@@ -2721,7 +2729,7 @@ pub mod tests {
         }
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
+            total_bytes(map_of(ctx.rk, &id), &id).unwrap(),
             Zarith(expected)
         );
     }
@@ -2739,7 +2747,7 @@ pub mod tests {
         )
         .unwrap();
         let dest = ctx.big_map_copy(&src, false).unwrap();
-        let dest_total_after_copy = total_bytes(ctx.rk.tez_accounts(), &dest).unwrap();
+        let dest_total_after_copy = total_bytes(map_of(ctx.rk, &dest), &dest).unwrap();
 
         ctx.big_map_update(
             &src,
@@ -2750,7 +2758,7 @@ pub mod tests {
         ctx.big_map_update(&src, TypedValue::int(1), None).unwrap();
 
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &dest).unwrap(),
+            total_bytes(map_of(ctx.rk, &dest), &dest).unwrap(),
             dest_total_after_copy
         );
     }
@@ -2771,7 +2779,7 @@ pub mod tests {
             ctx.big_map_update(&src, TypedValue::int(*k), Some(v.clone()))
                 .unwrap();
         }
-        let src_total_after_inserts = total_bytes(ctx.rk.tez_accounts(), &src).unwrap();
+        let src_total_after_inserts = total_bytes(map_of(ctx.rk, &src), &src).unwrap();
 
         let dest = ctx.big_map_copy(&src, false).unwrap();
 
@@ -2784,7 +2792,7 @@ pub mod tests {
         let extra = encoded_size(&TypedValue::String("xx".into()))
             - encoded_size(&TypedValue::String("x".into()));
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &src).unwrap(),
+            total_bytes(map_of(ctx.rk, &src), &src).unwrap(),
             Zarith(src_total_after_inserts.0.clone() + extra)
         );
 
@@ -2797,15 +2805,14 @@ pub mod tests {
         let added =
             BYTES_SIZE_FOR_BIG_MAP_KEY + encoded_size(&TypedValue::String("wwww".into()));
         assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &dest).unwrap(),
+            total_bytes(map_of(ctx.rk, &dest), &dest).unwrap(),
             Zarith(src_total_after_inserts.0 + added)
         );
 
         ctx.big_map_remove(&src).unwrap();
-        let src_total_bytes_key = total_bytes_key(&src).unwrap();
-        assert!(!ctx.rk.tez_accounts().contains(&src_total_bytes_key));
+        assert!(!map_of(ctx.rk, &src).contains(&TOTAL_BYTES_KEY));
 
-        assert!(total_bytes(ctx.rk.tez_accounts(), &dest).unwrap().0 > 0u64.into());
+        assert!(total_bytes(map_of(ctx.rk, &dest), &dest).unwrap().0 > 0u64.into());
     }
 
     #[test]
@@ -2829,10 +2836,7 @@ pub mod tests {
         .unwrap();
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
-        assert_eq!(
-            total_bytes(ctx.rk.tez_accounts(), &id).unwrap(),
-            0u64.into()
-        );
+        assert_eq!(total_bytes(map_of(ctx.rk, &id), &id).unwrap(), 0u64.into());
     }
 
     #[test]
@@ -2847,12 +2851,11 @@ pub mod tests {
             Some(TypedValue::String("hello".into())),
         )
         .unwrap();
-        let total_bytes_key = total_bytes_key(&id).unwrap();
-        assert!(ctx.rk.tez_accounts().contains(&total_bytes_key));
+        assert!(map_of(ctx.rk, &id).contains(&TOTAL_BYTES_KEY));
 
         ctx.big_map_remove(&id).unwrap();
 
-        assert!(!ctx.rk.tez_accounts().contains(&total_bytes_key));
+        assert!(!map_of(ctx.rk, &id).contains(&TOTAL_BYTES_KEY));
     }
 
     #[test]
@@ -2868,12 +2871,11 @@ pub mod tests {
         )
         .unwrap();
 
-        let total_bytes_key = total_bytes_key(&id).unwrap();
-        ctx.rk.tez_accounts_mut().delete(&total_bytes_key);
+        map_of(ctx.rk, &id).delete(&TOTAL_BYTES_KEY);
 
         assert!(
             matches!(
-                total_bytes(ctx.rk.tez_accounts(), &id),
+                total_bytes(map_of(ctx.rk, &id), &id),
                 Err(LazyStorageError::MissingTotalBytes(_))
             ),
             "an absent counter must surface as MissingTotalBytes"
@@ -2899,16 +2901,13 @@ pub mod tests {
             Some(TypedValue::String("world".into())),
         )
         .unwrap();
-        let key1 = total_bytes_key(&temp1).unwrap();
-        let key2 = total_bytes_key(&temp2).unwrap();
-        assert!(ctx.rk.tez_accounts().contains(&key1));
-        assert!(ctx.rk.tez_accounts().contains(&key2));
+        assert!(map_of(ctx.rk, &temp1).contains(&TOTAL_BYTES_KEY));
+        assert!(map_of(ctx.rk, &temp2).contains(&TOTAL_BYTES_KEY));
 
-        clear_temporary_big_maps(ctx.rk.host_mut(), &ctx.temporary_big_map_id_allocator)
-            .unwrap();
+        clear_temporary_big_maps(ctx.rk, &ctx.temporary_big_map_id_allocator).unwrap();
 
-        assert!(!ctx.rk.tez_accounts().contains(&key1));
-        assert!(!ctx.rk.tez_accounts().contains(&key2));
+        assert!(!map_of(ctx.rk, &temp1).contains(&TOTAL_BYTES_KEY));
+        assert!(!map_of(ctx.rk, &temp2).contains(&TOTAL_BYTES_KEY));
     }
 
     /// The frames of one operation share its allocator, so a second frame must
@@ -2930,14 +2929,11 @@ pub mod tests {
         assert!(outer.is_temporary() && inner.is_temporary());
         assert_ne!(outer, inner, "the second frame restarted the sequence");
 
-        clear_temporary_big_maps(rk.host_mut(), &allocator).unwrap();
+        clear_temporary_big_maps(&mut rk, &allocator).unwrap();
 
         for id in [&outer, &inner] {
             assert!(
-                rk.host()
-                    .store_has(&big_map_path(id).unwrap())
-                    .unwrap()
-                    .is_none(),
+                !map_of(&mut rk, id).contains(&KEY_TYPE_KEY),
                 "clear must remove {id}"
             );
         }
@@ -2954,25 +2950,17 @@ pub mod tests {
         // Two permanent maps, so one of them has a non-zero ID to walk onto.
         let _ = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let permanent = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
-        let permanent_path = big_map_path(&permanent).unwrap();
 
         // Nothing handed out yet: nothing to clear.
-        clear_temporary_big_maps(ctx.rk.host_mut(), &TemporaryBigMapIdAllocator::new())
-            .unwrap();
-        assert!(ctx.rk.host().store_has(&permanent_path).unwrap().is_some());
+        clear_temporary_big_maps(ctx.rk, &TemporaryBigMapIdAllocator::new()).unwrap();
+        assert!(map_of(ctx.rk, &permanent).contains(&KEY_TYPE_KEY));
 
         let temporary = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
-        clear_temporary_big_maps(ctx.rk.host_mut(), &ctx.temporary_big_map_id_allocator)
-            .unwrap();
+        clear_temporary_big_maps(ctx.rk, &ctx.temporary_big_map_id_allocator).unwrap();
 
-        assert!(ctx
-            .rk
-            .host()
-            .store_has(&big_map_path(&temporary).unwrap())
-            .unwrap()
-            .is_none());
+        assert!(!map_of(ctx.rk, &temporary).contains(&KEY_TYPE_KEY));
         assert!(
-            ctx.rk.host().store_has(&permanent_path).unwrap().is_some(),
+            map_of(ctx.rk, &permanent).contains(&KEY_TYPE_KEY),
             "clearing the temporary IDs must spare {permanent}"
         );
     }
@@ -2987,20 +2975,12 @@ pub mod tests {
         // Cleared last, after the reverted one, so an abort would spare it.
         let live = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         let reverted = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
-        ctx.rk
-            .host_mut()
-            .store_delete(&big_map_path(&reverted).unwrap())
-            .unwrap();
+        map_of(ctx.rk, &reverted).clear();
 
-        clear_temporary_big_maps(ctx.rk.host_mut(), &ctx.temporary_big_map_id_allocator)
-            .unwrap();
+        clear_temporary_big_maps(ctx.rk, &ctx.temporary_big_map_id_allocator).unwrap();
 
         assert!(
-            ctx.rk
-                .host()
-                .store_has(&big_map_path(&live).unwrap())
-                .unwrap()
-                .is_none(),
+            !map_of(ctx.rk, &live).contains(&KEY_TYPE_KEY),
             "the absent {reverted} aborted the clearing before {live}"
         );
     }
@@ -3356,8 +3336,7 @@ pub mod tests {
         .unwrap();
         let _ = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         let before_clear = ctx.interpret_context.lazy_storage_size_diff.clone();
-        clear_temporary_big_maps(ctx.rk.host_mut(), &ctx.temporary_big_map_id_allocator)
-            .unwrap();
+        clear_temporary_big_maps(ctx.rk, &ctx.temporary_big_map_id_allocator).unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff, before_clear,
             "clear_temporary_big_maps must not touch the accumulator",

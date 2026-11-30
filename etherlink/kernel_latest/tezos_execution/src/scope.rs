@@ -199,7 +199,8 @@ fn safe_copy_error(err: SafeCopyError) -> OperationError {
         SafeCopyError::BigMap(BigMapError::Record(_) | BigMapError::MalformedRecord)
         | SafeCopyError::SavepointsOpen(_)
         | SafeCopyError::NotACopy
-        | SafeCopyError::NoCopy => OperationError::BlockAbort(err.to_string()),
+        | SafeCopyError::NoCopy
+        | SafeCopyError::NestedCopy => OperationError::BlockAbort(err.to_string()),
     }
 }
 
