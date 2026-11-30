@@ -50,6 +50,10 @@ Breaking Changes
 RPC Changes
 -----------
 
+- Internal transaction results now include a ``destination_kind`` field to
+  distinguish contract and smart-rollup receipt JSON. JSON without this field
+  is still accepted and decoded as a contract result, as before.
+
 Operation receipts
 ------------------
 
