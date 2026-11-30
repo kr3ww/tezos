@@ -80,6 +80,45 @@ val non_release_tag_test : Cacio.global_pipeline
     which they actually publish there. *)
 val octez_release : Cacio.global_pipeline
 
+(** {2 Conditions for the jobs of {!octez_release}}
+
+    Those are meant to be used as [~only_if] (see {!Cacio}). *)
+
+(** The tag is the tag of an Octez release, release candidate or beta,
+    e.g. [octez-v1.0], [octez-v1.2], [octez-v1.2-rc4] or [octez-v1.2-beta5]. *)
+val octez_version_tag : Cacio.Condition.t
+
+(** The tag is the tag of an Octez packaging revision, e.g. [octez-v1.0-2]. *)
+val octez_revision_tag : Cacio.Condition.t
+
+(** The tag satisfies {!octez_version_tag} or {!octez_revision_tag}. *)
+val octez_version_or_revision_tag : Cacio.Condition.t
+
+(** Condition for jobs that publish in the GitLab project that runs
+    the pipeline, e.g. in its container registry, its packages or its releases:
+    the tag is protected. *)
+val publishes_in_project : Cacio.Condition.t
+
+(** Condition for jobs that publish somewhere that users see,
+    e.g. on Docker Hub or on the release page:
+    the tag is protected and the project is in the [tezos] namespace. *)
+val publishes_publicly : Cacio.Condition.t
+
+(** Condition for the twins of jobs that publish publicly:
+    the tag is protected and the project is not in the [tezos] namespace.
+
+    A twin is a job that is included instead of a job with
+    {!publishes_publicly}, and that publishes somewhere that users do not see
+    instead, e.g. in the GCP registry instead of Docker Hub, or in a test
+    bucket instead of the release page, so that one can test release pipelines
+    by pushing a protected tag to a fork. In any pipeline, at most one of a job
+    and its twin is included. Unprotected tags include neither: they cannot
+    publish, as the credentials that publication needs are protected.
+
+    A twin must have a different name than the job, which says where it
+    publishes, such as a [gcp_registry:] prefix or a [-test-bucket] suffix. *)
+val tests_publication : Cacio.Condition.t
+
 (** Add jobs to the release pipelines.
 
     This is equivalent to registering the jobs into both

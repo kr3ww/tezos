@@ -66,7 +66,13 @@ if [ -n "${gitlab_release_no_v}" ]; then
   gitlab_octez_binaries_package_name="octez-binaries-${suffix}"
   gitlab_octez_source_package_name="octez-source-${suffix}"
 else
-  suffix=$(date +'%Y%m%d%H%M')+$CI_COMMIT_SHORT_SHA
+  # Tags that are not versions: the date and hash of the commit.
+  # Use the date of the commit rather than the current date, so that all
+  # jobs of a pipeline compute the same names, even if they do not run in
+  # the same minute.
+  commit_timestamp="${CI_COMMIT_TIMESTAMP:-$(git log -1 --format=%cI)}"
+  commit_date=$(printf '%s' "${commit_timestamp}" | tr -dc '0-9' | cut -c1-12)
+  suffix="${commit_date}+${CI_COMMIT_SHORT_SHA}"
   gitlab_octez_binaries_package_name="octez-binaries-${suffix}"
   gitlab_octez_source_package_name="octez-source-${suffix}"
 fi
