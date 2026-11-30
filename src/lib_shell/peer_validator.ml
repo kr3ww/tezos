@@ -364,7 +364,30 @@ let may_validate_new_branch w locator =
           (* May happen when:
              - A locator from another chain is received;
              - A rolling peer is too far ahead;
-             - In rolling mode when the step is too wide. *)
+             - In rolling mode when the step is too wide;
+             - The locator depth is too short. *)
+          let head_level = locator.head_header.shell.level in
+          let sender_id = Distributed_db.my_peer_id pv.parameters.chain_db in
+          let seed =
+            {Block_locator.sender_id = pv.peer_id; receiver_id = sender_id}
+          in
+          let depth = Block_locator.estimated_length seed locator in
+          let bottom_level = Int32.(sub head_level (of_int depth)) in
+          let*! our_head = Store.Chain.current_head chain_store in
+          let our_head_level = Store.Block.level our_head in
+          let*! _, our_caboose_level = Store.Chain.caboose chain_store in
+          let*! () =
+            if Compare.Int32.(bottom_level > our_head_level) then
+              Events.(emit unknown_ancestor_depth_too_short)
+                (pv.peer_id, head_level, depth, bottom_level)
+            else if
+              Compare.Int32.(bottom_level < our_caboose_level)
+              && Compare.Int32.(our_caboose_level > 0l)
+            then
+              Events.(emit unknown_ancestor_below_caboose)
+                (pv.peer_id, head_level, depth, bottom_level)
+            else Events.(emit unknown_ancestor_chain_divergence) pv.peer_id
+          in
           let*! () =
             Events.(emit ignoring_branch_without_common_ancestor) block_received
           in

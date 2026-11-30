@@ -171,6 +171,45 @@ let ignoring_branch_without_common_ancestor =
     ("peer", P2p_peer.Id.encoding)
     ("hash", Block_hash.encoding)
 
+let unknown_ancestor_msg reason =
+  Format.sprintf
+    "no common ancestor with peer {peer}: %s (head_level={head_level}, \
+     estimated_depth={depth}, bottom_level={bottom_level})"
+    reason
+
+let unknown_ancestor_depth_too_short =
+  declare_4
+    ~section
+    ~name:"unknown_ancestor_depth_too_short"
+    ~msg:(unknown_ancestor_msg "locator depth too short")
+    ~level:Info
+    ~pp1:P2p_peer.Id.pp
+    ("peer", P2p_peer.Id.encoding)
+    ("head_level", Data_encoding.int32)
+    ("depth", Data_encoding.int31)
+    ("bottom_level", Data_encoding.int32)
+
+let unknown_ancestor_below_caboose =
+  declare_4
+    ~section
+    ~name:"unknown_ancestor_below_caboose"
+    ~msg:(unknown_ancestor_msg "locator extends below our caboose")
+    ~level:Info
+    ~pp1:P2p_peer.Id.pp
+    ("peer", P2p_peer.Id.encoding)
+    ("head_level", Data_encoding.int32)
+    ("depth", Data_encoding.int31)
+    ("bottom_level", Data_encoding.int32)
+
+let unknown_ancestor_chain_divergence =
+  declare_1
+    ~section
+    ~name:"unknown_ancestor_chain_divergence"
+    ~msg:(unknown_ancestor_msg "chain divergence")
+    ~level:Info
+    ~pp1:P2p_peer.Id.pp
+    ("peer", P2p_peer.Id.encoding)
+
 let no_new_head_from_peer =
   declare_2
     ~section
