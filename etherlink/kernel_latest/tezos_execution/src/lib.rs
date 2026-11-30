@@ -2047,6 +2047,7 @@ fn is_host_fault(err: &LazyStorageError) -> bool {
     matches!(
         err,
         LazyStorageError::KeySpace(_)
+            | LazyStorageError::KeySpaceLoader(_)
             | LazyStorageError::Key(_)
             | LazyStorageError::PathError(_)
             | LazyStorageError::RuntimeError(_)
@@ -2225,10 +2226,9 @@ where
     // Clear the temporary range so a second run against the same state
     // does not restart allocation at -1 and collide. It does *not* make
     // the run clean — see the precondition.
-    if let Err(err) = clear_temporary_big_maps(
-        tc_ctx.rk.host_mut(),
-        &tc_ctx.temporary_big_map_id_allocator,
-    ) {
+    if let Err(err) =
+        clear_temporary_big_maps(tc_ctx.rk, &tc_ctx.temporary_big_map_id_allocator)
+    {
         log!(
             Error,
             "Cleaning the temporary big_map in the storage failed: {err}"
@@ -10973,7 +10973,7 @@ mod tests {
             ),
         );
         clear_temporary_big_maps(
-            ctx.rk.host_mut(),
+            ctx.rk,
             &journal.michelson.temporary_big_map_id_allocator(),
         )
         .expect("clearing the temporary big maps should not have failed");
@@ -12538,7 +12538,7 @@ mod tests {
             "Expected a block abort, got {result:?}"
         );
         assert_eq!(rk.tez_accounts().name().to_string(), "/tez/tez_accounts");
-        assert_eq!(rk.tez_accounts_snapshot().len(), 0);
+        assert_eq!(rk.michelson_savepoints(), 0);
         assert_eq!(rk.host().store_has(&TMP_PATH).unwrap(), None);
         // The validation was promoted: the fee is paid, the amount is not.
         assert_eq!(

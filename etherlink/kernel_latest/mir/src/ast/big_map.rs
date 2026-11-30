@@ -16,7 +16,7 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_data_encoding::types::Zarith;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
-use tezos_smart_rollup_keyspace::{KeyError, KeySpaceError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceError, KeySpaceLoaderError};
 use typed_arena::Arena;
 
 use super::{
@@ -272,6 +272,9 @@ pub enum LazyStorageError {
     /// A read or a write of the key space failed.
     #[error(transparent)]
     KeySpace(#[from] KeySpaceError),
+    /// The keyspace of a big map cannot be loaded.
+    #[error(transparent)]
+    KeySpaceLoader(#[from] KeySpaceLoaderError),
     /// The key of a lazy storage value is not a valid key.
     #[error(transparent)]
     Key(#[from] KeyError),

@@ -86,6 +86,7 @@ pub enum StorageVersion {
     V71,
     V72,
     V73,
+    V74,
 }
 
 impl From<StorageVersion> for u64 {
@@ -100,7 +101,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V73;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V74;
 
 // Legacy storage version path, outside the `/base` keyspace. Only read once,
 // by `init_storage_versioning` at stage zero, which promotes the recorded
