@@ -270,49 +270,45 @@ end = struct
     | Some ptr -> ptr
     | None -> (* By precondition and invariants of cells. *) assert false
 
-  let valid_indices ~deref cell =
-    let n = cell.index in
+  (* For the back pointer of [cell] at index [k], with [power = basis ^ k],
+     [expected_target_index cell power] is the index it must point to. *)
+  let expected_target_index cell power =
+    Z.(pred (sub cell.index (rem cell.index power)))
+
+  (* [for_all_back_pointers cell f] checks that [cell] has a non-negative
+     index, that it carries exactly one back pointer per power of [basis] not
+     exceeding that index, and that [f ptr power] holds of each of them. *)
+  let for_all_back_pointers cell f =
     let length = FallbackArray.length cell.back_pointers in
-    let rec check i power =
-      if Compare.Z.(power > n) then Compare.Int.(i = length)
-      else if Compare.Int.(i >= length) then false
+    let rec check k power =
+      if Compare.Z.(power > cell.index) then Compare.Int.(k = length)
       else
-        match back_pointer cell i with
+        Compare.Int.(k < length)
+        &&
+        match back_pointer cell k with
         | None -> false
-        | Some ptr -> (
-            match deref ptr with
-            | None -> false
-            | Some target ->
-                Compare.Z.(target.index = Z.(pred (sub n (rem n power))))
-                && check (i + 1) Z.(mul power (of_int basis)))
+        | Some ptr -> f ptr power && check (k + 1) Z.(mul power (of_int basis))
     in
-    Compare.Z.(n >= Z.zero) && check 0 Z.one
+    Compare.Z.(cell.index >= Z.zero) && check 0 Z.one
+
+  let valid_indices ~deref cell =
+    for_all_back_pointers cell @@ fun ptr power ->
+    match deref ptr with
+    | None -> false
+    | Some target -> Compare.Z.(target.index = expected_target_index cell power)
 
   let valid_back_path_indices ~equal_ptr ~deref ~start_index path =
-    let valid_count cell =
-      let length = FallbackArray.length cell.back_pointers in
-      let rec check i power =
-        if Compare.Z.(power > cell.index) then Compare.Int.(i = length)
-        else
-          Compare.Int.(i < length)
-          && Option.is_some (back_pointer cell i)
-          && check (i + 1) Z.(mul power (of_int basis))
-      in
-      Compare.Z.(cell.index >= Z.zero) && check 0 Z.one
-    in
+    let valid_count cell = for_all_back_pointers cell (fun _ _ -> true) in
     let valid_step cell next_ptr next_cell =
-      let rec check i power =
-        if Compare.Int.(i >= FallbackArray.length cell.back_pointers) then false
+      let rec check k power =
+        if Compare.Int.(k >= FallbackArray.length cell.back_pointers) then false
         else
-          let expected_index =
-            Z.(pred (sub cell.index (rem cell.index power)))
-          in
-          Compare.Z.(next_cell.index = expected_index)
+          Compare.Z.(next_cell.index = expected_target_index cell power)
           && Option.fold
                ~none:false
                ~some:(fun candidate -> equal_ptr candidate next_ptr)
-               (back_pointer cell i)
-          || check (i + 1) Z.(mul power (of_int basis))
+               (back_pointer cell k)
+          || check (k + 1) Z.(mul power (of_int basis))
       in
       check 0 Z.one
     in
@@ -333,47 +329,78 @@ end = struct
         | None -> false
         | Some cell -> Compare.Z.(cell.index = start_index) && check cell rest)
 
-  let next_index_scale ~equal_ptr cell k pointer =
-    match back_pointer cell (k + 1) with
-    | Some next when equal_ptr pointer next -> k + 1
-    | None | Some _ -> k
+  (* Index proofs derive the index of a cell from the shape of its list,
+     because cell hashes need not commit to [index]. The back pointer at index
+     [k] of cell [n] skips [(n mod basis^k) + 1] cells; it is a full hop when
+     it skips [basis^k] cells, i.e. when the [k] lowest base-[basis] digits of
+     [n] are all [basis - 1]. A walk that takes only full hops knows each hop
+     length without reading indices. It ends on the first cell with no back
+     pointer at the current hop index [k], which is the cell of index
+     [basis^k - 1], so the start index is the sum of the hops plus
+     [basis^k - 1]. *)
+
+  (* [next_full_hop_index ~equal_ptr cell hop_index pointer] is the index of
+     the next full hop: the index of the back pointer to follow at the cell
+     reached from [cell] through [pointer], itself expected to be the back
+     pointer at index [hop_index] of [cell].
+
+     The back pointers at indexes [hop_index] and [hop_index + 1] of [cell]
+     coincide exactly when the digit [hop_index] of the index of [cell] is
+     zero, in which case the cell reached has one more trailing [basis - 1]
+     digit than [cell], and its full hops are [basis] times longer. *)
+  let next_full_hop_index ~equal_ptr cell hop_index pointer =
+    match back_pointer cell (hop_index + 1) with
+    | Some next when equal_ptr pointer next -> hop_index + 1
+    | None | Some _ -> hop_index
 
   let produce_index_proof ~equal_ptr ~deref ~cell_ptr =
-    let rec collect acc k ptr =
+    let rec collect acc hop_index ptr =
       match deref ptr with
       | None -> None
       | Some cell -> (
           let acc = ptr :: acc in
-          match back_pointer cell k with
+          match back_pointer cell hop_index with
           | None -> Some (List.rev acc)
           | Some pointer ->
-              collect acc (next_index_scale ~equal_ptr cell k pointer) pointer)
+              let next_hop_index =
+                next_full_hop_index ~equal_ptr cell hop_index pointer
+              in
+              collect acc next_hop_index pointer)
     in
     collect [] 0 cell_ptr
 
   let verify_index_proof ~equal_ptr ~deref ~cell_ptr ~inclusion_proof proof =
     let basis = Z.of_int basis in
-    let rec derive k power offset visited ptr rest =
+    let rec derive hop_index hop distance visited ptr rest =
       match deref ptr with
       | None -> None
       | Some cell -> (
-          let visited = (cell, offset) :: visited in
-          match (back_pointer cell k, rest) with
+          let visited = (cell, distance) :: visited in
+          match (back_pointer cell hop_index, rest) with
           | None, [] ->
-              let head_index = Z.(add offset (pred power)) in
+              let head_index = Z.(add distance (pred hop)) in
               if
                 List.for_all
-                  (fun (cell, offset) ->
-                    Z.equal cell.index Z.(sub head_index offset))
+                  (fun (cell, distance) ->
+                    Z.equal cell.index Z.(sub head_index distance))
                   visited
               then Some head_index
               else None
           | Some pointer, next :: rest when equal_ptr pointer next ->
-              let next_k = next_index_scale ~equal_ptr cell k pointer in
-              let next_power =
-                if Compare.Int.equal next_k k then power else Z.mul power basis
+              let next_hop_index =
+                next_full_hop_index ~equal_ptr cell hop_index pointer
               in
-              derive next_k next_power Z.(add offset power) visited next rest
+              let next_hop =
+                if Compare.Int.equal next_hop_index hop_index then hop
+                else Z.mul hop basis
+              in
+              derive
+                next_hop_index
+                next_hop
+                Z.(add distance hop)
+                visited
+                next
+                rest
           | None, _ :: _ | Some _, [] | Some _, _ :: _ -> None)
     in
     match proof with
@@ -444,9 +471,8 @@ end = struct
   let best_skip cell target_index powers =
     let open FallbackArray in
     let pointed_cell_index i =
-      Z.(pred @@ sub cell.index (rem cell.index (of_int (get powers i))))
+      expected_target_index cell Z.(of_int (get powers i))
     in
-    (* cell.index - (cell.index mod get powers i) - 1 in *)
     let rec binary_search start_idx end_idx =
       if Compare.Int.(start_idx >= end_idx) then Some start_idx
       else

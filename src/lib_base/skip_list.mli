@@ -160,38 +160,49 @@ module type S = sig
       'ptr list ->
       bool result
 
-    (** [search ~deref ~compare ~cell] allows to find a cell of the skip
-     list according to its content. This function assumes that the
-     content of the cells is in increasing order according to the
-     ordering defined by the function [compare]. In other words, this
-     function assumes that [compare] is a function that returns a
-     negative integer for cells before the target and a positive
-     integer for cells after the target. The value returned by this
-     function is [{rev_path; last_cell}] such that.
+    (** [search ~deref ~compare ~cell] allows to find a cell of the skip list
+     according to its content.
 
-     - [rev_path = []] if and only if [compare (content cell) > 0]
+     Precondition: for all cells [a] and [b] of the list,
+     {[
+       index a <= index b  =>  content a <= content b
+     ]}
+     i.e. content of the cells is in increasing order according to the ordering
+     defined by the function [compare].
+
+     {b Note:} Checking sortedness is impractical. Instead, callers should keep
+     the list sorted when calling [next], and let [compare] use that same
+     ordering against the target.
+
+     The value returned by this function is [{rev_path; last_cell}] such that:
+
+     - [rev_path] is never empty, and its last element is always
+     [cell]. It is the singleton [[cell]] exactly when the search
+     cannot take a first step, that is when [compare (content cell) <=
+     0], when [cell] is the genesis cell, or when [deref] fails on the
+     back pointer at index [0] of [cell].
 
      - For all the cases below, if there is a path from cell [A] to
      cell [B], [rev_path] contains the list of cells to go from [B] to
      [A]. Consequently, the first element of [rev_path] is [B].
-     Except for [Nearest_lower], this path is a minimal path.
+     Except for [Nearest], this path is a minimal path.
 
-     - [last_pointer = Deref_returned_none] if [deref] fails to
+     - [last_cell = Deref_returned_none] if [deref] fails to
      associate a cell to a pointer during the search. In that case,
      [rev_path] is a path from [cell] to [candidate] where [candidate]
      is the last cell for which candidate did not fail and such that
      [compare (content (candidate)) > 0].
 
-     - [last_pointer = No_exact_or_lower_ptr] if for all cell of the
+     - [last_cell = No_exact_or_lower_ptr] if for all cell of the
      skip list, [compare (content cell) > 0]. In that case, [rev_path]
      is a path from [cell] to the genesis cell.
 
-     - [last_pointer = Found target] if there is a cell [target] such
+     - [last_cell = Found target] if there is a cell [target] such
      that [compare (content target) = 0] and a path from [cell] to
      [target]. In that case, [rev_path] is the minimal path from
      [cell] to [target].
 
-     - [last_pointer = Nearest_lower {lower;upper}] if there is no
+     - [last_cell = Nearest {lower;upper}] if there is no
      cell in the skip list such that [compare (content cell) = 0]. In
      that case [lower] is the unique cell such that [compare (content
      lower) < 0] and for all other cells [candidate] such that
@@ -202,7 +213,7 @@ module type S = sig
      [lower]. This path is *NOT* minimal but almost. The path is
      minimal from [cell] to [upper=Some up]. By minimality, the path
      is logarithmic. Consequently, since there is a direct pointer
-     from [up] to [lower], the passe to [lower] is also
+     from [up] to [lower], the path to [lower] is also
      logarithmic.
 
      If a target cell [target_cell] exists, i.e. there is a cell such
@@ -242,9 +253,12 @@ end
 module type INDEX_CHECKS = sig
   type ('content, 'ptr) cell
 
-  (** [produce_index_proof ~equal_ptr ~deref ~cell_ptr] produces a compact path
-      that determines the index of [cell_ptr] from the authenticated shape of
-      its skip list, without trusting the cells' index fields. *)
+  (** [produce_index_proof ~equal_ptr ~deref ~cell_ptr] produces the compact
+      path of cells whose hop lengths determine the index of [cell_ptr], or
+      [None] when [deref] fails on one of them. That path depends only on how
+      many back pointers the cells it visits have and on which of them they
+      share, hence it determines that index without trusting the cells' index
+      fields. *)
   val produce_index_proof :
     equal_ptr:('ptr -> 'ptr -> bool) ->
     deref:('ptr -> ('content, 'ptr) cell option) ->
@@ -252,9 +266,18 @@ module type INDEX_CHECKS = sig
     'ptr list option
 
   (** [verify_index_proof ~equal_ptr ~deref ~cell_ptr ~inclusion_proof proof]
-      checks that [proof] determines [cell_ptr]'s claimed index and that indices
-      are propagated correctly along [inclusion_proof]. Pointer authentication
-      and ordinary inclusion-path validity must be checked separately. *)
+      checks that [proof] is the path [produce_index_proof] produces for
+      [cell_ptr], derives the index [i] it determines, then checks that both
+      [proof] and [inclusion_proof] carry indices consistent with [cell_ptr]
+      being at index [i], as [valid_back_path_indices] does.
+
+      [inclusion_proof] is checked here rather than by the caller because [i]
+      is not returned: until this function succeeds, the caller has no index
+      it can trust to pass to [valid_back_path_indices].
+
+      Pointer authentication and ordinary inclusion-path validity must be
+      checked separately: the derived index is only meaningful if [deref]
+      returns cells that their pointers authenticate. *)
   val verify_index_proof :
     equal_ptr:('ptr -> 'ptr -> bool) ->
     deref:('ptr -> ('content, 'ptr) cell option) ->
