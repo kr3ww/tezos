@@ -126,6 +126,12 @@ mod legacy {
     pub const COMMON_TICKETER_PATH: RefPath =
         RefPath::assert_from(b"/common_world_state/ticketer");
 
+    pub const EVM_OUTBOX_QUEUE_PATH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/__outbox_queue");
+
+    pub const COMMON_OUTBOX_QUEUE_PATH: RefPath =
+        RefPath::assert_from(b"/common_world_state/__outbox_queue");
+
     pub fn migration_read_storage_version(
         host: &impl StorageV1,
     ) -> Result<StorageVersion, Error> {
@@ -725,6 +731,14 @@ where
             )?;
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V78 => {
+            // Both runtimes write the withdrawal outbox queue, which moves to `/common_world_state`.
+            allow_path_not_found(host.store_move(
+                &legacy::EVM_OUTBOX_QUEUE_PATH,
+                &legacy::COMMON_OUTBOX_QUEUE_PATH,
+            ))?;
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
@@ -786,11 +800,14 @@ where
 mod tests {
     #![allow(clippy::disallowed_methods)]
     use super::*;
+    use crate::outbox_queue::flush_outbox_queue;
+    use crate::outbox_queue::tests::{message, output};
     use revm::primitives::U256 as AlloyU256;
     use revm_etherlink::precompiles::constants::TEZOSX_CALLER_ADDRESS;
     use revm_etherlink::storage::world_state_handler::{AccountInfo, StorageAccount};
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+    use tezos_smart_rollup::outbox::OutboxQueue as SdkOutboxQueue;
 
     /// L2-1296: the V56 migration must drop the persisted balance of
     /// [`TEZOSX_CALLER_ADDRESS`] on networks where the Michelson runtime
@@ -1599,6 +1616,72 @@ mod tests {
         assert!(migration(&mut host).unwrap() == MigrationStatus::None);
         for path in &in_copy {
             assert_eq!(host.store_read_all(path).unwrap(), b"copy");
+        }
+    }
+
+    /// V78 moves the outbox queue to `/common_world_state`, bytes unchanged,
+    /// and a second run changes nothing. The kernel then flushes the moved
+    /// messages, oldest first.
+    #[test]
+    fn v78_migration_moves_the_outbox_queue() {
+        let mut host = MockKernelHost::default();
+        let queue =
+            SdkOutboxQueue::new(&legacy::EVM_OUTBOX_QUEUE_PATH, u32::MAX).unwrap();
+        for payload in 0..2 {
+            queue
+                .queue_message(&mut host, message(vec![payload]))
+                .unwrap();
+        }
+        let path = |root: &RefPath, suffix: &str| {
+            concat(root, &OwnedPath::try_from(format!("/{suffix}")).unwrap()).unwrap()
+        };
+        let suffixes = ["meta", "00000000", "01000000"];
+        let entries = suffixes.map(|suffix| {
+            let bytes = host
+                .store_read_all(&path(&legacy::EVM_OUTBOX_QUEUE_PATH, suffix))
+                .unwrap();
+            (suffix, bytes)
+        });
+        let config = RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
+        host.store_write_all(&config, b"config").unwrap();
+
+        for _ in 0..2 {
+            let status = migrate_to(&mut host, StorageVersion::V78).unwrap();
+            assert!(matches!(status, MigrationStatus::Done));
+            assert!(host
+                .store_has(&legacy::EVM_OUTBOX_QUEUE_PATH)
+                .unwrap()
+                .is_none());
+            for (suffix, bytes) in &entries {
+                assert_eq!(
+                    &host
+                        .store_read_all(&path(&legacy::COMMON_OUTBOX_QUEUE_PATH, suffix))
+                        .unwrap(),
+                    bytes
+                );
+            }
+            assert_eq!(host.store_read_all(&config).unwrap(), b"config");
+        }
+
+        let level = host.host.level();
+        let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
+        assert_eq!(flush_outbox_queue(&mut rk).unwrap(), 2);
+        drop(rk);
+        assert_eq!(host.host.outbox_at(level), vec![output(0), output(1)]);
+    }
+
+    /// V78 is a no-op when the outbox queue is empty.
+    #[test]
+    fn v78_migration_without_outbox_queue_is_a_no_op() {
+        let mut host = MockKernelHost::default();
+
+        let status = migrate_to(&mut host, StorageVersion::V78).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        for path in [
+            &legacy::EVM_OUTBOX_QUEUE_PATH,
+            &legacy::COMMON_OUTBOX_QUEUE_PATH,
+        ] {
+            assert!(host.store_has(path).unwrap().is_none());
         }
     }
 }
