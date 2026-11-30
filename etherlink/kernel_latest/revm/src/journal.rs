@@ -460,7 +460,6 @@ impl<
         // JournalInner with the outer EVM transaction. Draining would
         // invalidate checkpoint.log_i indices held by outer CALL frames.
         // The logs are properly drained by finalize() at the top level.
-        // Note: Glamsterdam: cloning skips the EIP-8246 clear of revm's take_logs.
         self.journal.evm.inner.logs.clone()
     }
 
@@ -488,6 +487,12 @@ impl<
     /// Clear current journal resetting it to initial state and return changes state.
     #[inline]
     fn finalize(&mut self) -> Self::State {
+        // Runs once per top-level transaction: nested executions share this
+        // journal and never finalize it.
+        self.journal
+            .evm
+            .inner
+            .eip8246_clear_selfdestructed_accounts();
         DatabaseCommitPrecompileStateChanges::commit(
             &mut self.database,
             self.journal.evm.layered_state.finalize(),
