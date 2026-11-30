@@ -5651,6 +5651,77 @@ let test_l2_call_selfdetruct_contract_in_same_transaction_and_separate_transacti
             creation after Cancun")) ;
   unit
 
+(* A contract created funded that selfdestructs to itself in its creation
+   transaction keeps its balance on Amsterdam and burns it before. *)
+let test_selfdestruct_to_self_in_creation ~evm_version =
+  register_sequencer
+    ~kernels:[Kernel.Latest]
+    ~evm_version
+    ~tags:["evm"; "selfdestruct"; Evm_version.to_string evm_version]
+    ~title:
+      (sf
+         "Check SELFDESTRUCT to self in the creation transaction (%s)"
+         (Evm_version.to_string evm_version))
+  @@
+  fun ~protocol:_
+      ~evm_setup:({endpoint; produce_block; evm_node; _} as evm_setup)
+    ->
+  let*@ _ = produce_block () in
+  let* contract =
+    Solidity_contracts.selfdestruct_to_self_in_creation evm_version
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* address, _tx = deploy ~contract ~sender evm_setup in
+  let funding = Wei.of_eth_string "1" in
+  let* tx =
+    wait_for_application ~produce_block (fun () ->
+        Eth_cli.contract_send
+          ~value:funding
+          ~source_private_key:sender.private_key
+          ~endpoint
+          ~abi_label:contract.label
+          ~address
+          ~method_call:"run()"
+          ())
+  in
+  let* () = check_tx_succeeded ~endpoint ~tx in
+  let* child =
+    let* res =
+      Eth_cli.contract_call
+        ~endpoint
+        ~abi_label:contract.label
+        ~address
+        ~method_call:"child()"
+        ()
+    in
+    return (String.trim res)
+  in
+  let*@ balance = Rpc.get_balance ~address:child evm_node in
+  let expected =
+    match evm_version with
+    | Evm_version.Amsterdam -> funding
+    | Shanghai | Cancun | Prague | Osaka -> Wei.zero
+  in
+  Check.(
+    (balance = expected)
+      Wei.typ
+      ~error_msg:
+        "The balance of the self-destructed contract is %L, expected %R") ;
+  match evm_version with
+  | Evm_version.Amsterdam ->
+      let*@ code = Rpc.get_code ~address:child evm_node in
+      Check.(
+        (code = "0x")
+          string
+          ~error_msg:"The kept account has code %L, expected no code") ;
+      let*@ nonce = Rpc.get_transaction_count ~address:child evm_node in
+      Check.(
+        (nonce = 0L)
+          int64
+          ~error_msg:"The kept account has nonce %L, expected 0") ;
+      unit
+  | Shanghai | Cancun | Prague | Osaka -> unit
+
 let test_mcopy_opcode =
   register_sequencer
     ~tags:["evm"; "mcopy"; "cancun"]
@@ -6575,6 +6646,10 @@ let register_evm_node ~protocols =
   test_l2_call_selfdetruct_contract_in_same_transaction_and_separate_transaction
     protocols ;
   test_mcopy_opcode protocols ;
+  test_selfdestruct_to_self_in_creation ~evm_version:Evm_version.Osaka protocols ;
+  test_selfdestruct_to_self_in_creation
+    ~evm_version:Evm_version.Amsterdam
+    protocols ;
   test_transient_storage protocols ;
   test_call_recursive_contract_estimate_gas protocols ;
   test_check_estimateGas_enforces_limits protocols ;
