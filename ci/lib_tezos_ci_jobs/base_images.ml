@@ -591,6 +591,27 @@ let job_alpine_ci_merge =
     ~needs:[(Job, job_alpine_ci Amd64); (Job, job_alpine_ci Arm64)]
     "images.alpine-ci-all.merge"
 
+(* Fail the [base_images.daily] pipeline when [master-ci-images] has drifted
+   from the [base_images_tag] pinned in [ci/ci_version.sh] (rationale in
+   [scripts/ci/detect_base_images_drift.sh] and issue #8367).
+
+   [base_images.daily] runs on both [master] and [master-ci-images]. The check
+   reads the pinned tag from the checkout, which is authoritative only on
+   [master] -- on [master-ci-images] it is stale -- so the script returns
+   early on any other branch.
+
+   The job only needs a shell and [git ls-remote], so it runs on
+   [alpine_prebuild] -- the lightest static CI image that ships git. *)
+let job_check_master_ci_images_sync =
+  CI.job
+    "images.check-master-ci-images-sync"
+    ~__POS__
+    ~stage:Test
+    ~image:Images.Base_images.alpine_prebuild
+    ~description:
+      "Fail if master-ci-images has drifted from the pinned base_images_tag."
+    ~script:["./scripts/ci/detect_base_images_drift.sh master-ci-images"]
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
@@ -617,7 +638,9 @@ let () =
     ]
   in
   Tezos_ci_pipelines.register_merge_request_jobs jobs ;
-  Cacio.register_jobs Tezos_ci_pipelines.base_images_daily jobs ;
+  Cacio.register_jobs
+    Tezos_ci_pipelines.base_images_daily
+    ((Auto, job_check_master_ci_images_sync) :: jobs) ;
   (* Same jobs as the daily pipeline; the [base_images.refresh] pipeline only
      runs on the [master-ci-images] branch (see [Rules.base_images_refresh]). *)
   Cacio.register_jobs Tezos_ci_pipelines.base_images_refresh jobs
