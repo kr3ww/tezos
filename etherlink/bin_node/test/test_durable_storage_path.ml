@@ -89,6 +89,19 @@ let test_backlog () =
       (73, "/common_world_state/fees/backlog");
     ]
 
+let test_evm_version_path () =
+  List.iter
+    (fun (storage_version, expected) ->
+      check_path
+        ~storage_version
+        (Durable_storage_path.evm_version ~storage_version)
+        expected)
+    [
+      (57, "/evm/evm_version");
+      (58, "/evm/world_state/evm_version");
+      (72, "/evm/world_state/evm_version");
+    ]
+
 let tests =
   [
     ( "durable_storage_path",
@@ -97,6 +110,7 @@ let tests =
         ("trace root", `Quick, test_trace_root);
         ("http trace per transaction", `Quick, test_http_trace_for_tx);
         ("gas backlog", `Quick, test_backlog);
+        ("evm version", `Quick, test_evm_version_path);
       ] );
   ]
 
