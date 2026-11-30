@@ -3780,6 +3780,85 @@ let generate_executable_list path release_status_to_list =
            @@ fun (full_name : Target.full_name) ->
            Format.fprintf fmt "%s@." full_name.public_name
 
+(* Identifier of an internal target, unique across the manifest. *)
+let internal_target_id (internal : Target.internal) =
+  internal.path ^ ":"
+  ^
+  match internal.kind with
+  | Public_library {internal_name; _} -> internal_name
+  | Private_library name -> name
+  | Public_executable ({internal_name; _}, _) -> internal_name
+  | Private_executable (name, _) -> name
+  | Test_executable {names = name, _; _} -> name
+
+(* Dune targets that hold the compiled artifacts of an internal library.
+   [None] for targets that have no such artifact, i.e. executables, virtual
+   libraries, libraries that are not built in native mode, and libraries that
+   may not exist in a given build (optional or conditional ones). *)
+let compiled_artifacts_of_internal (internal : Target.internal) =
+  let is_native =
+    match internal.modes with
+    | None -> true
+    | Some modes -> List.mem Dune.Native modes
+  in
+  match internal.kind with
+  | (Public_library _ | Private_library _)
+    when is_native
+         && internal.virtual_modules = []
+         && (not internal.optional) && internal.enabled_if = None ->
+      let name =
+        match internal.kind with
+        | Public_library {internal_name; _} -> internal_name
+        | Private_library name -> name
+        | Public_executable _ | Private_executable _ | Test_executable _ ->
+            assert false
+      in
+      (internal.path // (name ^ ".cmxa"))
+      :: List.map
+           (fun archive -> internal.path // ("lib" ^ archive ^ ".a"))
+           (Option.value ~default:[] internal.foreign_archives)
+  | _ -> []
+
+(* Dune targets holding the compiled artifacts of every internal library in the
+   transitive dependency closure of [roots]. Building them performs all of the
+   compilation, so that a subsequent build of the executables themselves only
+   has the final links left to do. *)
+let lib_targets_of_closure (roots : Target.internal list) =
+  let visited = ref String_set.empty in
+  let targets = ref String_set.empty in
+  let rec visit (internal : Target.internal) =
+    let id = internal_target_id internal in
+    if not (String_set.mem id !visited) then (
+      visited := String_set.add id !visited ;
+      List.iter
+        (fun target -> targets := String_set.add target !targets)
+        (compiled_artifacts_of_internal internal) ;
+      Fun.flip List.iter (Target.all_internal_deps internal) @@ fun dep ->
+      Option.iter visit (Target.get_internal dep))
+  in
+  List.iter visit roots ;
+  String_set.elements !targets
+
+let generate_lib_target_list path release_status_to_list =
+  let status =
+    Target.show_release_status release_status_to_list |> String.lowercase_ascii
+  in
+  !Target.executables_by_product
+  |> String_map.iter @@ fun product internal_list ->
+     let roots =
+       List.filter
+         (fun (internal : Target.internal) ->
+           internal.release_status = release_status_to_list)
+         internal_list
+     in
+     match roots with
+     | [] -> ()
+     | _ :: _ ->
+         write ((path // product) ^ "-" ^ status ^ "-lib-targets") @@ fun fmt ->
+         List.iter
+           (fun target -> Format.fprintf fmt "%s@." target)
+           (lib_targets_of_closure roots)
+
 let generate_workspace env dune =
   let pp_dune fmt dune =
     if not (Dune.is_empty dune) then Format.fprintf fmt "@.%a@." Dune.pp dune
@@ -4797,6 +4876,8 @@ let generate ~make_tezt_exe ~tezt_exe_deps ~default_profile ~add_to_meta_package
       opam_dep_graph ;
     generate_executable_list "script-inputs/" Released ;
     generate_executable_list "script-inputs/" Experimental ;
+    generate_lib_target_list "script-inputs/" Released ;
+    generate_lib_target_list "script-inputs/" Experimental ;
     generate_profiles ~default_profile ;
     Option.iter
       (generate_opam_files_for_release

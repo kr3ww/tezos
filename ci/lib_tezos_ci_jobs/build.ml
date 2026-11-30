@@ -211,7 +211,11 @@ let job_build_static_linux_released_binaries =
       [
         ("ARCH", arch_string);
         ("EXECUTABLE_FILES", "script-inputs/octez-released-executables");
-        ("DUNE_BUILD_JOBS", match arch with Amd64 -> "-j 12" | Arm64 -> "-j 8");
+        (* The final static links are memory-hungry, so they run at a lower
+           parallelism than the compilation. Both values are empirical. *)
+        ("DUNE_BUILD_JOBS", "-j 12");
+        ("DUNE_LINK_JOBS", "-j 2");
+        ("DUNE_COMPILE_TARGETS_FILE", "script-inputs/octez-released-lib-targets");
       ]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
