@@ -115,6 +115,7 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) : sig
     ?cors:Cors.t ->
     ?agent:string ->
     ?acl:Acl.t ->
+    ?max_body_size:int ->
     media_types:Media_type.t list ->
     unit Directory.t ->
     server

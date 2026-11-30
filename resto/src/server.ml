@@ -229,6 +229,7 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
           | `Not_acceptable
           | `Not_found
           | `Not_implemented
+          | `Request_entity_too_large
           | `Unsupported_media_type of 'a ]) :
         Cohttp.Response.t * Cohttp_lwt.Body.t =
       let open Resto.Arg in
@@ -280,6 +281,9 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
             Cohttp_lwt.Body.empty )
       | `Not_found ->
           (Response.make ~status:`Not_found ~headers (), Cohttp_lwt.Body.empty)
+      | `Request_entity_too_large ->
+          ( Response.make ~status:`Request_entity_too_large ~headers (),
+            Cohttp_lwt.Body.empty )
 
     let handle_rpc_answer con_string ?headers output answer =
       match answer with
@@ -390,6 +394,7 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
     stopper : unit Lwt.u;
     mutable acl : Acl.t;
     agent : string;
+    max_body_size : int;
     mutable worker : unit Lwt.t;
   }
 
@@ -400,7 +405,8 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
     Cohttp_lwt_unix.Server.response_action Lwt.t
 
   let init_server ?(cors = Cors.default) ?(agent = Agent.default_agent)
-      ?(acl = Acl.Allow_all {except = []}) ~media_types root =
+      ?(acl = Acl.Allow_all {except = []})
+      ?(max_body_size = 10 * 1024 * 1024) ~media_types root =
     let default_media_type = Media.default_media_type media_types in
     let stop, stopper = Lwt.wait () in
     let medias : Media.medias = {media_types; default_media_type} in
@@ -413,6 +419,7 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
       stopper;
       acl;
       agent;
+      max_body_size;
       worker = Lwt.return_unit;
     }
 
@@ -455,9 +462,6 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
       "server (%s) request headers: %s"
       con_string
       (Header.to_string req_headers)
-    >>= fun () ->
-    Cohttp_lwt.Body.to_string body >>= fun body ->
-    Log.lwt_log_debug "server (%s) request body: %s" con_string (truncate body)
     >>= fun () ->
     let path = Uri.path uri in
     let path = Resto.Utils.decode_split_path path in
@@ -504,7 +508,25 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
            match s.types.input with
            | Service.No_input -> s.handler query () >>= Lwt.return_ok
            | Service.Input input -> (
-               match input_media_type.destruct input body with
+               (match Header.get req_headers "content-length" with
+                | Some len -> (
+                    match int_of_string_opt len with
+                    | Some n when n > server.max_body_size ->
+                        Lwt.return_error `Request_entity_too_large
+                    | _ -> Lwt.return_ok ())
+                | None -> Lwt.return_ok ())
+               >>=? fun () ->
+               Cohttp_lwt.Body.to_string body >>= fun body_str ->
+               (if String.length body_str > server.max_body_size then
+                  Lwt.return_error `Request_entity_too_large
+                else Lwt.return_ok ())
+               >>=? fun () ->
+               Log.lwt_log_debug
+                 "server (%s) request body: %s"
+                 con_string
+                 (truncate body_str)
+               >>= fun () ->
+               match input_media_type.destruct input body_str with
                | Error s -> Lwt.return_error (`Cannot_parse_body s)
                | Ok body -> s.handler query body >>= Lwt.return_ok))
         >>=? fun answer ->
