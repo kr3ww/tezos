@@ -21,7 +21,6 @@ use crate::delayed_inbox::{DelayedInbox, Hash};
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
-use crate::migration::allow_path_not_found;
 use crate::outbox_queue::flush_outbox_queue;
 use crate::storage;
 use crate::storage::{inside_stage_one, read_block_in_progress_in_safe_copy};
@@ -37,7 +36,7 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::{
-    BlueprintKeyspaces, RuntimeKeyspaces, SafeCopyError, TMP_PATH,
+    BlueprintKeyspaces, RuntimeKeyspaces, SafeCopyError,
 };
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -382,7 +381,7 @@ pub fn health_check<Host>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
 {
     if host.last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
@@ -391,7 +390,7 @@ where
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
-            allow_path_not_found(host.store_delete(&TMP_PATH))?;
+            RuntimeKeyspaces::init_left_copy(host)?.revert_safe()?;
 
             drop_next_blueprint(bk, config)?;
         }

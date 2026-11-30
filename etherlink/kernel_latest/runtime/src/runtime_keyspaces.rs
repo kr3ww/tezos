@@ -282,6 +282,27 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
         })
     }
 
+    /// The safe copy that a handle built by [`Self::init`] on `host` left
+    /// when it was dropped, e.g. by an aborted run, loaded without the live
+    /// keyspaces, which can be held elsewhere. Its keyspaces are empty when
+    /// no copy is left. Drop it with [`Self::revert_safe`].
+    ///
+    /// Errors with the loader's error: a keyspace of the copy held elsewhere,
+    /// or a name the loader cannot accept.
+    pub fn init_left_copy(host: &'host mut Host) -> Result<Self, KeySpaceLoaderError> {
+        let prefix = OwnedPath::from(TMP_PATH);
+        let keyspaces =
+            Keyspaces::load(|name| host.load_or_create(prefixed_name(&prefix, &name)?))?;
+        Ok(Self {
+            host: RawHost {
+                host,
+                prefix: Some(prefix),
+            },
+            keyspaces,
+            tez_accounts_snapshot: Snapshot::new(),
+        })
+    }
+
     /// The prefix of a safe copy of `self`: `/tmp` and `self`'s prefix.
     ///
     /// Errors with [`RuntimeError::PathNotFound`] if it exceeds the path size
@@ -1198,6 +1219,39 @@ mod tests {
             .unwrap()
             .get(&PROBE);
         assert_eq!(left.as_deref(), Some(&b"left"[..]));
+    }
+
+    #[test]
+    fn revert_safe_drops_the_left_copy_while_the_live_keyspaces_are_held() {
+        let mut host = seeded_host();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut copy = rk.start_safe().unwrap();
+            set_probes(&mut copy, b"left");
+        }
+        let live = host
+            .load_or_create(COMMON_WORLD_STATE_KEYSPACE_NAME)
+            .unwrap();
+        let copy = RuntimeKeyspaces::init_left_copy(&mut host).unwrap();
+        assert_eq!(get_probes(&copy), all(b"left"));
+        copy.revert_safe().unwrap();
+        drop(live);
+        assert_eq!(probes_in(&mut host, TMP_NAMES), NONE);
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        assert_eq!(get_probes(&rk), all(b"before"));
+        assert_eq!(rk.resume_safe().err(), Some(SafeCopyError::NoCopy));
+    }
+
+    #[test]
+    fn init_left_copy_fails_on_a_copy_keyspace_held_elsewhere() {
+        let mut host = seeded_host();
+        let _held = host
+            .load_or_create(Name::from_static("/tmp/tez/world_state"))
+            .unwrap();
+        assert_eq!(
+            RuntimeKeyspaces::init_left_copy(&mut host).err(),
+            Some(KeySpaceLoaderError::AlreadyLoaded)
+        );
     }
 
     #[test]
