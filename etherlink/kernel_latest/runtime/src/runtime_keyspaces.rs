@@ -17,6 +17,8 @@
 //! `trace` and `__http_trace` are reserved children of `/common_world_state`:
 //! they hold the node-local output of `debug_trace*` and `http_trace*`, and
 //! only exist on the throwaway states of a replay or a simulation.
+//! `__safe_copy` is reserved too: it marks the `/common_world_state` of an
+//! open safe copy.
 //!
 //! [`RuntimeKeyspaces::start_safe`] gives a safe copy of a handle: a handle
 //! of its own, over copies of the keyspaces under `/tmp` and the prefix of
@@ -40,7 +42,9 @@
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name};
+use tezos_smart_rollup_keyspace::{
+    Key, KeySpace, KeySpaceError, KeySpaceLoader, KeySpaceLoaderError, Name,
+};
 
 use crate::raw_host::{prefixed_name, RawHost};
 use crate::runtime::MockKernelHost;
@@ -51,6 +55,12 @@ pub(crate) const TMP: &str = "/tmp";
 
 /// [`TMP`] as a path.
 pub const TMP_PATH: RefPath = RefPath::assert_from(TMP.as_bytes());
+
+/// Key of the `/common_world_state` keyspace that marks an open safe copy:
+/// [`RuntimeKeyspaces::start_safe`] writes it in the copy, and
+/// [`RuntimeKeyspaces::promote_from`] drops it when it promotes the copy into
+/// a handle that is not a copy.
+const SAFE_COPY_KEY: Key = Key::from_static(b"/__safe_copy");
 
 /// Name of the `/base` keyspace, holding kernel configuration and
 /// node-interaction values that do not belong to any world state.
@@ -326,51 +336,55 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
         self.check_no_savepoint()?;
         Ok(self.keyspaces)
     }
+
+    /// The safe copy of `self` that a dropped handle left, e.g. on a kernel
+    /// reboot, without deleting or copying anything. Closed as the copy of
+    /// [`Self::start_safe`] is.
+    ///
+    /// Errors with [`SafeCopyError::NoCopy`] if the `/common_world_state` of
+    /// the copy holds no mark of an open copy: no copy was started, or it was
+    /// closed. Promoting its empty keyspaces would clear `self`'s. Errors with
+    /// [`SafeCopyError::Loader`] with the loader's error, or with
+    /// [`SafeCopyError::Storage`] if the prefix of the copy exceeds the path
+    /// size limit.
+    pub fn resume_safe(&mut self) -> Result<RuntimeKeyspaces<'_, Host>, SafeCopyError> {
+        let (keyspaces, prefix) = self.load_copy()?;
+        if !keyspaces.common_world_state.contains(&SAFE_COPY_KEY) {
+            return Err(SafeCopyError::NoCopy);
+        }
+        Ok(self.copy_over(keyspaces, prefix))
+    }
 }
 
 impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
     /// A safe copy of `self`, with no side effect on it: loads the keyspaces
     /// under `/tmp` and `self`'s prefix, deletes what an earlier copy left
-    /// there, then copies `self`'s keyspaces into them. The copy's snapshot
-    /// of `/tez/tez_accounts` holds no savepoint, and `self`'s cannot be
-    /// reached until the copy is gone.
+    /// there, copies `self`'s keyspaces into them, then marks the copy as
+    /// open in its `/common_world_state`. The copy's snapshot of
+    /// `/tez/tez_accounts` holds no savepoint, and `self`'s cannot be reached
+    /// until the copy is gone.
     ///
     /// The copy must be closed by [`Self::into_keyspaces`] and
     /// [`Self::promote_from`], once its savepoints are released through the
     /// journal, or by [`Self::revert_safe`].
     ///
-    /// Errors with [`SafeCopyError::Loader`], writing nothing, or with
-    /// [`SafeCopyError::Storage`] if the deletion fails.
+    /// Errors with [`SafeCopyError::Loader`], writing nothing, with
+    /// [`SafeCopyError::Storage`] if the deletion fails, or with
+    /// [`SafeCopyError::KeySpace`] if the mark cannot be written.
     pub fn start_safe(&mut self) -> Result<RuntimeKeyspaces<'_, Host>, SafeCopyError> {
         let (mut keyspaces, prefix) = self.load_copy()?;
         delete_if_present(self.host.host, &prefix)?;
         keyspaces.zip_mut(&mut self.keyspaces, |copy, keyspace| {
             copy.copy_from(keyspace)
         });
-        Ok(self.copy_over(keyspaces, prefix))
-    }
-
-    /// The safe copy of `self` that a dropped handle left, e.g. on a kernel
-    /// reboot, without deleting or copying anything. Closed as the copy of
-    /// [`Self::start_safe`] is.
-    ///
-    /// Errors with [`SafeCopyError::NoCopy`] if nothing is under the prefix
-    /// of a safe copy of `self`, e.g. no copy was started or it was closed:
-    /// promoting empty keyspaces would clear `self`'s. A copy that holds no
-    /// key cannot be told apart from no copy: the caller must have written
-    /// to the copy it resumes, e.g. the block in progress. Errors with
-    /// [`SafeCopyError::Loader`] or [`SafeCopyError::Storage`].
-    pub fn resume_safe(&mut self) -> Result<RuntimeKeyspaces<'_, Host>, SafeCopyError> {
-        if self.host.host.store_has(&self.copy_prefix()?)?.is_none() {
-            return Err(SafeCopyError::NoCopy);
-        }
-        let (keyspaces, prefix) = self.load_copy()?;
+        keyspaces.common_world_state.set(&SAFE_COPY_KEY, b"")?;
         Ok(self.copy_over(keyspaces, prefix))
     }
 
     /// Moves `keyspaces` over `self`'s, then deletes what is left under the
     /// prefix of a safe copy of `self`: what the copy wrote outside its
-    /// keyspaces.
+    /// keyspaces. The mark of an open copy moves with the keyspaces when
+    /// `self` is a copy, which stays open, and is dropped when it is not.
     ///
     /// `keyspaces` may come from any safe copy, not strictly only from
     /// a direct copy of `self`.
@@ -382,6 +396,9 @@ impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
         mut keyspaces: Keyspaces<Host::KeySpace>,
     ) -> Result<(), SafeCopyError> {
         let prefix = self.copy_prefix()?;
+        if self.host.prefix.is_none() {
+            keyspaces.common_world_state.delete(&SAFE_COPY_KEY);
+        }
         self.keyspaces
             .zip_mut(&mut keyspaces, |keyspace, copy| keyspace.move_from(copy));
         drop(keyspaces);
@@ -417,6 +434,8 @@ pub enum SafeCopyError {
     Loader(#[from] KeySpaceLoaderError),
     #[error("safe copy storage error: {0}")]
     Storage(#[from] RuntimeError),
+    #[error("safe copy keyspace error: {0}")]
+    KeySpace(#[from] KeySpaceError),
     #[error("safe copy promoted with {0} savepoints open")]
     SavepointsOpen(usize),
     #[error("reverted handle is not a safe copy")]
@@ -962,6 +981,36 @@ mod tests {
         rk.promote_from(keyspaces).unwrap();
         assert_eq!(get_probes(&rk), all(b"after"));
         assert_eq!(rk.host().store_has(&TMP_PATH).unwrap(), None);
+    }
+
+    #[test]
+    fn resume_safe_reopens_a_copy_that_holds_no_key() {
+        let mut host = MockKernelHost::default();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let copy = rk.start_safe().unwrap();
+            assert_eq!(get_probes(&copy), NONE);
+        }
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let copy = rk.resume_safe().unwrap();
+        assert_eq!(names(&copy), TMP_NAMES);
+    }
+
+    #[test]
+    fn the_mark_of_an_open_copy_stays_out_of_the_live_keyspaces() {
+        let mut host = seeded_host();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut outer = rk.start_safe().unwrap();
+        let inner = outer.start_safe().unwrap();
+        let keyspaces = inner.into_keyspaces().unwrap();
+        outer.promote_from(keyspaces).unwrap();
+        assert_eq!(
+            outer.common_world_state().get(&SAFE_COPY_KEY).as_deref(),
+            Some(&b""[..])
+        );
+        let keyspaces = outer.into_keyspaces().unwrap();
+        rk.promote_from(keyspaces).unwrap();
+        assert_eq!(rk.common_world_state().get(&SAFE_COPY_KEY), None);
     }
 
     /// A raw path outside the keyspaces.
