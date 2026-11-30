@@ -2016,6 +2016,10 @@ let _octez_base_tests =
       "test_p2p_addr";
       "test_sized";
       "test_skip_list";
+      (* [skiplist_ref] is extracted from the Rocq model of [Skip_list]; it is
+         not a test, it is what test_skip_list_diff compares against. *)
+      "skiplist_ref";
+      "test_skip_list_diff";
       "test_bitset";
     ]
     ~path:"src/lib_base/test"

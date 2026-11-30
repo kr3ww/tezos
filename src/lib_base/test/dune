@@ -30,6 +30,8 @@
   test_p2p_addr
   test_sized
   test_skip_list
+  skiplist_ref
+  test_skip_list_diff
   test_bitset))
 
 (executable
