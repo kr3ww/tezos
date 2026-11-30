@@ -37,7 +37,9 @@
 //! [`RuntimeKeyspaces::promote_from`] moves the maps of a copy into the
 //! handle it copies, which keeps them loaded. A copy records which maps it
 //! stores in its `/tez/world_state`, so that it survives a reboot.
-//! [`RuntimeKeyspaces::revert_safe`] clears the maps of a copy.
+//! [`RuntimeKeyspaces::revert_safe`] clears the maps of a copy. The
+//! Michelson savepoints back up the maps a handle loaded together with
+//! `/tez/tez_accounts`.
 //!
 //! `/tmp` is reserved under every handle: a raw access to a path under `/tmp`
 //! lands under the prefix of the next safe copy, which deletes it when it
@@ -235,6 +237,53 @@ fn write_record<'a>(
 /// Big maps by id.
 type LoadedMaps<KS> = BTreeMap<BigMapKeyspaceId, KS>;
 
+/// A big map a handle loaded, and the backups the Michelson savepoints of
+/// the handle took of it.
+///
+/// While `height > 0` savepoints are open, its snapshot holds
+/// `height - shared` backups, and its oldest one stands for the `shared + 1`
+/// oldest savepoints. A map loaded while savepoints are open was not written
+/// since any of them, so the one backup it takes at load holds what it held
+/// at each. Every later savepoint backs it up on its own.
+struct LoadedMap<KS: KeySpace> {
+    keyspace: KS,
+    snapshot: Snapshot<KS>,
+    shared: usize,
+}
+
+impl<KS: KeySpace> LoadedMap<KS> {
+    /// `keyspace`, loaded while no savepoint is open.
+    fn new(keyspace: KS) -> Self {
+        Self {
+            keyspace,
+            snapshot: Snapshot::new(),
+            shared: 0,
+        }
+    }
+
+    /// Releases the backups standing only for savepoints above the `height`
+    /// oldest of the handle, keeping the live writes.
+    fn release_to(&mut self, height: usize) -> Result<(), SnapshotError> {
+        let shared = self.shared.min(height.saturating_sub(1));
+        self.snapshot.release_to(height - shared)?;
+        self.shared = shared;
+        Ok(())
+    }
+
+    /// Restores the map from the top savepoint of the handle, at `height`,
+    /// and releases it. The oldest backup is kept while it still stands for a
+    /// savepoint below.
+    fn rollback(&mut self, height: usize) -> Result<(), SnapshotError> {
+        if self.snapshot.len() == 1 && height > 1 {
+            self.snapshot.restore_top(&mut self.keyspace)?;
+            self.shared = height - 2;
+        } else {
+            self.snapshot.rollback(&mut self.keyspace)?;
+        }
+        Ok(())
+    }
+}
+
 /// The big maps a handle loaded, and, for a safe copy, those of the handle
 /// it copies.
 ///
@@ -243,9 +292,14 @@ type LoadedMaps<KS> = BTreeMap<BigMapKeyspaceId, KS>;
 /// it, see [`Self::fill`], and records it in its `/tez/world_state`, at
 /// [`BIG_MAPS_STORED`]: the map is then stored under its prefix. A handle
 /// with no prefix loads the unprefixed map itself.
+///
+/// The maps follow the Michelson savepoints of the handle, see [`LoadedMap`]:
+/// their backups are loaded under the prefix of the handle, as those of
+/// `/tez/tez_accounts` are, so the backups of a safe copy are deleted with
+/// it.
 struct BigMaps<'a, Host: KeySpaceLoader> {
     /// The maps the handle loaded.
-    loaded: LoadedMaps<Host::KeySpace>,
+    loaded: LoadedMaps<LoadedMap<Host::KeySpace>>,
     /// The big maps of the handle the handle copies, if it is a safe copy.
     parent: Option<&'a BigMaps<'a, Host>>,
 }
@@ -282,15 +336,42 @@ impl<'a, Host: KeySpaceLoader> BigMaps<'a, Host> {
         big_map: &mut Host::KeySpace,
     ) -> Result<(), KeySpaceLoaderError> {
         match (self.loaded.get(id), self.parent) {
-            (Some(held), _) => big_map.copy_from(held),
+            (Some(held), _) => big_map.copy_from(&held.keyspace),
             (None, Some(parent)) => parent.fill(host, id, big_map)?,
             (None, None) => big_map.copy_from(&host.load_or_create(big_map_name(id)?)?),
         }
         Ok(())
     }
 
-    /// Big map `id`, loaded through `host`, the host of the handle, on first
-    /// access.
+    /// Loads big map `id` through `host`, the host of a handle with `parent`
+    /// and `height` savepoints open, filled with what `parent` holds for it,
+    /// see [`Self::fill`]. With savepoints open, it takes one backup, which
+    /// stands for all of them, also loaded through `host`.
+    ///
+    /// Errors with the loader's error: nothing is loaded then.
+    fn load(
+        parent: Option<&BigMaps<'_, Host>>,
+        host: &mut RawHost<&mut Host>,
+        height: usize,
+        id: &BigMapKeyspaceId,
+    ) -> Result<LoadedMap<Host::KeySpace>, KeySpaceLoaderError> {
+        let mut keyspace = host.load_or_create(big_map_name(id)?)?;
+        if let Some(parent) = parent {
+            parent.fill(&mut *host.host, id, &mut keyspace)?;
+        }
+        let mut snapshot = Snapshot::new();
+        if height > 0 {
+            snapshot.savepoint(host, &keyspace)?;
+        }
+        Ok(LoadedMap {
+            keyspace,
+            snapshot,
+            shared: height.saturating_sub(1),
+        })
+    }
+
+    /// Big map `id`, loaded through `host`, the host of the handle, with
+    /// `height` savepoints open, on first access.
     ///
     /// In a safe copy, it is filled with what the parent holds for it, see
     /// [`Self::fill`], and appended to the record of the copy, in
@@ -302,25 +383,30 @@ impl<'a, Host: KeySpaceLoader> BigMaps<'a, Host> {
         &mut self,
         host: &mut RawHost<&mut Host>,
         tez_world_state: &mut Host::KeySpace,
+        height: usize,
         id: &BigMapKeyspaceId,
     ) -> Result<&mut Host::KeySpace, BigMapError> {
         match self.loaded.entry(*id) {
-            Entry::Occupied(entry) => Ok(entry.into_mut()),
+            Entry::Occupied(entry) => Ok(&mut entry.into_mut().keyspace),
             Entry::Vacant(entry) => {
-                let mut big_map = host.load_or_create(big_map_name(id)?)?;
-                if let Some(parent) = self.parent {
-                    parent.fill(&mut *host.host, id, &mut big_map)?;
+                let big_map = Self::load(self.parent, host, height, id)?;
+                if self.parent.is_some() {
                     append_to_record(tez_world_state, id)?;
                 }
-                Ok(entry.insert(big_map))
+                Ok(&mut entry.insert(big_map).keyspace)
             }
         }
     }
 
     /// Moves each of `copy`, the maps a safe copy of the handle loaded, into
     /// the handle's map of the same id, loaded through `host`, the host of
-    /// the handle, if the handle does not hold it. The handle keeps them
-    /// loaded.
+    /// the handle, with `height` savepoints open, if the handle does not
+    /// hold it. The handle keeps them loaded.
+    ///
+    /// With no savepoint open, a map the handle loads is not filled, as the
+    /// copy's overwrites it. Otherwise it is filled and backed up, see
+    /// [`Self::load`], so that its backup holds what it held at each
+    /// savepoint.
     ///
     /// Then sets the record in `copy_world_state`, the `/tez/world_state` of
     /// the copy, about to be moved over the handle's: the maps the handle
@@ -334,18 +420,20 @@ impl<'a, Host: KeySpaceLoader> BigMaps<'a, Host> {
         &mut self,
         copy: LoadedMaps<Host::KeySpace>,
         host: &mut RawHost<&mut Host>,
+        height: usize,
         copy_world_state: &mut Host::KeySpace,
     ) -> Result<(), SafeCopyError> {
-        // The copy's map overwrites the handle's, so a map the handle does
-        // not hold is loaded and not filled.
         for (id, mut copy) in copy {
             let big_map = match self.loaded.entry(id) {
                 Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) if height > 0 => {
+                    entry.insert(Self::load(self.parent, host, height, &id)?)
+                }
                 Entry::Vacant(entry) => {
-                    entry.insert(host.load_or_create(big_map_name(&id)?)?)
+                    entry.insert(LoadedMap::new(host.load_or_create(big_map_name(&id)?)?))
                 }
             };
-            big_map.move_from(&mut copy);
+            big_map.keyspace.move_from(&mut copy);
         }
         match host.prefix {
             Some(_) => write_record(copy_world_state, self.loaded.keys())?,
@@ -369,19 +457,82 @@ impl<'a, Host: KeySpaceLoader> BigMaps<'a, Host> {
     ) -> Result<(), BigMapError> {
         for id in read_record(tez_world_state)? {
             let big_map = host.load_or_create(big_map_name(&id)?)?;
-            self.loaded.insert(id, big_map);
+            self.loaded.insert(id, LoadedMap::new(big_map));
         }
         Ok(())
     }
 
-    /// Clears the maps the handle loaded.
-    fn clear(mut self) {
-        self.loaded.values_mut().for_each(|map| map.clear());
+    /// Backs up every map loaded in a new savepoint, above the `height` open,
+    /// loading the backups through `loader`.
+    ///
+    /// Fails with [`SnapshotError::Loader`] if a backup cannot be loaded: the
+    /// backups taken are released, and no savepoint is opened.
+    fn savepoint(
+        &mut self,
+        loader: &mut impl KeySpaceLoader<KeySpace = Host::KeySpace>,
+        height: usize,
+    ) -> Result<(), SnapshotError> {
+        for (backed_up, map) in self.loaded.values_mut().enumerate() {
+            if let Err(err) = map.snapshot.savepoint(loader, &map.keyspace) {
+                for map in self.loaded.values_mut().take(backed_up) {
+                    map.release_to(height)?;
+                }
+                return Err(err.into());
+            }
+        }
+        Ok(())
     }
 
-    /// The maps the handle loaded.
+    /// Releases the savepoints above the `height` oldest, keeping the live
+    /// writes.
+    fn release_to(&mut self, height: usize) -> Result<(), SnapshotError> {
+        for map in self.loaded.values_mut() {
+            map.release_to(height)?;
+        }
+        Ok(())
+    }
+
+    /// Restores every map loaded from the top savepoint, at `height`, and
+    /// releases it.
+    fn rollback(&mut self, height: usize) -> Result<(), SnapshotError> {
+        for map in self.loaded.values_mut() {
+            map.rollback(height)?;
+        }
+        Ok(())
+    }
+
+    /// Restores every map loaded from the top savepoint, keeping it.
+    fn restore_top(&mut self) -> Result<(), SnapshotError> {
+        for map in self.loaded.values_mut() {
+            map.snapshot.restore_top(&mut map.keyspace)?;
+        }
+        Ok(())
+    }
+
+    /// Releases every savepoint, keeping the live writes.
+    fn commit(&mut self) {
+        for map in self.loaded.values_mut() {
+            map.snapshot.commit();
+            map.shared = 0;
+        }
+    }
+
+    /// Releases the savepoints of the maps the handle loaded, and clears the
+    /// maps.
+    fn clear(mut self) {
+        for map in self.loaded.values_mut() {
+            map.snapshot.commit();
+            map.keyspace.clear();
+        }
+    }
+
+    /// The maps the handle loaded, which hold no backup: no savepoint is
+    /// open.
     fn into_loaded(self) -> LoadedMaps<Host::KeySpace> {
         self.loaded
+            .into_iter()
+            .map(|(id, map)| (id, map.keyspace))
+            .collect()
     }
 }
 
@@ -395,7 +546,9 @@ pub struct RuntimeKeyspaces<'host, Host: KeySpaceLoader> {
     keyspaces: Keyspaces<Host::KeySpace>,
     big_maps: BigMaps<'host, Host>,
     /// The snapshot of `/tez/tez_accounts`, on which the Michelson journal
-    /// opens, releases and rolls back the savepoints of its checkpoints.
+    /// opens, releases and rolls back the savepoints of its checkpoints, with
+    /// those of the big maps loaded: its length is the number of savepoints
+    /// open.
     tez_accounts_snapshot: Snapshot<Host::KeySpace>,
 }
 
@@ -440,81 +593,98 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
         &mut self,
         id: &BigMapKeyspaceId,
     ) -> Result<&mut Host::KeySpace, BigMapError> {
-        self.big_maps
-            .get_or_load(&mut self.host, &mut self.keyspaces.tez_world_state, id)
+        let height = self.michelson_savepoints();
+        self.big_maps.get_or_load(
+            &mut self.host,
+            &mut self.keyspaces.tez_world_state,
+            height,
+            id,
+        )
     }
 
-    /// Releases every savepoint of `/tez/tez_accounts`: deletes the backups
-    /// its snapshot still holds, keeping the live writes. The next savepoint
-    /// starts the stack again at index 0.
+    /// Releases every Michelson savepoint: deletes the backups the snapshots
+    /// of `/tez/tez_accounts` and of the big maps loaded still hold, keeping
+    /// the live writes. The next savepoint starts the stacks again at index 0.
     ///
-    /// Reserved for the Michelson journal, as [`Self::tez_accounts_savepoint`].
-    pub fn tez_accounts_release_all(&mut self) {
-        self.tez_accounts_snapshot.commit()
+    /// Reserved for the Michelson journal, as [`Self::michelson_savepoint`].
+    pub fn michelson_release_all(&mut self) {
+        self.tez_accounts_snapshot.commit();
+        self.big_maps.commit();
     }
 
-    /// The snapshot of `/tez/tez_accounts`.
-    pub fn tez_accounts_snapshot(&self) -> &Snapshot<Host::KeySpace> {
-        &self.tez_accounts_snapshot
+    /// The number of Michelson savepoints open: the accounts are loaded with
+    /// the handle, before any savepoint opens, so their snapshot holds one
+    /// backup per savepoint open.
+    pub fn michelson_savepoints(&self) -> usize {
+        self.tez_accounts_snapshot.len()
     }
 
-    /// Opens a savepoint of `/tez/tez_accounts` on its snapshot, loading its
-    /// backup under the prefix of the handle: the backup of a safe copy is
-    /// deleted with the copy.
+    /// Opens a Michelson savepoint: backs up `/tez/tez_accounts` and the big
+    /// maps loaded, loading the backups under the prefix of the handle: the
+    /// backups of a safe copy are deleted with the copy. A big map loaded
+    /// later, while the savepoint is still open, is backed up as it is
+    /// loaded.
     ///
     /// Fails with [`SnapshotError::Loader`], and opens no savepoint, when the
-    /// host cannot load the backup keyspace, e.g. when its name exceeds the
+    /// host cannot load a backup keyspace, e.g. when its name exceeds the
     /// keyspace name size limit.
     ///
     /// Reserved for the Michelson journal, like the other functions that open,
-    /// release or roll back the savepoints of this snapshot: the journal
-    /// counts the savepoints open across the snapshots it drives, and derives
-    /// its checkpoint indices and frame watermarks from that count. A
-    /// savepoint opened, released or rolled back here by anything else
-    /// leaves the count wrong.
+    /// release or roll back the Michelson savepoints: the journal counts the
+    /// savepoints open across the snapshots it drives, and derives its
+    /// checkpoint indices and frame watermarks from that count. A savepoint
+    /// opened, released or rolled back here by anything else leaves the count
+    /// wrong.
     // TODO: L2-2253
     // Keep the count with the snapshot, so that nothing has to be in sync.
-    pub fn tez_accounts_savepoint(&mut self) -> Result<(), SnapshotError> {
+    pub fn michelson_savepoint(&mut self) -> Result<(), SnapshotError> {
+        let height = self.michelson_savepoints();
         self.tez_accounts_snapshot
-            .savepoint(&mut self.host, &self.keyspaces.tez_accounts)
+            .savepoint(&mut self.host, &self.keyspaces.tez_accounts)?;
+        if let Err(err) = self.big_maps.savepoint(&mut self.host, height) {
+            self.tez_accounts_snapshot.release_to(height)?;
+            return Err(err);
+        }
+        Ok(())
     }
 
-    /// Releases the savepoints of `/tez/tez_accounts` above the `height`
-    /// oldest of its snapshot, keeping the live writes.
+    /// Releases the Michelson savepoints above the `height` oldest, keeping
+    /// the live writes.
     ///
     /// Fails with [`SnapshotError::ReleaseAboveHeight`], and releases
     /// nothing, when fewer than `height` savepoints are open.
     ///
-    /// Reserved for the Michelson journal, as [`Self::tez_accounts_savepoint`].
-    pub fn tez_accounts_release_to(
-        &mut self,
-        height: usize,
-    ) -> Result<(), SnapshotError> {
-        self.tez_accounts_snapshot.release_to(height)
+    /// Reserved for the Michelson journal, as [`Self::michelson_savepoint`].
+    pub fn michelson_release_to(&mut self, height: usize) -> Result<(), SnapshotError> {
+        self.tez_accounts_snapshot.release_to(height)?;
+        self.big_maps.release_to(height)
     }
 
-    /// Restores `/tez/tez_accounts` from the top savepoint of its snapshot,
-    /// and releases it.
+    /// Restores `/tez/tez_accounts` and the big maps loaded from the top
+    /// Michelson savepoint, and releases it.
     ///
-    /// Fails with [`SnapshotError::NoSavepoint`], and leaves
-    /// `/tez/tez_accounts` unchanged, when no savepoint is open.
+    /// Fails with [`SnapshotError::NoSavepoint`], and leaves the keyspaces
+    /// unchanged, when no savepoint is open.
     ///
-    /// Reserved for the Michelson journal, as [`Self::tez_accounts_savepoint`].
-    pub fn tez_accounts_rollback(&mut self) -> Result<(), SnapshotError> {
+    /// Reserved for the Michelson journal, as [`Self::michelson_savepoint`].
+    pub fn michelson_rollback(&mut self) -> Result<(), SnapshotError> {
+        let height = self.michelson_savepoints();
         self.tez_accounts_snapshot
-            .rollback(&mut self.keyspaces.tez_accounts)
+            .rollback(&mut self.keyspaces.tez_accounts)?;
+        self.big_maps.rollback(height)
     }
 
-    /// Restores `/tez/tez_accounts` from the top savepoint of its snapshot,
-    /// keeping it for a later restore.
+    /// Restores `/tez/tez_accounts` and the big maps loaded from the top
+    /// Michelson savepoint, keeping it for a later restore.
     ///
-    /// Fails with [`SnapshotError::NoSavepoint`], and leaves
-    /// `/tez/tez_accounts` unchanged, when no savepoint is open.
+    /// Fails with [`SnapshotError::NoSavepoint`], and leaves the keyspaces
+    /// unchanged, when no savepoint is open.
     ///
-    /// Reserved for the Michelson journal, as [`Self::tez_accounts_savepoint`].
-    pub fn tez_accounts_restore_top(&mut self) -> Result<(), SnapshotError> {
+    /// Reserved for the Michelson journal, as [`Self::michelson_savepoint`].
+    pub fn michelson_restore_top(&mut self) -> Result<(), SnapshotError> {
         self.tez_accounts_snapshot
-            .restore_top(&mut self.keyspaces.tez_accounts)
+            .restore_top(&mut self.keyspaces.tez_accounts)?;
+        self.big_maps.restore_top()
     }
 
     /// Returns the `/evm/world_state` keyspace.
@@ -614,8 +784,8 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
         }
     }
 
-    /// Errors with [`SafeCopyError::SavepointsOpen`] if a savepoint of
-    /// `/tez/tez_accounts` is open.
+    /// Errors with [`SafeCopyError::SavepointsOpen`] if a Michelson
+    /// savepoint is open.
     fn check_no_savepoint(&self) -> Result<(), SafeCopyError> {
         match self.tez_accounts_snapshot.len() {
             0 => Ok(()),
@@ -626,8 +796,8 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
     /// The keyspaces of a safe copy and the big maps it loaded, ending its
     /// borrow of the handle it copies, for [`Self::promote_from`].
     ///
-    /// Errors with [`SafeCopyError::SavepointsOpen`] if a savepoint of
-    /// `/tez/tez_accounts` is open: the copy is dropped with its savepoints.
+    /// Errors with [`SafeCopyError::SavepointsOpen`] if a Michelson savepoint
+    /// is open: the copy is dropped with its savepoints.
     pub fn into_keyspaces(self) -> Result<CopyKeyspaces<Host::KeySpace>, SafeCopyError> {
         self.check_no_savepoint()?;
         Ok(CopyKeyspaces {
@@ -640,9 +810,9 @@ impl<'host, Host: KeySpaceLoader> RuntimeKeyspaces<'host, Host> {
 impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
     /// A safe copy of `self`, with no side effect on what it holds: loads the
     /// keyspaces under `/tmp` and `self`'s prefix, deletes what an earlier
-    /// copy left there, then copies `self`'s keyspaces into them. The copy's
-    /// snapshot of `/tez/tez_accounts` holds no savepoint, and `self`'s
-    /// cannot be reached until the copy is gone.
+    /// copy left there, then copies `self`'s keyspaces into them. The copy
+    /// has no Michelson savepoint open, and `self`'s cannot be reached until
+    /// the copy is gone.
     ///
     /// No big map is copied, and `self` keeps the maps it loaded. The copy
     /// loads a map on first access, and fills it with what `self` holds for
@@ -724,9 +894,11 @@ impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
         } = keyspaces;
         // `keyspaces` are the copy's: the record in its `/tez/world_state`
         // is set for `self` before the move below puts it over `self`'s.
+        let height = self.michelson_savepoints();
         self.big_maps.promote(
             big_maps,
             &mut self.host,
+            height,
             &mut keyspaces.tez_world_state,
         )?;
         self.keyspaces
@@ -736,9 +908,9 @@ impl<Host: KeySpaceLoader + StorageV1> RuntimeKeyspaces<'_, Host> {
         Ok(())
     }
 
-    /// Releases the savepoints of `/tez/tez_accounts` still open, clears the
-    /// keyspaces of a safe copy and the big maps it loaded, and deletes what
-    /// is left under its prefix.
+    /// Releases the Michelson savepoints still open, of `/tez/tez_accounts`
+    /// and of the big maps loaded, clears the keyspaces of a safe copy and
+    /// the big maps it loaded, and deletes what is left under its prefix.
     ///
     /// The release bypasses the Michelson journal: the caller must drop or
     /// reset the journal that counts these savepoints.
@@ -1022,17 +1194,14 @@ mod tests {
     fn tez_accounts_snapshot_starts_empty() {
         let mut host = MockKernelHost::default();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        assert_eq!(rk.tez_accounts_snapshot().len(), 0);
-        assert_eq!(rk.tez_accounts_release_to(0), Ok(()));
+        assert_eq!(rk.michelson_savepoints(), 0);
+        assert_eq!(rk.michelson_release_to(0), Ok(()));
         assert_eq!(
-            rk.tez_accounts_release_to(1),
+            rk.michelson_release_to(1),
             Err(SnapshotError::ReleaseAboveHeight { height: 1, len: 0 })
         );
-        assert_eq!(rk.tez_accounts_rollback(), Err(SnapshotError::NoSavepoint));
-        assert_eq!(
-            rk.tez_accounts_restore_top(),
-            Err(SnapshotError::NoSavepoint)
-        );
+        assert_eq!(rk.michelson_rollback(), Err(SnapshotError::NoSavepoint));
+        assert_eq!(rk.michelson_restore_top(), Err(SnapshotError::NoSavepoint));
     }
 
     #[test]
@@ -1040,27 +1209,27 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         rk.tez_accounts_mut().set(&PROBE, b"v0").unwrap();
-        rk.tez_accounts_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
         rk.tez_accounts_mut().set(&PROBE, b"v1").unwrap();
-        rk.tez_accounts_restore_top().unwrap();
+        rk.michelson_restore_top().unwrap();
         assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v0"[..]));
 
         rk.tez_accounts_mut().set(&PROBE, b"v2").unwrap();
-        rk.tez_accounts_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
         rk.tez_accounts_mut().set(&PROBE, b"v3").unwrap();
-        rk.tez_accounts_rollback().unwrap();
+        rk.michelson_rollback().unwrap();
         assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v2"[..]));
-        assert_eq!(rk.tez_accounts_snapshot().len(), 1);
+        assert_eq!(rk.michelson_savepoints(), 1);
 
         rk.tez_accounts_mut().set(&PROBE, b"v4").unwrap();
-        rk.tez_accounts_release_all();
+        rk.michelson_release_all();
         assert_eq!(rk.tez_accounts().get(&PROBE).as_deref(), Some(&b"v4"[..]));
-        assert_eq!(rk.tez_accounts_snapshot().len(), 0);
+        assert_eq!(rk.michelson_savepoints(), 0);
         // Releasing every savepoint dropped the backup still held.
         let backup = RefPath::assert_from(b"/__savepoint/0/tez/tez_accounts/probe");
         assert!(rk.host().store_has(&backup).unwrap().is_none());
         // And the stack starts again at index 0.
-        rk.tez_accounts_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
         assert_eq!(rk.host().store_read_all(&backup).unwrap(), b"v4");
     }
 
@@ -1422,24 +1591,21 @@ mod tests {
     fn a_savepoint_of_the_parent_is_usable_again_after_promote() {
         let mut host = seeded_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
-        rk.tez_accounts_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
         rk.tez_accounts_mut().set(&PROBE, b"outer").unwrap();
         let mut copy = rk.start_safe().unwrap();
-        assert_eq!(copy.tez_accounts_snapshot().len(), 0);
+        assert_eq!(copy.michelson_savepoints(), 0);
+        assert_eq!(copy.michelson_rollback(), Err(SnapshotError::NoSavepoint));
         assert_eq!(
-            copy.tez_accounts_rollback(),
-            Err(SnapshotError::NoSavepoint)
-        );
-        assert_eq!(
-            copy.tez_accounts_release_to(1),
+            copy.michelson_release_to(1),
             Err(SnapshotError::ReleaseAboveHeight { height: 1, len: 0 })
         );
         copy.tez_accounts_mut().set(&PROBE, b"inner").unwrap();
         let keyspaces = copy.into_keyspaces().unwrap();
         rk.promote_from(keyspaces).unwrap();
 
-        assert_eq!(rk.tez_accounts_snapshot().len(), 1);
-        rk.tez_accounts_rollback().unwrap();
+        assert_eq!(rk.michelson_savepoints(), 1);
+        rk.michelson_rollback().unwrap();
         assert_eq!(
             rk.tez_accounts().get(&PROBE).as_deref(),
             Some(&b"before"[..])
@@ -1453,7 +1619,7 @@ mod tests {
         let mut host = seeded_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut copy = rk.start_safe().unwrap();
-        copy.tez_accounts_savepoint().unwrap();
+        copy.michelson_savepoint().unwrap();
         assert_eq!(copy.host().host.store_read_all(&backup).unwrap(), b"before");
         assert_eq!(
             copy.host()
@@ -1463,7 +1629,7 @@ mod tests {
             None
         );
         copy.tez_accounts_mut().set(&PROBE, b"after").unwrap();
-        copy.tez_accounts_release_to(0).unwrap();
+        copy.michelson_release_to(0).unwrap();
         let keyspaces = copy.into_keyspaces().unwrap();
         rk.promote_from(keyspaces).unwrap();
         assert_eq!(rk.host().store_has(&backup).unwrap(), None);
@@ -1482,12 +1648,12 @@ mod tests {
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut copy = rk.start_safe().unwrap();
         let mut nested = copy.start_safe().unwrap();
-        nested.tez_accounts_savepoint().unwrap();
+        nested.michelson_savepoint().unwrap();
         assert_eq!(
             nested.host().host.store_read_all(&backup).unwrap(),
             b"before"
         );
-        nested.tez_accounts_release_to(0).unwrap();
+        nested.michelson_release_to(0).unwrap();
         assert_eq!(nested.host().host.store_has(&backup).unwrap(), None);
     }
 
@@ -1510,7 +1676,7 @@ mod tests {
         let mut host = seeded_host();
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut copy = rk.start_safe().unwrap();
-        copy.tez_accounts_savepoint().unwrap();
+        copy.michelson_savepoint().unwrap();
         assert_eq!(
             copy.into_keyspaces().err(),
             Some(SafeCopyError::SavepointsOpen(1))
@@ -1524,10 +1690,10 @@ mod tests {
         {
             let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
             let mut copy = rk.start_safe().unwrap();
-            copy.tez_accounts_savepoint().unwrap();
+            copy.michelson_savepoint().unwrap();
             copy.tez_accounts_mut().set(&PROBE, b"inside").unwrap();
-            copy.tez_accounts_savepoint().unwrap();
-            assert_eq!(copy.tez_accounts_snapshot().len(), 2);
+            copy.michelson_savepoint().unwrap();
+            assert_eq!(copy.michelson_savepoints(), 2);
             assert!(copy.host().host.store_has(&backups).unwrap().is_some());
             copy.revert_safe().unwrap();
             assert_eq!(
@@ -1693,7 +1859,7 @@ mod tests {
             );
         }
         assert_eq!(
-            rk.big_maps.loaded[&map(0)].get(&PROBE).as_deref(),
+            rk.big_maps.loaded[&map(0)].keyspace.get(&PROBE).as_deref(),
             Some(&b"handle"[..])
         );
         // A handle with no prefix records no map: the unprefixed one is the
@@ -1747,7 +1913,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
         let mut block = rk.start_safe().unwrap();
         write_map_and_promote(&mut block, b"operation");
-        let promoted = &block.big_maps.loaded[&map(0)];
+        let promoted = &block.big_maps.loaded[&map(0)].keyspace;
         assert_eq!(promoted.name().to_string(), "/tmp/tez/big_maps/0");
         assert_eq!(promoted.get(&PROBE).as_deref(), Some(&b"operation"[..]));
         // The block records the map it now stores.
@@ -1979,7 +2145,10 @@ mod tests {
             // Map 0 is moved, the keyspaces are not.
             assert_eq!(get_probes(&outer), all(b"before"));
             assert_eq!(
-                outer.big_maps.loaded[&map(0)].get(&PROBE).as_deref(),
+                outer.big_maps.loaded[&map(0)]
+                    .keyspace
+                    .get(&PROBE)
+                    .as_deref(),
                 Some(&b"after"[..])
             );
             assert!(!outer.big_maps.loaded.contains_key(&map(1)));
@@ -2047,10 +2216,344 @@ mod tests {
         let mut copy = rk.start_safe().unwrap();
         let mut nested = copy.start_safe().unwrap();
         for _ in 0..1000 {
-            nested.tez_accounts_savepoint().unwrap();
+            nested.michelson_savepoint().unwrap();
         }
-        assert_eq!(nested.tez_accounts_snapshot().len(), 1000);
-        nested.tez_accounts_release_all();
+        assert_eq!(nested.michelson_savepoints(), 1000);
+        nested.michelson_release_all();
         nested.revert_safe().unwrap();
+    }
+
+    fn map_probe<Host: KeySpaceLoader>(
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        id: i64,
+    ) -> Option<Vec<u8>> {
+        rk.big_map(&map(id)).unwrap().get(&PROBE)
+    }
+
+    fn set_map_probe<Host: KeySpaceLoader>(
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        id: i64,
+        value: &[u8],
+    ) {
+        rk.big_map_mut(&map(id))
+            .unwrap()
+            .set(&PROBE, value)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_copy_started_under_a_savepoint_fills_from_the_map_of_the_handle() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"handle");
+        {
+            let mut copy = rk.start_safe().unwrap();
+            // Not copied when the copy starts, but filled on first access
+            // from the map `rk` holds.
+            assert!(copy.big_maps.loaded.is_empty());
+            assert_eq!(map_probe(&mut copy, 0), Some(b"handle".to_vec()));
+            assert_eq!(
+                copy.big_map(&map(0)).unwrap().name().to_string(),
+                "/tmp/tez/big_maps/0"
+            );
+        }
+        // `rk` keeps the map, and its backup with it.
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+    }
+
+    #[test]
+    fn a_big_map_promoted_under_a_savepoint_is_rolled_back_with_it() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut block = rk.start_safe().unwrap();
+        block.michelson_savepoint().unwrap();
+        write_map_and_promote(&mut block, b"operation");
+        assert_eq!(map_probe(&mut block, 0), Some(b"operation".to_vec()));
+        block.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut block, 0), Some(b"before".to_vec()));
+        // A copy of the block fills it from the block's.
+        let mut next = block.start_safe().unwrap();
+        assert_eq!(map_probe(&mut next, 0), Some(b"before".to_vec()));
+    }
+
+    #[test]
+    fn a_big_map_the_handle_holds_is_promoted_into_under_a_savepoint() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut block = rk.start_safe().unwrap();
+        set_map_probe(&mut block, 0, b"block");
+        block.michelson_savepoint().unwrap();
+        write_map_and_promote(&mut block, b"operation");
+        assert_eq!(map_probe(&mut block, 0), Some(b"operation".to_vec()));
+        block.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut block, 0), Some(b"block".to_vec()));
+    }
+
+    #[test]
+    fn a_big_map_loaded_before_a_savepoint_is_rolled_back_with_it() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"after");
+        rk.michelson_restore_top().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        set_map_probe(&mut rk, 0, b"after");
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        assert_eq!(rk.michelson_savepoints(), 0);
+    }
+
+    #[test]
+    fn a_big_map_loaded_under_savepoints_takes_one_backup_for_all() {
+        let backup_0 = RefPath::assert_from(b"/__savepoint/0/tez/big_maps/0/probe");
+        let backup_1 = RefPath::assert_from(b"/__savepoint/1/tez/big_maps/0/probe");
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.michelson_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"two");
+        assert_eq!(rk.host().store_read_all(&backup_0).unwrap(), b"before");
+        assert_eq!(rk.host().store_has(&backup_1).unwrap(), None);
+        // The backup stands for both savepoints: it is kept for the first.
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        assert_eq!(rk.host().store_read_all(&backup_0).unwrap(), b"before");
+        set_map_probe(&mut rk, 0, b"one");
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        assert_eq!(rk.host().store_has(&backup_0).unwrap(), None);
+    }
+
+    #[test]
+    fn a_savepoint_after_the_load_backs_the_big_map_up_on_its_own() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.michelson_savepoint().unwrap();
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"two");
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"three");
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"two".to_vec()));
+        // Releasing down to the first savepoint keeps the backup standing
+        // for it.
+        rk.michelson_release_to(1).unwrap();
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 0), Some(b"before".to_vec()));
+        assert_eq!(rk.michelson_rollback(), Err(SnapshotError::NoSavepoint));
+    }
+
+    #[test]
+    fn michelson_release_all_drops_the_big_map_backups() {
+        let backup = RefPath::assert_from(b"/__savepoint/0/tez/big_maps/0/probe");
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 0, b"after");
+        assert_eq!(rk.host().store_read_all(&backup).unwrap(), b"before");
+        rk.michelson_release_all();
+        assert_eq!(rk.host().store_has(&backup).unwrap(), None);
+        assert_eq!(map_probe(&mut rk, 0), Some(b"after".to_vec()));
+        // The stacks start again at index 0.
+        rk.michelson_savepoint().unwrap();
+        assert_eq!(rk.host().store_read_all(&backup).unwrap(), b"after");
+    }
+
+    #[test]
+    fn the_big_map_backups_of_a_copy_are_under_its_prefix() {
+        let at_open =
+            RefPath::assert_from(b"/tmp/__savepoint/0/tmp/tez/big_maps/0/probe");
+        let at_load =
+            RefPath::assert_from(b"/tmp/__savepoint/0/tmp/tez/big_maps/1/probe");
+        let mut host = host_with_map();
+        // Written through a handle of its own, so that `rk` does not load it.
+        set_map_probe(&mut RuntimeKeyspaces::init(&mut host).unwrap(), 1, b"one");
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            let mut copy = rk.start_safe().unwrap();
+            // Backed up when the savepoint opens.
+            copy.big_map(&map(0)).unwrap();
+            copy.michelson_savepoint().unwrap();
+            assert_eq!(
+                copy.host().host.store_read_all(&at_open).unwrap(),
+                b"before"
+            );
+            // Backed up when it is loaded under the open savepoint.
+            set_map_probe(&mut copy, 1, b"two");
+            assert_eq!(copy.host().host.store_read_all(&at_load).unwrap(), b"one");
+            copy.revert_safe().unwrap();
+        }
+        assert_eq!(host.store_has(&TMP_PATH).unwrap(), None);
+    }
+
+    #[test]
+    fn a_failing_savepoint_opens_none_on_the_accounts_or_the_big_maps() {
+        let accounts_backup =
+            RefPath::assert_from(b"/__savepoint/0/tez/tez_accounts/probe");
+        let mut host = host_with_map();
+        let held = host
+            .load_or_create(Name::from_static("/__savepoint/0/tez/big_maps/1"))
+            .unwrap();
+        {
+            let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+            set_map_probe(&mut rk, 0, b"zero");
+            set_map_probe(&mut rk, 1, b"one");
+            assert_eq!(
+                rk.michelson_savepoint(),
+                Err(SnapshotError::Loader(KeySpaceLoaderError::AlreadyLoaded))
+            );
+            assert_eq!(rk.michelson_savepoints(), 0);
+            assert_eq!(rk.host().store_has(&accounts_backup).unwrap(), None);
+            assert_eq!(rk.michelson_rollback(), Err(SnapshotError::NoSavepoint));
+            assert_eq!(map_probe(&mut rk, 0), Some(b"zero".to_vec()));
+        }
+        drop(held);
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        rk.michelson_savepoint().unwrap();
+        set_map_probe(&mut rk, 1, b"after");
+        rk.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut rk, 1), Some(b"one".to_vec()));
+    }
+
+    #[test]
+    fn a_big_map_promoted_under_a_savepoint_rolls_back_to_the_parent_one() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        set_map_probe(&mut rk, 2, b"old");
+        let mut outer = rk.start_safe().unwrap();
+        outer.michelson_savepoint().unwrap();
+        let mut inner = outer.start_safe().unwrap();
+        set_map_probe(&mut inner, 0, b"inner");
+        set_map_probe(&mut inner, 1, b"new");
+        set_map_probe(&mut inner, 2, b"inner");
+        let keyspaces = inner.into_keyspaces().unwrap();
+        // `outer` loads the three maps under its savepoint, filled with what
+        // `rk` holds for them, so that their backups hold what they held
+        // before the promotion.
+        outer.promote_from(keyspaces).unwrap();
+        assert_eq!(map_probe(&mut outer, 0), Some(b"inner".to_vec()));
+        assert_eq!(map_probe(&mut outer, 2), Some(b"inner".to_vec()));
+        outer.michelson_rollback().unwrap();
+        assert_eq!(map_probe(&mut outer, 0), Some(b"before".to_vec()));
+        assert_eq!(map_probe(&mut outer, 1), None);
+        assert_eq!(map_probe(&mut outer, 2), Some(b"old".to_vec()));
+    }
+
+    #[test]
+    fn closing_a_copy_with_a_big_map_savepoint_open_fails() {
+        let mut host = host_with_map();
+        let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+        let mut copy = rk.start_safe().unwrap();
+        copy.michelson_savepoint().unwrap();
+        set_map_probe(&mut copy, 0, b"after");
+        assert_eq!(
+            copy.into_keyspaces().err(),
+            Some(SafeCopyError::SavepointsOpen(1))
+        );
+    }
+
+    /// A step of the Michelson journal over a handle, for
+    /// [`lazy_big_maps_follow_the_savepoints_as_eager_ones`].
+    #[derive(Clone, Copy, Debug)]
+    enum Step {
+        Savepoint,
+        Write,
+        Rollback,
+        RestoreTop,
+        ReleaseTop,
+        ReleaseToOne,
+        ReleaseAll,
+    }
+
+    const STEPS: [Step; 7] = [
+        Step::Savepoint,
+        Step::Write,
+        Step::Rollback,
+        Step::RestoreTop,
+        Step::ReleaseTop,
+        Step::ReleaseToOne,
+        Step::ReleaseAll,
+    ];
+
+    /// What each step returned, and what big map 0 and the accounts hold at
+    /// the probe at the end.
+    type StepsRun = (Vec<Result<(), SnapshotError>>, [Option<Vec<u8>>; 2]);
+
+    /// Runs `steps` on big map 0 of `rk`, loaded first if `eager`, and
+    /// returns what each step returned and what the map holds at the end.
+    fn run_steps<Host: KeySpaceLoader>(
+        rk: &mut RuntimeKeyspaces<'_, Host>,
+        steps: &[Step],
+        eager: bool,
+    ) -> StepsRun {
+        if eager {
+            rk.big_map(&map(0)).unwrap();
+        }
+        let results = steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| match step {
+                Step::Savepoint => rk.michelson_savepoint(),
+                Step::Write => {
+                    let value = format!("v{i}");
+                    set_map_probe(rk, 0, value.as_bytes());
+                    rk.tez_accounts_mut().set(&PROBE, value).unwrap();
+                    Ok(())
+                }
+                Step::Rollback => rk.michelson_rollback(),
+                Step::RestoreTop => rk.michelson_restore_top(),
+                Step::ReleaseTop => {
+                    let height = rk.michelson_savepoints();
+                    rk.michelson_release_to(height.saturating_sub(1))
+                }
+                Step::ReleaseToOne => rk.michelson_release_to(1),
+                Step::ReleaseAll => {
+                    rk.michelson_release_all();
+                    Ok(())
+                }
+            })
+            .collect();
+        let end = [map_probe(rk, 0), rk.tez_accounts().get(&PROBE)];
+        (results, end)
+    }
+
+    /// Every sequence of `len` steps.
+    fn sequences(len: usize) -> Vec<Vec<Step>> {
+        (0..len).fold(vec![vec![]], |sequences, _| {
+            sequences
+                .into_iter()
+                .flat_map(|sequence| {
+                    STEPS.iter().map(move |step| {
+                        let mut sequence = sequence.clone();
+                        sequence.push(*step);
+                        sequence
+                    })
+                })
+                .collect()
+        })
+    }
+
+    /// A map loaded when the steps first touch it ends as a map loaded before
+    /// any of them, on a handle or in a safe copy.
+    #[test]
+    fn lazy_big_maps_follow_the_savepoints_as_eager_ones() {
+        for in_copy in [false, true] {
+            for steps in sequences(5) {
+                let runs = [false, true].map(|eager| {
+                    let mut host = host_with_map();
+                    let mut rk = RuntimeKeyspaces::init(&mut host).unwrap();
+                    if in_copy {
+                        let mut copy = rk.start_safe().unwrap();
+                        run_steps(&mut copy, &steps, eager)
+                    } else {
+                        run_steps(&mut rk, &steps, eager)
+                    }
+                });
+                assert_eq!(runs[0], runs[1], "in_copy: {in_copy}, steps: {steps:?}");
+            }
+        }
     }
 }
