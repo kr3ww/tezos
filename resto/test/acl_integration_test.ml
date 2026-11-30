@@ -135,15 +135,22 @@ let port = 8000
 
 let uri = "http://localhost:8000"
 
-let child expect_foo_bar expect_foo_blah expect_bwraf =
-  let module Client =
-    Resto_cohttp_client.Client.Make
-      (Encoding)
-      (Resto_cohttp_client.Client.OfCohttp (Cohttp_lwt_unix.Client))
-  in
+module Client =
+  Resto_cohttp_client.Client.Make
+    (Encoding)
+    (Resto_cohttp_client.Client.OfCohttp (Cohttp_lwt_unix.Client))
+
+(* Call the three services and check that the ACL currently installed on the
+   server yields the expected answers. The client runs in the same process and
+   the same Lwt scheduler as the server: the server's accept loop makes
+   progress whenever the client waits for a response. (The test used to fork a
+   child process per check and [exit] from inside the child's Lwt promise,
+   with the server's state inherited by the child; the child's exit could
+   hang and the parent then waited for it forever, see
+   https://gitlab.com/tezos/tezos/-/issues/8421.) *)
+let check expect_foo_bar expect_foo_blah expect_bwraf =
   let logger = Client.full_logger Format.err_formatter in
   let base = Uri.of_string uri in
-  let open Lwt.Infix in
   Client.call_service media_types ~base ~logger get_foo_bar () () ()
   >>= fun (_, _, r) ->
   assert (r = expect_foo_bar) ;
@@ -153,12 +160,7 @@ let child expect_foo_bar expect_foo_blah expect_bwraf =
   Client.call_service media_types ~base ~logger post_bwraf () () ()
   >>= fun (_, _, r) ->
   assert (r = expect_bwraf) ;
-  Stdlib.exit 0
-
-let parent pid =
-  Lwt_unix.waitpid [] pid >>= function
-  | _, WEXITED 0 -> Lwt.return ()
-  | _ -> assert false
+  Lwt.return_unit
 
 module Server = Resto_cohttp_server.Server.Make (Encoding) (Logger)
 
@@ -199,32 +201,20 @@ let check_raw_status ?port ?meth target expected =
       expected ;
   Lwt.return_unit
 
-(* A signal setup with both soft and hard exits to test both behaviours *)
 let main () =
   (* set up and start the server *)
-  let open Lwt.Infix in
   let server = Server.init_server ~media_types directory in
   Server.launch server (`TCP (`Port port)) >>= fun () ->
   (* first test *)
   Server.set_acl server
   @@ Resto_acl.Acl.Allow_all
        {except = [{meth = Any; path = Exact [Literal "foo"; Wildcard]}]} ;
-  (match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 1.0 >>= fun () ->
-      child (`Unauthorized None) (`Unauthorized None) (`Ok (Some ()))
-  | pid -> parent pid)
-  >>= fun () ->
+  check (`Unauthorized None) (`Unauthorized None) (`Ok (Some ())) >>= fun () ->
   (* second test *)
   Server.set_acl server
   @@ Resto_acl.Acl.Deny_all
        {except = [{meth = Any; path = FollowedByAnySuffix [Literal "foo"]}]} ;
-  (match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 1.0 >>= fun () ->
-      child (`Ok (Some ())) (`Ok (Some ())) (`Unauthorized None)
-  | pid -> parent pid)
-  >>= fun () ->
+  check (`Ok (Some ())) (`Ok (Some ())) (`Unauthorized None) >>= fun () ->
   (* third test *)
   Server.set_acl server
   @@ Resto_acl.Acl.Deny_all
@@ -235,12 +225,7 @@ let main () =
              {meth = Exact `DELETE; path = FollowedByAnySuffix []};
            ];
        } ;
-  (match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 1.0 >>= fun () ->
-      child (`Ok (Some ())) (`Ok (Some ())) (`Unauthorized None)
-  | pid -> parent pid)
-  >>= fun () ->
+  check (`Ok (Some ())) (`Ok (Some ())) (`Unauthorized None) >>= fun () ->
   (* fourth test *)
   Server.set_acl server
   @@ Resto_acl.Acl.Deny_all
@@ -261,12 +246,7 @@ let main () =
              };
            ];
        } ;
-  (match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 1.0 >>= fun () ->
-      child (`Unauthorized None) (`Unauthorized None) (`Ok (Some ()))
-  | pid -> parent pid)
-  >>= fun () ->
+  check (`Unauthorized None) (`Unauthorized None) (`Ok (Some ())) >>= fun () ->
   (* fifth test: absolute-form request targets are handled as their
      origin-form equivalent. *)
   Server.set_acl server
@@ -318,8 +298,6 @@ let main () =
   >>= fun () ->
   Server.shutdown extra_server >>= fun () ->
   (* end of tests *)
-  Lwt.return ()
+  Server.shutdown server
 
-let () =
-  Lwt_main.run @@ main () ;
-  Stdlib.exit 0
+let () = Lwt_main.run @@ main ()

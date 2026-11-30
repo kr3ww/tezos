@@ -265,9 +265,10 @@ let cohttp_server chunk_size =
   in
   Cohttp_lwt_unix.Server.make_response_action ~callback
 
-let run_stream_cohttp_server chunk_size port =
+let run_stream_cohttp_server ~stop chunk_size port =
   cohttp_server chunk_size ()
   |> Cohttp_lwt_unix.Server.create
+       ~stop
        ~mode:(`TCP (`Port port))
        ~on_exn:(fun e ->
          Format.eprintf "server exn: %s@." (Printexc.to_string e))
@@ -292,7 +293,14 @@ module Client =
     (Encoding)
     (Resto_cohttp_client.Client.OfCohttp (Cohttp_lwt_unix.Client))
 
-let child port =
+(* The clients below run in the same process and the same Lwt scheduler as
+   the server they talk to: the server's accept loop makes progress whenever
+   the client waits for a response. (The test used to fork a child process per
+   check and [exit] from inside the child's Lwt promise, with the server's
+   state inherited by the child; the child's exit could hang and the parent
+   then waited for it forever, see
+   https://gitlab.com/tezos/tezos/-/issues/8421.) *)
+let check port =
   let logger = Client.full_logger Format.err_formatter in
   let base = port |> uri |> Uri.of_string in
   let media_types = media_types 1 in
@@ -305,9 +313,9 @@ let child port =
   Client.call_service media_types ~base ~logger post_bwraf () () ()
   >>= fun (_, _, r) ->
   is_ok_result r (val_bwraf 7) ;
-  Stdlib.exit 0
+  Lwt.return_unit
 
-let child_stream port =
+let check_stream port =
   let logger = Client.full_logger Format.err_formatter in
   let base = port |> uri |> Uri.of_string in
   let media_types = media_types 1 in
@@ -335,42 +343,29 @@ let child_stream port =
     List.iter (fun (k, v) -> Format.eprintf "- [%S, %ld]@." k v) read ;
     assert false) ;
   close () ;
-  Stdlib.exit 0
+  Lwt.return_unit
 
 module Server = Resto_cohttp_server.Server.Make (Encoding) (Logger)
-
-let parent pid port chunk_size =
-  let media_types = media_types chunk_size in
-  Server.init_and_launch ~media_types directory (`TCP (`Port port))
-  >>= fun () ->
-  Lwt_unix.waitpid [] pid >>= function
-  | _, WEXITED 0 -> Lwt.return ()
-  | _ -> assert false
 
 let test_one_size chunk_size =
   Printf.printf "Testing chunking with size %d\n%!" chunk_size ;
   let port = fresh_port () in
-  match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 2.0 (* leave time for the server to start *) >>= fun () ->
-      child port
-  | pid -> parent pid port chunk_size
+  let media_types = media_types chunk_size in
+  let server = Server.init_server ~media_types directory in
+  Server.launch server (`TCP (`Port port)) >>= fun () ->
+  check port >>= fun () -> Server.shutdown server
 
 let test_stream chunk_size =
   Printf.printf "Testing chunking stream with size %d\n%!" chunk_size ;
   let port = fresh_port () in
-  match Lwt_unix.fork () with
-  | 0 ->
-      Lwt_unix.sleep 2.0 (* leave time for the server to start *) >>= fun () ->
-      child_stream port
-  | pid ->
-      let server = run_stream_cohttp_server chunk_size port in
-      let child_stopped =
-        Lwt_unix.waitpid [] pid >>= function
-        | _, WEXITED 0 -> Lwt.return ()
-        | _ -> assert false
-      in
-      Lwt.pick [server; child_stopped]
+  let stop, stopper = Lwt.wait () in
+  (* The server is listening as soon as [run_stream_cohttp_server] returns:
+     the socket is bound before the first promise that has to wait (the
+     accept loop). *)
+  let server = run_stream_cohttp_server ~stop chunk_size port in
+  check_stream port >>= fun () ->
+  Lwt.wakeup_later stopper () ;
+  server
 
 let main () =
   (* test smaller and smaller, more and more numerous chunks *)
@@ -382,6 +377,4 @@ let main () =
   test_stream 64 >>= fun () ->
   test_stream 1 >>= fun () -> Lwt.return_unit
 
-let () =
-  Lwt_main.run @@ main () ;
-  Stdlib.exit 0
+let () = Lwt_main.run @@ main ()
