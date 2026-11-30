@@ -401,8 +401,293 @@ let test_auto_maintenance_delay =
   (* Run several steps to get various "auto" (random) delays. *)
   run_steps 3
 
+(* OCaml 5 forbids [Unix.fork] in a process once it has spawned a domain.
+   [node_with_domains ~mode ~before_activation protocol] starts a node
+   ([node]) that receives its blocks and consensus operations from a
+   multi-process node ([baker_node]) running the baker. [node] runs in
+   single-process mode if [mode] is [`Singleprocess], and with an external
+   validator otherwise. [node] classifies the operations in its mempool with
+   batches of at least two sub-batches, so that the mempool's task workers
+   spawn domains in the node process, whatever [mode] is.
+
+   [before_activation] is called with a client of [baker_node] before the
+   protocol is activated, i.e. before any domain is spawned by the mempool of
+   [baker_node]; its result is returned with [node] and its client.
+
+   In single-process mode, [node] owns the read-write context: the function
+   then also waits for [expected_gcs] successful context GCs on [node], and
+   checks that domains were spawned before the first one, as otherwise a GC
+   relying on [Unix.fork] would succeed and the test would not detect it. With
+   an external validator, the context GC runs in the validator process, whose
+   events are not visible to Tezt: the function only waits for [node] to spawn
+   domains. *)
+let node_with_domains ~mode ~before_activation protocol =
+  let expected_gcs = 2 in
+  (* Same as [Tezos_bees.Task_worker.number_of_domains] in [node]. *)
+  let number_of_domains =
+    max (min (Domain.recommended_domain_count () / 2) 8) 1
+  in
+  let* baker_node =
+    Node.init
+      ~name:"baker_node"
+      Node.[Synchronisation_threshold 0; Storage_maintenance_delay "disabled"]
+  in
+  let mode_arguments, name =
+    match mode with
+    | `Singleprocess -> (Node.[Singleprocess], "singleprocess_node")
+    | `External_validator -> ([], "external_validator_node")
+  in
+  let* node =
+    Node.init
+      ~name
+      ~patch_config:
+        (Node.Config_file.set_prevalidator
+           ~operations_batch_size:(2 * number_of_domains))
+      (mode_arguments
+      @ Node.
+          [
+            Synchronisation_threshold 0;
+            Storage_maintenance_delay "disabled";
+            Peer (Node.point_str baker_node);
+          ])
+  in
+  let domains_spawned =
+    Node.wait_for node "bees_started_task.v0" (fun _ -> Some ())
+  in
+  let domains_spawned_for =
+    Node.wait_for node "bees_started_for_task.v0" (fun _ -> Some ())
+  in
+  let domains_spawned = Lwt.pick [domains_spawned; domains_spawned_for] in
+  let gc_failed =
+    let fail name =
+      Node.wait_for node name @@ fun json ->
+      Some (Format.sprintf "%s: %s" name (JSON.encode json))
+    in
+    Lwt.pick
+      [fail "merge_error.v0"; fail "gc_failure.v0"; fail "gc_launch_failure.v0"]
+  in
+  let first_gc_started =
+    Node.wait_for node "starting_gc.v0" (fun _ -> Some ())
+  in
+  let gcs = ref 0 in
+  let gcs_done =
+    Node.wait_for node "ending_gc.v0" @@ fun _json ->
+    incr gcs ;
+    if !gcs >= expected_gcs then Some () else None
+  in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let* baker_client = Client.init ~endpoint:(Node baker_node) () in
+  let* result = before_activation baker_client in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [(["blocks_per_cycle"], `Int 4); (["nonce_revelation_threshold"], `Int 2)]
+  in
+  let* () =
+    Client.activate_protocol_and_wait
+      ~timestamp:Now
+      ~parameter_file
+      ~protocol
+      ~node:baker_node
+      baker_client
+  in
+  let delegates =
+    Array.to_list
+    @@ Array.map (fun key -> Account.(key.alias)) Account.Bootstrap.keys
+  in
+  let* _baker = Agnostic_baker.init ~delegates baker_node baker_client in
+  (* [Lwt.choose] rather than [Lwt.pick] below, as the latter would cancel
+     [fail_on_gc_failure], which is used twice. *)
+  let fail_on_gc_failure =
+    let* error = gc_failed in
+    Test.fail "Storage maintenance failed in single-process mode: %s" error
+  in
+  Log.info "Waiting for the mempool of %s to spawn domains" (Node.name node) ;
+  let* () =
+    match mode with
+    | `External_validator -> domains_spawned
+    | `Singleprocess ->
+        Lwt.choose
+          [
+            domains_spawned;
+            (let* () = first_gc_started in
+             Test.fail
+               "A context GC started before %s spawned any domain: the test \
+                cannot detect a GC relying on Unix.fork"
+               (Node.name node));
+            fail_on_gc_failure;
+          ]
+  in
+  let* () =
+    match mode with
+    | `External_validator -> unit
+    | `Singleprocess ->
+        Log.info "Waiting for %d successful context GCs" expected_gcs ;
+        Lwt.choose [gcs_done; fail_on_gc_failure]
+  in
+  return (node, client, result)
+
+(* Regression test: the context GC triggered by the storage maintenance of a
+   single-process node must not rely on [Unix.fork], and neither must the
+   [/stats/memory] RPC. *)
+let test_singleprocess_maintenance =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"storage maintenance in single-process mode"
+    ~tags:[team; "storage"; "maintenance"; "singleprocess"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  let* node, _client, () =
+    node_with_domains
+      ~mode:`Singleprocess
+      ~before_activation:(fun _ -> unit)
+      protocol
+  in
+  Log.info "Check that the memory stats RPC does not rely on Unix.fork" ;
+  let* (_ : JSON.t) = Node.RPC.call node RPC.get_stats_memory in
+  unit
+
+(* Regression test: compiling a protocol must not rely on [Unix.fork]. A
+   single-process node is used, as it is guaranteed to have spawned domains
+   once its context GC ran. *)
+let test_singleprocess_protocol_injection =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"protocol injection in single-process mode after a context GC"
+    ~tags:
+      [
+        team;
+        "storage";
+        "maintenance";
+        "singleprocess";
+        "injection";
+        "not_static";
+      ]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  let* node, client, () =
+    node_with_domains
+      ~mode:`Singleprocess
+      ~before_activation:(fun _ -> unit)
+      protocol
+  in
+  let protocol_path = "src/bin_client/test/proto_test_injection" in
+  Log.info "Inject protocol %s in %s" protocol_path (Node.name node) ;
+  let* protocol_hash = Client.Admin.inject_protocol ~protocol_path client in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.list_mem
+    Check.string
+    ~__LOC__
+    protocol_hash
+    protocols
+    ~error_msg:"Expected the injected protocol %L to be in the node's list %R" ;
+  unit
+
+(* Regression test: compiling a protocol fetched from a peer must not rely on
+   [Unix.fork], whether the node runs in single-process mode or with an
+   external validator: in both cases, the protocol is compiled in the node
+   process, which spawned domains. The protocol is injected in [baker_node]
+   only, before it spawns any domain, and fetched by the node under test
+   through the [/fetch_protocol] RPC. *)
+let test_protocol_fetch ~mode =
+  let mode_tag, mode_name =
+    match mode with
+    | `Singleprocess -> ("singleprocess", "single-process mode")
+    | `External_validator -> ("external_validator", "external validator mode")
+  in
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      (sf "protocol fetched from a peer in %s after spawning domains" mode_name)
+    ~tags:[team; "protocol"; "fetch"; "domains"; mode_tag; "not_static"]
+    ~uses:(fun _protocol ->
+      [Constant.octez_agnostic_baker; Constant.octez_protocol_compiler])
+  @@ fun protocol ->
+  let protocol_path = "src/bin_client/test/proto_test_injection" in
+  let* node, client, protocol_hash =
+    node_with_domains
+      ~mode
+      ~before_activation:(fun baker_client ->
+        Log.info "Inject protocol %s in baker_node" protocol_path ;
+        Client.Admin.inject_protocol ~protocol_path baker_client)
+      protocol
+  in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.(
+    (List.mem protocol_hash protocols = false)
+      bool
+      ~__LOC__
+      ~error_msg:
+        "Expected the protocol to be unknown to the node before fetching it") ;
+  let fetching =
+    Node.wait_for node "fetching_protocol.v0" @@ fun json ->
+    if JSON.(json |-> "hash" |> as_string) = protocol_hash then Some ()
+    else None
+  in
+  let failure =
+    let fail name =
+      Node.wait_for node name @@ fun json ->
+      Some (Format.sprintf "%s: %s" name (JSON.encode json))
+    in
+    (* A compilation raising an exception (e.g. [Unix.fork] being refused)
+       makes the protocol validator worker fail, which is reported by the
+       generic [lwt-worker_failed] event of [Lwt_utils.worker] rather than by
+       an event of its own. This event is not a simple event: Tezt names it
+       after its only field, [error], whose value is the exception. *)
+    let worker_failed, worker_failed_resolver = Lwt.wait () in
+    Node.on_event node (fun {name; value; _} ->
+        match JSON.unannotate value with
+        | `String error when name = "error" && Lwt.is_sleeping worker_failed ->
+            Lwt.wakeup_later
+              worker_failed_resolver
+              (Format.sprintf "lwt-worker_failed: %s" error)
+        | _ -> ()) ;
+    let* error =
+      Lwt.pick
+        [
+          worker_failed;
+          fail "cannot_run_compiler.v0";
+          fail "compilation_error.v0";
+          fail "compilation_interrupted.v0";
+          fail "unexpected_worker_error.v0";
+        ]
+    in
+    Test.fail "Compiling the fetched protocol failed: %s" error
+  in
+  let timeout =
+    let* () = Lwt_unix.sleep 120. in
+    Test.fail "Timeout while fetching protocol %s" protocol_hash
+  in
+  Log.info
+    "Fetch protocol %s from baker_node in %s"
+    protocol_hash
+    (Node.name node) ;
+  (* [Lwt.choose] rather than [Lwt.pick], as the latter would cancel
+     [timeout], which is used twice. *)
+  let* (_ : JSON.t) =
+    Lwt.choose
+      [
+        Node.RPC.call node (RPC.get_fetch_protocol protocol_hash);
+        failure;
+        timeout;
+      ]
+  in
+  let* () = Lwt.choose [fetching; timeout] in
+  let* protocols = Client.Admin.list_protocols client in
+  Check.list_mem
+    Check.string
+    ~__LOC__
+    protocol_hash
+    protocols
+    ~error_msg:"Expected the fetched protocol %L to be in the node's list %R" ;
+  unit
+
 let register ~protocols =
   test_context_pruning_call protocols ;
   test_disabled_maintenance_delay protocols ;
   test_custom_maintenance_delay protocols ;
-  test_auto_maintenance_delay protocols
+  test_auto_maintenance_delay protocols ;
+  test_singleprocess_maintenance protocols ;
+  test_singleprocess_protocol_injection protocols ;
+  test_protocol_fetch ~mode:`Singleprocess protocols ;
+  test_protocol_fetch ~mode:`External_validator protocols

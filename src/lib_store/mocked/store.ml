@@ -1825,7 +1825,7 @@ let context_dirs = ref []
 
 let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
     ?block_cache_limit ?disable_context_pruning:_ ?maintenance_delay:_
-    ~store_dir ~data_dir ~allow_testchains genesis =
+    ?async_domain:_ ~store_dir ~data_dir ~allow_testchains genesis =
   let context_dir = Tezos_context_ops.Context_ops.context_dir data_dir in
   let open Lwt_result_syntax in
   if List.mem ~equal:String.equal context_dir !context_dirs then

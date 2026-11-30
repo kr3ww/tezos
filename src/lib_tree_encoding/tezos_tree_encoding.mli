@@ -309,6 +309,7 @@ module Encodings_util : sig
       ?patch_context:(t -> t tzresult Lwt.t) ->
       ?readonly:bool ->
       ?index_log_size:int ->
+      ?async_domain:bool ->
       string ->
       index Lwt.t
 

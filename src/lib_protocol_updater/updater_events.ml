@@ -45,6 +45,15 @@ let compiler_exit_error =
     ~msg:"error: {error}"
     ("error", Error_monad.(TzTrace.encoding error_encoding))
 
+let cannot_run_compiler =
+  declare_2
+    ~section
+    ~level
+    ~name:"cannot_run_compiler"
+    ~msg:"cannot run the protocol compiler {compiler}: {reason}"
+    ("compiler", Data_encoding.string)
+    ("reason", Data_encoding.string)
+
 let compilation_interrupted =
   declare_1
     ~section

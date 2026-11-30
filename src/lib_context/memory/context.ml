@@ -515,7 +515,8 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
   let fork_test_chain v ~protocol ~expiration =
     add_test_chain v (Forking {protocol; expiration})
 
-  let init ?patch_context ?(readonly = false) ?index_log_size path =
+  let init ?patch_context ?(readonly = false) ?index_log_size ?async_domain:_
+      path =
     let open Lwt_syntax in
     ignore index_log_size ;
     let cfg = Irmin_pack.config ~readonly path in

@@ -223,6 +223,16 @@ let monitoring_head_from_node =
     ~pp3:Block_hash.pp_short
     ("block", Block_hash.encoding)
 
+let monitoring_head_failed =
+  declare_2
+    ~section
+    ~level:Warning
+    ~name:"monitoring_head_failed"
+    ~msg:"agnostic daemon failed to process a new head from {node}: {trace}"
+    ~pp2:Error_monad.pp_print_trace
+    ("node", Data_encoding.string)
+    ("trace", Error_monad.trace_encoding)
+
 let skipping_lower_or_equal_level =
   declare_3
     ~section

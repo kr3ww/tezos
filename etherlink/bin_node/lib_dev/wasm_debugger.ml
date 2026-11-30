@@ -24,7 +24,7 @@ module Bare_context = struct
 
   type nonrec tree = Irmin_context.tree
 
-  let init ?patch_context:_ ?readonly:_ ?index_log_size:_ path =
+  let init ?patch_context:_ ?readonly:_ ?index_log_size:_ ?async_domain:_ path =
     let open Lwt_syntax in
     let* res =
       Irmin_context.load ~cache_size:100_000 ~async_domain:true Read_write path

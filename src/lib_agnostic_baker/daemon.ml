@@ -139,15 +139,23 @@ module Make_daemon (Agent : AGENT) :
 
   (* ---- Baker Process Management ---- *)
 
+  (** [is_transient_node_error err] holds when [err] is caused by a node that is
+      unreachable or temporarily fails to answer, e.g. while it restarts or shuts
+      down. A [4xx] status rather denotes a misconfiguration (wrong endpoint, RPC
+      ACL denying the call, ...), so it is not transient. *)
+  let is_transient_node_error = function
+    | Tezos_rpc_http.RPC_client_errors.Request_failed _ | Lost_node_connection
+    | Cannot_connect_to_node _ ->
+        true
+    | Unexpected_node_response {status; _} -> status >= 500
+    | _ -> false
+
   let rec retry_on_disconnection node_addr f arg =
     let open Lwt_result_syntax in
     let*! result = f arg in
     match result with
     | Ok res -> return res
-    | Error
-        ( Tezos_rpc_http.RPC_client_errors.Request_failed _ :: _
-        | Lost_node_connection :: _
-        | Cannot_connect_to_node _ :: _ ) ->
+    | Error (err :: _) when is_transient_node_error err ->
         let* _level =
           Utils.retry
             ~emit:Events.(emit retry_on_disconnection)
@@ -160,11 +168,7 @@ module Make_daemon (Agent : AGENT) :
                 node_addr
                 pp_print_trace
                 errs)
-            ~is_error:(function
-              | Tezos_rpc_http.RPC_client_errors.Request_failed _
-              | Cannot_connect_to_node _ ->
-                  true
-              | _ -> false)
+            ~is_error:is_transient_node_error
             (fun node_addr -> Rpc_services.get_level ~node_addr)
             node_addr
         in
@@ -350,14 +354,17 @@ module Make_daemon (Agent : AGENT) :
     let*! () =
       Events.(emit period_status) (block_hash, period_kind, remaining)
     in
-    let* state =
-      (maybe_kill_old_baker
-         state [@profiler.record_s {verbosity = Notice} "maybe_kill_old_baker"])
-    in
     let* next_protocol_hash =
       (Rpc_services.get_next_protocol_hash
          ~node_addr
        [@profiler.record_s {verbosity = Notice} "get_next_protocol_hash"])
+    in
+    (* The old baker is stopped only after the RPCs that may fail: on failure,
+       the head is skipped and the previous state, which still holds the old
+       baker, is kept (see [main_iteration]). *)
+    let maybe_kill_old_baker state =
+      (maybe_kill_old_baker
+         state [@profiler.record_s {verbosity = Notice} "maybe_kill_old_baker"])
     in
     let current_protocol_hash = state.current_baker.protocol_hash in
     if not (Protocol_hash.equal current_protocol_hash next_protocol_hash) then
@@ -365,6 +372,7 @@ module Make_daemon (Agent : AGENT) :
         (Rpc_services.get_level
            ~node_addr [@profiler.record_s {verbosity = Notice} "get_level"])
       in
+      let* state = maybe_kill_old_baker state in
       (hot_swap_baker
          ~state
          ~current_protocol_hash
@@ -372,7 +380,7 @@ module Make_daemon (Agent : AGENT) :
          ~level_to_kill_old_baker:
            (head_level + Parameters.extra_levels_for_old_baker)
        [@profiler.record_s {verbosity = Notice} "hot_swap_baker"])
-    else return state
+    else maybe_kill_old_baker state
 
   (* ---- Agnostic Baker Bootstrap ---- *)
 
@@ -504,15 +512,29 @@ module Make_daemon (Agent : AGENT) :
         in
         if should_process_block then
           (* Update state.cctxt to the source of this head *)
-          let state =
+          let head_state =
             {
               state with
               cctxt = source_cctxt;
               last_seen_level = Some current_level;
             }
           in
-          let* state = monitor_voting_periods ~state in
-          return (Some state)
+          let*! result = monitor_voting_periods ~state:head_state in
+          match result with
+          | Ok state -> return (Some state)
+          | Error (err :: _ as trace) when is_transient_node_error err ->
+              (* The node that sent this head became unreachable or answered
+                 with an error status (e.g. it crashed or is shutting down).
+                 Skip this head and keep supervising: the other nodes, or the
+                 head stream reconnection, take over. The previous state is
+                 kept so that the same head received from another node is
+                 still processed. *)
+              let*! () =
+                Events.(emit monitoring_head_failed)
+                  (Uri.to_string source_cctxt#base, trace)
+              in
+              return (Some state)
+          | Error trace -> fail trace
         else
           let*! () =
             Events.(emit skipping_lower_or_equal_level)

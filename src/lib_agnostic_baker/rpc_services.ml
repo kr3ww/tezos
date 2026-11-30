@@ -11,22 +11,27 @@ open Errors
 
 (* RPC helper functions *)
 
+(* [catch_connection_errors ~node_addr f] runs [f], turning the connection
+   errors it raises into [Cannot_connect_to_node]: [Unix.Unix_error]
+   (connection refused or reset, host unreachable, timeout, ...) and Cohttp
+   IO errors. Other exceptions are not connection errors and are re-raised. *)
+let catch_connection_errors ~node_addr f =
+  Lwt.catch f (function
+    | Unix.Unix_error _ ->
+        Lwt_result_syntax.tzfail (Cannot_connect_to_node node_addr)
+    | e -> (
+        (* Ugly hack to catch Cohttp IO errors (Cohttp_lwt_unix.IO.Io_error)
+           that are not exported from the Cohttp library *)
+        match Printexc.to_string e with
+        | msg when String.starts_with ~prefix:"IO error:" msg ->
+            Lwt_result_syntax.tzfail (Cannot_connect_to_node node_addr)
+        | _ -> Lwt.reraise e))
+
 let request_uri ~node_addr ~uri =
   let open Lwt_result_syntax in
-  Lwt.catch
-    (fun () ->
+  catch_connection_errors ~node_addr (fun () ->
       let*! resp = Client.get (Uri.of_string uri) in
       return resp)
-    (function
-      | Unix.(Unix_error ((ECONNREFUSED | ECONNRESET), _, _)) ->
-          tzfail (Cannot_connect_to_node node_addr)
-      | e -> (
-          (* Ugly hack to catch Cohttp IO errors (Cohttp_lwt_unix.IO.Io_error)
-             that are not exported from the Cohttp library *)
-          match Printexc.to_string e with
-          | msg when String.starts_with ~prefix:"IO error:" msg ->
-              tzfail (Cannot_connect_to_node node_addr)
-          | _ -> raise e))
 
 (** [call_and_wrap_rpc ~node_addr ~uri ~f] makes the RPC call given
     by the [~uri] against [~node_addr], and in case of a well-formed
@@ -34,7 +39,12 @@ let request_uri ~node_addr ~uri =
 let call_and_wrap_rpc ~node_addr ~uri ~f =
   let open Lwt_result_syntax in
   let* resp, body = request_uri ~node_addr ~uri in
-  let*! body_str = Cohttp_lwt.Body.to_string body in
+  (* The body is read lazily: the connection may be lost meanwhile. *)
+  let* body_str =
+    catch_connection_errors ~node_addr (fun () ->
+        let*! body_str = Cohttp_lwt.Body.to_string body in
+        return body_str)
+  in
   match resp.status with
   | `OK ->
       let* json =
@@ -44,13 +54,9 @@ let call_and_wrap_rpc ~node_addr ~uri ~f =
       in
       f json
   | #Cohttp.Code.status_code ->
-      let*! () =
-        Lwt_fmt.printf
-          "Cannot fetch from node %s. Response status code %d\n%!"
-          uri
-          (Cohttp.Code.code_of_status resp.status)
-      in
-      raise Not_found
+      tzfail
+        (Unexpected_node_response
+           {uri; status = Cohttp.Code.code_of_status resp.status})
 
 (* Field extraction helpers *)
 
@@ -68,14 +74,29 @@ let get_field ~name =
 (** [get_int_field ~name json] extracts an integer field named [~name] from [json]. *)
 let get_int_field ~name json =
   let open Lwt_result_syntax in
-  let+ v = get_field ~name json in
-  Ezjsonm.get_int v
+  let* v = get_field ~name json in
+  match v with
+  | `Float f when Float.is_integer f -> return (int_of_float f)
+  | _ ->
+      tzfail (Cannot_decode_node_data ("field " ^ name ^ " is not an integer"))
 
 (** [get_string_field ~name json] extracts a string field named [~name] from [json]. *)
 let get_string_field ~name json =
   let open Lwt_result_syntax in
-  let+ v = get_field ~name json in
-  Ezjsonm.get_string v
+  let* v = get_field ~name json in
+  match v with
+  | `String s -> return s
+  | _ -> tzfail (Cannot_decode_node_data ("field " ^ name ^ " is not a string"))
+
+(** [of_b58check ~name ~of_b58check_opt s] decodes the value [s] of the field
+    [~name] with [of_b58check_opt]. *)
+let of_b58check ~name ~of_b58check_opt s =
+  let open Lwt_result_syntax in
+  match of_b58check_opt s with
+  | Some v -> return v
+  | None ->
+      tzfail
+        (Cannot_decode_node_data ("field " ^ name ^ " is not a valid hash"))
 
 (* RPC specific functions *)
 
@@ -89,15 +110,21 @@ let get_block_hash ~node_addr =
   let open Lwt_result_syntax in
   let uri = Format.sprintf "%s/chains/main/blocks/head/header" node_addr in
   call_and_wrap_rpc ~node_addr ~uri ~f:(fun json ->
-      let+ block_hash = get_string_field ~name:"hash" json in
-      Block_hash.of_b58check_exn block_hash)
+      let* block_hash = get_string_field ~name:"hash" json in
+      of_b58check
+        ~name:"hash"
+        ~of_b58check_opt:Block_hash.of_b58check_opt
+        block_hash)
 
 let get_next_protocol_hash ~node_addr =
   let open Lwt_result_syntax in
   let uri = Format.sprintf "%s/chains/main/blocks/head/metadata" node_addr in
   call_and_wrap_rpc ~node_addr ~uri ~f:(fun json ->
-      let+ next_protocol = get_string_field ~name:"next_protocol" json in
-      Protocol_hash.of_b58check_exn next_protocol)
+      let* next_protocol = get_string_field ~name:"next_protocol" json in
+      of_b58check
+        ~name:"next_protocol"
+        ~of_b58check_opt:Protocol_hash.of_b58check_opt
+        next_protocol)
 
 let get_current_period ~node_addr =
   let open Lwt_result_syntax in
