@@ -128,8 +128,9 @@ let name_of_daemon = function
 module Logs = struct
   let scp_profiling ~destination_root ~daemon_name agent =
     let agent_name = Agent.name agent in
-    (* This is not compatible with the --proxy mode as the Agent's location of
-       the proxy might differ from the localhost one. *)
+    (* Daemons write under the temporary path of the orchestrator, which is
+       the same on every agent. With --proxy, the orchestrator runs on the
+       proxy VM and computes the same path, so this still finds them. *)
     let tezt_root_path = Agent.temp_execution_path () in
     Log.info "Retrieving profiling from %s" daemon_name ;
     match Agent.runner agent with
@@ -180,8 +181,9 @@ module Logs = struct
   let scp_logs ?(log_dir_name = "daily_logs") ~destination_root ~daemon_name
       agent =
     let agent_name = Agent.name agent in
-    (* This is not compatible with the --proxy mode as the Agent's location of
-       the proxy might differ from the localhost one. *)
+    (* Daemons write under the temporary path of the orchestrator, which is
+       the same on every agent. With --proxy, the orchestrator runs on the
+       proxy VM and computes the same path, so this still finds them. *)
     let tezt_root_path = Agent.temp_execution_path () in
     Log.info "Retrieving logs from %s" daemon_name ;
     match Agent.runner agent with

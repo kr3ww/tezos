@@ -547,7 +547,9 @@ let prometheus_export_path =
     Clap.optional_string
       ~section
       ~long:"prometheus-export-path"
-      ~description:"Path of the prometheus snapshot"
+      ~description:
+        "Path of the prometheus snapshot. Default: <artifacts-dir>/prometheus \
+         if --artifacts-dir is set, /tmp/<snapshot name> otherwise."
       ()
   in
   Option.fold ~none:config.prometheus_export_path ~some from_cli
@@ -829,12 +831,11 @@ let dir_typ ~name ~cli_parameter : string option Clap.typ =
           cli_parameter
           s ;
         None)
-      else if proxy then (
-        Log.warn
-          "The --%s option is not available when --proxy is used."
-          cli_parameter ;
-        Some None)
-      else Some (Some s))
+      else
+        (* With --proxy, the orchestrator on the proxy VM receives the same
+           command line and uses this folder there, relative to its working
+           directory. *)
+        Some (Some s))
     ~show:(function Some s -> s | None -> "empty")
 
 let artifacts_dir =
@@ -845,8 +846,9 @@ let artifacts_dir =
       ~long
       ~description:
         "Directory where the artifacts are retrieved (configuration files, \
-         logs, etc). This can represent quite a huge quantity of data. \
-         Disabled by default."
+         logs, etc). This can represent quite a huge quantity of data. With \
+         --proxy, the artifacts are retrieved on the proxy VM, relative to the \
+         working directory of the orchestrator (/root). Disabled by default."
       (dir_typ ~name:"artifacts" ~cli_parameter:long)
       None
   in

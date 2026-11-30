@@ -105,7 +105,10 @@ let download_snapshot ?agent ?(path = "snapshot_file") ~url ~name () =
       ?runner:
         (match agent with None -> None | Some agent -> Agent.runner agent)
       "wget"
-      ["-O"; path; sf "%s/rolling" url]
+      (* [dot:giga] prints one line per 32 MB instead of one per 50 KB. With
+         fast downloads (e.g. from a GCS bucket) on many agents at once, the
+         default output floods the orchestrator and stalls the downloads. *)
+      ["--progress=dot:giga"; "-O"; path; sf "%s/rolling" url]
     |> Process.wait
   in
   let* () =
