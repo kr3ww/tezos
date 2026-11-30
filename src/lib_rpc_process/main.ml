@@ -27,6 +27,7 @@
 type error +=
   | RPC_Process_Port_already_in_use of P2p_point.Id.t list
   | Missing_socket_dir
+  | Node_connection_lost
 
 let () =
   register_error_kind
@@ -58,17 +59,20 @@ let () =
          option to specify it when running the RPC process. ")
     Data_encoding.empty
     (function Missing_socket_dir -> Some () | _ -> None)
-    (fun () -> Missing_socket_dir)
-
-let rpc_metrics =
-  Prometheus.Summary.v_labels
-    ~label_names:["endpoint"; "method"]
-    ~help:"External RPC endpoint call counts and sum of execution times."
-    ~namespace:Tezos_version.Octez_node_version.namespace
-    ~subsystem:"external_rpc_process"
-    "calls"
-
-module Metrics_server = Prometheus_app.Cohttp (Cohttp_lwt_unix.Server)
+    (fun () -> Missing_socket_dir) ;
+  register_error_kind
+    `Temporary
+    ~id:"rpc_process.main.node_connection_lost"
+    ~title:"RPC process lost its node"
+    ~description:"The RPC process lost its connection with the node."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "The RPC process lost its connection with the node: the node is no \
+         longer reachable.")
+    Data_encoding.empty
+    (function Node_connection_lost -> Some () | _ -> None)
+    (fun () -> Node_connection_lost)
 
 (* Add default accepted CORS headers *)
 let sanitize_cors_headers ~default headers =
@@ -129,27 +133,19 @@ let launch_rpc_server dynamic_store (params : Parameters.t) (addr, port)
   in
   let forwarder_resources = RPC_middleware.init_forwarder () in
   let callback (conn : Cohttp_lwt_unix.Server.conn) req body =
-    let path = Cohttp.Request.uri req |> Uri.path in
-    if path = "/metrics" then
-      let*! response = Metrics_server.callback conn req body in
-      Lwt.return (`Response response)
-    else
-      Forward_handler.callback
-        ~acl
-        server
-        forwarder_resources
-        params.rpc_comm_socket_path
-        conn
-        req
-        body
+    (* Every call goes through the ACL-governed forwarder. /metrics is
+       intentionally not served on the RPC listener: metrics are only exposed
+       by the node's dedicated metrics server (--metrics-addr). *)
+    Forward_handler.callback
+      ~acl
+      server
+      forwarder_resources
+      params.rpc_comm_socket_path
+      conn
+      req
+      body
   in
   let conn_closed = RPC_middleware.forwarding_conn_closed forwarder_resources in
-  let update_metrics uri meth callback =
-    Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time) callback
-  in
-  let callback =
-    RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
-  in
   let* callback =
     if params.config.rpc.enable_http_cache_headers then
       let Http_cache_headers.{get_estimated_time_to_next_level; get_block_hash}
@@ -252,6 +248,46 @@ let create_init_socket socket_dir =
   in
   return init_socket_fd
 
+(* [node_reachable path] tells whether the node still accepts connections
+   on its RPC communication socket [path]. Only a refused connection or a
+   missing socket means that the node is gone. *)
+let node_reachable path =
+  let open Lwt_syntax in
+  let sock = Lwt_unix.socket PF_UNIX SOCK_STREAM 0 in
+  Lwt_unix.set_close_on_exec sock ;
+  let* reachable =
+    Lwt.catch
+      (fun () ->
+        let* () = Lwt_unix.connect sock (ADDR_UNIX path) in
+        return_true)
+      (function
+        | Unix.Unix_error ((ECONNREFUSED | ENOENT), _, _) -> return_false
+        | _ -> return_true)
+  in
+  let* () = Lwt.catch (fun () -> Lwt_unix.close sock) (fun _ -> return_unit) in
+  return reachable
+
+(* The node's monitoring streams end either when the node is gone (e.g.
+   killed) or when it shuts down: it closes its store before stopping this
+   process. In the latter case, the node is still reachable and stops this
+   process shortly: wait for it. Otherwise, exit rather than outliving the
+   node. The node must be unreachable twice in a row, as it closes its
+   socket right after asking this process to stop. *)
+let wait_for_node_loss rpc_comm_socket_path =
+  let open Lwt_result_syntax in
+  let rec loop ~unreachable_before =
+    if not (Lwt.is_sleeping Lwt_exit.clean_up_starts) then return_unit
+    else
+      let*! reachable = node_reachable rpc_comm_socket_path in
+      if (not reachable) && unreachable_before then
+        let*! () = Rpc_process_events.(emit node_connection_lost) () in
+        tzfail Node_connection_lost
+      else
+        let*! () = Lwt_unix.sleep 1. in
+        loop ~unreachable_before:(not reachable)
+  in
+  loop ~unreachable_before:false
+
 let run socket_dir =
   let open Lwt_result_syntax in
   let* init_socket_fd = create_init_socket socket_dir in
@@ -285,7 +321,9 @@ let run socket_dir =
   (* Send the config ack as synchronisation barrier for the init_rpc
      phase. *)
   let* () = Socket.send init_socket_fd Data_encoding.unit () in
-  Lwt_utils.never_ending ()
+  (* The head daemon terminates when the node's monitoring streams end. *)
+  let* () = daemon.daemon in
+  wait_for_node_loss parameters.rpc_comm_socket_path
 
 let process socket_dir =
   let open Lwt_result_syntax in

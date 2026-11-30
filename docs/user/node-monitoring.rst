@@ -15,7 +15,7 @@ So you can configure and launch your node with a metrics exporter.
 Starting a node with monitoring
 -------------------------------
 
-Metrics are exposed on the ``/metrics`` endpoint of the dedicated metrics server, which is enabled with the ``--metrics-addr`` argument. They are **not** served on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener: querying ``/metrics`` on the RPC port returns ``404``.
+Metrics are exposed on the ``/metrics`` endpoint of the dedicated metrics server, which is enabled with the ``--metrics-addr`` argument. They are **not** served on the ``--rpc-addr`` (or ``--external-rpc-addr``) listener: querying ``/metrics`` on the RPC port returns ``404`` (or ``401`` when the RPC ACL denies it).
 
 .. note::
 
@@ -51,9 +51,6 @@ A correct setup should write an entry in the logs similar to:
 ::
 
    <date> - node.main: starting metrics server on <addr>:<port>
-
-As some metrics (i.e. node internal metrics) are issued by the node only, some metrics accessible on the external RPC process metrics server may lack some data.
-It is therefore the duty of the user to aggregate both metrics if needed.
 
 Gathering data
 --------------

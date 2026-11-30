@@ -6033,7 +6033,6 @@ let octez_rpc_process =
         octez_store_shared |> open_;
         lwt_unix;
         lwt_exit;
-        prometheus_app;
       ]
 
 let octez_injector_lib =

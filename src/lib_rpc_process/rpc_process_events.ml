@@ -89,6 +89,14 @@ let start_synchronization =
     ~pp2:Block_hash.pp_short
     ("hash", Block_hash.encoding)
 
+let node_connection_lost =
+  declare_0
+    ~section
+    ~name:"node_connection_lost"
+    ~msg:"the node is no longer reachable, shutting down the rpc process"
+    ~level:Warning
+    ()
+
 let shutting_head_daemon =
   declare_0
     ~section

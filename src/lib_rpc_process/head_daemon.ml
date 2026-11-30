@@ -34,8 +34,9 @@ module Daemon = struct
       [head_stream] and [applied_block_stream]. The composed stream is
       interleaved for fairness.
       It returns a couple [(p, stopper)] where [p] is a promise
-      resolving when the stream closes and [stopper] is a function
-      closing the stream. *)
+      resolving when the stream closes, that is, when either of the
+      node's streams ends, and [stopper] is a function closing the
+      stream. *)
   let make_stream_daemon ~on_head ~on_applied_block
       ~(head_stream :
          ((Block_hash.t * Block_header.t) Lwt_stream.t
@@ -67,7 +68,14 @@ module Daemon = struct
       in
       let*! () = Lwt.pause () in
       match block_element with
-      | None -> stream_aggregator ()
+      | None ->
+          (* One of the node's monitoring streams ended: the connection
+             with the node is lost. Forward the values still buffered in the
+             other stream, then close the master stream so that the daemon
+             terminates, instead of spinning on the closed stream. *)
+          fair_lwt_stream_get push head_stream applied_block_stream ;
+          push None ;
+          Lwt.return_unit
       | Some _ ->
           fair_lwt_stream_get push head_stream applied_block_stream ;
           stream_aggregator ()
@@ -224,7 +232,6 @@ let init (dynamic_store : Store.t option ref) parameters
   let* stored_status = Stored_data.load status_file in
   let*! initial_status = Stored_data.get stored_status in
   let* store = init_store ~allow_testchains:false ~readonly:true parameters in
-  let _ = Tezos_shell_services.Monitor_services.applied_blocks rpc_ctxt () in
   dynamic_store := Some store ;
   Daemon.make_stream_daemon
     ~on_head:
