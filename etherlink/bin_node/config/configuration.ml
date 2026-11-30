@@ -182,6 +182,7 @@ type experimental_features = {
   preconfirmation_stream_enabled : bool;
   compact_receipt_encoding : bool;
   sqlite_compression : sqlite_compression_config option;
+  gc_heap_compaction : bool;
 }
 
 type gcp_key = {
@@ -402,6 +403,7 @@ let default_experimental_features =
     preconfirmation_stream_enabled = false;
     compact_receipt_encoding = false;
     sqlite_compression = None;
+    gc_heap_compaction = true;
   }
 
 let default_rpc_addr = "127.0.0.1"
@@ -1188,6 +1190,7 @@ let experimental_features_encoding =
            preconfirmation_stream_enabled;
            compact_receipt_encoding;
            sqlite_compression;
+           gc_heap_compaction;
          }
        ->
       ( ( ( drop_duplicate_on_injection,
@@ -1202,7 +1205,7 @@ let experimental_features_encoding =
             periodic_snapshot_path,
             preconfirmation_stream_enabled,
             compact_receipt_encoding ) ),
-        sqlite_compression ))
+        (sqlite_compression, gc_heap_compaction) ))
     (fun ( ( ( drop_duplicate_on_injection,
                blueprints_publisher_order_enabled,
                enable_send_raw_transaction,
@@ -1215,7 +1218,7 @@ let experimental_features_encoding =
                periodic_snapshot_path,
                preconfirmation_stream_enabled,
                compact_receipt_encoding ) ),
-           sqlite_compression )
+           (sqlite_compression, gc_heap_compaction) )
        ->
       {
         drop_duplicate_on_injection;
@@ -1229,6 +1232,7 @@ let experimental_features_encoding =
         preconfirmation_stream_enabled;
         compact_receipt_encoding;
         sqlite_compression;
+        gc_heap_compaction;
       })
     (merge_objs
        (merge_objs
@@ -1329,7 +1333,7 @@ let experimental_features_encoding =
                    affects writes."
                 bool
                 default_experimental_features.compact_receipt_encoding)))
-       (obj1
+       (obj2
           (dft
              ~description:
                "Opt-in zstd compression of the EVM node's large BLOB columns \
@@ -1341,7 +1345,21 @@ let experimental_features_encoding =
                 object, [true] (enabled with defaults), or [false] (disabled)."
              "sqlite_compression"
              sqlite_compression_config_encoding
-             default_experimental_features.sqlite_compression)))
+             default_experimental_features.sqlite_compression)
+          (dft
+             ~description:
+               "Compact the heap once each history garbage collection has \
+                finished, returning to the operating system the memory the \
+                Irmin garbage collection worker used. WARNING: compaction is \
+                stop-the-world -- the node answers no RPC and applies no block \
+                for its whole duration, which is unbounded and grows with the \
+                size of the live heap. It runs once per garbage collection, an \
+                hour that can be pinned off-peak with [gc_time_of_day]. \
+                Enabled by default; set to [false] to trade a permanently \
+                higher resident set size for never pausing."
+             "gc_heap_compaction"
+             bool
+             default_experimental_features.gc_heap_compaction)))
 
 (* A chunk is at most 4 KBytes. A transaction is around 150 bytes. Having 4
    connections up gives roughly 100TPS (4 * 4000 / 150), which should cover

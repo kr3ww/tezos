@@ -164,6 +164,7 @@ type experimental_features = {
   preconfirmation_stream_enabled : bool;
   compact_receipt_encoding : bool;
   sqlite_compression : sqlite_compression_config option;
+  gc_heap_compaction : bool;
 }
 
 (** Default zstd compression configuration (compression level 3,

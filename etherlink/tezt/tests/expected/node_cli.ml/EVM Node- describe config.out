@@ -180,7 +180,16 @@
                /* zstd compression level applied at INSERT time (allowed range: 1..19). */,
              "batch_size"?:
                integer ∈ [1, 100000.000000]
-               /* Maximum number of rows processed per migration batch UPDATE. */ } },
+               /* Maximum number of rows processed per migration batch UPDATE. */ },
+      "gc_heap_compaction"?:
+        boolean
+        /* Compact the heap once each history garbage collection has finished, returning to
+           the operating system the memory the Irmin garbage collection worker used. WARNING:
+           compaction is stop-the-world -- the node answers no RPC and applies no block for
+           its whole duration, which is unbounded and grows with the size of the live heap. It
+           runs once per garbage collection, an hour that can be pinned off-peak with
+           [gc_time_of_day]. Enabled by default; set to [false] to trade a permanently higher
+           resident set size for never pausing. */ },
   "gcp_kms"?:
     { "connection_pool_size"?:
         integer ∈ [1, 2^30]

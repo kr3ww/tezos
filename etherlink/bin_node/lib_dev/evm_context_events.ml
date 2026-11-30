@@ -97,6 +97,23 @@ let gc_finished =
             Ptime.Span.of_float_s s |> Option.value ~default:Ptime.Span.zero)
           float) )
 
+let gc_heap_compacted =
+  declare_1
+    ~section
+    ~name:"evm_context_gc_heap_compacted"
+    ~msg:
+      "heap compacted after garbage collection, the node was paused for        \
+       {duration}"
+    ~level:Notice
+    ~pp1:Ptime.Span.pp
+    ( "duration",
+      Data_encoding.(
+        conv
+          Ptime.Span.to_float_s
+          (fun s ->
+            Ptime.Span.of_float_s s |> Option.value ~default:Ptime.Span.zero)
+          float) )
+
 let gc_waiter_failed =
   declare_1
     ~section
@@ -298,6 +315,8 @@ let gc_started ~gc_level ~head_level = emit gc_started (gc_level, head_level)
 
 let gc_finished ~gc_level ~head_level duration =
   emit gc_finished (gc_level, head_level, duration)
+
+let gc_heap_compacted duration = emit gc_heap_compacted duration
 
 let gc_waiter_failed exn =
   emit__dont_wait__use_with_care gc_waiter_failed (Printexc.to_string exn)
