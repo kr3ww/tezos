@@ -179,6 +179,31 @@ module type CALLERS = sig
     uri_provider ->
     'result t ->
     JSON.t response Lwt.t
+
+  (** Call a streaming RPC (e.g. monitor endpoints).
+
+      The response body is read incrementally as newline-delimited JSON.
+      Each complete JSON value is passed to [on_receive] as it arrives.
+
+      Returns a function that, when called, closes the stream. After calling
+      the close function, the caller should wait on the returned promise,
+      which resolves once the background reader has finished.
+
+      Example:
+      {[
+        let* close =
+          call_streamed node RPC.get_monitor_validated_blocks (fun json ->
+            Log.info "validated: %s" (JSON.encode json))
+        in
+        (* ... do test actions ... *)
+        let* () = close () in
+      ]} *)
+  val call_streamed :
+    ?log_request:bool ->
+    uri_provider ->
+    JSON.t t ->
+    (JSON.t -> unit) ->
+    (unit -> unit Lwt.t) Lwt.t
 end
 
 include CALLERS with type uri_provider := Endpoint.t

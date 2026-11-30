@@ -132,6 +132,13 @@ module type CALLERS = sig
     uri_provider ->
     'result t ->
     JSON.t response Lwt.t
+
+  val call_streamed :
+    ?log_request:bool ->
+    uri_provider ->
+    JSON.t t ->
+    (JSON.t -> unit) ->
+    (unit -> unit Lwt.t) Lwt.t
 end
 
 let call_raw ?rpc_hooks ?(log_request = true) ?(log_response_status = true)
@@ -239,3 +246,56 @@ let call ?rpc_hooks ?log_request ?log_response_status ?log_response_body
   in
   check_status_code node rpc response.code ;
   return (rpc.decode response.body)
+
+let call_streamed ?(log_request = true) endpoint rpc on_receive =
+  let uri = make_uri endpoint rpc in
+  if log_request then
+    Log.debug
+      ~color:Log.Color.bold
+      ~prefix:"RPC"
+      "%s %s (streamed)"
+      (show_verb rpc.verb)
+      (Uri.to_string uri) ;
+  let* _response, response_body =
+    Cohttp_lwt_unix.Client.call (cohttp_of_verb rpc.verb) uri
+  in
+  let stream = Cohttp_lwt.Body.to_stream response_body in
+  let closed = ref false in
+  let buf = Buffer.create 256 in
+  let process_buffer () =
+    let content = Buffer.contents buf in
+    Buffer.clear buf ;
+    let lines = String.split_on_char '\n' content in
+    let rec aux = function
+      | [] -> ()
+      | [last] -> if String.length last > 0 then Buffer.add_string buf last
+      | line :: rest ->
+          (if String.length line > 0 then
+             match JSON.parse_opt ~origin:"streamed RPC" line with
+             | Some json -> on_receive json
+             | None -> ()) ;
+          aux rest
+    in
+    aux lines
+  in
+  let reader =
+    let open Lwt.Syntax in
+    let* () =
+      Lwt.catch
+        (fun () ->
+          Lwt_stream.iter
+            (fun chunk ->
+              if not !closed then (
+                Buffer.add_string buf chunk ;
+                process_buffer ()))
+            stream)
+        (function Lwt.Canceled -> Lwt.return_unit | exn -> Lwt.fail exn)
+    in
+    Lwt.return_unit
+  in
+  let close () =
+    closed := true ;
+    Lwt.cancel reader ;
+    Lwt.catch (fun () -> reader) (fun _exn -> Lwt.return_unit)
+  in
+  return close

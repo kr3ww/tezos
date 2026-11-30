@@ -168,6 +168,9 @@ module RPC = struct
       (as_rpc_endpoint node)
       rpc
 
+  let call_streamed ?log_request node rpc on_receive =
+    RPC_core.call_streamed ?log_request (as_rpc_endpoint node) rpc on_receive
+
   type status =
     | Pending
     | Injected of {injected_oph : string; injected_op_index : int}
