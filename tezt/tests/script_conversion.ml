@@ -52,8 +52,6 @@ let convert_script = function
          PUSH mutez 0 ;
          UNIT ;
          TRANSFER_TOKENS ;
-         DUP ;
-         DIP { CONS } ;
          CONS ;
          PAIR } }|}
   | `Json ->
@@ -66,20 +64,17 @@ let convert_script = function
           { "prim": "SELF" },
           { "prim": "PUSH", "args": [ { "prim": "mutez" }, { "int": "0" } ] },
           { "prim": "UNIT" }, { "prim": "TRANSFER_TOKENS" },
-          { "prim": "DUP" },
-          { "prim": "DIP", "args": [ [ { "prim": "CONS" } ] ] },
           { "prim": "CONS" }, { "prim": "PAIR" } ] ] } ]|}
   | `Binary ->
-      "0x02000000300500036c0501036c050202000000210317053d036d03490743036a0000034f034d0321051f0200000002031b031b0342"
+      "0x02000000250500036c0501036c050202000000160317053d036d03490743036a0000034f034d031b0342"
   | `OCaml ->
       "Seq (0, [Prim (1, K_parameter, [Prim (2, T_unit, [], [])], []); Prim \
        (3, K_storage, [Prim (4, T_unit, [], [])], []); Prim (5, K_code, [Seq \
        (6, [Prim (7, I_CDR, [], []); Prim (8, I_NIL, [Prim (9, T_operation, \
        [], [])], []); Prim (10, I_SELF, [], []); Prim (11, I_PUSH, [Prim (12, \
        T_mutez, [], []); Int (13, Z.zero)], []); Prim (14, I_UNIT, [], []); \
-       Prim (15, I_TRANSFER_TOKENS, [], []); Prim (16, I_DUP, [], []); Prim \
-       (17, I_DIP, [Seq (18, [Prim (19, I_CONS, [], [])])], []); Prim (20, \
-       I_CONS, [], []); Prim (21, I_PAIR, [], [])])], [])])"
+       Prim (15, I_TRANSFER_TOKENS, [], []); Prim (16, I_CONS, [], []); Prim \
+       (17, I_PAIR, [], [])])], [])])"
 
 let convert_data = function
   | `Michelson ->

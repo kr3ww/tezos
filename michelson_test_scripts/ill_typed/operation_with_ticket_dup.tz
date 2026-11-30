@@ -1,0 +1,13 @@
+# This contract locally duplicates a ticket by storing it in an
+# operation.  While this is not a problem per se because at most one
+# copy of the operation can be applied, forbidding this behaviour
+# simplifies reasoning on tickets.
+parameter (pair (contract (ticket unit)) (ticket unit));
+storage unit;
+code {
+       UNPAIR; UNPAIR;
+       PUSH mutez 100000000;
+       DIG 2;
+       TRANSFER_TOKENS; DUP; DROP;
+       NIL operation; SWAP; CONS; PAIR
+     }

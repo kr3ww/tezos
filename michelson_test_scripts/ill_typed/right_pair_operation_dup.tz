@@ -1,0 +1,14 @@
+# Same as left_pair_operation_dup.tz but putting the operation on the
+# right side of the duplicated pair.
+parameter unit;
+storage unit;
+code {
+       CAR;
+       SOURCE;
+       CONTRACT unit; ASSERT_SOME;
+       PUSH mutez 100000000;
+       UNIT;
+       TRANSFER_TOKENS; UNIT; PAIR; DUP; DROP 2;
+       NIL operation; PAIR
+     }
+

@@ -1,0 +1,15 @@
+# Same as some_operation_dup.tz but tests the duplicability of
+# (map unit operation) instead of (option operation).
+parameter unit;
+storage unit;
+code {
+       CAR;
+       EMPTY_MAP unit operation;
+       SOURCE;
+       CONTRACT unit; ASSERT_SOME;
+       PUSH mutez 100000000;
+       UNIT;
+       TRANSFER_TOKENS; SOME; UNIT;
+       UPDATE; DUP; DROP 2;
+       NIL operation; PAIR
+     }

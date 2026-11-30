@@ -41,6 +41,14 @@ Adaptive Issuance
 -----------------
 
 
+Michelson
+---------
+
+- The ``operation`` type is not duplicable anymore. This simplifies
+  reasoning on tickets at the level of the Michelson interpreter and
+  may allow to remove runtime checks preventing multiple applications
+  of the same operation in a future amendment. (MR :gl:`!3177`)
+
 Gas improvements
 ----------------
 

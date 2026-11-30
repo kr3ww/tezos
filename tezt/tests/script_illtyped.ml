@@ -197,6 +197,36 @@ let register ~protocols =
     (* error message for MAP { FAILWITH } *)
     ( "map_failwith",
       rex "The proper type of the return list cannot be inferred." );
+    (* operation duplication attempts *)
+    ( "operation_dup",
+      rex "type operation cannot be used here because it is not duplicable" );
+    ( "operation_with_ticket_dup",
+      rex "type operation cannot be used here because it is not duplicable" );
+    ( "nil_operation_dup",
+      rex "type list operation cannot be used here because it is not duplicable"
+    );
+    ( "none_operation_dup",
+      rex
+        "type option operation cannot be used here because it is not duplicable"
+    );
+    ( "some_operation_dup",
+      rex
+        "type option operation cannot be used here because it is not duplicable"
+    );
+    ( "left_pair_operation_dup",
+      rex
+        "type pair operation unit cannot be used here because it is not \
+         duplicable" );
+    ( "right_pair_operation_dup",
+      rex
+        "type pair unit operation cannot be used here because it is not \
+         duplicable" );
+    ( "map_operation_dup",
+      rex
+        "type map unit operation cannot be used here because it is not \
+         duplicable" );
+    ( "replay",
+      rex "type operation cannot be used here because it is not duplicable" );
   ]
   |> List.iter (fun (script, error_pattern) ->
          test_ill_typecheck script error_pattern protocols) ;
