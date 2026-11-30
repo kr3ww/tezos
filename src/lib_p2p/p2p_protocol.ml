@@ -35,59 +35,24 @@ type ('msg, 'peer, 'conn) config = {
   mutable latest_successful_swap : Time.System.t;
 }
 
-type throttle_entry = {
-  mutable last_handled : Time.System.t;
-      (** Timestamp of the last invocation of this callback. *)
-  cooldown_s : float option;
-      (** [None] = no rate limiting; the callback is always forwarded
-          immediately.
-          [Some s] = minimum time between consecutive calls, in seconds; a call
-          arriving sooner than [s] after the previous one is delayed. *)
-}
-
 type throttle_state = {
-  advertise : throttle_entry;
-  bootstrap : throttle_entry;
-  swap_request : throttle_entry;
-  swap_ack : throttle_entry;
-  message : throttle_entry;
+  advertise : P2p_throttler.entry;
+  bootstrap : P2p_throttler.entry;
+  swap_request : P2p_throttler.entry;
+  swap_ack : P2p_throttler.entry;
+  message : P2p_throttler.entry;
 }
 
 (** [throttle_callbacks conn_lost state callback] wraps [callback] so that each
-    callback type is subject to a per-type cooldown: if the same callback is
-    invoked more than once within [cooldown_s] seconds, the new call sleeps for
-    [cooldown_s] (or until [conn_lost] resolves, whichever comes first) before
-    being forwarded. Calls are rate-limited, not dropped. *)
+    callback type is subject to its own per-type rate limit: if the limit is
+    exceeded the new call sleeps (or until [conn_lost] resolves, whichever
+    comes first) before being forwarded. Calls are rate-limited, not dropped. *)
 let throttle_callbacks ~conn_lost (throttle_state : throttle_state)
     (callback : _ P2p_answerer.callback) =
   let open Lwt_syntax in
-  let throttle ({last_handled; cooldown_s} as entry) =
-    match cooldown_s with
-    | None -> return_unit
-    | Some cooldown_s ->
-        let now = Time.System.now () in
-        let throttled =
-          Ptime.Span.compare
-            (Ptime.diff now last_handled)
-            (Time.System.Span.of_seconds_exn cooldown_s)
-          < 0
-        in
-        if throttled then (
-          let* () =
-            Lwt.choose
-              [
-                Lwt_unix.sleep cooldown_s;
-                (let* () = conn_lost in
-                 Lwt.pause ());
-              ]
-          in
-          (* Stamp the time after the sleep so that the cooldown window restarts
-             from the wake-up point: a sustained burst is continuously throttled. *)
-          entry.last_handled <- Time.System.now () ;
-          return_unit)
-        else (
-          entry.last_handled <- now ;
-          return_unit)
+  let throttle entry =
+    let* (_ : bool) = P2p_throttler.throttle ~conn_lost entry in
+    return_unit
   in
   P2p_answerer.
     {
@@ -113,13 +78,6 @@ let throttle_callbacks ~conn_lost (throttle_state : throttle_state)
           callback.swap_ack info point k);
     }
 
-(* Use [epoch] so that the first message on a fresh connection is never
-   throttled: [now - epoch] is always much larger than any [cooldown_s]. *)
-let make_entry cooldown_s =
-  {last_handled = Ptime.epoch; cooldown_s = Some cooldown_s}
-
-let no_throttle_entry () = {last_handled = Ptime.epoch; cooldown_s = None}
-
 (** Default per-connection throttle parameters.
     - [message]: no throttle — application messages are forwarded immediately.
     - [advertise], [bootstrap]: 100 ms — these messages are harmless but can
@@ -128,12 +86,15 @@ let no_throttle_entry () = {last_handled = Ptime.epoch; cooldown_s = None}
       round-trip; there is no legitimate reason to process more than one per
       minute. *)
 let throttler () =
+  let cooldown s =
+    P2p_throttler.make_entry ~threshold:1 ~window_s:s ~cooldown_s:s
+  in
   {
-    message = no_throttle_entry ();
-    advertise = make_entry 0.1;
-    bootstrap = make_entry 0.1;
-    swap_request = make_entry 60.;
-    swap_ack = make_entry 60.;
+    message = P2p_throttler.no_throttle ();
+    advertise = cooldown 0.1;
+    bootstrap = cooldown 0.1;
+    swap_request = cooldown 60.;
+    swap_ack = cooldown 60.;
   }
 
 open P2p_answerer
