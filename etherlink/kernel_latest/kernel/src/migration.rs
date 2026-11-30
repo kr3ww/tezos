@@ -5,16 +5,20 @@
 // SPDX-License-Identifier: MIT
 
 use crate::error::Error;
-use crate::storage::{read_evm_chain_id, StorageVersion};
+use crate::storage::{
+    enable_tezos_runtime, read_evm_chain_id, read_storage_version, store_storage_version,
+    StorageVersion, STORAGE_VERSION_KEY,
+};
 use revm_etherlink::storage::block::BLOCKS_STORED;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime_keyspaces::EVM_WORLD_STATE_ROOT_PATH;
 use tezos_smart_rollup::storage::path::RefPath;
 use tezos_smart_rollup_host::path::{concat, OwnedPath};
-use tezos_smart_rollup_host::runtime::{RuntimeError, ValueType};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceError, ReadKind};
 use tezos_storage::read_u256_le;
+use tezosx_types::StorageReadErrorKind;
 
 #[derive(Eq, PartialEq)]
 pub enum MigrationStatus {
@@ -47,18 +51,12 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
 
 mod legacy {
     use super::*;
-    use num_traits::FromPrimitive;
 
     pub const TMP_NEXT_BLUEPRINT_PATH: RefPath =
         RefPath::assert_from(b"/__tmp_next_blueprint_path");
 
     // Every kernel so far keeps the copy of its block under this path.
     pub const SAFE_COPY_PATH: RefPath = RefPath::assert_from(b"/tmp");
-
-    const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
-
-    const ENABLE_TEZOS_RUNTIME_PATH: RefPath =
-        RefPath::assert_from(b"/base/feature_flags/enable_tezos_runtime");
 
     pub const CHUNKED_TRANSACTIONS_PATH: RefPath =
         RefPath::assert_from(b"/chunked_transactions");
@@ -125,36 +123,11 @@ mod legacy {
 
     pub const COMMON_TICKETER_PATH: RefPath =
         RefPath::assert_from(b"/common_world_state/ticketer");
-
-    pub fn migration_read_storage_version(
-        host: &impl StorageV1,
-    ) -> Result<StorageVersion, Error> {
-        let bytes =
-            host.store_read(&STORAGE_VERSION_PATH, 0, std::mem::size_of::<u64>())?;
-        let slice: [u8; 8] =
-            bytes[..].try_into().map_err(|_| Error::InvalidConversion)?;
-        FromPrimitive::from_u64(u64::from_le_bytes(slice)).ok_or(Error::InvalidConversion)
-    }
-
-    pub fn migration_store_storage_version(
-        host: &mut impl StorageV1,
-        storage_version: StorageVersion,
-    ) -> Result<(), Error> {
-        let storage_version = u64::from(storage_version);
-        host.store_write_all(&STORAGE_VERSION_PATH, &storage_version.to_le_bytes())?;
-        Ok(())
-    }
-
-    pub fn migration_enable_tezos_runtime(host: &impl StorageV1) -> bool {
-        matches!(
-            host.store_has(&ENABLE_TEZOS_RUNTIME_PATH),
-            Ok(Some(ValueType::Value | ValueType::ValueWithSubtree))
-        )
-    }
 }
 
 fn migrate_to<Host>(
     host: &mut Host,
+    base: &mut impl KeySpace,
     version: StorageVersion,
 ) -> anyhow::Result<MigrationStatus>
 where
@@ -386,7 +359,7 @@ where
             // TEZOSX_CALLER_ADDRESS is only ever written to by
             // `init_tezosx_alias`, which is unreachable when
             // `enable_tezos_runtime` is unset.
-            let tezos_runtime_enabled = legacy::migration_enable_tezos_runtime(host);
+            let tezos_runtime_enabled = enable_tezos_runtime(base);
             if tezos_runtime_enabled {
                 // The internal caller has no nonce / code / storage to
                 // preserve, only the manually-written `info` (and a
@@ -419,7 +392,7 @@ where
             // sunrise_level is written by the kernel at the sunrise
             // block. Mainnet has neither path. Gate on
             // [enable_tezos_runtime] so we skip cleanly there.
-            let tezos_runtime_enabled = legacy::migration_enable_tezos_runtime(host);
+            let tezos_runtime_enabled = enable_tezos_runtime(base);
             if tezos_runtime_enabled {
                 let moves: &[(&[u8], &[u8])] = &[
                     (
@@ -545,7 +518,7 @@ where
                 b"/tez/tez_accounts/tezosx/__system__/alias_implementation",
             );
             const FORWARDER_CODE_HEX_V61: &str = "02000000740500036c0501036805020200000065031703210743036e01000000244b5431386f444a4a4b584d4b68664531625375415047703932705963775644697173507705550368072f02000000120743036801000000076761746577617903270200000000031505700002034d053d036d034c031b0342";
-            let tezos_runtime_enabled = legacy::migration_enable_tezos_runtime(host);
+            let tezos_runtime_enabled = enable_tezos_runtime(base);
             if tezos_runtime_enabled {
                 if host.store_has(&ALIAS_IMPLEMENTATION_PATH)?.is_none() {
                     let code = hex::decode(FORWARDER_CODE_HEX_V61)?;
@@ -588,9 +561,9 @@ where
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V63 => {
-            const ENABLE_TEZOS_RUNTIME_V63: RefPath =
-                RefPath::assert_from(b"/base/feature_flags/enable_tezos_runtime");
-            host.store_write(&ENABLE_TEZOS_RUNTIME_V63, &[], 0)?;
+            const ENABLE_TEZOS_RUNTIME_V63: Key =
+                Key::from_static(b"/feature_flags/enable_tezos_runtime");
+            base.write(&ENABLE_TEZOS_RUNTIME_V63, 0, b"")?;
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V64 => {
@@ -613,7 +586,7 @@ where
             // `StorageV1` host. Gated on `enable_tezos_runtime`, like the
             // other Michelson-runtime migrations above (V57, V61): a no-op
             // wherever that flag isn't set.
-            let tezos_runtime_enabled = legacy::migration_enable_tezos_runtime(host);
+            let tezos_runtime_enabled = enable_tezos_runtime(base);
             if tezos_runtime_enabled {
                 allow_path_not_found(host.store_move(
                     &RefPath::assert_from(
@@ -637,9 +610,9 @@ where
         }
         StorageVersion::V68 => {
             // Enable the Michelson runtime gas refund.
-            const ENABLE_MICHELSON_GAS_REFUND_V68: RefPath =
-                RefPath::assert_from(b"/base/feature_flags/enable_michelson_gas_refund");
-            host.store_write(&ENABLE_MICHELSON_GAS_REFUND_V68, &[], 0)?;
+            const ENABLE_MICHELSON_GAS_REFUND_V68: Key =
+                Key::from_static(b"/feature_flags/enable_michelson_gas_refund");
+            base.write(&ENABLE_MICHELSON_GAS_REFUND_V68, 0, b"")?;
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V69 => {
@@ -749,21 +722,31 @@ where
 //     in an inconsistent storage.
 // /!\
 //
-fn migration<Host>(host: &mut Host) -> anyhow::Result<MigrationStatus>
+fn migration<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> anyhow::Result<MigrationStatus>
 where
     Host: StorageV1,
 {
-    match legacy::migration_read_storage_version(host)?.next() {
+    let storage_version = read_storage_version(base)?.ok_or_else(|| {
+        KeySpaceError::<StorageReadErrorKind>::read(
+            base.name(),
+            &STORAGE_VERSION_KEY,
+            ReadKind::Ext(StorageReadErrorKind::NotSeeded),
+        )
+    })?;
+    match storage_version.next() {
         Some(next_version) => {
             // No safe copy of the previous kernel outlives a storage version step.
             allow_path_not_found(host.store_delete(&legacy::SAFE_COPY_PATH))?;
-            let status = migrate_to(host, next_version)?;
+            let status = migrate_to(host, base, next_version)?;
 
             // Record the migration was applied. Even if the migration for `next_version` returns
             // `None`, we consider it done. A good use case for `None` is for instance for a
             // migration that does not apply to the current network.
             if status != MigrationStatus::InProgress {
-                legacy::migration_store_storage_version(host, next_version)?;
+                store_storage_version(base, next_version)?;
                 // `InProgress` so that we reboot and try apply the next migration, if any.
                 return Ok(MigrationStatus::InProgress);
             }
@@ -774,11 +757,14 @@ where
     }
 }
 
-pub fn storage_migration<Host>(host: &mut Host) -> Result<MigrationStatus, Error>
+pub fn storage_migration<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> Result<MigrationStatus, Error>
 where
     Host: StorageV1,
 {
-    let migration_result = migration(host);
+    let migration_result = migration(host, base);
     migration_result.map_err(Error::MigrationFailed)
 }
 
@@ -791,6 +777,7 @@ mod tests {
     use revm_etherlink::storage::world_state_handler::{AccountInfo, StorageAccount};
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+    use tezos_smart_rollup_keyspace::ErrorKind;
 
     /// L2-1296: the V56 migration must drop the persisted balance of
     /// [`TEZOSX_CALLER_ADDRESS`] on networks where the Michelson runtime
@@ -798,6 +785,7 @@ mod tests {
     #[test]
     fn v56_migration_clears_tezosx_caller_balance_on_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
         let host = rk.host_mut();
 
@@ -829,7 +817,7 @@ mod tests {
         // Run the V56 step directly. We dispatch via `migrate_to` rather
         // than the full `migration` pipeline so the assertion is scoped
         // to V56's behaviour and is not affected by other version steps.
-        let status = migrate_to(rk.host_mut(), StorageVersion::V56).unwrap();
+        let status = migrate_to(rk.host_mut(), &mut base, StorageVersion::V56).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // After migration the `info` path is gone: reading it must fall
@@ -848,10 +836,11 @@ mod tests {
     #[test]
     fn v56_migration_is_a_no_op_on_non_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
         // Do NOT set ENABLE_TEZOS_RUNTIME.
 
-        let status = migrate_to(rk.host_mut(), StorageVersion::V56).unwrap();
+        let status = migrate_to(rk.host_mut(), &mut base, StorageVersion::V56).unwrap();
         assert!(matches!(status, MigrationStatus::None));
 
         // The caller account info path must remain absent (the migration
@@ -878,6 +867,7 @@ mod tests {
         );
 
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
             .unwrap();
 
@@ -887,7 +877,7 @@ mod tests {
             Err(RuntimeError::PathNotFound)
         ));
 
-        let status = migrate_to(&mut host, StorageVersion::V61).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V61).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Seeded with exactly the forwarder bytes frozen in the V61 arm. We
@@ -908,9 +898,10 @@ mod tests {
         );
 
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         // Do NOT enable the Michelson runtime.
 
-        let status = migrate_to(&mut host, StorageVersion::V61).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V61).unwrap();
         assert!(matches!(status, MigrationStatus::None));
         assert!(matches!(
             host.store_read_all(&ALIAS_IMPLEMENTATION_PATH),
@@ -923,6 +914,7 @@ mod tests {
     #[test]
     fn v56_migration_is_safe_when_no_bug_state_exists() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let mut rk = MockRuntimeKeyspaces::init(&mut host).unwrap();
         rk.host_mut()
             .store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
@@ -936,7 +928,7 @@ mod tests {
             .unwrap()
             .is_none());
 
-        let status = migrate_to(rk.host_mut(), StorageVersion::V56).unwrap();
+        let status = migrate_to(rk.host_mut(), &mut base, StorageVersion::V56).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Still no info path: both deletes are wrapped in
@@ -947,12 +939,32 @@ mod tests {
             .is_none());
     }
 
+    /// V55 moves the flags into `/base` with the raw host, and the `/base`
+    /// keyspace sees them at once: V56 then runs on a network that set
+    /// `enable_tezos_runtime` before V55.
+    #[test]
+    fn v56_migration_sees_the_flag_that_v55_moves_into_base() {
+        let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
+        host.store_write_all(
+            &RefPath::assert_from(b"/evm/feature_flags/enable_tezos_runtime"),
+            &[],
+        )
+        .unwrap();
+
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V55).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V56).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+    }
+
     /// Phase 5.5: V57 must move both Michelson-runtime activation
     /// paths from `/evm/michelson_runtime/...` to
     /// `/tez/world_state/michelson_runtime/...` on TezosX networks.
     #[test]
     fn v57_migration_moves_michelson_runtime_paths_on_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
             .unwrap();
 
@@ -973,7 +985,7 @@ mod tests {
         host.store_write_all(&legacy_sunrise, &sunrise_bytes)
             .unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V57).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V57).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Legacy paths are gone.
@@ -1001,12 +1013,13 @@ mod tests {
     #[test]
     fn v52_migration_moves_evm_node_flag() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let legacy = RefPath::assert_from(b"/__evm_node");
         let new = RefPath::assert_from(b"/base/__evm_node");
 
         host.store_write_all(&legacy, b"evm_node_sentinel").unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V52).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V52).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Source must be gone.
@@ -1021,8 +1034,9 @@ mod tests {
     #[test]
     fn v52_migration_is_safe_when_evm_node_flag_absent() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V52).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V52).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Nothing created as a side-effect.
@@ -1041,9 +1055,10 @@ mod tests {
     #[test]
     fn v57_migration_is_a_no_op_on_non_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         // Do NOT set ENABLE_TEZOS_RUNTIME.
 
-        let status = migrate_to(&mut host, StorageVersion::V57).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V57).unwrap();
         assert!(matches!(status, MigrationStatus::None));
     }
 
@@ -1053,10 +1068,11 @@ mod tests {
     #[test]
     fn v57_migration_is_safe_when_paths_are_absent() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
             .unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V57).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V57).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // No paths created as a side effect of the no-op moves.
@@ -1071,6 +1087,7 @@ mod tests {
     #[test]
     fn v58_migration_moves_evm_config_paths() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
         let old_paths: &[&[u8]] = &[
             b"/evm/chain_id",
@@ -1103,7 +1120,7 @@ mod tests {
         host.store_write_all(&current_number, b"\x00\x00\x00\x01")
             .unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V58).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V58).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         // Legacy paths are gone.
@@ -1167,8 +1184,29 @@ mod tests {
     #[test]
     fn v58_migration_is_safe_when_paths_are_absent() {
         let mut host = MockKernelHost::default();
-        let status = migrate_to(&mut host, StorageVersion::V58).unwrap();
+        let mut base = crate::load_base(&mut host).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V58).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
+    }
+
+    /// V63 enables the Michelson runtime at
+    /// `/base/feature_flags/enable_tezos_runtime`.
+    #[test]
+    fn v63_migration_enables_the_michelson_runtime() {
+        let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
+
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V63).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+
+        assert!(crate::storage::enable_tezos_runtime(&base));
+        assert_eq!(
+            host.store_read_all(&RefPath::assert_from(
+                b"/base/feature_flags/enable_tezos_runtime"
+            ))
+            .unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     /// V66 must move the target-sunrise-level activation slot from
@@ -1177,6 +1215,7 @@ mod tests {
     #[test]
     fn v66_migration_moves_target_sunrise_level_on_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
             .unwrap();
 
@@ -1189,7 +1228,7 @@ mod tests {
         let target_bytes = [0xCC; 32];
         host.store_write_all(&legacy_target, &target_bytes).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V66).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V66).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         assert!(matches!(
@@ -1203,9 +1242,10 @@ mod tests {
     #[test]
     fn v66_migration_is_a_no_op_on_non_tezosx_networks() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         // Do NOT set ENABLE_TEZOS_RUNTIME.
 
-        let status = migrate_to(&mut host, StorageVersion::V66).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V66).unwrap();
         assert!(matches!(status, MigrationStatus::None));
     }
 
@@ -1214,10 +1254,11 @@ mod tests {
     #[test]
     fn v66_migration_is_safe_when_path_is_absent() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
             .unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V66).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V66).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
         assert!(host
@@ -1228,22 +1269,31 @@ mod tests {
             .is_none());
     }
 
-    /// V68 enables the Michelson runtime gas refund.
+    /// V68 enables the Michelson runtime gas refund at
+    /// `/base/feature_flags/enable_michelson_gas_refund`.
     #[test]
     fn v68_migration_enables_michelson_gas_refund() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V68).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V68).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
 
-        let base = crate::load_base(&mut host).unwrap();
         assert!(crate::storage::enable_michelson_gas_refund(&base));
+        assert_eq!(
+            host.store_read_all(&RefPath::assert_from(
+                b"/base/feature_flags/enable_michelson_gas_refund"
+            ))
+            .unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     /// V69 moves the chunked transactions under `/base`, bytes unchanged.
     #[test]
     fn v69_migration_moves_the_chunked_transactions_under_base() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let tx = "11".repeat(32);
         let legacy = |suffix: &str| {
             OwnedPath::try_from(format!("/chunked_transactions/{tx}{suffix}")).unwrap()
@@ -1267,7 +1317,7 @@ mod tests {
             host.store_write_all(&legacy(suffix), bytes).unwrap();
         }
 
-        let status = migrate_to(&mut host, StorageVersion::V69).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V69).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for (suffix, bytes) in entries {
             assert!(matches!(
@@ -1277,7 +1327,7 @@ mod tests {
             assert_eq!(host.store_read_all(&moved(suffix)).unwrap(), bytes);
         }
 
-        let status = migrate_to(&mut host, StorageVersion::V69).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V69).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for (suffix, bytes) in entries {
             assert_eq!(host.store_read_all(&moved(suffix)).unwrap(), bytes);
@@ -1288,8 +1338,9 @@ mod tests {
     #[test]
     fn v69_migration_is_safe_when_absent() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V69).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V69).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         assert!(host
             .store_has(&legacy::BASE_CHUNKED_TRANSACTIONS_PATH)
@@ -1301,12 +1352,13 @@ mod tests {
     #[test]
     fn v71_migration_is_a_version_bump() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let safe_copy = RefPath::assert_from(b"/tmp/evm/world_state/blocks/in_progress");
         let live = RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
         host.store_write_all(&safe_copy, b"safe copy").unwrap();
         host.store_write_all(&live, b"live").unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V71).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V71).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         assert_eq!(host.store_read_all(&safe_copy).unwrap(), b"safe copy");
         assert_eq!(host.store_read_all(&live).unwrap(), b"live");
@@ -1317,6 +1369,7 @@ mod tests {
     #[test]
     fn v73_migration_moves_the_gas_backlog() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let backlog = 123_456_789u64.to_le_bytes();
         let timestamp = 1_700_000_000u64.to_le_bytes();
         host.store_write_all(&legacy::EVM_BACKLOG_PATH, &backlog)
@@ -1327,7 +1380,7 @@ mod tests {
         host.store_write_all(&config, b"config").unwrap();
 
         for _ in 0..2 {
-            let status = migrate_to(&mut host, StorageVersion::V73).unwrap();
+            let status = migrate_to(&mut host, &mut base, StorageVersion::V73).unwrap();
             assert!(matches!(status, MigrationStatus::Done));
             for old in [
                 &legacy::EVM_BACKLOG_PATH,
@@ -1356,8 +1409,9 @@ mod tests {
     #[test]
     fn v73_migration_without_gas_backlog_is_a_no_op() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V73).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V73).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for path in [
             &legacy::EVM_BACKLOG_PATH,
@@ -1369,18 +1423,45 @@ mod tests {
         }
     }
 
+    /// The migration reads the storage version at `/base/storage_version`
+    /// and writes the next one there.
+    #[test]
+    fn migration_steps_the_storage_version_at_its_durable_path() {
+        const STORAGE_VERSION_PATH: RefPath =
+            RefPath::assert_from(b"/base/storage_version");
+        let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
+        let latest = u64::from(crate::storage::STORAGE_VERSION);
+        host.store_write_all(&STORAGE_VERSION_PATH, &(latest - 1).to_le_bytes())
+            .unwrap();
+
+        let status = storage_migration(&mut host, &mut base).unwrap();
+        assert!(matches!(status, MigrationStatus::InProgress));
+        assert_eq!(
+            host.store_read_all(&STORAGE_VERSION_PATH).unwrap(),
+            latest.to_le_bytes()
+        );
+
+        let status = storage_migration(&mut host, &mut base).unwrap();
+        assert!(matches!(status, MigrationStatus::None));
+    }
+
     #[test]
     fn failed_migration_keeps_its_error() {
         // No storage version: the migration cannot read it.
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let Err(Error::MigrationFailed(error)) = storage_migration(&mut host) else {
+        let Err(Error::MigrationFailed(error)) = storage_migration(&mut host, &mut base)
+        else {
             panic!("expected a failed migration");
         };
         assert!(matches!(
-            error.downcast_ref::<Error>(),
-            Some(Error::Storage(crate::error::StorageError::Runtime(
-                RuntimeError::PathNotFound
+            error
+                .downcast_ref::<KeySpaceError<StorageReadErrorKind>>()
+                .map(KeySpaceError::kind),
+            Some(ErrorKind::Read(ReadKind::Ext(
+                StorageReadErrorKind::NotSeeded
             )))
         ));
     }
@@ -1393,11 +1474,12 @@ mod tests {
     #[test]
     fn v74_migration_moves_the_current_block_header() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let header = b"header".to_vec();
         host.store_write_all(&BASE_HEADER, &header).unwrap();
 
         for _ in 0..2 {
-            let status = migrate_to(&mut host, StorageVersion::V74).unwrap();
+            let status = migrate_to(&mut host, &mut base, StorageVersion::V74).unwrap();
             assert!(matches!(status, MigrationStatus::Done));
             assert!(host.store_has(&BASE_HEADER).unwrap().is_none());
             assert_eq!(host.store_read_all(&COMMON_HEADER).unwrap(), header);
@@ -1412,8 +1494,9 @@ mod tests {
     #[test]
     fn v74_migration_without_current_block_header_is_a_no_op() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V74).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V74).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for path in [&BASE_HEADER, &COMMON_HEADER] {
             assert!(host.store_has(path).unwrap().is_none());
@@ -1447,6 +1530,7 @@ mod tests {
     #[test]
     fn v75_migration_moves_the_sequencer_state() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         for (i, (old, new)) in SEQUENCER_STATE_PATHS.iter().enumerate() {
             host.store_write_all(&RefPath::assert_from(old), &[i as u8; 3])
                 .unwrap();
@@ -1455,7 +1539,7 @@ mod tests {
         }
 
         for _ in 0..2 {
-            let status = migrate_to(&mut host, StorageVersion::V75).unwrap();
+            let status = migrate_to(&mut host, &mut base, StorageVersion::V75).unwrap();
             assert!(matches!(status, MigrationStatus::Done));
             for (i, (old, new)) in SEQUENCER_STATE_PATHS.iter().enumerate() {
                 assert!(host
@@ -1474,8 +1558,9 @@ mod tests {
     #[test]
     fn v75_migration_without_sequencer_state_is_a_no_op() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V75).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V75).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for (old, new) in SEQUENCER_STATE_PATHS {
             assert!(host
@@ -1498,6 +1583,7 @@ mod tests {
     #[test]
     fn v76_migration_moves_the_pool_address() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let sibling = RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
         let address = [7u8; 20];
         host.store_write_all(&EVM_POOL_ADDRESS, &address).unwrap();
@@ -1506,7 +1592,7 @@ mod tests {
         host.store_write_all(&sibling, b"sibling").unwrap();
 
         for _ in 0..2 {
-            let status = migrate_to(&mut host, StorageVersion::V76).unwrap();
+            let status = migrate_to(&mut host, &mut base, StorageVersion::V76).unwrap();
             assert!(matches!(status, MigrationStatus::Done));
             assert!(host.store_has(&EVM_POOL_ADDRESS).unwrap().is_none());
             assert_eq!(host.store_read_all(&COMMON_POOL_ADDRESS).unwrap(), address);
@@ -1518,8 +1604,9 @@ mod tests {
     #[test]
     fn v76_migration_without_pool_address_is_a_no_op() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V76).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V76).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for path in [&EVM_POOL_ADDRESS, &COMMON_POOL_ADDRESS] {
             assert!(host.store_has(path).unwrap().is_none());
@@ -1534,6 +1621,7 @@ mod tests {
     #[test]
     fn v77_migration_moves_the_ticketer() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let sibling = RefPath::assert_from(b"/evm/world_state/chain_id");
         let ticketer = b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT";
         host.store_write_all(&EVM_TICKETER, ticketer).unwrap();
@@ -1542,7 +1630,7 @@ mod tests {
         host.store_write_all(&sibling, b"sibling").unwrap();
 
         for _ in 0..2 {
-            let status = migrate_to(&mut host, StorageVersion::V77).unwrap();
+            let status = migrate_to(&mut host, &mut base, StorageVersion::V77).unwrap();
             assert!(matches!(status, MigrationStatus::Done));
             assert!(host.store_has(&EVM_TICKETER).unwrap().is_none());
             assert_eq!(host.store_read_all(&COMMON_TICKETER).unwrap(), ticketer);
@@ -1554,8 +1642,9 @@ mod tests {
     #[test]
     fn v77_migration_without_ticketer_is_a_no_op() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
 
-        let status = migrate_to(&mut host, StorageVersion::V77).unwrap();
+        let status = migrate_to(&mut host, &mut base, StorageVersion::V77).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
         for path in [&EVM_TICKETER, &COMMON_TICKETER] {
             assert!(host.store_has(path).unwrap().is_none());
@@ -1566,6 +1655,7 @@ mod tests {
     #[test]
     fn migration_deletes_tmp_before_each_applied_step() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::load_base(&mut host).unwrap();
         let in_copy = [
             RefPath::assert_from(b"/tmp/common_world_state/block_in_progress"),
             RefPath::assert_from(b"/tmp/evm/world_state/probe"),
@@ -1575,28 +1665,26 @@ mod tests {
                 host.store_write_all(path, b"copy").unwrap();
             }
         };
-        legacy::migration_store_storage_version(&mut host, StorageVersion::V72).unwrap();
+        store_storage_version(&mut base, StorageVersion::V72).unwrap();
         write_copy(&mut host);
 
         for expected in [StorageVersion::V73, StorageVersion::V74] {
-            assert!(migration(&mut host).unwrap() == MigrationStatus::InProgress);
+            assert!(
+                migration(&mut host, &mut base).unwrap() == MigrationStatus::InProgress
+            );
             assert!(host
                 .store_has(&RefPath::assert_from(b"/tmp"))
                 .unwrap()
                 .is_none());
             assert_eq!(
-                u64::from(legacy::migration_read_storage_version(&host).unwrap()),
-                u64::from(expected)
+                read_storage_version(&base).unwrap().map(u64::from),
+                Some(u64::from(expected))
             );
             write_copy(&mut host);
         }
 
-        legacy::migration_store_storage_version(
-            &mut host,
-            crate::storage::STORAGE_VERSION,
-        )
-        .unwrap();
-        assert!(migration(&mut host).unwrap() == MigrationStatus::None);
+        store_storage_version(&mut base, crate::storage::STORAGE_VERSION).unwrap();
+        assert!(migration(&mut host, &mut base).unwrap() == MigrationStatus::None);
         for path in &in_copy {
             assert_eq!(host.store_read_all(path).unwrap(), b"copy");
         }

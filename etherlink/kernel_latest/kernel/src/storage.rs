@@ -152,8 +152,8 @@ const EVM_CHAIN_ID_KEY: Key = Key::from_static(b"/chain_id");
 // `/tez/world_state` keyspace at this relative key.
 const MICHELSON_RUNTIME_CHAIN_ID_KEY: Key = Key::from_static(b"/chain_id");
 
-// The absolute form remains for its writers (migrations and tests write the
-// flag through the raw host); the reader goes through the `/base` keyspace.
+// The durable path of `ENABLE_TEZOS_RUNTIME_KEY`. Tests write the flag there
+// with the raw host.
 #[cfg(test)]
 pub const ENABLE_TEZOS_RUNTIME: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_tezos_runtime");
@@ -869,14 +869,19 @@ pub fn store_storage_version(
     Ok(())
 }
 
-#[cfg(test)]
-pub fn read_storage_version(base: &impl KeySpace) -> Result<StorageVersion, Error> {
-    let version_u64: u64 = base
-        .get_le(&STORAGE_VERSION_KEY)
-        .ok_or_else(path_not_found)?;
-    let version = FromPrimitive::from_u64(version_u64).ok_or(Error::InvalidConversion)?;
-    log!(Debug, "Current storage version: {:?}", version);
-    Ok(version)
+/// Reads the storage version from the `/base` keyspace, as a little-endian
+/// `u64`. A value longer than 8 bytes counts its first 8 bytes only.
+///
+/// Returns `None` when it is absent or shorter than 8 bytes, and errors with
+/// [`Error::InvalidConversion`] when it is not a [`StorageVersion`].
+pub fn read_storage_version(
+    base: &impl KeySpace,
+) -> Result<Option<StorageVersion>, Error> {
+    base.get_le(&STORAGE_VERSION_KEY)
+        .map(|version: u64| {
+            FromPrimitive::from_u64(version).ok_or(Error::InvalidConversion)
+        })
+        .transpose()
 }
 
 pub fn read_kernel_version(base: &impl KeySpace) -> Result<String, Error> {
@@ -1506,7 +1511,7 @@ pub(crate) mod tests {
         super::store_storage_version(&mut base, super::STORAGE_VERSION).unwrap();
         assert_eq!(
             super::read_storage_version(&base).unwrap(),
-            super::STORAGE_VERSION
+            Some(super::STORAGE_VERSION)
         );
         // The keyspace writer must land at the historical absolute path.
         assert_eq!(
@@ -1564,7 +1569,7 @@ pub(crate) mod tests {
             crate::init_storage_versioning(&mut base).unwrap();
             assert_eq!(
                 super::read_storage_version(&base).unwrap(),
-                super::STORAGE_VERSION
+                Some(super::STORAGE_VERSION)
             );
         }
 
