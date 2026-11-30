@@ -1,0 +1,27 @@
+parameter (pair (address %pool) (list %transactions (sapling_transaction 8)) (nat %amount));
+storage unit;
+code { CAR;
+       UNPAIR 3;
+       DIG 2;
+       NONE bytes;
+       PUSH nat 0;
+       PAIR;
+       TICKET;
+       IF_NONE { UNIT; FAILWITH } {};
+       SOME;
+       DIG 2;
+       SWAP;
+       PAIR;
+       SWAP;
+       CONTRACT (pair (option (ticket (pair nat (option bytes)))) (list (sapling_transaction 8)));
+       IF_NONE { UNIT; FAILWITH } {};
+       SWAP;
+       PUSH mutez 0;
+       SWAP;
+       TRANSFER_TOKENS;
+       NIL operation;
+       SWAP;
+       CONS;
+       UNIT;
+       SWAP;
+       PAIR }

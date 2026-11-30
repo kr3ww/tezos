@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Test-only ticket forwarder for exercising adapter sender and tez guards with
+# real issuer-exported tickets. The unit entrypoint permits explicit funding.
+parameter (or (unit %default) (ticket %receive (pair nat (option bytes))));
+storage (pair address mutez);
+code {
+       UNPAIR;
+       IF_LEFT
+         { DROP; NIL operation; PAIR }
+         {
+           DUP 2; CAR;
+           CONTRACT (ticket (pair nat (option bytes)));
+           IF_NONE { PUSH string "FA21_FORWARDER_BAD_TARGET"; FAILWITH } {};
+           DUP 3; CDR;
+           DIG 2; TRANSFER_TOKENS;
+           NIL operation; SWAP; CONS; PAIR
+         }
+     };

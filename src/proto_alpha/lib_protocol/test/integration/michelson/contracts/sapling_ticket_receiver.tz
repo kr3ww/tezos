@@ -1,0 +1,6 @@
+parameter (or (unit %default) (ticket %receive (pair nat (option bytes))));
+storage (option (ticket (pair nat (option bytes))));
+code { UNPAIR;
+       IF_LEFT { DROP } { DIP { DROP }; SOME };
+       NIL operation;
+       PAIR }

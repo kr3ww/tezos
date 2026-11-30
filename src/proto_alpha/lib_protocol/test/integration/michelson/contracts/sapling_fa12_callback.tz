@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Fixed-supply FA1.2 test issuer with a one-shot reentrant pool callback.
+# The admin preauthorizes the configured pool to debit the admin's balance.
+# All other debits require SENDER=from; every transfer moves the exact amount.
+# Configure changes routing/hook only, never balances. The initial test supply
+# is three tokens, all assigned to the admin. No mint/burn entrypoint exists.
+parameter
+  (or (pair %transfer (address %from) (address %to) (nat %value))
+      (pair %configure address (option (list (sapling_transaction 8)))));
+storage
+  (pair (address %admin) (address %pool) (big_map %ledger address nat)
+        (option %hook (list (sapling_transaction 8))));
+code
+  {
+    AMOUNT; PUSH mutez 0; COMPARE; EQ;
+    IF {} { PUSH string "HOOK_FA12_NONZERO_TEZ"; FAILWITH };
+    UNPAIR;
+    IF_LEFT
+      {
+        UNPAIR 3;
+        DIP 3 { UNPAIR 4 };
+        # from=sender OR (from=admin AND sender=pool).
+        DUP; SENDER; COMPARE; EQ;
+        DUP 2; DUP 6; COMPARE; EQ;
+        DUP 7; SENDER; COMPARE; EQ; AND; OR;
+        IF {} { PUSH string "HOOK_FA12_UNAUTHORIZED"; FAILWITH };
+        # Preserve whether this is a payout; deposits/donations never trigger.
+        DUP; DUP 6; COMPARE; EQ;
+        DIP
+          {
+            # Debit before credit, including for a self-transfer.
+            DUP; DUP 7; SWAP; GET;
+            IF_NONE { PUSH nat 0 } {};
+            DUP; DUP 5; SWAP; COMPARE; GE;
+            IF {} { PUSH string "HOOK_FA12_INSUFFICIENT_BALANCE"; FAILWITH };
+            DUP 4; SWAP; SUB; ISNAT;
+            IF_NONE { PUSH string "HOOK_FA12_INSUFFICIENT_BALANCE"; FAILWITH } {};
+            SOME; SWAP; DIG 6; DUG 2; UPDATE;
+            DUP; DUP 3; GET; IF_NONE { PUSH nat 0 } {};
+            DUP 4; ADD; SOME; DUP 3; UPDATE;
+            DIP { DROP 2 };
+          };
+        IF
+          {
+            DIG 3;
+            IF_NONE
+              {
+                DUG 2; NONE (list (sapling_transaction 8)); DUG 3;
+                PAIR 4; NIL operation; PAIR
+              }
+              {
+                # Return a cleared hook before the queued pool call executes.
+                DIP
+                  {
+                    DUG 2; NONE (list (sapling_transaction 8)); DUG 3; PAIR 4
+                  };
+                DUP 2; GET 3;
+                CONTRACT (list (sapling_transaction 8));
+                IF_NONE { PUSH string "HOOK_FA12_BAD_POOL"; FAILWITH } {};
+                SWAP; PUSH mutez 0; SWAP; TRANSFER_TOKENS;
+                NIL operation; SWAP; CONS; PAIR
+              }
+          }
+          { DUG 2; PAIR 4; NIL operation; PAIR }
+      }
+      {
+        UNPAIR;
+        DUP 3; GET 1; SENDER; COMPARE; EQ;
+        IF {} { PUSH string "HOOK_FA12_ADMIN_ONLY"; FAILWITH };
+        DIG 2; UNPAIR 4;
+        DIP { DROP }; DIP 2 { DROP }; DIP { SWAP };
+        PAIR 4; NIL operation; PAIR
+      }
+  };
+view "get_balance" address nat
+     {
+       UNPAIR; DIP { GET 5 }; GET; IF_NONE { PUSH nat 0 } {}
+     }
