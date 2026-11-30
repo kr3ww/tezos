@@ -271,6 +271,41 @@ Shielded tez
 An example contract implementing a shielded set of tokens with a 1 to 1 conversion rate to mutez is available in the tests of the protocol at
 :src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_contract.tz`.
 
+Shielded tokens
+^^^^^^^^^^^^^^^
+
+Three further example contracts implement shielded pools with a 1 to 1
+conversion rate to a token instead of mutez. They are available in the
+tests of the protocol:
+
+- :src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_contract_fa_1_2.tz`
+  for an FA1.2 token;
+- :src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_contract_fa_2.tz`
+  for one token id of an FA2 contract;
+- :src:`src/proto_alpha/lib_protocol/test/integration/michelson/contracts/sapling_contract_tickets.tz`
+  for a fungible asset represented by tickets.
+
+These contracts differ from the shielded-tez contract in the following
+ways:
+
+- The ``bound_data`` of an unshield transaction is a packed ``address``
+  rather than a packed ``key_hash``, so the recipient can be an implicit
+  account or a smart contract. The FA1.2 and FA2 pools reject an address
+  with a named entrypoint, because it would designate a distinct ledger
+  owner. The ticket pool accepts one and sends the ticket to that
+  entrypoint.
+- Shielding does not attach tez. The FA1.2 and FA2 pools pull tokens from
+  the sender of the call, who must first grant an allowance or an operator
+  right to the pool. The ticket pool takes the ticket as a parameter.
+- Within one call, deposits are executed before withdrawals.
+- The ticket pool fixes its ticketer and ticket contents at origination.
+
+The pools are references for contract authors, not audited products. They
+assume that the token contract transfers exactly the requested amount: a
+token that takes fees, rebases balances or can freeze transfers breaks the
+1 to 1 backing. Public amounts, recipients and the paying account remain
+visible on chain.
+
 Simple voting contract
 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -383,6 +418,10 @@ their transfer as arguments of smart contracts.
 For now there is seamless integration to send transactions to the
 reference shielded-tez contract and there are plans to support a
 larger class of contracts.
+In particular, the client commands below attach tez and bind a public-key
+hash, so they cannot be used with the shielded-token example contracts.
+A standalone example that constructs transactions for those contracts is
+available in :src:`contrib/sapling-token-pool`.
 
 For the shielded-tez smart contract, the client supports shielding,
 unshielding and shielded transactions.

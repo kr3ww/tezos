@@ -1,0 +1,22 @@
+{
+  "name": "octez-sapling-token-pool-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generate Sapling transactions for the Octez FA and ticket reference pools",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "test:mockup": "node test/mockup.cjs",
+    "test:packing": "node test/packing.cjs",
+    "test:tz5": "node test/tz5.cjs",
+    "generate": "node cli.cjs"
+  },
+  "dependencies": {
+    "@stablelib/nacl": "1.0.4",
+    "@taquito/michel-codec": "25.1.1",
+    "@taquito/sapling": "25.1.1",
+    "@taquito/utils": "25.1.1",
+    "bignumber.js": "10.0.2",
+    "blakejs": "1.2.1"
+  }
+}

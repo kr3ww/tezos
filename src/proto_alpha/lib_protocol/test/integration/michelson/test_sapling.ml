@@ -643,27 +643,534 @@ module Interpreter_tests = struct
     let string = "{ " ^ String.concat " ; " transactions ^ " }" in
     Alpha_context.Script.(lazy_expr (Expr.from_string string))
 
+  (* Receipt order is execution order. Ignore the FA2 fixture's subsequent
+     self-calls: these assertions concern the calls emitted by the pool. *)
+  let pool_transfer_parameters ~pool ~token metadata =
+    let from_internal operations =
+      List.filter_map
+        (fun (Apply_internal_results.Internal_operation_result (op, _)) ->
+          match (op.sender, op.operation) with
+          | ( Contract (Originated sender),
+              Apply_internal_results.Transaction
+                {
+                  destination = Contract (Originated destination);
+                  entrypoint;
+                  parameters;
+                  _;
+                } )
+            when Contract_hash.equal sender pool
+                 && Contract_hash.equal destination token
+                 && String.equal (Entrypoint.to_string entrypoint) "transfer" ->
+              Some parameters
+          | _ -> None)
+        operations
+    in
+    let from_result : type a. a Apply_results.contents_result -> _ = function
+      | Manager_operation_result {internal_operation_results; _} ->
+          from_internal internal_operation_results
+      | _ -> []
+    in
+    let rec from_results : type a. a Apply_results.contents_result_list -> _ =
+      function
+      | Single_result result -> from_result result
+      | Cons_result (result, rest) -> from_result result @ from_results rest
+    in
+    match metadata with
+    | Apply_results.Operation_metadata {contents} -> from_results contents
+    | Apply_results.No_operation_metadata -> []
+
+  (* Accommodate both readable comb pairs and optimized binary pair nesting. *)
+  let rec comb_pair_elements = function
+    | Micheline.Prim (_, Michelson_v1_primitives.D_Pair, [head; tail], _) ->
+        head :: comb_pair_elements tail
+    | Micheline.Prim (_, Michelson_v1_primitives.D_Pair, elements, _) ->
+        elements
+    | node -> [node]
+
+  let expect_pool_reject ~pool ~is_payload errors =
+    Assert.expect_error ~loc:__LOC__ errors (fun errors ->
+        List.exists
+          (function
+            | Script_interpreter_errors.Runtime_contract_error address ->
+                Contract_hash.equal address pool
+            | _ -> false)
+          errors
+        && List.exists
+             (function
+               | Script_interpreter_errors.Reject (_, payload, _) ->
+                   is_payload (Micheline.root payload)
+               | _ -> false)
+             errors)
+
   let path = project_root // Filename.dirname __FILE__
+
+  (* A fresh output cannot be spent later in the same ITER, but the pool's
+     returned Sapling diff is applied before queued calls execute. An issuer
+     can therefore reenter and spend that output before an outer deposit
+     operation which was incorrectly scheduled after withdrawals. *)
+  let test_fa12_reentrant_deposit_first () =
+    let open Lwt_result_wrap_syntax in
+    let memo_size = 8 in
+    let fee = Tez_helpers.of_int 10 in
+    let encode transaction =
+      "0x"
+      ^ to_hex transaction Tezos_sapling.Core.Client.UTXO.transaction_encoding
+    in
+    let baseline =
+      Expr.toplevel_from_string
+        (Contract_helpers.read_file
+           (path // "contracts/sapling_contract_fa_1_2.tz"))
+    in
+    (* Keep the exact source except for exchanging its final operation-list
+       accumulators. Both operation-typed list groups still typecheck; their actual
+       execution order is the property under test. *)
+    let withdrawal_first =
+      let open Micheline in
+      let open Michelson_v1_primitives in
+      match root baseline with
+      | Seq (loc, fields) ->
+          let fields, counts =
+            List.split
+              (List.map
+                 (function
+                   | Prim (loc, K_code, [Seq (body_loc, body)], annotations) ->
+                       let count, body =
+                         List.fold_right
+                           (fun instruction (count, tail) ->
+                             match instruction with
+                             | Prim (_, I_UNPAIR, [], _) ->
+                                 ( count + 1,
+                                   instruction
+                                   :: Prim (0, I_SWAP, [], [])
+                                   :: tail )
+                             | _ -> (count, instruction :: tail))
+                           body
+                           (0, [])
+                       in
+                       ( Prim (loc, K_code, [Seq (body_loc, body)], annotations),
+                         count )
+                   | field -> (field, 0))
+                 fields)
+          in
+          assert (List.fold_left ( + ) 0 counts = 1) ;
+          strip_locations (Seq (loc, fields))
+      | _ -> assert false
+    in
+    let run ~mutant =
+      let* genesis, baker, owner, outer_recipient = init () in
+      let nested_recipient = Contract.Implicit baker in
+      let apply ?expect_apply_failure ?(source = owner)
+          ?(entrypoint = Entrypoint.default) block destination parameters =
+        let* operation =
+          Op.transaction
+            ~gas_limit:Max
+            ~fee
+            (B block)
+            source
+            destination
+            Tez.zero
+            ~parameters
+            ~entrypoint
+        in
+        let* incr =
+          Incremental.begin_construction ~policy:Block.(By_account baker) block
+        in
+        let* incr, metadata =
+          Incremental.add_operation_with_metadata
+            ?expect_apply_failure
+            incr
+            operation
+        in
+        let+ block = Incremental.finalize_block incr in
+        (block, metadata)
+      in
+      let expression string = Script.(lazy_expr (Expr.from_string string)) in
+      let* issuer, block =
+        Contract_helpers.originate_contract_hash
+          (path // "contracts/sapling_fa12_callback.tz")
+          (Format.asprintf
+             "Pair \"%a\" \"%a\" { Elt \"%a\" 3 } None"
+             Contract.pp
+             owner
+             Contract.pp
+             owner
+             Contract.pp
+             owner)
+          owner
+          genesis
+          baker
+      in
+      let code = if mutant then withdrawal_first else baseline in
+      let script =
+        Script.
+          {
+            code = lazy_expr code;
+            storage =
+              expression
+                (Format.asprintf "Pair { } \"%a\"" Contract_hash.pp issuer);
+          }
+      in
+      let* origination, pool =
+        Op.contract_origination_hash (B block) owner ~fee ~script
+      in
+      let* incr =
+        Incremental.begin_construction ~policy:Block.(By_account baker) block
+      in
+      let* incr = Incremental.add_operation incr origination in
+      let* block = Incremental.finalize_block incr in
+      let pool_contract = Contract.Originated pool in
+      let issuer_contract = Contract.Originated issuer in
+      let anti_replay =
+        Format.asprintf "%a%a" Contract_hash.pp pool Chain_id.pp Chain_id.zero
+      in
+      let configure block hook =
+        apply
+          ~entrypoint:(Entrypoint.of_string_strict_exn "configure")
+          block
+          issuer_contract
+          (expression
+             (Format.asprintf "Pair \"%a\" %s" Contract_hash.pp pool hook))
+      in
+      let* block, _ = configure block "None" in
+      let state block =
+        let+ diff =
+          Plugin.Alpha_services.Contract.single_sapling_get_diff
+            Block.rpc_ctxt
+            block
+            pool
+            ~offset_commitment:0L
+            ~offset_nullifier:0L
+            ()
+        in
+        client_state_of_diff ~memo_size diff
+      in
+      let pack_address block recipient =
+        let* incr = Incremental.begin_construction block in
+        let*@ packed, _ =
+          Script_ir_translator.pack_data
+            (Incremental.alpha_ctxt incr)
+            Script_typed_ir.address_t
+            Script_typed_ir.
+              {
+                destination = Contract recipient;
+                entrypoint = Entrypoint.default;
+              }
+        in
+        return packed
+      in
+      let forge_shield wallet state =
+        let address =
+          snd
+            Tezos_sapling.Core.Wallet.Viewing_key.(
+              new_address wallet.vk default_index)
+        in
+        Tezos_sapling.Forge.forge_transaction
+          ~number_dummy_inputs:0
+          ~number_dummy_outputs:0
+          []
+          [Tezos_sapling.Forge.make_output address 1L (Bytes.create memo_size)]
+          wallet.sk
+          anti_replay
+          ~bound_data:""
+          state
+      in
+      let get_input wallet state position =
+        match Tezos_sapling.Forge.Input.get state position wallet.vk with
+        | Some (_, input) -> input
+        | None -> assert false
+      in
+      let forge_withdraw wallet state input recipient =
+        Tezos_sapling.Forge.forge_transaction
+          ~number_dummy_inputs:0
+          ~number_dummy_outputs:0
+          [input]
+          []
+          wallet.sk
+          anti_replay
+          ~bound_data:(Bytes.to_string recipient)
+          state
+      in
+      let old_wallet = wallet_gen () in
+      let new_wallet = wallet_gen () in
+      let initial =
+        forge_shield old_wallet (Tezos_sapling.Storage.empty ~memo_size)
+      in
+      let* block, _ =
+        apply block pool_contract (parameters_of_list [encode initial])
+      in
+      let* initial_state = state block in
+      let old_input = get_input old_wallet initial_state 0L in
+      let owners = [owner; pool_contract; outer_recipient; nested_recipient] in
+      let balances block =
+        List.map_es
+          (fun account ->
+            let* value =
+              Plugin.RPC.Scripts.run_script_view
+                ~gas:None
+                ~other_contracts:None
+                ~extra_big_maps:None
+                ~contract:issuer
+                ~view:"get_balance"
+                ~input:
+                  (Expr.from_string
+                     (Format.asprintf "\"%a\"" Contract.pp account))
+                ~unlimited_gas:true
+                ~now:None
+                ~chain_id:Chain_id.zero
+                ~level:None
+                ~sender:None
+                ~payer:None
+                ~unparsing_mode:Script_ir_unparser.Readable
+                Block.rpc_ctxt
+                block
+            in
+            match Micheline.root value with
+            | Micheline.Int (_, n) -> return n
+            | _ ->
+                failwith "Callback issuer balance view returned a non-natural")
+          owners
+      in
+      let assert_balances block expected =
+        let* actual = balances block in
+        let* () =
+          Assert.equal_string
+            ~loc:__LOC__
+            (String.concat "," (List.map Z.to_string actual))
+            (String.concat "," (List.map string_of_int expected))
+        in
+        Assert.equal_z
+          ~loc:__LOC__
+          (List.fold_left Z.add Z.zero actual)
+          (Z.of_int 3)
+      in
+      let storage block contract =
+        Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block contract
+      in
+      let snapshot block =
+        let* diff =
+          Plugin.Alpha_services.Contract.single_sapling_get_diff
+            Block.rpc_ctxt
+            block
+            pool
+            ~offset_commitment:0L
+            ~offset_nullifier:0L
+            ()
+        in
+        let* storages = List.map_es (storage block) [pool; issuer] in
+        let+ balances = balances block in
+        Data_encoding.Binary.to_string_exn
+          Data_encoding.(
+            tup4
+              (tup2 Sapling.root_encoding Sapling.diff_encoding)
+              (list Script.expr_encoding)
+              (list z)
+              z)
+          (diff, storages, balances, List.fold_left Z.add Z.zero balances)
+      in
+      let issuer_marker message =
+        expect_pool_reject ~pool:issuer ~is_payload:(function
+          | Micheline.String (_, actual) -> String.equal actual message
+          | _ -> false)
+      in
+      let transfer block ?(source = owner) from_ to_ amount =
+        apply
+          ~source
+          ~entrypoint:(Entrypoint.of_string_strict_exn "transfer")
+          block
+          issuer_contract
+          (expression
+             (Format.asprintf
+                "Pair \"%a\" \"%a\" %d"
+                Contract.pp
+                from_
+                Contract.pp
+                to_
+                amount))
+      in
+      (* Exercise exact self-transfer/zero behavior without minting or changing
+         Sapling state, and reject an unauthenticated debit through the real API. *)
+      let* block, _ = transfer block owner owner 1 in
+      let* block, _ = transfer block owner outer_recipient 0 in
+      let* () = assert_balances block [2; 1; 0; 0] in
+      let* before_unauthorized = snapshot block in
+      let* block, _ =
+        apply
+          ~source:nested_recipient
+          ~entrypoint:(Entrypoint.of_string_strict_exn "transfer")
+          ~expect_apply_failure:(issuer_marker "HOOK_FA12_UNAUTHORIZED")
+          block
+          issuer_contract
+          (expression
+             (Format.asprintf
+                "Pair \"%a\" \"%a\" 1"
+                Contract.pp
+                owner
+                Contract.pp
+                outer_recipient))
+      in
+      let* after_unauthorized = snapshot block in
+      let* () =
+        Assert.equal_string ~loc:__LOC__ before_unauthorized after_unauthorized
+      in
+      let* packed_outer = pack_address block outer_recipient in
+      let* packed_nested = pack_address block nested_recipient in
+      let outer_shield = forge_shield new_wallet initial_state in
+      let outer_withdraw =
+        forge_withdraw old_wallet initial_state old_input packed_outer
+      in
+      let outer_parameters =
+        parameters_of_list [encode outer_shield; encode outer_withdraw]
+      in
+      (* Immutable fork: replay EXACT outer bytes with the hook disarmed on the
+         same pool/chain. This gives the exact newly committed output and root. *)
+      let* shadow, _ = apply block pool_contract outer_parameters in
+      let* shadow_state = state shadow in
+      let new_input = get_input new_wallet shadow_state 1L in
+      let nested_withdraw =
+        forge_withdraw new_wallet shadow_state new_input packed_nested
+      in
+      let* armed, _ =
+        configure block ("(Some { " ^ encode nested_withdraw ^ " })")
+      in
+      let* () = assert_balances armed [2; 1; 0; 0] in
+      let* prepared =
+        if not mutant then return armed
+        else
+          let* before = snapshot armed in
+          let* failed, _ =
+            apply
+              ~expect_apply_failure:
+                (issuer_marker "HOOK_FA12_INSUFFICIENT_BALANCE")
+              armed
+              pool_contract
+              outer_parameters
+          in
+          let* after = snapshot failed in
+          let* () = Assert.equal_string ~loc:__LOC__ before after in
+          let* () = assert_balances failed [2; 1; 0; 0] in
+          (* A real public donation supplies the missing liquidity. Retry the
+             identical outer/nested proofs, including their signed recipients.
+             Success below excludes a bad fresh root or consumed nullifier as
+             the cause of the earlier exact issuer-balance failure. *)
+          let* donated, _ = transfer failed owner pool_contract 1 in
+          let* () = assert_balances donated [1; 2; 0; 0] in
+          return donated
+      in
+      let* final, metadata = apply prepared pool_contract outer_parameters in
+      let* () =
+        assert_balances final (if mutant then [0; 1; 1; 1] else [1; 0; 1; 1])
+      in
+      let* final_storage = storage final issuer in
+      let* () =
+        match comb_pair_elements (Micheline.root final_storage) with
+        | [_; _; _; Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _)]
+          ->
+            return_unit
+        | _ -> failwith "Callback issuer did not clear its one-shot hook"
+      in
+      let* final_state = state final in
+      let* _root, final_diff =
+        Plugin.Alpha_services.Contract.single_sapling_get_diff
+          Block.rpc_ctxt
+          final
+          pool
+          ~offset_commitment:0L
+          ~offset_nullifier:0L
+          ()
+      in
+      let* () =
+        Assert.equal_bool
+          ~loc:__LOC__
+          (match
+             (final_diff.commitments_and_ciphertexts, final_diff.nullifiers)
+           with
+          | [_; _], [_; _] -> true
+          | _ -> false)
+          true
+      in
+      let* () =
+        Assert.equal_bool
+          ~loc:__LOC__
+          (Tezos_sapling.Forge.Input.is_spent
+             old_input
+             final_state
+             old_wallet.vk
+          && Tezos_sapling.Forge.Input.is_spent
+               new_input
+               final_state
+               new_wallet.vk)
+          true
+      in
+      let* packed_owner = pack_address final owner in
+      let* packed_pool = pack_address final pool_contract in
+      let address_matches account packed = function
+        | Micheline.String (_, value) ->
+            String.equal value (Format.asprintf "%a" Contract.pp account)
+        | Micheline.Bytes (_, value) ->
+            Bytes.equal value (Bytes.sub packed 6 (Bytes.length packed - 6))
+        | _ -> false
+      in
+      let matches (from_, packed_from) (to_, packed_to) expression =
+        match comb_pair_elements expression with
+        | [from_node; to_node; Micheline.Int (_, amount)] ->
+            address_matches from_ packed_from from_node
+            && address_matches to_ packed_to to_node
+            && Z.equal amount Z.one
+        | _ -> false
+      in
+      let* transfers =
+        List.map_es
+          (fun parameters ->
+            let*?@ value = Script_repr.force_decode parameters in
+            return (Micheline.root value))
+          (pool_transfer_parameters ~pool ~token:issuer metadata)
+      in
+      let deposit =
+        matches (owner, packed_owner) (pool_contract, packed_pool)
+      in
+      let old_payout =
+        matches (pool_contract, packed_pool) (outer_recipient, packed_outer)
+      in
+      let new_payout =
+        matches (pool_contract, packed_pool) (nested_recipient, packed_nested)
+      in
+      Assert.equal_bool
+        ~loc:__LOC__
+        (match transfers with
+        | [first; second; third] ->
+            if mutant then
+              old_payout first && new_payout second && deposit third
+            else deposit first && old_payout second && new_payout third
+        | _ -> false)
+        true
+    in
+    let* () = run ~mutant:false in
+    run ~mutant:true
 
   (* In this test, we use a contract which takes a list of transactions, applies
      all of them, and assert all of them are correct. It also enforces a 1-to-1
-     conversion with mutez by asking an amount to shield and asking for a pkh to
-     unshield.
+     conversion with a fungible token by asking an amount to shield and a
+     recipient to unshield.
      We create 2 keys a and b. We originate the contract, then do two lists of
      shield for a, then transfers several outputs to b while unshielding, then
      transfer all of b inputs to a while adding dummy inputs and outputs.
      At last, we fail by making a faulty transaction. *)
-  let test_shielded_tez () =
+  let test_shielded_token ?(contract_recipient = false) init () =
     let open Lwt_result_wrap_syntax in
-    let* genesis, baker, src0, src1 = init () in
+    let* genesis, baker, src0, src1, token_kind = init () in
     let memo_size = 8 in
+    let script, init_storage =
+      match token_kind with
+      | Mutez -> (path // "contracts/sapling_contract.tz", "{ }")
+      | FA_1_2 {contract; admin = _} ->
+          ( path // "contracts/sapling_contract_fa_1_2.tz",
+            Format.asprintf "Pair { } \"%a\"" Contract_hash.pp contract )
+      | FA2 {contract; admin = _} ->
+          ( path // "contracts/sapling_contract_fa_2.tz",
+            Format.asprintf "Pair { } \"%a\" 0" Contract_hash.pp contract )
+    in
     let* dst, b1, anti_replay =
-      originate_contract_hash
-        (path // "contracts/sapling_contract.tz")
-        "{ }"
-        src0
-        genesis
-        baker
+      originate_contract_hash script init_storage src0 genesis baker
     in
     let wa = wallet_gen () in
     let list_transac, total =
@@ -672,7 +1179,7 @@ module Interpreter_tests = struct
     let parameters = parameters_of_list list_transac in
     (* a does a list of shield transaction *)
     let* b2, _state =
-      transac_and_sync ~memo_size b1 parameters total src0 dst baker
+      transac_and_sync ~token_kind ~memo_size b1 parameters total src0 dst baker
     in
     (* we shield again on another block, forging with the empty state *)
     let list_transac, total' =
@@ -681,11 +1188,23 @@ module Interpreter_tests = struct
     let parameters = parameters_of_list list_transac in
     (* a does a list of shield transaction *)
     let* b3, state =
-      transac_and_sync ~memo_size b2 parameters total' src0 dst baker
+      transac_and_sync
+        ~token_kind
+        ~memo_size
+        b2
+        parameters
+        total'
+        src0
+        dst
+        baker
     in
-    (* address that will receive an unshield *)
-    let* balance_before_shield = Context.Contract.balance (B b3) src1 in
-    (* address that will receive an unshield *)
+    let recipient =
+      match (contract_recipient, token_kind) with
+      | true, (FA_1_2 {contract; _} | FA2 {contract; _}) ->
+          Alpha_context.Contract.Originated contract
+      | _ -> src1
+    in
+    let* balance_before_shield = get_balance ~token_kind recipient b3 in
     let wb = wallet_gen () in
     let list_addr = gen_addr 2 wb.vk in
     (* Take the first two inputs *)
@@ -706,49 +1225,383 @@ module Interpreter_tests = struct
         (fun addr -> Tezos_sapling.Forge.make_output addr 1L (Bytes.create 8))
         list_addr
     in
-    let src1_pkh = Context.Contract.pkh src1 in
-    (* FIXME-PA *)
-    let src1_pkh = Implicit_account_repr.Forbidden.to_pkh src1_pkh in
     let* incr = Incremental.begin_construction b3 in
     let alpha_ctxt = Incremental.alpha_ctxt incr in
-    let*@ bound_data, _alpha_ctxt =
-      Script_ir_translator.pack_data
-        alpha_ctxt
-        Script_typed_ir.key_hash_t
-        src1_pkh
+    let pack_recipient ?(entrypoint = Entrypoint.default) recipient =
+      match token_kind with
+      | Mutez ->
+          let pkh = Context.Contract.pkh recipient in
+          (* FIXME-PA *)
+          let pkh = Implicit_account_repr.Forbidden.to_pkh pkh in
+          Script_ir_translator.pack_data
+            alpha_ctxt
+            Script_typed_ir.key_hash_t
+            pkh
+      | FA_1_2 _ | FA2 _ ->
+          Script_ir_translator.pack_data
+            alpha_ctxt
+            Script_typed_ir.address_t
+            Script_typed_ir.{destination = Contract recipient; entrypoint}
+    in
+    let*@ bound_data, _alpha_ctxt = pack_recipient recipient in
+    let*@ changed_bound_data, _alpha_ctxt = pack_recipient src0 in
+    let original_transac =
+      Tezos_sapling.Forge.forge_transaction
+        ~number_dummy_inputs:0
+        ~number_dummy_outputs:0
+        list_forge_input
+        list_forge_output
+        wa.sk
+        anti_replay
+        ~bound_data:(Bytes.to_string bound_data)
+        state
+    in
+    (* Both recipients are valid. Changing the signed recipient must fail
+       before this otherwise valid withdrawal consumes its inputs. *)
+    let changed_transac =
+      Tezos_sapling.Core.Validator.UTXO.
+        {original_transac with bound_data = Bytes.to_string changed_bound_data}
+    in
+    let changed_parameters =
+      let string =
+        Format.sprintf
+          "{0x%s}"
+          (to_hex
+             changed_transac
+             Tezos_sapling.Core.Client.UTXO.transaction_encoding)
+      in
+      Alpha_context.Script.(lazy_expr (Expr.from_string string))
+    in
+    let* incr = Incremental.begin_construction b3 in
+    let fee = Tez_helpers.of_int 10 in
+    let* operation =
+      Op.transaction
+        ~gas_limit:Max
+        ~fee
+        (B b3)
+        src0
+        (Alpha_context.Contract.Originated dst)
+        Tez.zero
+        ~parameters:changed_parameters
+    in
+    let* (_incr : Incremental.t) =
+      Incremental.add_operation
+        ~expect_apply_failure:
+          (expect_pool_reject ~pool:dst ~is_payload:(function
+            | Micheline.Prim (_, Michelson_v1_primitives.D_Unit, [], _) -> true
+            | _ -> false))
+        incr
+        operation
+    in
+    (* A named entrypoint is a distinct FA ledger key which its owning
+       contract cannot normally use as SENDER. Reject it before payout. *)
+    let* () =
+      match token_kind with
+      | Mutez -> return_unit
+      | FA_1_2 {contract; _} | FA2 {contract; _} ->
+          let entrypoint = Entrypoint.of_string_strict_exn "receive" in
+          let recipient = Alpha_context.Contract.Originated contract in
+          let*@ named_bound_data, _alpha_ctxt =
+            pack_recipient ~entrypoint recipient
+          in
+          let named_transac =
+            Tezos_sapling.Forge.forge_transaction
+              ~number_dummy_inputs:0
+              ~number_dummy_outputs:0
+              list_forge_input
+              list_forge_output
+              wa.sk
+              anti_replay
+              ~bound_data:(Bytes.to_string named_bound_data)
+              state
+          in
+          let named_parameters =
+            let string =
+              Format.sprintf
+                "{0x%s}"
+                (to_hex
+                   named_transac
+                   Tezos_sapling.Core.Client.UTXO.transaction_encoding)
+            in
+            Alpha_context.Script.(lazy_expr (Expr.from_string string))
+          in
+          let* operation =
+            Op.transaction
+              ~gas_limit:Max
+              ~fee
+              (B b3)
+              src0
+              (Alpha_context.Contract.Originated dst)
+              Tez.zero
+              ~parameters:named_parameters
+          in
+          let* incr = Incremental.begin_construction b3 in
+          let* (_incr : Incremental.t) =
+            Incremental.add_operation
+              ~expect_apply_failure:
+                (expect_pool_reject ~pool:dst ~is_payload:(function
+                  | Micheline.String (_, message) ->
+                      String.equal message "FA_NON_DEFAULT_RECIPIENT"
+                  | _ -> false))
+              incr
+              operation
+          in
+          return_unit
     in
     let hex_transac =
       to_hex
-        (Tezos_sapling.Forge.forge_transaction
-           ~number_dummy_inputs:0
-           ~number_dummy_outputs:0
-           list_forge_input
-           list_forge_output
-           wa.sk
-           anti_replay
-           ~bound_data:(Bytes.to_string bound_data)
-           state)
+        original_transac
         Tezos_sapling.Core.Client.UTXO.transaction_encoding
     in
     let string = Format.sprintf "{0x%s}" hex_transac in
     let parameters =
       Alpha_context.Script.(lazy_expr (Expr.from_string string))
     in
-    (* a transfers to b and unshield some money to src_1 (the pkh) *)
+    (* For FA pools, include a shielding transaction after the withdrawal in
+       the requested batch. Actual token calls must nevertheless deposit first.
+       This is an ordering regression, not a deposit-dependent liquidity test:
+       all spendable notes already have backing, and Sapling roots created in
+       this call are not yet persisted for a later transaction to spend. *)
     let* b4, state =
-      transac_and_sync ~memo_size b3 parameters 0 src0 dst baker
+      match token_kind with
+      | Mutez ->
+          transac_and_sync ~token_kind ~memo_size b3 parameters 0 src0 dst baker
+      | FA_1_2 {contract; _} | FA2 {contract; _} ->
+          let shielding = hex_shield ~memo_size wa anti_replay in
+          let mixed_parameters =
+            parameters_of_list ["0x" ^ hex_transac; shielding]
+          in
+          let* reserve_before =
+            get_balance ~token_kind (Contract.Originated dst) b3
+          in
+          (* Fund and authorize the deposit through the normal fixture APIs;
+             the empty pool call leaves its Sapling state unchanged. *)
+          let* prepared, _state =
+            transac_and_sync
+              ~token_kind
+              ~memo_size
+              b3
+              (parameters_of_list [])
+              15
+              src0
+              dst
+              baker
+          in
+          let* prepared =
+            match token_kind with
+            | FA_1_2 _ ->
+                let approve block amount =
+                  let parameters =
+                    Alpha_context.Script.(
+                      lazy_expr
+                        (Expr.from_string
+                           (Format.asprintf
+                              "Pair \"%a\" %d"
+                              Contract_hash.pp
+                              dst
+                              amount)))
+                  in
+                  let* operation =
+                    Op.transaction
+                      ~gas_limit:Max
+                      ~fee
+                      (B block)
+                      src0
+                      (Contract.Originated contract)
+                      Tez.zero
+                      ~parameters
+                      ~entrypoint:(Entrypoint.of_string_strict_exn "approve")
+                  in
+                  next_block block operation
+                in
+                let snapshot block =
+                  let* diff =
+                    Plugin.Alpha_services.Contract.single_sapling_get_diff
+                      Block.rpc_ctxt
+                      block
+                      dst
+                      ~offset_commitment:0L
+                      ~offset_nullifier:0L
+                      ()
+                  in
+                  let* storage =
+                    Plugin.Alpha_services.Contract.storage
+                      Block.rpc_ctxt
+                      block
+                      dst
+                  in
+                  let+ balances =
+                    List.map_es
+                      (fun owner -> get_balance ~token_kind owner block)
+                      [src0; Contract.Originated dst; recipient]
+                  in
+                  Data_encoding.Binary.to_string_exn
+                    Data_encoding.(
+                      tup3
+                        (tup2 Sapling.root_encoding Sapling.diff_encoding)
+                        Script.expr_encoding
+                        (list z))
+                    (diff, storage, balances)
+                in
+                let* revoked = approve prepared 0 in
+                let* before = snapshot revoked in
+                let* operation =
+                  Op.transaction
+                    ~gas_limit:Max
+                    ~fee
+                    (B revoked)
+                    src0
+                    (Contract.Originated dst)
+                    Tez.zero
+                    ~parameters:mixed_parameters
+                in
+                let* incr = Incremental.begin_construction revoked in
+                let* incr, _metadata =
+                  Incremental.add_operation_with_metadata
+                    ~expect_apply_failure:
+                      (expect_pool_reject ~pool:contract ~is_payload:(function
+                        | Micheline.String (_, message) ->
+                            String.equal message "NotEnoughAllowance"
+                        | _ -> false))
+                    incr
+                    operation
+                in
+                (* This failure is included in a finalized block. Manager
+                   counters and tez fees may change; Sapling, pool storage and
+                   the payer/pool/recipient token balances must roll back. *)
+                let* failed_block = Incremental.finalize_block incr in
+                let* after = snapshot failed_block in
+                let* () = Assert.equal_string ~loc:__LOC__ before after in
+                (* The exact same mixed proofs must now succeed, establishing
+                   that failure did not consume a nullifier or add an output. *)
+                approve failed_block 15
+            | FA2 _ -> return prepared
+            | Mutez -> assert false
+          in
+          let* operation =
+            Op.transaction
+              ~gas_limit:Max
+              ~fee
+              (B prepared)
+              src0
+              (Contract.Originated dst)
+              Tez.zero
+              ~parameters:mixed_parameters
+          in
+          let* incr = Incremental.begin_construction prepared in
+          let* incr, metadata =
+            Incremental.add_operation_with_metadata incr operation
+          in
+          let transfer_parameters =
+            pool_transfer_parameters ~pool:dst ~token:contract metadata
+          in
+          let* decoded =
+            List.map_es
+              (fun parameters ->
+                let*?@ expression = Script_repr.force_decode parameters in
+                return (Micheline.root expression))
+              transfer_parameters
+          in
+          let*@ packed_source, _ = pack_recipient src0 in
+          let*@ packed_pool, _ = pack_recipient (Contract.Originated dst) in
+          let address_matches address packed = function
+            | Micheline.String (_, value) ->
+                String.equal value (Format.asprintf "%a" Contract.pp address)
+            | Micheline.Bytes (_, value) ->
+                Bytes.equal value (Bytes.sub packed 6 (Bytes.length packed - 6))
+            | _ -> false
+          in
+          let quantity = Z.of_int (total - 2) in
+          let fa12_transfer from_ packed_from to_ packed_to amount node =
+            match comb_pair_elements node with
+            | [from_node; to_node; Micheline.Int (_, value)] ->
+                address_matches from_ packed_from from_node
+                && address_matches to_ packed_to to_node
+                && Z.equal value amount
+            | _ -> false
+          in
+          let fa2_transfer from_ packed_from to_ packed_to amount node =
+            match comb_pair_elements node with
+            | [from_node; Micheline.Seq (_, [transaction])] -> (
+                address_matches from_ packed_from from_node
+                &&
+                match comb_pair_elements transaction with
+                | [
+                 to_node; Micheline.Int (_, token_id); Micheline.Int (_, value);
+                ] ->
+                    address_matches to_ packed_to to_node
+                    && Z.equal token_id Z.zero && Z.equal value amount
+                | _ -> false)
+            | _ -> false
+          in
+          let* () =
+            let pool = Contract.Originated dst in
+            let deposit = Z.of_int 15 in
+            match (token_kind, decoded) with
+            | FA_1_2 _, [incoming; outgoing]
+              when fa12_transfer
+                     src0
+                     packed_source
+                     pool
+                     packed_pool
+                     deposit
+                     incoming
+                   && fa12_transfer
+                        pool
+                        packed_pool
+                        recipient
+                        bound_data
+                        quantity
+                        outgoing ->
+                return_unit
+            | FA2 _, [Micheline.Seq (_, [incoming; outgoing])]
+              when fa2_transfer
+                     src0
+                     packed_source
+                     pool
+                     packed_pool
+                     deposit
+                     incoming
+                   && fa2_transfer
+                        pool
+                        packed_pool
+                        recipient
+                        bound_data
+                        quantity
+                        outgoing ->
+                return_unit
+            | _ ->
+                failwith
+                  "Mixed FA batch did not execute deposits before withdrawals"
+          in
+          let* block = Incremental.finalize_block incr in
+          let* reserve_after =
+            get_balance ~token_kind (Contract.Originated dst) block
+          in
+          let* () =
+            Assert.equal_z
+              ~loc:__LOC__
+              reserve_after
+              Z.(sub (add reserve_before (of_int 15)) quantity)
+          in
+          let+ diff =
+            Plugin.Alpha_services.Contract.single_sapling_get_diff
+              Block.rpc_ctxt
+              block
+              dst
+              ~offset_commitment:0L
+              ~offset_nullifier:0L
+              ()
+          in
+          (block, client_state_of_diff ~memo_size diff)
     in
-    let* balance_after_shield = Context.Contract.balance (B b4) src1 in
-    let diff_due_to_shield =
-      Int64.sub
-        (Tez_helpers.to_mutez balance_after_shield)
-        (Tez_helpers.to_mutez balance_before_shield)
-    in
+    let* balance_after_shield = get_balance ~token_kind recipient b4 in
+    let diff_due_to_shield = Z.sub balance_after_shield balance_before_shield in
     (* The balance after shield is obtained from the balance before shield by
        the shield specific update. *)
     (* The inputs total [total] mutez and 2 of those are transfered in shielded tez *)
     let* () =
-      Assert.equal_int ~loc:__LOC__ (Int64.to_int diff_due_to_shield) (total - 2)
+      Assert.equal_z ~loc:__LOC__ diff_due_to_shield (Z.of_int (total - 2))
     in
     let list_forge_input =
       List.map
@@ -787,8 +1640,8 @@ module Interpreter_tests = struct
       Alpha_context.Script.(lazy_expr (Expr.from_string string))
     in
     (* b transfers to a with dummy inputs and outputs *)
-    let* b, state =
-      transac_and_sync ~memo_size b4 parameters 0 src0 dst baker
+    let* b, _state =
+      transac_and_sync ~token_kind ~memo_size b4 parameters 0 src0 dst baker
     in
     (* Here we fail by doing the same transaction again*)
     let* incr = Incremental.begin_construction b in
@@ -803,42 +1656,263 @@ module Interpreter_tests = struct
         incr
         operation
     in
-    (* Here we fail by changing the field bound_data*)
-    let orginal_transac =
+    return_unit
+
+  let test_shielded_tez () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      (fun () ->
+        let+ genesis, baker, src0, src1 = init () in
+        (genesis, baker, src0, src1, Mutez))
+      ()
+
+  (* Same but the contract keeps peg with a FA1.2 token instead of
+     mutez. *)
+  let test_shielded_fa_1_2 ?(contract_recipient = false) () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      ~contract_recipient
+      (fun () ->
+        let* genesis, baker, src0, src1 = init () in
+        let admin = src1 in
+        let+ contract, b0 =
+          (* Originate a FA1.2 contract administrated by src1. *)
+          Contract_helpers.originate_contract_hash
+            (path // "contracts/fa_1_2.tz")
+            (Format.asprintf "Pair {} {} \"%a\" 0" Contract.pp admin)
+            src0
+            genesis
+            baker
+        in
+        (b0, baker, src0, src1, FA_1_2 {contract; admin}))
+      ()
+
+  (* Same but the contract keeps peg with a fungible FA2 token. *)
+  let test_shielded_fa2 ?(contract_recipient = false) () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      ~contract_recipient
+      (fun () ->
+        let* genesis, baker, src0, src1 = init () in
+        let admin = src1 in
+        let admin_str = Format.asprintf "\"%a\"" Contract.pp admin in
+        let+ contract, b0 =
+          (* Originate a FA2 contract administrated by src1. *)
+          Contract_helpers.originate_contract_hash
+            (path // "contracts/fa2_fungible_archetype.tz")
+            (Format.asprintf
+               "Pair %s %s None False { Elt 0 (Pair 0 { Elt \"\" \
+                0x697066733a2f2f516d617635756142437a4d77377871446f55364d444534743473695855484e4737664a68474c746f79774b35694a \
+                }) } { Elt %s 123000000000000 } { } { Elt \"\" 0x}"
+               admin_str
+               admin_str
+               admin_str)
+            src0
+            genesis
+            baker
+        in
+        (b0, baker, src0, src1, FA2 {contract; admin}))
+      ()
+
+  let test_shielded_tickets () =
+    let open Lwt_result_wrap_syntax in
+    let* genesis, baker, src, _ = init () in
+    let* minter, block =
+      Contract_helpers.originate_contract_hash
+        (path // "contracts/sapling_ticket_minter.tz")
+        "Unit"
+        src
+        genesis
+        baker
+    in
+    let* other_minter, block =
+      Contract_helpers.originate_contract_hash
+        (path // "contracts/sapling_ticket_minter.tz")
+        "Unit"
+        src
+        block
+        baker
+    in
+    let* receiver, block =
+      Contract_helpers.originate_contract_hash
+        (path // "contracts/sapling_ticket_receiver.tz")
+        "None"
+        src
+        block
+        baker
+    in
+    let* pool, block, anti_replay =
+      originate_contract_hash
+        (path // "contracts/sapling_contract_tickets.tz")
+        (Format.asprintf
+           "Pair {} None (Pair \"%a\" (Pair 0 None))"
+           Contract_hash.pp
+           minter)
+        src
+        block
+        baker
+    in
+    let memo_size = 8 in
+    let wallet = wallet_gen () in
+    let shield = hex_shield ~memo_size wallet anti_replay in
+    let mint_parameters =
+      Alpha_context.Script.(
+        lazy_expr
+          (Expr.from_string
+             (Format.asprintf
+                "Pair \"%a\" { %s } 15"
+                Contract_hash.pp
+                pool
+                shield)))
+    in
+    let transaction block destination parameters =
+      Op.transaction
+        ~gas_limit:Max
+        ~fee:(Tez_helpers.of_int 10)
+        (B block)
+        src
+        (Alpha_context.Contract.Originated destination)
+        Tez.zero
+        ~parameters
+    in
+    let* operation = transaction block minter mint_parameters in
+    let* block = next_block block operation in
+    let* diff =
+      Plugin.Alpha_services.Contract.single_sapling_get_diff
+        Block.rpc_ctxt
+        block
+        pool
+        ~offset_commitment:0L
+        ~offset_nullifier:0L
+        ()
+    in
+    let state = client_state_of_diff ~memo_size diff in
+    let input =
+      snd
+        (Tezos_sapling.Forge.Input.get state 0L wallet.vk
+        |> WithExceptions.Option.get ~loc:__LOC__)
+    in
+    let* incr = Incremental.begin_construction block in
+    let alpha_ctxt = Incremental.alpha_ctxt incr in
+    let*@ bound_data, _alpha_ctxt =
+      Script_ir_translator.pack_data
+        alpha_ctxt
+        Script_typed_ir.address_t
+        Script_typed_ir.
+          {
+            destination = Contract (Alpha_context.Contract.Originated receiver);
+            entrypoint = Entrypoint.of_string_strict_exn "receive";
+          }
+    in
+    let withdrawal =
       Tezos_sapling.Forge.forge_transaction
-        list_forge_input
-        [output]
-        wb.sk
+        ~number_dummy_inputs:0
+        ~number_dummy_outputs:0
+        [input]
+        []
+        wallet.sk
         anti_replay
-        ~bound_data:"right"
+        ~bound_data:(Bytes.to_string bound_data)
         state
     in
-    let modified_transac =
-      Tezos_sapling.Core.Validator.UTXO.
-        {orginal_transac with bound_data = "wrong"}
+    let withdrawal_hex =
+      to_hex withdrawal Tezos_sapling.Core.Client.UTXO.transaction_encoding
     in
-    let string =
-      Format.sprintf
-        "{0x%s}"
-        (to_hex
-           modified_transac
-           Tezos_sapling.Core.Client.UTXO.transaction_encoding)
+    let withdrawal_parameters =
+      Alpha_context.Script.(
+        lazy_expr
+          (Expr.from_string
+             (Format.asprintf "Pair None { 0x%s }" withdrawal_hex)))
     in
-    let parameters =
-      Alpha_context.Script.(lazy_expr (Expr.from_string string))
+    let* operation = transaction block pool withdrawal_parameters in
+    let* block = next_block block operation in
+    let* receiver_storage =
+      Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block receiver
     in
-    let* incr = Incremental.begin_construction b in
-    let fee = Tez_helpers.of_int 10 in
-    let* operation =
-      Op.transaction ~gas_limit:Max ~fee (B b) src0 dst Tez.zero ~parameters
+    let expected_ticketer = Format.asprintf "%a" Contract_hash.pp minter in
+    let is_expected_ticket = function
+      | Micheline.Prim
+          ( _,
+            Michelson_v1_primitives.D_Pair,
+            [
+              Micheline.String (_, ticketer);
+              Micheline.Prim
+                ( _,
+                  Michelson_v1_primitives.D_Pair,
+                  [
+                    Micheline.Int (_, token_id);
+                    Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+                  ],
+                  _ );
+              Micheline.Int (_, amount);
+            ],
+            _ ) ->
+          String.equal ticketer expected_ticketer
+          && Z.equal token_id Z.zero
+          && Z.equal amount (Z.of_int 15)
+      | _ -> false
     in
+    let* () =
+      match Micheline.root receiver_storage with
+      | Micheline.Prim (_, Michelson_v1_primitives.D_Some, [ticket], _)
+        when is_expected_ticket ticket ->
+          return_unit
+      | _ -> failwith "Ticket recipient did not receive the expected ticket"
+    in
+    let* pool_storage =
+      Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block pool
+    in
+    let* () =
+      match Micheline.root pool_storage with
+      | Micheline.Prim
+          ( _,
+            Michelson_v1_primitives.D_Pair,
+            [
+              _;
+              Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+              Micheline.String (_, ticketer);
+              Micheline.Int (_, token_id);
+              Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+            ],
+            _ )
+        when String.equal ticketer expected_ticketer && Z.equal token_id Z.zero
+        ->
+          return_unit
+      | _ -> failwith "Empty ticket pool did not retain its configured identity"
+    in
+    (* The old pool is empty, but a different ticketer must still fail. *)
+    let* operation = transaction block other_minter mint_parameters in
+    let* incr = Incremental.begin_construction block in
     let* (_incr : Incremental.t) =
-      Incremental.add_operation (* TODO make more precise *)
+      Incremental.add_operation
         ~expect_apply_failure:(fun _ -> return_unit)
         incr
         operation
     in
-    return_unit
+    (* This no-input shield may be replayed because the minter pays another
+       ticket. A spent withdrawal, in contrast, consumes a nullifier. *)
+    let* operation = transaction block minter mint_parameters in
+    let* block = next_block block operation in
+    let* pool_storage =
+      Plugin.Alpha_services.Contract.storage Block.rpc_ctxt block pool
+    in
+    match Micheline.root pool_storage with
+    | Micheline.Prim
+        ( _,
+          Michelson_v1_primitives.D_Pair,
+          [
+            _;
+            Micheline.Prim (_, Michelson_v1_primitives.D_Some, [ticket], _);
+            Micheline.String (_, ticketer);
+            Micheline.Int (_, token_id);
+            Micheline.Prim (_, Michelson_v1_primitives.D_None, [], _);
+          ],
+          _ )
+      when is_expected_ticket ticket
+           && String.equal ticketer expected_ticketer
+           && Z.equal token_id Z.zero ->
+        return_unit
+    | _ -> failwith "Ticket pool did not retain the redeposited asset"
 
   let test_push_sapling_state_should_be_forbidden () =
     let open Lwt_result_syntax in
@@ -912,6 +1986,7 @@ module Interpreter_tests = struct
     in
     let*! result =
       transac_and_sync
+        ~token_kind:Mutez
         ~memo_size
         block
         parameters
@@ -957,7 +2032,15 @@ module Interpreter_tests = struct
       Alpha_context.Script.(lazy_expr (Expr.from_string string_1))
     in
     let* block_1, state =
-      transac_and_sync ~memo_size block_start parameters_1 15 src dst baker
+      transac_and_sync
+        ~token_kind:Mutez
+        ~memo_size
+        block_start
+        parameters_1
+        15
+        src
+        dst
+        baker
     in
     let intermediary_root = Tezos_sapling.Storage.get_root state in
     let addr =
@@ -986,7 +2069,15 @@ module Interpreter_tests = struct
       Alpha_context.Script.(lazy_expr (Expr.from_string string_2))
     in
     let* block_1, state_1 =
-      transac_and_sync ~memo_size block_1 parameters_2 0 src dst baker
+      transac_and_sync
+        ~token_kind:Mutez
+        ~memo_size
+        block_1
+        parameters_2
+        0
+        src
+        dst
+        baker
     in
     let final_root = Tezos_sapling.Storage.get_root state_1 in
     let* _root, diff_1 =
@@ -1315,7 +2406,23 @@ let tests =
       "verifyupdate_two_transactions"
       `Quick
       Alpha_context_tests.test_verifyupdate_two_transactions;
+    Tztest.tztest
+      "fa12_reentrant_deposit_first"
+      `Quick
+      Interpreter_tests.test_fa12_reentrant_deposit_first;
     Tztest.tztest "shielded_tez" `Quick Interpreter_tests.test_shielded_tez;
+    Tztest.tztest "shielded_fa1.2" `Quick (fun () ->
+        Interpreter_tests.test_shielded_fa_1_2 ());
+    Tztest.tztest "shielded_fa1.2_contract_recipient" `Quick (fun () ->
+        Interpreter_tests.test_shielded_fa_1_2 ~contract_recipient:true ());
+    Tztest.tztest "test_shielded_fa2" `Quick (fun () ->
+        Interpreter_tests.test_shielded_fa2 ());
+    Tztest.tztest "shielded_fa2_contract_recipient" `Quick (fun () ->
+        Interpreter_tests.test_shielded_fa2 ~contract_recipient:true ());
+    Tztest.tztest
+      "shielded_tickets"
+      `Quick
+      Interpreter_tests.test_shielded_tickets;
     Tztest.tztest
       "use state from other contract and transact"
       `Quick
