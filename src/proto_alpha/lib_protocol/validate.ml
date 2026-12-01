@@ -3635,12 +3635,15 @@ let begin_any_application ctxt chain_id ~predecessor_level
   let* () =
     Consensus.check_delegate_is_not_forbidden ctxt block_producer.delegate
   in
-  let* ctxt, _slot, _payload_producer =
-    (* We just make sure that this call will not fail in apply.ml *)
+  let* ctxt, _slot, payload_producer =
+    (* This also makes sure that this call will not fail in apply.ml *)
     Stake_distribution.baking_rights_owner
       ctxt
       current_level
       ~round:block_header.protocol_data.contents.payload_round
+  in
+  let* () =
+    Consensus.check_delegate_is_not_forbidden ctxt payload_producer.delegate
   in
   let predecessor_hash = block_header.shell.predecessor in
   let block_info =
@@ -3707,12 +3710,15 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
   let* () =
     Consensus.check_delegate_is_not_forbidden ctxt block_producer.delegate
   in
-  let* ctxt, _slot, _payload_producer =
-    (* We just make sure that this call will not fail in apply.ml *)
+  let* ctxt, _slot, payload_producer =
+    (* This also makes sure that this call will not fail in apply.ml *)
     Stake_distribution.baking_rights_owner
       ctxt
       current_level
       ~round:header_contents.payload_round
+  in
+  let* () =
+    Consensus.check_delegate_is_not_forbidden ctxt payload_producer.delegate
   in
   let validation_state =
     init_validation_state

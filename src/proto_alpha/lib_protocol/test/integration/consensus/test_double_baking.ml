@@ -628,6 +628,41 @@ let test_double_evidence () =
     | Validate_errors.Anonymous.Already_denounced _ -> true
     | _ -> false)
 
+let test_forbidden_payload_producer_is_rejected () =
+  let open Lwt_result_syntax in
+  let* genesis, contracts =
+    let constants = {constants_no_rewards with consensus_committee_size = 64} in
+    Context.init_with_constants_n constants 10
+  in
+  let* baker1, baker2 = Context.get_first_different_bakers (B genesis) in
+  let c1_c2 =
+    match contracts with c1 :: c2 :: _ -> (c1, c2) | _ -> assert false
+  in
+  (* Create two conflicting blocks at level 1 signed by baker1. *)
+  let* b1, b2 = block_fork ~policy:(By_account baker1) c1_c2 genesis in
+  let db_evidence = double_baking (B b1) b1.header b2.header in
+  (* Baker2 includes the evidence; baker1 becomes forbidden. *)
+  let* b_with_evidence =
+    Block.bake ~policy:(By_account baker2) ~operation:db_evidence b1
+  in
+  let* is_forbidden =
+    Context.Delegate.is_forbidden (B b_with_evidence) baker1
+  in
+  let* () = Assert.equal_bool ~loc:__LOC__ true is_forbidden in
+  (* baker1 is forbidden but still has pre-computed baking rights at round 0.
+     baker2 attempts to bake a block with payload_round pointing to baker1's
+     round, which would make the forbidden baker the payload producer and
+     entitle them to the baking reward. The protocol must reject such blocks. *)
+  let*! result =
+    Block.bake
+      ~policy:(By_account baker2)
+      ~payload_round:Round.zero
+      b_with_evidence
+  in
+  Assert.proto_error ~loc:__LOC__ result (function
+    | Validate_errors.Consensus.Forbidden_delegate _ -> true
+    | _ -> false)
+
 let tests =
   [
     Tztest.tztest
@@ -638,6 +673,10 @@ let tests =
       "payload producer receives the rewards for double baking evidence"
       `Quick
       test_payload_producer_gets_evidence_rewards;
+    Tztest.tztest
+      "forbidden payload producer is rejected"
+      `Quick
+      test_forbidden_payload_producer_is_rejected;
     (* Should fail*)
     Tztest.tztest "same blocks" `Quick test_same_blocks;
     Tztest.tztest "incorrect order" `Quick test_incorrect_order;
