@@ -9,16 +9,52 @@ open Ethereum_types
 
 type kind =
   | Candidate_failure
+  | Block_state_root
+  | Block_parent_hash
+  | Block_transactions_root
+  | Block_receipt_root
+  | Block_logs_bloom
+  | Block_miner
+  | Block_gas_limit
+  | Block_gas_used
+  | Block_timestamp
+  | Block_extra_data
+  | Block_base_fee_per_gas
   | Block_hash
   | Tezos_block_missing_in_candidate
   | Tezos_block_missing_in_reference
+  | Tezos_state_root
+  | Tezos_operations
+  | Tezos_level
+  | Tezos_parent_hash
+  | Tezos_timestamp
+  | Tezos_protocol
+  | Tezos_next_protocol
   | Tezos_block_hash
 
 let kind_to_string = function
   | Candidate_failure -> "candidate_failure"
+  | Block_state_root -> "block_state_root"
+  | Block_parent_hash -> "block_parent_hash"
+  | Block_transactions_root -> "block_transactions_root"
+  | Block_receipt_root -> "block_receipt_root"
+  | Block_logs_bloom -> "block_logs_bloom"
+  | Block_miner -> "block_miner"
+  | Block_gas_limit -> "block_gas_limit"
+  | Block_gas_used -> "block_gas_used"
+  | Block_timestamp -> "block_timestamp"
+  | Block_extra_data -> "block_extra_data"
+  | Block_base_fee_per_gas -> "block_base_fee_per_gas"
   | Block_hash -> "block_hash"
   | Tezos_block_missing_in_candidate -> "tezos_block_missing_in_candidate"
   | Tezos_block_missing_in_reference -> "tezos_block_missing_in_reference"
+  | Tezos_state_root -> "tezos_state_root"
+  | Tezos_operations -> "tezos_operations"
+  | Tezos_level -> "tezos_level"
+  | Tezos_parent_hash -> "tezos_parent_hash"
+  | Tezos_timestamp -> "tezos_timestamp"
+  | Tezos_protocol -> "tezos_protocol"
+  | Tezos_next_protocol -> "tezos_next_protocol"
   | Tezos_block_hash -> "tezos_block_hash"
 
 type transaction = {index : int; hash : Ethereum_types.hash}
@@ -36,20 +72,65 @@ type row = {
 let block_row ~level kind reference candidate =
   {level; transaction = None; kind; reference; candidate}
 
+let hash_s (Hash h) = hex_to_string h
+
 let block_hash_s (Ethereum_types.Block_hash h) = hex_to_string h
 
-let compare_blocks ~level (reference : _ block) (candidate : _ block) =
-  if reference.hash = candidate.hash then []
-  else
-    [
-      block_row
-        ~level
-        Block_hash
-        (block_hash_s reference.hash)
-        (block_hash_s candidate.hash);
-    ]
+let quantity_s (Qty q) = Z.to_string q
 
-let compare_tezos_blocks ~level (reference : L2_types.Tezos_block.t option)
+let option_s to_string = Option.fold ~none:"" ~some:to_string
+
+(** [block_field ~level kind to_string reference candidate] is the row
+    reporting that the field [kind] of the blocks [reference] and [candidate]
+    differs, if it does. *)
+let block_field ~level kind to_string reference candidate =
+  let reference = to_string reference in
+  let candidate = to_string candidate in
+  if String.equal reference candidate then []
+  else [block_row ~level kind reference candidate]
+
+let compare_blocks ~compare_state_root ~level (reference : _ block)
+    (candidate : _ block) =
+  let field kind to_string =
+    block_field ~level kind to_string reference candidate
+  in
+  let state_root = field Block_state_root (fun b -> hash_s b.stateRoot) in
+  (* The other fields the block hash is computed from (but the number of the
+     block, which the node checks), and the base fee per gas. *)
+  let others =
+    field Block_parent_hash (fun b -> block_hash_s b.parent)
+    @ field Block_transactions_root (fun b -> hash_s b.transactionRoot)
+    @ field Block_receipt_root (fun b -> hash_s b.receiptRoot)
+    @ field Block_logs_bloom (fun b -> hex_to_string b.logsBloom)
+    @ field Block_miner (fun b -> hex_to_string b.miner)
+    @ field Block_gas_limit (fun b -> quantity_s b.gasLimit)
+    @ field Block_gas_used (fun b -> quantity_s b.gasUsed)
+    @ field Block_timestamp (fun b -> quantity_s b.timestamp)
+    @ field Block_extra_data (fun b -> hex_to_string b.extraData)
+    @ field Block_base_fee_per_gas (fun b ->
+          option_s quantity_s b.baseFeePerGas)
+  in
+  (* The block hash follows from the fields above: it is only reported when
+     none of them, not even an ignored state root, explains its difference. *)
+  let block_hash =
+    if List.is_empty state_root && List.is_empty others then
+      field Block_hash (fun b -> block_hash_s b.hash)
+    else []
+  in
+  (if compare_state_root then state_root else []) @ others @ block_hash
+
+let blob_s bytes =
+  Format.sprintf
+    "%d bytes (md5 %s)"
+    (Bytes.length bytes)
+    (Digest.to_hex (Digest.bytes bytes))
+
+let protocol_s : L2_types.Tezos_block.Protocol.t -> string = function
+  | T024 -> "T024"
+  | U025 -> "U025"
+
+let compare_tezos_blocks ~compare_state_root ~level
+    (reference : L2_types.Tezos_block.t option)
     (candidate : L2_types.Tezos_block.t option) =
   match (reference, candidate) with
   | None, None -> []
@@ -71,10 +152,27 @@ let compare_tezos_blocks ~level (reference : L2_types.Tezos_block.t option)
       ]
   | Some reference, Some candidate when reference.hash = candidate.hash -> []
   | Some reference, Some candidate ->
-      [
-        block_row
-          ~level
-          Tezos_block_hash
-          (block_hash_s reference.hash)
-          (block_hash_s candidate.hash);
-      ]
+      let field kind to_string =
+        block_field ~level kind to_string reference candidate
+      in
+      let state_root =
+        field Tezos_state_root (fun b -> Hex.show (Hex.of_bytes b.state_root))
+      in
+      let operations = field Tezos_operations (fun b -> blob_s b.operations) in
+      (* The other fields the block hash is computed from. *)
+      let others =
+        field Tezos_level (fun b -> Int32.to_string b.level)
+        @ field Tezos_parent_hash (fun b -> block_hash_s b.parent_hash)
+        @ field Tezos_timestamp (fun b -> Time.Protocol.to_notation b.timestamp)
+        @ field Tezos_protocol (fun b -> protocol_s b.protocol)
+        @ field Tezos_next_protocol (fun b -> protocol_s b.next_protocol)
+        @ operations
+      in
+      (* As for the EVM block, the block hash is only reported when no other
+         field explains its difference. *)
+      let block_hash =
+        if List.is_empty state_root && List.is_empty others then
+          field Tezos_block_hash (fun b -> block_hash_s b.hash)
+        else []
+      in
+      (if compare_state_root then state_root else []) @ others @ block_hash
