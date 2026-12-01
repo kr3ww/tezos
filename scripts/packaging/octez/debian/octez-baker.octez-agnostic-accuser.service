@@ -5,7 +5,6 @@ After=network.target
 PartOf=octez-baker.service
 
 [Service]
-EnvironmentFile=-/etc/default/octez-baker
 EnvironmentFile=-/etc/default/octez-accuser
 User=tezos
 WorkingDirectory=~
